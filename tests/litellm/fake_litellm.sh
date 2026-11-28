@@ -15,7 +15,9 @@
 # FAKE_STATE/customers/<end user id>.json, and records each write as its path and body in FAKE_STATE/writes.
 #   - A POST /budget/update that sets budget_reset_at arms LiteLLM's reset job: from the FAKE_JOB_TICKS-th read of a
 #     customer row after it, the job sets the spend of the rows on that budget to FAKE_SPEND_AFTER_JOB (default 0) and moves
-#     the budget's reset to FAKE_NEXT_RESET; FAKE_JOB_TICKS=never leaves it unrun.
+#     the budget's reset to FAKE_NEXT_RESET; FAKE_JOB_TICKS=never leaves it unrun. The reads that count are those of a
+#     customer row, or, with FAKE_JOB_ON=budget, those of the budget list, so that the job runs after a budget read and
+#     before the customer read that follows it.
 #   - A write whose path is FAKE_FAILING_WRITE is answered with 500 and FAKE_REPLY_BODY, or, with FAKE_TRANSPORT_FAILURE,
 #     applied and answered by a lost connection; a write whose path is FAKE_SLOW_WRITE waits for the file
 #     FAKE_STATE/release before it is applied.
@@ -93,12 +95,13 @@ run_reset_job() {
 }
 case "$path" in
   /budget/list)
+    [ ! -f "$FAKE_STATE/armed" ] || [ "$FAKE_JOB_TICKS" = never ] || [ "${FAKE_JOB_ON-customer}" != budget ] || run_reset_job
     reply="$(cat "$budgets")"
     ! fails_read budget || status=500 ;;
   "/customer/info?end_user_id="*)
     row="$FAKE_STATE/customers/${path#*end_user_id=}.json"
     if [ ! -f "$row" ]; then status=404 reply=''; else
-      [ ! -f "$FAKE_STATE/armed" ] || [ "$FAKE_JOB_TICKS" = never ] || run_reset_job
+      [ ! -f "$FAKE_STATE/armed" ] || [ "$FAKE_JOB_TICKS" = never ] || [ "${FAKE_JOB_ON-customer}" != customer ] || run_reset_job
       reply="$(cat "$row")"
     fi
     ! fails_read customer || status=500

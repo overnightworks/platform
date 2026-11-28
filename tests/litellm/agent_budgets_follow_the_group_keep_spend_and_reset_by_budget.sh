@@ -240,6 +240,34 @@ grep -q "agent-leonardo spend 31.5 -> 2; the budget resets next at $next_reset\$
   fail "called after the job: the task does not report the spend it read once the reset moved: $output"
 echo "a call between the job and the read does not fail the task, which prints the spend it read once the reset moved"
 
+# A job that runs after the budget read and before the customer read is seen in the customer row read after it: the task
+# reads the budget first, so the spend it prints is the one after the job.
+seed job-on-budget
+put_budget agent-leonardo "$agent_budget" "$period"
+put_customer 0 31.5 agent-leonardo
+FAKE_JOB_ON=budget run_task 0 litellm:reset-agent agent-leonardo
+grep -q "agent-leonardo spend 31.5 -> 0; the budget resets next at $next_reset\$" <<<"$output" ||
+  fail "job on the budget read: the task does not print the spend after the job: $output"
+polls_without_read_again="$(wc -l <"$FAKE_STATE/sleeps")"
+echo "a job between the budget read and the customer read does not leave the pre-job spend in the output"
+
+# A spend not below the one before, read once the reset moved, is read once more after one more wait, and the task prints
+# the spend of that read; it does so on the last poll as well, which then does not end the task as if the reset never moved.
+seed read-again
+put_budget agent-leonardo "$agent_budget" "$period"
+put_customer 0 31.5 agent-leonardo
+FAKE_JOB_ON=budget FAKE_SPEND_AFTER_JOB=31.5 run_task 0 litellm:reset-agent agent-leonardo
+grep -q "agent-leonardo spend 31.5 -> 31.5; the budget resets next at $next_reset\$" <<<"$output" &&
+  [ "$(wc -l <"$FAKE_STATE/sleeps")" = "$((polls_without_read_again + 1))" ] ||
+  fail "read again: not one more wait and the spend of the second read: $(tr '\n' ' ' <"$FAKE_STATE/sleeps") $output"
+seed read-again-last-poll
+put_budget agent-leonardo "$agent_budget" "$period"
+put_customer 0 31.5 agent-leonardo
+FAKE_JOB_ON=budget FAKE_JOB_TICKS=24 FAKE_SPEND_AFTER_JOB=31.5 run_task 0 litellm:reset-agent agent-leonardo
+grep -q "agent-leonardo spend 31.5 -> 31.5; the budget resets next at $next_reset\$" <<<"$output" ||
+  fail "read again on the last poll: the task does not print the spend it read: $output"
+echo "a spend not below the one before is read once more, also on the last poll, and the task prints the spend it read"
+
 # A job that never runs ends the task after 12 minutes of waits, naming the write it sent.
 seed no-job
 put_budget agent-leonardo "$agent_budget" "$period"
