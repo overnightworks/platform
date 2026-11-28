@@ -180,8 +180,16 @@ calling side; the app owns its journeys and declares one mise task, `live:journe
 as `mise -C <checkout> run live:journeys --origin <origin> --storage-state <file>`.
 
 - **Origin and file.** `<origin>` is the app client's `baseUrl` in `infrastructure/keycloak/realm.yaml` without its trailing
-  slash. `<file>` is a Playwright storage state, `{"cookies": [...], "origins": []}`, holding the app host's cookies of the
-  run's sign-in only; session cookies have `expires: -1` and `sameSite` is `Lax`.
+  slash. `<file>` is a Playwright storage state, `{"cookies": [...], "origins": []}`, holding the cookies of the run's
+  sign-in only, at every host of the client's redirect URIs; session cookies have `expires: -1` and `sameSite` is `Lax`.
+- **A second host.** The hosts of a client are the origins of its `redirectUris`, each with exactly one https redirect URI
+  as its callback, and a client has at most two. Both serve the table's start route. Only the host at `baseUrl` serves the
+  account route and the sign-out. A client with a second host declares `backchannel.logout.url`, since that host has no
+  sign-out and its session ends through Keycloak's back-channel when the run ends the person's sessions. The second host
+  names a session check in `scripts/live_check_apps.sh`, `GET` with its `Accept` header: 401 signed out, and the row's code
+  once the host's session gate accepted the session, a code the gate answers before any other work (presentator's talk
+  host: `/copresenter/who`, 404). The command signs in at the second host through Keycloak's single sign-on, with no
+  second form, and reads its session check back as 401 after the back-channel.
 - **Exit codes.** 0 means every journey passed, 1 one failed, and 3 skipped for a precondition the app names. Any other
   exit is red. Platform reads only the exit code; a report stays the app's own, in its checkout.
 - **Without the file.** The task fails loud, with a non-zero exit and no journey run, when `--storage-state` is missing or

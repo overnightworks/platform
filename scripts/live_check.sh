@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154 # person_id and unreadable are set by keycloak_kcadm.sh.
 # The command behind `mise run live:check <app> [--tier journeys --checkout <dir>]`: signs the one test person of
-# realm.yaml in to the app through the app's own page on the live stack, the way a browser does, and leaves the person
-# disabled; the journeys tier (live_check_journeys.sh) also runs the app's live journeys in the middle. Exit 0 is green,
+# realm.yaml in to the app, at every host of its client's redirect URIs, through the app's own page on the live stack, the
+# way a browser does, and leaves the person disabled; the journeys tier (live_check_journeys.sh) also runs the app's live journeys in the middle. Exit 0 is green,
 # 1 red (a failed sign-in, an unreadable stack, a refusal, or a step of the cleanup that may have left something), 3
 # skipped (the app's Deployment is not Available, or for the journeys tier the load gate's timeout or the app's exit 3),
 # 4 refused (another run holds the lock; nothing was read or written). Output is the app, the result and HTTP codes or
@@ -10,9 +10,9 @@
 #
 # The password is made per run, lives in this process's memory and reaches Keycloak and the sign-in form on stdin only.
 # On every exit the command can trap (success, error, TERM, INT) one EXIT trap signs out at every app whose cookie jar
-# exists, ends the person's Keycloak sessions, deletes its password credentials, disables it and reads each back; a step
-# that fails does not stop the next, and the run names what may remain. A run that was killed untrapped leaves the person
-# enabled: the next run, for any app, finds that first and runs the same cleanup.
+# exists, ends the person's Keycloak sessions, reads a second host's session back, deletes its password credentials,
+# disables it and reads each back; a step that fails does not stop the next, and the run names what may remain. A run
+# that was killed untrapped leaves the person enabled: the next run, for any app, finds that first and runs the same cleanup.
 { set +x; } 2>/dev/null
 set -euo pipefail
 umask 077

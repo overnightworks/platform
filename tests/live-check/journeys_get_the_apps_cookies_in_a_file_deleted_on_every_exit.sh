@@ -2,9 +2,9 @@
 # Drive `mise run live:check <app> --tier journeys --checkout <dir>` against the fakes of tests/keycloak/live_check_fakes.sh
 # (kubectl, curl, probe-run, ps and the app's own mise) and a real temporary git repository as the
 # checkout, for what the live stack cannot arrange: that the app's command gets the origin and a 0600 storage state of
-# the app's own cookies, never a Keycloak cookie or the password, in a minimal environment with no lock descriptor and
+# the app's own cookies at every host of its client, never a Keycloak cookie or the password, in a minimal environment with no lock descriptor and
 # no output of its own in the command's; that on every exit the command can trap the drive's group is stopped before the file is
-# deleted and the handed-over session is signed out and read back with the very cookies handed over; that exit 0, 1 and
+# deleted and the handed-over session is signed out and read back with the very cookies handed over, a second host's after Keycloak's back-channel; that exit 0, 1 and
 # 3 of the app are green, red and skipped and each status of the gate is mapped; that a TERM or INT reaches the gate once;
 # that what a run killed untrapped left is cleaned up by the next run of any app; and that a checkout outside the app's
 # repository, no work tree and one without the task are refused with no write, and are never changed.

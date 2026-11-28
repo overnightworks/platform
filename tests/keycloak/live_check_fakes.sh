@@ -453,7 +453,8 @@ prepare_case() {
       mkdir -m 700 "$runtime/live-check"
       : >"$runtime/live-check/cookies-${2#*:}"
       while read -r host_name host_client host_origin _; do
-        [ "$host_client" = "${2#*:}" ] && { [ "$host_name" = "$host_client" ] || [ "${2%%:*}" = jar ]; } || continue
+        [ "$host_client" = "${2#*:}" ] || continue
+        [ "$host_name" = "$host_client" ] || [ "${2%%:*}" = jar ] || continue
         printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\n' "${host_origin#*//}" "$cookie_value" >>"$runtime/live-check/cookies-${2#*:}"
         touch "$state/session-$host_name"
       done <"$apps_file" ;;

@@ -8,8 +8,9 @@
 # sign-in file is gone, each end with the person signed out, its credentials deleted and the person disabled, read back;
 # that a failing sign-out or credential delete does not stop the steps after it and is named; that an undeclared
 # person, live groups that differ from the file, a missing or unknown app, a held lock and a Deployment that is not
-# Available are refused or skipped with no write; and that what an untrapped earlier run left, a jar of any app
-# included, is cleaned up first.
+# Available are refused or skipped with no write; that a client whose hosts and rows in scripts/live_check_apps.sh disagree is
+# refused before any call; that an app with a second host signs in at both and one with one host prints its line as before;
+# and that what an untrapped earlier run left, a jar of any app included, is cleaned up first.
 # Usage: mise exec -- tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh
 set -euo pipefail
 

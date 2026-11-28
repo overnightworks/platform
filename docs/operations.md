@@ -239,12 +239,19 @@ the remedy: wait for the apply, or remove the membership the file does not decla
 failed sign-ins, enables it with no required action in one write (config-cli's first create adds the realm's default action,
 which this write clears), sets a random hex password through kcadm on stdin and signs in without a browser through the
 app's start route, Keycloak's form (the password on curl's stdin, a URL that carries a code in a curl option file), the
-callback and the account route, which must answer 200. The password lives in the command's memory only: no file,
+callback and the account route, which must answer 200; an app whose client redirects to a second host (the origins of its
+`redirectUris`, at most two, each checked against the rows of `scripts/live_check_apps.sh` before the first write) is then
+signed in at that host too, through Keycloak's single sign-on with the jar's cookies and no second form: the host's start
+route, Keycloak's 302 to the host's own callback, the callback, and the host's own session check, whose row's code proves
+the host's gate accepted the session. The codes and the step of the second host carry its first DNS label
+(`presentator-talk-start`, `-sso`, `-callback`, `-account`). The password lives in the command's memory only: no file,
 argument, environment or output holds it, and no output holds a cookie, a code or a page. (OPS-19)
 
 On every exit it can trap (success, error, TERM, INT) one EXIT trap signs out at every app whose cookie jar exists (the
 app's own sign-out route with its `Origin`, read back by its account route answering 401; skat too, through its own
-`POST /logout`), ends the person's Keycloak sessions, deletes every
+`POST /logout`), ends the person's Keycloak sessions, reads the session check of a second host back as 401 (its session
+ends through the back-channel of that call; a host that does not answer 401 is `step=<label>-sign-out` when no step is set
+and `may remain` names the person's `<label>` session), deletes every
 password credential, disables the person, reads each back, deletes the cookie jar and removes kcadm's sign-in file
 last; each step runs whatever an earlier one did, and signs kcadm in again when its file is gone. A step that fails
 makes the run exit 1 and names what may remain. An exit it cannot trap (SIGKILL, the cap's kill, power loss) leaves the
@@ -255,7 +262,7 @@ which stays until Keycloak's pod restarts, all inside that boundary; the passwor
 when green, 1 when red and 3 when skipped, which is the app's Deployment not being Available, or for the journeys tier
 the load gate's timeout or the app's exit 3 (OPS-25), after the cleanup and with no other write. A run whose lock another run holds reads and writes nothing, prints the result `refused` and exits 4; a red
 result line ends with `step=<step>` while the sign-in was under way (`start`, `login-page`, `sign-in-form`, `callback`,
-`account`, or `sign-out` once it passed), and the names that may remain survive a failed first cleanup. (OPS-20)
+`account`, or `sign-out` once it passed, each at a second host with its label before it), and the names that may remain survive a failed first cleanup. (OPS-20)
 
 A realm apply during a run disables the person, so that run is red and a rerun is green. A rollout of the app during a
 run may end its session, so that run is red too, while presentator's session lives in its
@@ -321,12 +328,12 @@ with `step=checkout`, exit 1 and no write, a directory that is not the top of a 
 table's `app_repository`, and one whose mise, under the drive's environment, lists no task `live:journeys`; an unknown
 tier, a checkout with the sign-in tier and the journeys tier without one print the usage. The sign-in, the drive and the
 trapped cleanup are the live check's drive under probe-run, since nothing is built or installed: the command calls itself
-once as `probe-run -k 380 1450 scripts/live_check.sh <app> journeys <checkout> inside-gate`, so probe-run's own load wait
-is the only wait and comes before the lock, the heal and the first write; K is the cleanup's 380 seconds (15 calls of
+once as `probe-run -k 400 1430 scripts/live_check.sh <app> journeys <checkout> inside-gate`, so probe-run's own load wait
+is the only wait and comes before the lock, the heal and the first write; K is the cleanup's 400 seconds (16 calls of
 20 seconds, two listings of the drive's processes of 20 seconds and the drive's stop of 40), CAP is 1830 − K. The fourth
 argument is an aid for cooperative callers. Inside, after the lock, the heal deletes a leftover `storage-state-<app>.json`
 and signs out a jar whose marker `handed-over-<app>` remains as below; then comes OPS-19's sign-in. The jar is rewritten to the
-cookies of the app's host, so no Keycloak cookie stands in a file of the run during the drive, and the same cookies are
+cookies of the app's hosts, so no Keycloak cookie stands in a file of the run during the drive, and the same cookies are
 written as Playwright's storage state, 0600 in the 0700 `$XDG_RUNTIME_DIR/live-check`, with the marker beside the jar; a
 jar line the conversion cannot read is red with `step=storage-state`. The app's task runs as `mise -C <checkout> run
 live:journeys --origin <origin> --storage-state <file>` in a session of its own (`setsid`), whose process group is the
@@ -339,9 +346,10 @@ account, as for OPS-18. The storage-state file holds only the app's own cookies 
 signs out; the same boundary as the password's holds it. On every exit it can trap, the cleanup sends the drive's group
 a TERM and, after 30 seconds, a KILL, and reads back that no process of it lives (a listing it cannot read, or a process
 that outlives the KILL, is a process that may remain), signs out at the app with the jar as it is (a jar with its marker is only read, never rewritten) and
-reads the account route with the very cookies handed over, which must answer 401, and then deletes the file whatever the
+reads the account route with the very cookies handed over, which must answer 401, ends the person's Keycloak sessions,
+reads a second host's session check with the same cookies, which must answer 401, and then deletes the file whatever the
 sign-out answered. That read-back proves the end of the session handed over; a session the app rotated during the journey
-ends through Keycloak's back-channel sign-out, which nothing reads back. An app that clears the cookie and keeps its
+ends through Keycloak's back-channel sign-out, which nothing reads back but the session check of a second host. An app that clears the cookie and keeps its
 session answers 200: the run is red with `step=sign-out` and `may remain` names the person's `<app>` session. An exit it
 cannot trap leaves the file, the jar and the marker, which the next run of any app deletes and signs out; every process
 of the drive, even one that left the group, ends with the run's namespace, which probe-run ends with its command. The app's exit 0 is green, 3 is skipped (exit 3) and 1 or any other is red with `step=journeys`, the code on the
