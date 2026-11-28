@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Drive `mise run litellm:keys` and `mise run litellm:reset-agent` against a fake kubectl, kcadm and curl, for what a
-# cluster cannot arrange cheaply: --plan lists, for each member of the realm group /agents, a budget named by the agent's
-# client id with the table's agent_budget and period and the link of its customer row, and writes nothing; a run makes the
-# budget with its amount only when none exists, so an amount set in LiteLLM's page stays and only a wrong period is
-# corrected; it links the customer row, found under the fingerprint agent-runtime makes of the issuer and the service
-# account's id, by /customer/new or by /customer/update of budget_id alone, so spend and alias stay; a second run writes
-# nothing; a table without a number agent_budget is refused before any write; the reset task sends one POST /budget/update
-# holding budget_id and budget_reset_at and nothing else, prints the agent's spend before and after, waits at least 30
-# seconds between reads for at most 12 minutes in all, leaves another agent's row as it was, and ends 1 without a write
-# for a name that is no member of /agents or an agent whose budget or link is missing, and ends 1 naming what it wrote
-# when the reset job does not run.
+# cluster cannot arrange cheaply: --plan lists, for each member of the realm group /agents, a budget named by the
+# agent's client id with the table's agent_budget and period and the link of its customer row, and writes nothing; a run
+# makes the budget with its amount only when none exists, so an amount set in LiteLLM's page stays and only a wrong
+# period is corrected; it links the customer row, found under the fingerprint agent-runtime makes of the issuer and the
+# service account's id, by /customer/new or by /customer/update of budget_id alone, so spend and alias stay; a second
+# run writes nothing; a table without a number agent_budget is refused before any write; the reset task sends one POST
+# /budget/update holding budget_id and budget_reset_at and nothing else, prints the agent's spend before and after,
+# which is above 0 when a call came between the job and the read, waits at least 30 seconds between reads for at most 12
+# minutes in all, leaves another agent's row as it was, and ends 1 without a write for a name that is no member of
+# /agents or an agent whose budget or link is missing, and ends 1 naming what it wrote when the reset job does not run.
 # Usage: mise exec -- tests/litellm/agent_budgets_follow_the_group_keep_spend_and_reset_by_budget.sh
 # Proves docs/operations.md OPS-26.
 set -euo pipefail
@@ -220,6 +220,16 @@ grep -q "$next_reset" <<<"$output" || fail "reset: the output does not name the 
 [ "$(wc -l <"$FAKE_STATE/sleeps")" -gt 0 ] && ! awk '$1 < 30 { bad = 1 } END { exit !bad }' "$FAKE_STATE/sleeps" ||
   fail "reset: it read again after less than 30 seconds: $(tr '\n' ' ' <"$FAKE_STATE/sleeps")"
 echo "the reset task sends budget_id and budget_reset_at alone, prints the spend before and after and leaves another agent's row as it was"
+
+# An agent answered again between the job and the read has spend above 0; the moved reset still shows the job ran, so the
+# task ends 0 and prints the spend it read.
+seed called-after-job
+put_budget agent-leonardo "$agent_budget" "$period"
+put_customer 0 31.5 agent-leonardo
+FAKE_SPEND_AFTER_JOB=2 run_task 0 litellm:reset-agent agent-leonardo
+grep -q "agent-leonardo spend 31.5 -> 2; the budget resets next at $next_reset\$" <<<"$output" ||
+  fail "called after the job: the task does not report the spend it read once the reset moved: $output"
+echo "a call between the job and the read does not fail the task, which prints the spend it read once the reset moved"
 
 # A job that never runs ends the task after 12 minutes of waits, naming the write it sent.
 seed no-job

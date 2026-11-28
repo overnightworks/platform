@@ -611,7 +611,8 @@ reset_poll_seconds=30 reset_polls=24
 
 # reset_agent_command <agent>: asks LiteLLM to reset the agent's own budget now, by its reset time alone, so that the job
 # zeroes the spend of the customer rows on it and moves the budget's next reset to the first of the next month; reads the
-# row until the spend is 0 and the budget's reset has moved past the instant it was asked for.
+# row until the budget's reset has moved past the instant it was asked for, which shows the job ran, and prints the spend
+# read then: an agent answered again since the job has spend above 0, which is no failure.
 reset_agent_command() {
   local agent="${1-}" index position=-1 sent spend_before spend reset_at
   username="$agent"
@@ -641,12 +642,12 @@ reset_agent_command() {
     spend="$(yq '.spend' <<<"$customer_row")"
     reset_at="$(yq '.budget_reset_at' <<<"$found")"
     [[ $spend =~ ^[0-9.e+-]+$ && $reset_at =~ ^[0-9]{4}- ]] || continue
-    if awk -v spend="$spend" 'BEGIN { exit !(spend + 0 == 0) }' && [ "$(date -u -d "$reset_at" +%s)" -gt "$(date -u -d "$sent" +%s)" ]; then
-      echo "litellm:reset-agent: $agent spend $spend_before -> 0; the budget resets next at $reset_at"
+    if [ "$(date -u -d "$reset_at" +%s)" -gt "$(date -u -d "$sent" +%s)" ]; then
+      echo "litellm:reset-agent: $agent spend $spend_before -> $spend; the budget resets next at $reset_at"
       return 0
     fi
   done
-  fail "the spend of $agent did not read 0 within $((reset_polls * reset_poll_seconds / 60)) minutes; LiteLLM's reset job may still run"
+  fail "the reset of $agent did not move within $((reset_polls * reset_poll_seconds / 60)) minutes; LiteLLM's reset job may still run"
 }
 
 # scripts/litellm_cache_probe.sh sources this file for the connection and the requests, and runs none of the commands.
