@@ -2,8 +2,7 @@
 
 ## Commands
 
-`mise tasks` lists every task; all need the locked tools: `scripts/bootstrap_pc.sh --only tools`, which needs git,
-curl and sha256sum.
+`mise tasks` lists every task; all need the locked tools: `scripts/bootstrap_pc.sh --only tools`.
 
 - `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `mise run bootstrap:hook`.
 - `mise run github:test` and `cloudflare:test`: check `src/opentofu`'s roots; tools only.
@@ -34,8 +33,7 @@ curl and sha256sum.
 
 ## Owners
 
-- A GitHub setting `src/opentofu/github` holds changes only through that root and the command, never by hand.
-  The command is `scripts/apply_opentofu.sh github`.
+- A GitHub setting `src/opentofu/github` holds changes only through that root and `scripts/apply_opentofu.sh github`, never by hand.
 - `infrastructure/admission/image-vendors.yaml` is the one vendor list, which `images` and the admission layer read;
   platform's head owns it. An entry changes only when a vendor is added or removed, with its first or last ref, in a
   pull request; its review checks the vendor's page and that the repository is no app of ours.
@@ -47,7 +45,7 @@ curl and sha256sum.
 
 - `docs/ARCHITECTURE.md`: read before changing a layer, a boundary or who reaches what.
 - `docs/app.md`: read when an app moves onto the platform or changes how it runs.
-- `docs/people.md`: read when an app answers or calls the people routes.
+- `docs/people.md`: read when an app answers the people routes.
 - `docs/personal-data.md`: read when a change touches a log, a store, a backup or what LiteLLM or speech admits.
 - `docs/operations.md`: read when a change touches an alert, a check, a page's reach, the PC's disk or the AI budgets.
 - `docs/github-settings.md`: read before changing `src/opentofu/github`.

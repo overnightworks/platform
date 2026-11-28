@@ -74,7 +74,8 @@ Rules:
 - **Leftovers.** When the erasure leaves something behind, it answers `500` with the same body and one more key,
   `leftover`: a list of `{kind, count, path}`, where `path` is relative to the app's data volume. A path may contain the
   subject's internal id, never a name, an email or file content. A complete erasure has no `leftover` key and answers
-  `200`. A failure that leaves nothing nameable answers a plain `500`, and a repeat finishes the erasure.
+  `200`. Where nothing nameable is left (an object store that did not delete a run), `leftover` is `[]`; a failed step
+  that builds no body answers a plain `500`. A repeat finishes the erasure.
 - **Files before rows.** Delete the files before the rows that locate them, or keep them findable through a
   per-person directory, so an interrupted run can be repeated and still finds everything.
 - **Running work.** The erasure first stops new work for the person from starting and cancels queued and retrying work
