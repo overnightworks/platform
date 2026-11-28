@@ -1,5 +1,5 @@
 claim_id = "188324c9c17d43fe86806cc2a3305392"
-agent = "Claude 9e754c99-087b-4316-b223-5569180a8ee3"
+agent = "Claude 0f6bba5f-8cef-48bf-84b7-7c7f07017d6b"
 role = "builder"
 base = "d0471dd2a903e5ccbefc3a8d016d8a8687fee300"
 branch = "claude/issue-902-an-agent-s-account-is-not-stopped-by-the"
