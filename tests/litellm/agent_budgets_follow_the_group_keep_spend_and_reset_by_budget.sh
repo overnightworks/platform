@@ -11,6 +11,7 @@
 # for a name that is no member of /agents or an agent whose budget or link is missing, and ends 1 naming what it wrote
 # when the reset job does not run.
 # Usage: mise exec -- tests/litellm/agent_budgets_follow_the_group_keep_spend_and_reset_by_budget.sh
+# Proves docs/operations.md OPS-26.
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

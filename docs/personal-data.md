@@ -60,8 +60,8 @@ The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html
 The CronJob `litellm-expire` runs at 04:00 UTC with `Forbid`, `backoffLimit` 0 and deletes in one statement,
 `expire.sql` (a ConfigMap), the daily person, tool and label rows dated more than 90 days before the database's UTC day,
 the tool rows last used before the moment 90 days before now, or created before it when never used, and the customer
-rows without a budget, without spend and without a daily row inside the period; the period is no setting, as the privacy
-text states it. (PD-7)
+rows without a budget, without spend and without a daily row inside the period (a row on a budget of its own, an admin's
+or an agent's, stays); the period is no setting, as the privacy text states it. (PD-7)
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
 ## The speech service

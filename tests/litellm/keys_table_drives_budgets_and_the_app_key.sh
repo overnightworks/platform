@@ -17,7 +17,7 @@
 # amount and its row, and the budget's next reset is the first of the next month.
 # The Kustomizations litellm and platform-secrets are suspended meanwhile, so that neither restores the table or the
 # Secret hopin, and resumed on every exit.
-# Proves docs/operations.md OPS-13, OPS-14, OPS-16.
+# Proves docs/operations.md OPS-13, OPS-14, OPS-16, OPS-26.
 set -euo pipefail
 # No value of this cell reaches a trace.
 { set +x; } 2>/dev/null
