@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154,SC2034 # app, origin, checkout, cookie_jar, lock_directory, lock_descriptor, call_seconds, codes and fail belong to live_check.sh, which reads skipped and sign_in_step.
+# shellcheck disable=SC2154,SC2034 # app, origin, second_origin, checkout, cookie_jar, lock_directory, lock_descriptor, call_seconds, codes and fail belong to live_check.sh, which reads skipped and sign_in_step.
 # Sourced by live_check.sh: the journeys tier of `mise run live:check <app> --tier journeys --checkout <dir>`. The command
 # calls probe-run once for the whole run (its one load wait comes before the lock and the first write; the sign-in, the
 # drive and the trapped cleanup run inside its cap), signs the test person in as the sign-in tier does, hands the app's
@@ -14,11 +14,11 @@ journey_environment=(HOME="${HOME:?}" PATH=/usr/bin:/bin LANG="${LANG:-C.UTF-8}"
 # drive_kill_seconds.
 drive_stop_seconds=30
 drive_kill_seconds=10
-# What one pass of the cleanup spends: its calls of call_seconds (15 at most: kcadm's file lost, one credential), the
-# last listing of each of the two waits of the drive's stop, which starts when the wait's seconds have passed, and those
+# What one pass of the cleanup spends: its calls of call_seconds (16 at most: kcadm's file lost, one credential, the
+# read-back of a second host), the last listing of each of the two waits of the drive's stop, which starts when the wait's seconds have passed, and those
 # seconds. Every tier runs it, so mise.toml's timeout -k for the sign-in tier and the nightly unit's stop delay follow
 # cleanup_seconds.
-cleanup_calls=15
+cleanup_calls=16
 drive_reads=2
 cleanup_seconds=$(((cleanup_calls + drive_reads) * call_seconds + drive_stop_seconds + drive_kill_seconds))
 # probe-run bounds a run by CAP + K (its own rule). K is the cleanup's seconds; CAP is what remains.
@@ -160,10 +160,10 @@ run_the_gate() {
 }
 
 # ------------------------------------------------------------------------------------------------- inside the gate
-# keep_the_cookies_of_host <host>: the jar keeps the lines of that host, so that no Keycloak cookie stands in it during the
-# drive; the cleanup needs none, since it signs out at the app.
-keep_the_cookies_of_host() {
-  awk -F'\t' -v host="$1" '{ domain = $1; sub(/^#HttpOnly_/, "", domain); sub(/^\./, "", domain) } domain == host' \
+# keep_the_cookies_of_hosts <host>...: the jar keeps the lines of those hosts, so that no Keycloak cookie stands in it during
+# the drive; the cleanup needs none, since it signs out at the app.
+keep_the_cookies_of_hosts() {
+  awk -F'\t' -v hosts=" $* " '{ domain = $1; sub(/^#HttpOnly_/, "", domain); sub(/^\./, "", domain) } index(hosts, " " domain " ")' \
     "$cookie_jar" >"$cookie_jar.rewritten"
   mv -- "$cookie_jar.rewritten" "$cookie_jar"
 }
@@ -186,13 +186,17 @@ cookies_as_storage_state() {
     END { if (unreadable) exit 1; print "], \"origins\": []}" }
   '
 }
-# hand_over_the_cookies: the storage state, 0600, then the marker.
+# hand_over_the_cookies: the storage state of the cookies of every host of the app, 0600, then the marker.
 hand_over_the_cookies() {
-  local host="${origin#*://}" state_file
+  local state_file host hosts=()
   state_file="$(storage_state_of "$app")"
   sign_in_step=storage-state
-  host="${host%%/*}"
-  keep_the_cookies_of_host "${host%%:*}"
+  for host in "$origin" ${second_origin:+"$second_origin"}; do
+    host="${host#*://}"
+    host="${host%%/*}"
+    hosts+=("${host%%:*}")
+  done
+  keep_the_cookies_of_hosts "${hosts[@]}"
   cookies_as_storage_state <"$cookie_jar" >"$state_file" 2>/dev/null || fail "the app's cookies cannot be written as a storage state"
   [ "$(stat -c %a -- "$state_file")" = 600 ] || fail "the storage state is not readable by its owner only"
   : >"$(handed_over_of "$app")"

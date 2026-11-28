@@ -2,9 +2,9 @@
 # Drive `mise run live:check <app> --tier journeys --checkout <dir>` against the fakes of tests/keycloak/live_check_fakes.sh
 # (kubectl, curl, probe-run, ps and the app's own mise) and a real temporary git repository as the
 # checkout, for what the live stack cannot arrange: that the app's command gets the origin and a 0600 storage state of
-# the app's own cookies, never a Keycloak cookie or the password, in a minimal environment with no lock descriptor and
+# the app's own cookies at every host of its client, never a Keycloak cookie or the password, in a minimal environment with no lock descriptor and
 # no output of its own in the command's; that on every exit the command can trap the drive's group is stopped before the file is
-# deleted and the handed-over session is signed out and read back with the very cookies handed over; that exit 0, 1 and
+# deleted and the handed-over session is signed out and read back with the very cookies handed over, a second host's after Keycloak's back-channel; that exit 0, 1 and
 # 3 of the app are green, red and skipped and each status of the gate is mapped; that a TERM or INT reaches the gate once;
 # that what a run killed untrapped left is cleaned up by the next run of any app; and that a checkout outside the app's
 # repository, no work tree and one without the task are refused with no write, and are never changed.
@@ -86,7 +86,7 @@ expect_result green 0 green
 kept_secret green
 left_clean green
 checkout_unchanged green
-origin="$(awk -v wanted="$checked_app" '$1 == wanted { print $2 }' "$apps_file")"
+origin="$(awk -v wanted="$checked_app" '$1 == wanted { print $3 }' "$apps_file")"
 host="$(app_host "$checked_app")"
 [ "$(record_line origin)" = "$origin" ] || refuse "green: the drive got origin '$(record_line origin)', not $origin"
 [ "$(record_line checkout)" = "$(realpath "$checkout")" ] || refuse "green: the drive ran in another checkout"
@@ -151,6 +151,110 @@ no_event 'drive: started' || refuse "unreadable-jar: the drive ran"
 kept_secret unreadable-jar
 left_clean unreadable-jar
 echo "a jar line the conversion cannot read is red before the drive, with no cookie in the output"
+
+# ------------------------------------------------------------------------------------------- an app with a second host
+# presentator's client redirects to a second host, whose session check is read back after Keycloak's back-channel ends it.
+checked_app=presentator
+second_label=presentator-talk
+lobby_host="$(app_host presentator)"
+talk_host="$(app_host "$second_label")"
+talk_read_back="curl: second-host account keycloak=ended file=present"
+both_read_backs="sign-out=200 account-after=401 $second_label-account-after=401"
+cookies_of() { printf 'session,%s,/,-1,true,true,Lax theme,%s,/,4102444800,false,false,Lax' "$1" "$1"; }
+
+journeys_run two-hosts exit:0
+expect_result two-hosts 0 green
+kept_secret two-hosts
+left_clean two-hosts
+checkout_unchanged two-hosts
+[ "$(record_line origin)" = "https://$lobby_host" ] || refuse "two-hosts: the drive got origin '$(record_line origin)', not the lobby's"
+[ "$(record_line cookies)" = "$(cookies_of "$lobby_host") $(cookies_of "$talk_host")" ] || refuse "two-hosts: the storage state holds '$(record_line cookies)'"
+[ "$(record_line jar)" = "#HttpOnly_$lobby_host $lobby_host #HttpOnly_$talk_host $talk_host" ] || refuse "two-hosts: the jar holds '$(record_line jar)' during the drive"
+[ "$(grep -c 'curl: sign-in form' "$state/log")" = 1 ] || refuse "two-hosts: the form was not posted exactly once"
+grep -q "account=200 $second_label-start=303 $second_label-sso=302 $second_label-callback=303 $second_label-account=404 journeys=0 $both_read_backs" "$output_file" ||
+  refuse "two-hosts: the result line holds not both hosts' codes"
+in_order two-hosts 'drive: started' 'drive: stopped file=present' 'curl: logout' 'keycloak-logout' "$talk_read_back"
+echo "two hosts: the drive gets the lobby's origin and one file of both hosts' cookies and no Keycloak cookie after one password post, and the talk session is read back after Keycloak's logout and before the file is deleted"
+
+# red_at_second_host <case> <step> <environment assignment>...: red at that step before the drive, with everything cleaned up.
+red_at_second_host() {
+  local name="$1" step="$2"
+  shift 2
+  journeys_run "$name" exit:0 "$@"
+  expect_result "$name" 1 red
+  grep -qE "^live:check: presentator red .* step=$step\$" "$output_file" || refuse "$name: the result line names not the step $step"
+  no_event 'drive: started' || refuse "$name: the drive ran"
+  kept_secret "$name"
+  left_clean "$name"
+}
+red_at_second_host talk-start-fails "$second_label-start" FAKE_SECOND_HOST=start-502
+red_at_second_host talk-start-transport "$second_label-start" FAKE_SECOND_HOST=transport-fails
+red_at_second_host talk-asks-for-a-form "$second_label-sso" FAKE_SECOND_HOST=login-page
+[ "$(grep -c 'curl: sign-in form' "$state/log")" = 1 ] || refuse "talk-asks-for-a-form: a second form was posted"
+red_at_second_host talk-foreign-callback "$second_label-sso" FAKE_SECOND_HOST=foreign-callback
+red_at_second_host talk-refused-session "$second_label-account" FAKE_SECOND_HOST=refused-session
+red_at_second_host talk-answers-200 "$second_label-account" FAKE_SECOND_HOST_CODE=200
+red_at_second_host talk-answers-503 "$second_label-account" FAKE_SECOND_HOST_CODE=503
+red_at_second_host lobby-form-refused sign-in-form FAKE_SIGNIN=refused
+no_event 'second-host start' || refuse "lobby-form-refused: the second host was started"
+red_at_second_host talk-unreadable-jar storage-state FAKE_JAR_GARBAGE=second-host
+echo "a second host that fails to start, asks for a form, returns to another callback, refuses its session or answers another code is red at its own step before the drive, with no second form post and the person disabled; a refused first host never reaches it"
+
+journeys_run backchannel-fails exit:0 FAKE_BACKCHANNEL=fails
+[ "$status" = 1 ] || refuse "backchannel-fails: exit $status, not 1"
+grep -qE "^live:check: presentator red .*$second_label-account-after=404.* step=$second_label-sign-out\$" "$output_file" ||
+  refuse "backchannel-fails: the result line holds not the talk read-back and its step"
+grep -q "may remain: .*the person's $second_label session" "$output_file" || refuse "backchannel-fails: the output names no talk session"
+kept_secret backchannel-fails
+[ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "backchannel-fails: the person is enabled or holds a credential"
+! compgen -G "$runtime/live-check/[chs]*" >/dev/null || refuse "backchannel-fails: a file of the run remains"
+echo "a back-channel that leaves the talk session standing is red with the talk read-back's code and step, names the talk session and still deletes the files and disables the person"
+
+journeys_run lobby-keeps-session exit:0 FAKE_LOGOUT_KEEPS_SESSION=true
+grep -qE "^live:check: presentator red .* step=sign-out\$" "$output_file" || refuse "lobby-keeps-session: the result line names not the step sign-out"
+grep -q "$second_label-account-after=401" "$output_file" || refuse "lobby-keeps-session: the talk read-back did not run"
+kept_secret lobby-keeps-session
+echo "a lobby that keeps its session after the sign-out is red at sign-out, and the talk read-back still runs"
+
+declare -A drive_ends=([exit:1]="1 red journeys=1" [exit:3]="3 skipped journeys=3" [signal:TERM:outer]="1 red")
+for mode in exit:1 exit:3 signal:TERM:outer; do
+  read -r expected_status expected_result _ <<<"${drive_ends[$mode]}"
+  case_name="two-hosts-drive-${mode//:/-}"
+  journeys_run "$case_name" "$mode"
+  expect_result "$case_name" "$expected_status" "$expected_result"
+  grep -q "$both_read_backs" "$output_file" || refuse "$case_name: a host was not read back"
+  stopped_before_deleting "$case_name"
+  kept_secret "$case_name"
+  left_clean "$case_name"
+done
+[ "$(grep -c '^probe-run: term' "$state/log")" = 1 ] || refuse "two-hosts-drive-signal-TERM-outer: the gate did not get the signal once"
+echo "the drive's exit 1, 3 and a TERM end with both hosts read back and the file deleted after them"
+
+journeys_run two-hosts-killed signal:KILL:inner
+expect_result two-hosts-killed 1 red
+checked_app=skat
+run_command two-hosts-killed
+expect_result two-hosts-killed 0 green
+grep -q "presentator-sign-out=200 presentator-account-after=401 presentator-$second_label-account-after=401" "$output_file" || refuse "two-hosts-killed: the heal did not read both hosts back"
+kept_secret two-hosts-killed
+left_clean two-hosts-killed
+prepare_case two-hosts-killed-between jar-lobby:presentator
+run_command two-hosts-killed-between
+expect_result two-hosts-killed-between 0 green
+grep -q "presentator-sign-out=200 presentator-account-after=401 presentator-$second_label-account-after=401" "$output_file" || refuse "two-hosts-killed-between: the heal did not read the talk host back"
+left_clean two-hosts-killed-between
+checked_app=presentator
+journeys_run two-hosts-killed-rerun signal:KILL:inner
+expect_result two-hosts-killed-rerun 1 red
+run_command two-hosts-killed-rerun
+expect_result two-hosts-killed-rerun 0 green
+grep -q "presentator-presentator-talk-account-after=401" "$output_file" || refuse "two-hosts-killed-rerun: the heal did not prefix the talk read-back"
+repeated_keys="$(sed -n 's/^live:check: presentator green (\(.*\))$/\1/p' "$output_file" | tr ' ' '\n' | sed 's/=.*//' | sort | uniq -d)"
+[ -z "$repeated_keys" ] || refuse "two-hosts-killed-rerun: the result line holds $repeated_keys twice"
+kept_secret two-hosts-killed-rerun
+left_clean two-hosts-killed-rerun
+echo "a run killed during the drive, or between the two sign-ins, is healed by the next run with both hosts read back, also when the next run is the app itself"
+checked_app=hopin
 
 # ---------------------------------------------------------------------------------------------------------- signals
 for signal in TERM INT; do

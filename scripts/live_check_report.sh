@@ -131,15 +131,18 @@ push_result() {
 # --------------------------------------------------------------------------------------------------------- the item
 # item_body <app>: the date, the result line, the step, whose side the cause is on and the command to reproduce. A name
 # that may remain makes the cause platform's, except the person's session at the app itself, which a failed start or
-# sign-out leaves by its own nature.
+# sign-out leaves by its own nature. A step at the app's second host sits on the app's side like the same step at the first,
+# once its label is taken off.
 item_body() {
-  local app="$1" step="before the sign-in started" cause="the cause sits at platform; the app's head forwards it with one hop" others
+  local app="$1" step="before the sign-in started" cause="the cause sits at platform; the app's head forwards it with one hop" others side_step second_label
   others="${may_remain#may remain: }"
   others="${others%run again to clean up}"
   others="${others//the person\'s $app session; /}"
   if [[ "$result_line" =~ \ step=([a-z-]+)$ ]]; then
     step="${BASH_REMATCH[1]}"
-    case "$step" in
+    side_step="$step"
+    for second_label in $(second_host_labels "$app"); do side_step="${side_step#"$second_label-"}"; done
+    case "$side_step" in
       start | callback | account | sign-out) [ -n "$others" ] || cause="the step is the app's own" ;;
     esac
   fi

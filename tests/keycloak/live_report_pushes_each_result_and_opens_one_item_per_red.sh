@@ -4,8 +4,8 @@
 # suspend), curl (which records each push and checks the token it reads on stdin) and gh (which keeps the open items
 # per app repository and searches them by title), for what the live stack cannot arrange: that a green pushes
 # success=true once and opens no item; that a red then green pushes true once and opens none; that a red twice pushes
-# false with the codes and opens one item at the app, naming the step and whose side the cause is on, unless one is
-# open; that a skipped twice pushes nothing; that the command's lock (exit 4) is waited for and never pushed red; that
+# false with the codes and opens one item at the app, naming the step (a step at presentator's second host included,
+# which sits on the app's side) and whose side the cause is on, unless one is open; that a skipped twice pushes nothing; that the command's lock (exit 4) is waited for and never pushed red; that
 # the report's own lock serializes with a bound; that an offline platform pushes and opens nothing, also when it goes
 # offline between the steps; that a failed push or item does not hide the other and fails the run; that `nightly` waits for
 # the Deployment keycloak to be Available up to its bound, runs the sign-in for every app as `sign-in` does and does
@@ -200,6 +200,8 @@ red_attempt() { echo "1|live:check: $1 red (start=303 login-page=500) step=${2:-
 # sign-out leaves, and another name.
 own_session_remains() { echo "live:check: may remain: the person's $1 session; run again to clean up"; }
 other_name_remains() { echo "live:check: may remain: the person's $1 session; the person's Keycloak sessions; run again to clean up"; }
+# The talk host's session, which presentator's back-channel is to end: another name than the app's own session.
+second_host_session_remains() { echo "live:check: may remain: the person's $1-talk session; run again to clean up"; }
 skipped_attempt() { echo "3|live:check: $1 skipped|live:check: the Deployment $1 is not Available"; }
 # report_command <argument>...: the report in the cell's environment, in the launcher's session when one is set.
 report_command() {
@@ -261,7 +263,9 @@ echo "a red that is green on the rerun 10 minutes later pushes true once and ope
 # the item's body holds only these lines, and the output never repeats them
 body_lines='^(Date: [0-9]{4}-[0-9]{2}-[0-9]{2}|Result: live:check: .*|Step: .*|Cause: .*|Reproduce: mise run live:check [a-z]+)$'
 for case_step in "hopin login-page platform none" "skat start app own_session_remains" "presentator callback app none" \
-  "songmaker sign-out app own_session_remains" "hopin account platform other_name_remains" "hopin sign-in-form platform none" "hopin none platform none"; do
+  "songmaker sign-out app own_session_remains" "hopin account platform other_name_remains" "hopin sign-in-form platform none" "hopin none platform none" \
+  "presentator presentator-talk-account app none" "presentator presentator-talk-sso platform none" \
+  "presentator presentator-talk-sign-out platform second_host_session_remains"; do
   read -r red_app red_step verdict remains <<<"$case_step"
   case_name="red-twice-$red_app-$red_step"
   prepare_case "$case_name"
