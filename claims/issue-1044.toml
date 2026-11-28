@@ -1,0 +1,7 @@
+claim_id = "f9a24340bb654674b8c75a91f0cf6685"
+agent = "Claude 9e754c99-087b-4316-b223-5569180a8ee3"
+role = "builder"
+base = "d0471dd2a903e5ccbefc3a8d016d8a8687fee300"
+branch = "claude/issue-1044-the-cloudflare-token-holds-only-the-righ"
+scope = ["docs/cloudflare-zone.md"]
+opened_commit = "8438cbb663c615821fc7e67b636b3b3232094f87"
