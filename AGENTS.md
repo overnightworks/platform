@@ -47,6 +47,7 @@ curl and sha256sum.
 
 - `docs/ARCHITECTURE.md`: read before changing a layer, a boundary or who reaches what.
 - `docs/app.md`: read when an app moves onto the platform or changes how it runs.
+- `docs/people.md`: read when an app answers or calls the people routes.
 - `docs/personal-data.md`: read when a change touches a log, a store, a backup or what LiteLLM or speech admits.
 - `docs/operations.md`: read when a change touches an alert, a check, a page's reach, the PC's disk or the AI budgets.
 - `docs/github-settings.md`: read before changing `src/opentofu/github`.
