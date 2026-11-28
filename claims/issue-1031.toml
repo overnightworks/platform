@@ -1,0 +1,8 @@
+claim_id = "1de13f42843a44b1b6f7d0fe4c3cb6fb"
+agent = "Claude 9e754c99-087b-4316-b223-5569180a8ee3"
+role = "builder"
+base = "dc4d43229eede563783d966f3fa72e0f6e716b75"
+branch = "claude/issue-1031-live-check-s-journeys-get-the-cookies-of"
+scope = [".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "docs/app.md", "docs/operations.md", "mise.toml", "scripts/live_check.sh", "scripts/live_check_apps.sh", "scripts/live_check_journeys.sh", "scripts/live_check_report.sh", "tests/keycloak/live_check_fakes.sh", "tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh", "tests/keycloak/live_report_pushes_each_result_and_opens_one_item_per_red.sh", "tests/live-check/journeys_get_the_apps_cookies_in_a_file_deleted_on_every_exit.sh", "tests/live-check/nightly_timer_parses_in_utc_and_its_start_limit_stays_below_its_period.sh"]
+opened_commit = "aca0519a3c4927eca56a010dbcbfc5b8c10cf0d4"
+whole_reason = "The sign-in per host, the cookie hand-over, the read-back, their shared fakes and cells and the docs that state the one-host contract change together."
