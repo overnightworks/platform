@@ -620,7 +620,7 @@ reset_poll_seconds=30 reset_polls=24
 # row until the budget's reset has moved past the instant it was asked for, which shows the job ran, and prints the spend
 # read then: an agent answered again since the job has spend above 0, which is no failure.
 reset_agent_command() {
-  local agent="${1-}" index position=-1 sent spend_before spend reset_at
+  local agent="${1-}" index position=-1 sent spend_before spend reset_at read_again=1
   username="$agent"
   [ "$#" = 1 ] && [ -n "$agent" ] || fail "usage: scripts/litellm_keys.sh reset-agent <agent>"
   connect
@@ -643,12 +643,17 @@ reset_agent_command() {
   ask "writing the reset of budget $agent" /budget/update "{\"budget_id\":\"$agent\",\"budget_reset_at\":\"$sent\"}" discard
   for _ in $(seq "$reset_polls"); do
     sleep "$reset_poll_seconds"
-    read_customer
     read_budget "$agent"
+    read_customer
     spend="$(yq '.spend' <<<"$customer_row")"
     reset_at="$(yq '.budget_reset_at' <<<"$found")"
     [[ $spend =~ ^[0-9.e+-]+$ && $reset_at =~ ^[0-9]{4}- ]] || continue
     if [ "$(date -u -d "$reset_at" +%s)" -gt "$(date -u -d "$sent" +%s)" ]; then
+      # the job may have run between the two reads: a spend not below the one before is read once more
+      if [ "$read_again" = 1 ] && awk -v spend="$spend" -v before="$spend_before" 'BEGIN { exit !(before > 0 && spend >= before) }'; then
+        read_again=0
+        continue
+      fi
       echo "litellm:reset-agent: $agent spend $spend_before -> $spend; the budget resets next at $reset_at"
       return 0
     fi
