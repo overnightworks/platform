@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# In k3d: the table in the ConfigMap litellm-keys drives LiteLLM's person budget and the app keys through
-# `mise run litellm:keys` and `mise run litellm:key`: --plan lists the differences, exits 2 and changes no row; a row
+# In k3d: the table in the ConfigMap litellm-keys drives LiteLLM's person budget, one budget per member of the realm
+# group /agents and the app keys through `mise run litellm:keys` and `mise run litellm:key`: --plan lists the differences, exits 2 and changes no row; a row
 # without a key is named and the run ends 1; the numbers reach a key the command did not make and a second run changes
 # nothing, caching included: a key whose row leaves `prompt_caching` out has LiteLLM's prompt caching on, a row with
 # `prompt_caching: false` turns it off and a change back on again, each changing that field alone; a changed budget
 # changes only that field and keeps the period's reset; the person budget takes its declared
-# number under the id LiteLLM's configuration names; litellm:key registers the value of the app's Secret so that it
+# number under the id LiteLLM's configuration names; each agent has a budget named by its client id with the table's
+# agent_budget and period, and its customer row on it; litellm:key registers the value of the app's Secret so that it
 # passes the front, a second run reports unchanged, and a changed value, one without sk-, a missing key and an app
 # outside the table are refused and change no row; with --replace a changed value replaces the old one, which the front
 # then refuses while it admits the new one, with the table's budget, and a second run reports unchanged; no output holds
 # a value, the master key or the value's sha256. The rows carry the models LiteLLM lists and the routes the front's
 # rules name, read from their owners.
+# Last, `mise run litellm:reset-agent`: an agent whose spend is past its own budget is refused by LiteLLM, is answered
+# once the task and LiteLLM's reset job have run, another agent's spend and reset stay, the agent's budget keeps its
+# amount and its row, and the budget's next reset is the first of the next month.
 # The Kustomizations litellm and platform-secrets are suspended meanwhile, so that neither restores the table or the
 # Secret hopin, and resumed on every exit.
 # Proves docs/operations.md OPS-13, OPS-14, OPS-16.
@@ -19,11 +23,13 @@ set -euo pipefail
 { set +x; } 2>/dev/null
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+# shellcheck source=end_user_call.sh
+source "$(dirname "${BASH_SOURCE[0]}")/end_user_call.sh"
 # The tasks fall back to the PC's kubeconfig, so the job's cluster is named for them.
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$LITELLM_NAMESPACE"
 app_namespace="$APP_NAMESPACE"
-aliases=(hopin presentator songmaker)
+aliases=(hopin presentator songmaker agent-cell)
 forward="" local_port="" master_key=""
 # admin <path> [<JSON body>]: the master key's call to LiteLLM, which prints the reply; the key goes through curl's stdin.
 admin() {
@@ -49,13 +55,24 @@ set_table() {
   kubectl --namespace "$namespace" patch configmap litellm-keys --type merge \
     --patch "$(TABLE="$1" yq --null-input --output-format json --indent 0 '{"data": {"keys.yaml": strenv(TABLE)}}')" >/dev/null
 }
-# Removes what the cell added on every exit: its keys, the person budget, the Secret's key and the table, then stops the
-# port-forward the deletions need and resumes both Kustomizations, which restore what Flux owns.
+# delete_agent_rows: deletes every customer row, which the cell expects to be its own, and then the agents' budgets.
+delete_agent_rows() {
+  local customers agent_budget_id
+  customers="$(admin /customer/list | yq --input-format json --output-format json --indent 0 '{"user_ids": [.[].user_id]}')"
+  [ "$customers" = '{"user_ids":[]}' ] || admin_discard /customer/delete "$customers"
+  for agent_budget_id in "${agents[@]}"; do
+    admin_discard /budget/delete "$(ID="$agent_budget_id" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
+  done
+}
+# Removes what the cell added on every exit: its keys, the agents' rows and budgets, the person budget, the Secret's key
+# and the table, then stops the port-forward the deletions need and resumes both Kustomizations, which restore what Flux
+# owns.
 cleanup() {
   local cell_status=$? alias
   delete_object --namespace "$app_namespace" delete pod keys-client --ignore-not-found --wait --timeout=2m
   delete_object --namespace "$app_namespace" delete secret keys-client-header --ignore-not-found
   if [ -n "$local_port" ]; then
+    attempt delete_agent_rows
     for alias in "${aliases[@]}"; do
       attempt admin_discard /key/delete "$(ALIAS="$alias" yq --null-input --output-format json --indent 0 '{"key_aliases": [strenv(ALIAS)]}')"
     done
@@ -68,10 +85,11 @@ cleanup() {
   attempt flux resume kustomization platform-secrets --namespace flux-system
   end_deletions "$cell_status"
 }
-table_original="" budget_id=""
+table_original="" budget_id="" agents=()
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+kubectl --namespace "$KEYCLOAK_NAMESPACE" wait job/config-cli --for=condition=Complete --timeout=5m
 for deployment in litellm litellm-front; do
   kubectl --namespace "$namespace" rollout status "deployment/$deployment" --timeout=5m
 done
@@ -79,6 +97,10 @@ done
 table_original="$(kubectl --namespace "$namespace" get configmap litellm-keys -o jsonpath='{.data.keys\.yaml}')"
 period="$(yq '.period' <<<"$table_original")"
 person_budget="$(yq '.person_budget' <<<"$table_original")"
+agent_budget="$(yq '.agent_budget' <<<"$table_original")"
+# The realm file owns who is an agent: the service accounts of its users in /agents, named by their client ids.
+mapfile -t agents < <(yq '.users[] | select(.groups[]? == "/agents") | .serviceAccountClientId' "$REALM_FILE")
+[ "${#agents[@]}" -ge 2 ] || fail "the realm file names fewer than two agents"
 config_map="$(kubectl --namespace "$namespace" get deployment litellm \
   -o jsonpath='{.spec.template.spec.volumes[?(@.name=="config")].configMap.name}')"
 budget_id="$(kubectl --namespace "$namespace" get configmap "$config_map" -o jsonpath='{.data.config\.yaml}' |
@@ -95,6 +117,8 @@ forward=$!
 for _ in $(seq 30); do grep -q '^Forwarding from 127.0.0.1:' "$forward_log" && break; sleep 1; done
 local_port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$forward_log" | head -n 1)"
 [ -n "$local_port" ] || fail "kubectl port-forward to the Service litellm did not start"
+# shellcheck disable=SC2034 # the sourced call helpers read it
+gateway_port="$local_port"
 flux suspend kustomization litellm
 flux suspend kustomization platform-secrets --namespace flux-system
 # The empty copy of a fresh claim: LiteLLM migrates when it starts, so the budget list answers once it has.
@@ -181,6 +205,19 @@ budget_row="$(admin /budget/list | yq --input-format json ".[] | select(.budget_
 equal_numbers "$(yq '.max_budget' <<<"$budget_row")" "$person_budget" && [ "$(yq '.budget_duration' <<<"$budget_row")" = "$period" ] ||
   fail "the person budget $budget_id is not the table's $person_budget per $period"
 echo "the table's numbers reach keys the command did not make and the person budget; a second run changes nothing"
+
+# Each member of /agents has the budget named by its client id with the table's amount and period, and exactly one
+# customer row on it.
+# budget_field <budget id> <field>: a field of the budget's row.
+budget_field() { admin /budget/list | yq --input-format json ".[] | select(.budget_id == \"$1\") | .$2"; }
+# customer_on <budget id> <field>: a field of the customer rows on the budget, one line each.
+customer_on() { admin /customer/list | yq --input-format json ".[] | select(.budget_id == \"$1\") | .$2"; }
+for agent in "${agents[@]}"; do
+  equal_numbers "$(budget_field "$agent" max_budget)" "$agent_budget" && [ "$(budget_field "$agent" budget_duration)" = "$period" ] ||
+    fail "the budget $agent is not the table's $agent_budget per $period"
+  [ "$(customer_on "$agent" user_id | grep -c .)" = 1 ] || fail "$agent has not exactly one customer row on its budget"
+done
+echo "each member of /agents has a budget named by its client id with the table's amount and period and one customer row on it"
 
 # A row that opts out turns its key's prompt caching off and nothing else; a change back turns it on; a second run changes
 # nothing.
@@ -302,3 +339,40 @@ run_task after-replacement 0 litellm:keys --plan
 grep -q ' 0 changes planned' <<<"$output" || fail "the replacing key differs from the table: $output"
 echo "--replace deletes the old value and registers the Secret's: the front refuses the old one and admits the new one, with the table's budget, and a second run is unchanged"
 echo "no output of any run holds a key's value, the master key or a value's sha256"
+
+# An agent past its own budget is refused by LiteLLM; the reset task and LiteLLM's reset job, which runs about every ten
+# minutes, bring its spend to 0 and move its budget's reset to the first of the next month, and the agent is answered; a
+# second agent's spend and reset, and the first one's amount and row, stay. The rows are moved to spend as the loaded copy
+# has it, since a mocked call costs nothing.
+stuck="${agents[0]}" other="${agents[1]}"
+stuck_fingerprint="$(customer_on "$stuck" user_id)" other_fingerprint="$(customer_on "$other" user_id)"
+admin_discard /customer/delete "$(FP="$stuck_fingerprint $other_fingerprint" yq --null-input --output-format json --indent 0 '{"user_ids": (strenv(FP) | split(" "))}')"
+over=$((${agent_budget%.*} + 1))
+for agent_row in "$stuck:$stuck_fingerprint:$over" "$other:$other_fingerprint:5"; do
+  IFS=: read -r agent fingerprint spend <<<"$agent_row"
+  admin_discard /customer/new "$(AGENT="$agent" FP="$fingerprint" SPEND="$spend" yq --null-input --output-format json --indent 0 \
+    '{"user_id": strenv(FP), "budget_id": strenv(AGENT), "spend": (strenv(SPEND) | to_number)}')"
+done
+model="$(admin /v1/models | yq --input-format json '[.data[].id | select(test("^text/"))] | .[0]')"
+app_key="$(admin /key/generate "$(MODEL="$model" yq --null-input --output-format json --indent 0 \
+  '{"key_alias": "agent-cell", "models": [strenv(MODEL)], "metadata": {"allow_client_mock_response": true}}')" |
+  yq --input-format json '.key')"
+forbid "$app_key"
+refused_by_end_user_limit "$stuck_fingerprint" && admitted "$other_fingerprint" ||
+  fail "$stuck is not refused by its own budget or $other is not answered"
+other_before="$(admin "/customer/info?end_user_id=$other_fingerprint" | yq --input-format json --output-format json --indent 0 '.')"
+other_reset="$(budget_field "$other" budget_reset_at)"
+stuck_amount="$(budget_field "$stuck" max_budget)"
+echo "$stuck is refused by its own budget past $agent_budget while $other is answered"
+
+run_task agent-reset 0 litellm:reset-agent "$stuck"
+grep -q "^litellm:reset-agent: $stuck spend $over -> 0; the budget resets next at " <<<"$output" || fail "the reset did not report the spend: $output"
+[ "$(admin "/customer/info?end_user_id=$stuck_fingerprint" | yq --input-format json '.spend')" = 0 ] && admitted "$stuck_fingerprint" ||
+  fail "$stuck's spend is not 0 or it is not answered after the reset"
+next_month="$(date -u -d "$(date -u +%Y-%m-01) +1 month" +%Y-%m-%dT%H:%M:%S)"
+[[ "$(budget_field "$stuck" budget_reset_at)" == "$next_month"* ]] || fail "$stuck's next reset is not $next_month: $(budget_field "$stuck" budget_reset_at)"
+equal_numbers "$(budget_field "$stuck" max_budget)" "$stuck_amount" && [ "$(customer_on "$stuck" user_id)" = "$stuck_fingerprint" ] ||
+  fail "$stuck's amount or row changed by the reset"
+[ "$(admin "/customer/info?end_user_id=$other_fingerprint" | yq --input-format json --output-format json --indent 0 '.')" = "$other_before" ] &&
+  [ "$(budget_field "$other" budget_reset_at)" = "$other_reset" ] || fail "$other's row or reset changed by $stuck's reset"
+echo "after the task and one reset job $stuck is answered with spend 0 and its next reset on $next_month; $other's spend and reset are unchanged"
