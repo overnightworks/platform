@@ -235,15 +235,25 @@ expect_result two-hosts-killed 1 red
 checked_app=skat
 run_command two-hosts-killed
 expect_result two-hosts-killed 0 green
-grep -q "presentator-sign-out=200 presentator-account-after=401 $second_label-account-after=401" "$output_file" || refuse "two-hosts-killed: the heal did not read both hosts back"
+grep -q "presentator-sign-out=200 presentator-account-after=401 presentator-$second_label-account-after=401" "$output_file" || refuse "two-hosts-killed: the heal did not read both hosts back"
 kept_secret two-hosts-killed
 left_clean two-hosts-killed
 prepare_case two-hosts-killed-between jar-lobby:presentator
 run_command two-hosts-killed-between
 expect_result two-hosts-killed-between 0 green
-grep -q "presentator-sign-out=200 presentator-account-after=401 $second_label-account-after=401" "$output_file" || refuse "two-hosts-killed-between: the heal did not read the talk host back"
+grep -q "presentator-sign-out=200 presentator-account-after=401 presentator-$second_label-account-after=401" "$output_file" || refuse "two-hosts-killed-between: the heal did not read the talk host back"
 left_clean two-hosts-killed-between
-echo "a run killed during the drive, or between the two sign-ins, is healed by the next run with both hosts read back"
+checked_app=presentator
+journeys_run two-hosts-killed-rerun signal:KILL:inner
+expect_result two-hosts-killed-rerun 1 red
+run_command two-hosts-killed-rerun
+expect_result two-hosts-killed-rerun 0 green
+grep -q "presentator-presentator-talk-account-after=401" "$output_file" || refuse "two-hosts-killed-rerun: the heal did not prefix the talk read-back"
+repeated_keys="$(sed -n 's/^live:check: presentator green (\(.*\))$/\1/p' "$output_file" | tr ' ' '\n' | sed 's/=.*//' | sort | uniq -d)"
+[ -z "$repeated_keys" ] || refuse "two-hosts-killed-rerun: the result line holds $repeated_keys twice"
+kept_secret two-hosts-killed-rerun
+left_clean two-hosts-killed-rerun
+echo "a run killed during the drive, or between the two sign-ins, is healed by the next run with both hosts read back, also when the next run is the app itself"
 checked_app=hopin
 
 # ---------------------------------------------------------------------------------------------------------- signals

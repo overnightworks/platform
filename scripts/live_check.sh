@@ -329,7 +329,7 @@ sign_out_of_app() {
 read_back_second_host() {
   local code_prefix="$2" status
   status="$(app_request "$second_origin$second_account_path" --header "Accept: $second_accept")" || status=none
-  codes+=("$second_host_label-account-after=$status")
+  codes+=("${code_prefix}$second_host_label-account-after=$status")
   [ "$status" != 401 ] || return 0
   name_failed_step "$code_prefix" "$second_host_label-sign-out"
   return 1
