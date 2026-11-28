@@ -299,7 +299,7 @@ delete_stranded_config_files() {
   stranded_config_files=("${remaining[@]}")
 }
 # with_app_jar <step function> <app>: runs the step function with the app's own values, only when the app's jar is left;
-# the step function gets the app's name and the prefix of its codes. The codes of a jar that is not this run's own, or of the
+# the step function gets the prefix of its codes. The codes of a jar that is not this run's own, or of the
 # first cleanup's, carry the app's name, so the result line holds no key twice. The locals keep load_app's and load_hosts'
 # globals from leaking out of the cleanup.
 with_app_jar() {
@@ -309,14 +309,14 @@ with_app_jar() {
   [ -e "$(cookie_jar_of "$name")" ] || return 0
   load_app "$name" || return 1
   if [ "$name" != "$app" ] || [ "$healing" = true ]; then code_prefix="$name-"; fi
-  "$step_function" "$name" "$code_prefix"
+  "$step_function" "$code_prefix"
 }
 # name_failed_step <code prefix> <step>: the step of this run's own cleanup that failed, unless the sign-in already named one.
 name_failed_step() { [ -n "$1" ] || [ -n "$sign_in_step" ] || sign_in_step="$2"; }
-# sign_out_of_app <app> <code prefix>: with the app's jar, its own sign-out route and Origin, read back by its account route
+# sign_out_of_app <code prefix>: with the app's jar, its own sign-out route and Origin, read back by its account route
 # answering 401; for a jar whose cookies were handed over, that proves the session ended at the app, not that the jar was cleared.
 sign_out_of_app() {
-  local code_prefix="$2" logout_status account_status
+  local code_prefix="$1" logout_status account_status
   logout_status="$(app_request "$logout_path" --header "Origin: $origin" --data '')" || logout_status=none
   account_status="$(app_request "$account_path")" || account_status=none
   codes+=("${code_prefix}sign-out=$logout_status" "${code_prefix}account-after=$account_status")
@@ -324,10 +324,10 @@ sign_out_of_app() {
   name_failed_step "$code_prefix" sign-out
   return 1
 }
-# read_back_second_host <app> <code prefix>: Keycloak's back-channel has ended the session of the app's second host, which has no
+# read_back_second_host <code prefix>: Keycloak's back-channel has ended the session of the app's second host, which has no
 # sign-out of its own; its session check, sent the jar's own cookies, answers 401. The key carries the host's label.
 read_back_second_host() {
-  local code_prefix="$2" status
+  local code_prefix="$1" status
   status="$(app_request "$second_origin$second_account_path" --header "Accept: $second_accept")" || status=none
   codes+=("${code_prefix}$second_host_label-account-after=$status")
   [ "$status" != 401 ] || return 0
