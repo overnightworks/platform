@@ -35,7 +35,7 @@ for contract in "${contracts[@]}"; do
   in_order "success-$checked_app" 'brute-force-cleared' 'write enabled=true' 'password-set' 'curl: start' 'curl: login page' \
     'curl: sign-in form' 'curl: callback' 'curl: account'
   cleanup_order "success-$checked_app"
-  grep -q 'account=200 sign-out=200 account-after=401' "$output_file" ||
+  grep -q 'account=200 .*sign-out=200 account-after=401' "$output_file" ||
     refuse "success-$checked_app: the output holds not the codes of the sign-in and sign-out"
   echo "$checked_app: a success signs in on stdin credentials only, clears the required actions, and leaves the person signed out, disabled, with no credential and no file"
 
@@ -188,8 +188,9 @@ echo "a client the realm file does not declare is refused before any call"
 
 # The hosts come from the client's redirect URIs and each other host needs its own row in scripts/live_check_apps.sh.
 presentator_client='.clients[] | select(.clientId == "presentator")'
-checked_app=hopin refused_before_any_call realm-host-without-row \
+refused_before_any_call realm-host-without-row \
   '(.clients[] | select(.clientId == "hopin") | .redirectUris) += ["https://hopin-extra.hallucinai.de/auth/callback"]' "which has no row"
+checked_app=presentator
 refused_before_any_call row-without-realm-host "del($presentator_client | .redirectUris[1])" "which the client does not redirect to"
 refused_before_any_call row-names-the-base-host "($presentator_client | .baseUrl) = \"https://presentator-talk.hallucinai.de/\"" "names the baseUrl host"
 refused_before_any_call host-with-two-redirect-uris "($presentator_client | .redirectUris) += [\"https://presentator-talk.hallucinai.de/other\"]" "more than one redirect URI"
@@ -197,6 +198,7 @@ refused_before_any_call no-redirect-uri-at-the-base-origin "del($presentator_cli
 refused_before_any_call second-host-without-back-channel "del($presentator_client | .attributes[\"backchannel.logout.url\"])" "backchannel.logout.url"
 refused_before_any_call redirect-uri-not-https "($presentator_client | .redirectUris[1]) = \"http://presentator-talk.hallucinai.de/auth/callback\"" "not an exact https"
 refused_before_any_call three-hosts "($presentator_client | .redirectUris) += [\"https://presentator-extra.hallucinai.de/auth/callback\"]" "more than two hosts"
+checked_app=hopin
 echo "a realm whose hosts and rows disagree, with a second host without a back-channel, a redirect URI that is not exact https or more than two hosts is refused before any call, and each refusal names its cause"
 
 prepare_case lock-held enabled
