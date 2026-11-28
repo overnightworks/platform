@@ -54,6 +54,21 @@ find_person() {
   [ "$person_count" = 1 ] || fail "Keycloak returned $person_count users named $1"
   person_id="${person_ids%$'\n'}"
 }
+# group_members <group path> <kcadm fields>: sets member_rows to the group's members, one csv line each with those fields,
+# read a page of 100 at a time until an empty one; fails when the group or its members cannot be read.
+group_members() {
+  local group_id offset=0 page
+  group_id="$(kcadm get "group-by-path$1" --target-realm "$realm" --fields id --format csv --noquotes)" ||
+    fail "$realm holds no $1 or Keycloak cannot be read"
+  member_rows=""
+  while :; do
+    page="$(kcadm get "groups/$group_id/members" --target-realm "$realm" --fields "$2" --format csv --noquotes \
+      --offset "$offset" --limit 100)" || fail "the members of $1 cannot be read"
+    [ -n "$page" ] || break
+    member_rows+="$page"$'\n'
+    offset=$((offset + 100))
+  done
+}
 # ensure_member <group path>: adds the person unless already a member, recording the write before it is sent.
 ensure_member() {
   local group_id member_of

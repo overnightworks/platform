@@ -237,19 +237,10 @@ run_step() {
   [ "$step_status" = 0 ] || fail "$what exited $step_status"
 }
 
-# group_member_count <group path>: sets members to the count of the group's members, paged as keycloak:move-group pages.
+# group_member_count <group path>: sets members to the count of the group's members.
 group_member_count() {
-  local group_id offset=0 page
-  group_id="$(kcadm get "group-by-path$1" --target-realm "$realm" --fields id --format csv --noquotes)" ||
-    fail "$realm holds no $1 or Keycloak cannot be read"
-  members=0
-  while :; do
-    page="$(kcadm get "groups/$group_id/members" --target-realm "$realm" --fields id --format csv --noquotes \
-      --offset "$offset" --limit 100)" || fail "the members of $1 cannot be read"
-    [ -n "$page" ] || break
-    members=$((members + $(grep -c . <<<"$page")))
-    offset=$((offset + 100))
-  done
+  group_members "$1" id
+  members="$(grep -c . <<<"$member_rows" || true)"
 }
 
 load() {
