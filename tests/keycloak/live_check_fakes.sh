@@ -32,13 +32,27 @@ contracts=(
   # songmaker 2026.11.23.1 on webauth v0.44.0: src/songmaker_cli/constants.py:178-180; its head (songmaker#3447): the account route is GET /api/auth/me, any non-API path answers the page shell 200
   "songmaker /login/oidc /api/auth/me /auth/logout songmaker/web /auth/me"
 )
-# One line per app for the fake curl: the app, its origin and callback from its client in realm.yaml, then its contract.
+# A second host of an app's client, which has the app's start route and its callback but no sign-out. Per row: the app, the
+# host's first DNS label, the session check, the Accept header it needs and the code it answers a signed-in session.
+second_host_contracts=(
+  # presentator 04d58a8 on webauth v0.46.0: api/auth.py TALK_SIGN_IN and api/talk.py serve the start and the callback of the talk host; docs/co-presenter.md CP2 gives /copresenter/who
+  "presentator presentator-talk /copresenter/who application/json 404"
+)
+# One line per host for the fake curl: the host's name (an app, or a second host's label), its client in realm.yaml, its
+# origin and callback, the app's start route, the session check, the sign-out (-: none), the Deployment, a decoy page, the
+# code a signed-in session gets and the Accept header the check needs (-: none).
 apps_file="$work_directory/apps"
 for contract in "${contracts[@]}"; do
   read -r contract_app contract_routes <<<"$contract"
   origin="$(APP="$contract_app" yq '.clients[] | select(.clientId == strenv(APP)) | .baseUrl' "$realm_file")"
   callback="$(APP="$contract_app" yq '.clients[] | select(.clientId == strenv(APP)) | .redirectUris[0]' "$realm_file")"
-  echo "$contract_app ${origin%/} $callback $contract_routes" >>"$apps_file"
+  echo "$contract_app $contract_app ${origin%/} $callback $contract_routes 200 -" >>"$apps_file"
+done
+for contract in "${second_host_contracts[@]}"; do
+  read -r contract_app contract_label contract_check contract_accept contract_code <<<"$contract"
+  callback="$(APP="$contract_app" LABEL="$contract_label" yq '.clients[] | select(.clientId == strenv(APP)) | .redirectUris[] | select(test("^https://" + strenv(LABEL) + "[.]"))' "$realm_file")"
+  start="$(awk -v wanted="$contract_app" '$1 == wanted { print $5 }' "$apps_file")"
+  echo "$contract_label $contract_app ${callback%/auth/callback} $callback $start $contract_check - - - $contract_code $contract_accept" >>"$apps_file"
 done
 
 # What both fakes share: the event log, the violation file and the scan of their own arguments and environment, which
@@ -66,7 +80,8 @@ FAKE
 # removes kcadm's config file after the enable write and =heal after the first read of the person's sessions;
 # FAKE_FAIL=remove-first-config fails every removal of the first config file that is removed;
 # FAKE_DEPLOYMENT=unavailable makes the app's Deployment, named by FAKE_DEPLOYMENT_REF, not Available; kcadm's sign-in prints
-# its notice on stderr.
+# its notice on stderr. Keycloak's logout of the person reaches every app's back-channel, which ends their sessions, unless
+# FAKE_BACKCHANNEL=fails.
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -136,7 +151,8 @@ case "$call" in
     : >"$FAKE_STATE/credentials"
     log_event "kubectl: credential-deleted" ;;
   "create users/person-id/logout "*)
-    rm -f "$FAKE_STATE/keycloak-session" "$FAKE_STATE"/session-*
+    rm -f "$FAKE_STATE/keycloak-session"
+    [ "${FAKE_BACKCHANNEL:-}" = fails ] || rm -f "$FAKE_STATE"/session-*
     log_event "kubectl: keycloak-logout" ;;
   *) echo "fake kubectl: unexpected $call" >&2; exit 1 ;;
 esac
@@ -144,17 +160,23 @@ FAKE
 
 # The apps' routes (the lines of FAKE_APPS) and Keycloak's login form. The form accepts the password the realm model
 # recorded and only for an enabled person with a credential and no required action; FAKE_SIGNIN=refused makes it answer
-# the page again; FAKE_LOGOUT_STATUS sets an app's sign-out answer, which ends the session only when it is 200 unless
+# the page again, and returns to the request's redirect_uri unless FAKE_CALLBACK_URL names another; a request that carries the
+# Keycloak session cookie while the realm session exists is sent on to its redirect_uri without a form; FAKE_LOGOUT_STATUS sets an app's sign-out answer, which ends the session only when it is 200 unless
 # FAKE_LOGOUT_ENDS_SESSION is set and never when FAKE_LOGOUT_KEEPS_SESSION is (the app clears its cookie only);
 # FAKE_JAR_GARBAGE=true adds a jar line of the app's host that no cookie format reads; FAKE_TRANSPORT_FAILS=start makes the request to an app's start fail the way curl's
-# timeout does (exit 28); FAKE_TERM_AT=login-page sends TERM to the command's own process, through the timeout that runs
+# timeout does (exit 28); FAKE_SECOND_HOST sets what a second host does wrong: start-502 and transport-fails at its start,
+# login-page (Keycloak asks for the form again), foreign-callback (Keycloak returns to another address) and refused-session
+# (its callback answers 303 and starts no session); FAKE_SECOND_HOST_CODE sets the code its session check answers a signed-in
+# session; FAKE_TERM_AT=login-page sends TERM to the command's own process, through the timeout that runs
 # it, while this request is open.
 cat >"$fake_bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
+# An ampersand in a redirect address stays itself in the write-out format (bash 5.2 reads it as the match).
+shopt -u patsub_replacement 2>/dev/null || true
 source "$FAKE_LIB"
 scan_arguments_and_environment curl "$@"
-format="" jar="" cookie_file="" url="" origin_header="" data_given=false password_stdin=false
+format="" jar="" cookie_file="" url="" headers=() data_given=false password_stdin=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --silent | --show-error) ;;
@@ -163,7 +185,7 @@ while [ $# -gt 0 ]; do
     --write-out) format="$2"; shift ;;
     --cookie-jar) jar="$2"; shift ;;
     --config) url="$(sed -n 's/^url = "\(.*\)"$/\1/p' "$2")"; shift ;;
-    --header) origin_header="$2"; shift ;;
+    --header) headers+=("$2"); shift ;;
     --data) data_given=true; shift ;;
     --data-urlencode) [ "$2" != password@- ] || password_stdin=true; data_given=true; shift ;;
     *) echo "fake curl: unexpected argument" >&2; exit 1 ;;
@@ -171,7 +193,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 code="" redirect="" body=""
-jar_has_session() { [ -s "$cookie_file" ] && grep -q "$FAKE_COOKIE_VALUE" "$cookie_file"; }
+# jar_has_session: the jar holds the app's session cookie for the host of the request.
+jar_has_session() {
+  [ -s "$cookie_file" ] && awk -F'\t' -v host="#HttpOnly_${app_origin#*//}" -v value="$FAKE_COOKIE_VALUE" '$1 == host && $7 == value { found = 1 } END { exit !found }' "$cookie_file"
+}
+sent_header() { local header; for header in "${headers[@]}"; do [ "$header" != "$1" ] || return 0; done; return 1; }
 # terminate_command: TERM to the command's own process, the topmost ancestor below the timeout that caps it (the
 # ancestors between are the command's subshells).
 terminate_command() {
@@ -187,28 +213,46 @@ terminate_command() {
   kill -TERM "$command_pid"
 }
 app_matched=false
-while read -r app_name app_origin app_callback app_start app_account app_logout _ app_decoy; do
+while read -r app_name app_client app_origin app_callback app_start app_account app_logout _ app_decoy app_code app_accept; do
   case "$url" in "$app_origin"/*) app_matched=true; break ;; esac
 done <"$FAKE_APPS"
+second_host=false
+[ "$app_logout" != - ] || second_host=true
 if [ "$app_matched" = true ]; then
   case "$url" in
     "$app_origin$app_start")
       log_event "curl: start"
-      [ "${FAKE_TRANSPORT_FAILS:-}" != start ] || exit 28
-      code=303 redirect="$FAKE_KEYCLOAK_ORIGIN/realms/$FAKE_REALM/protocol/openid-connect/auth?client_id=$app_name&state=fake-state" ;;
+      if [ "$second_host" = true ]; then
+        log_event "curl: second-host start"
+        [ "${FAKE_SECOND_HOST:-}" != transport-fails ] || exit 28
+      else
+        [ "${FAKE_TRANSPORT_FAILS:-}" != start ] || exit 28
+      fi
+      code=303 redirect="$FAKE_KEYCLOAK_ORIGIN/realms/$FAKE_REALM/protocol/openid-connect/auth?client_id=$app_client&state=fake-state&redirect_uri=$app_callback"
+      [ "$second_host" != true ] || [ "${FAKE_SECOND_HOST:-}" != start-502 ] || code=502 redirect="" ;;
     "$app_callback?"*)
       log_event "curl: callback"
-      touch "$FAKE_STATE/session-$app_name"
-      printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\n%s\tFALSE\t/\tFALSE\t4102444800\ttheme\tdark\n' "${app_origin#*//}" "$FAKE_COOKIE_VALUE" "${app_origin#*//}" >>"$jar"
-      [ "${FAKE_JAR_GARBAGE:-}" != true ] || printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\textra\n' "${app_origin#*//}" "$FAKE_COOKIE_VALUE" >>"$jar"
+      if [ "$second_host" != true ] || [ "${FAKE_SECOND_HOST:-}" != refused-session ]; then
+        touch "$FAKE_STATE/session-$app_name"
+        printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\n%s\tFALSE\t/\tFALSE\t4102444800\ttheme\tdark\n' "${app_origin#*//}" "$FAKE_COOKIE_VALUE" "${app_origin#*//}" >>"$jar"
+        [ "${FAKE_JAR_GARBAGE:-}" != true ] || printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\textra\n' "${app_origin#*//}" "$FAKE_COOKIE_VALUE" >>"$jar"
+      fi
       code=303 redirect="$app_origin/" ;;
     "$app_origin$app_account")
-      log_event "curl: account"
-      if [ -e "$FAKE_STATE/session-$app_name" ] && jar_has_session; then code=200; else code=401; fi ;;
+      if [ "$second_host" = true ]; then
+        [ -e "$FAKE_STATE/keycloak-session" ] && realm_session=live || realm_session=ended
+        compgen -G "${XDG_RUNTIME_DIR:?}/live-check/storage-state-*" >/dev/null && storage_state=present || storage_state=absent
+        log_event "curl: second-host account keycloak=$realm_session file=$storage_state"
+        sent_header "Accept: $app_accept" || violate "curl: $app_name's session check without Accept: $app_accept"
+        app_code="${FAKE_SECOND_HOST_CODE:-$app_code}"
+      else
+        log_event "curl: account"
+      fi
+      if [ -e "$FAKE_STATE/session-$app_name" ] && jar_has_session; then code="$app_code"; else code=401; fi ;;
     "$app_origin$app_logout")
       if [ -n "$jar" ]; then log_event "curl: logout writable"; else log_event "curl: logout read-only"; fi
       log_event "curl: logout"
-      [ "$origin_header" = "Origin: $app_origin" ] || violate "curl: a sign-out without $app_name's own Origin"
+      sent_header "Origin: $app_origin" || violate "curl: a sign-out without $app_name's own Origin"
       code="${FAKE_LOGOUT_STATUS:-200}"
       if { [ "$code" = 200 ] || [ -n "${FAKE_LOGOUT_ENDS_SESSION:-}" ]; } && [ -z "${FAKE_LOGOUT_KEEPS_SESSION:-}" ]; then rm -f "$FAKE_STATE/session-$app_name"; fi
       if [ "$code" = 200 ] && [ -n "$jar" ]; then : >"$jar"; fi ;;
@@ -218,10 +262,18 @@ if [ "$app_matched" = true ]; then
 else
   case "$url" in
     "$FAKE_KEYCLOAK_ORIGIN/realms/$FAKE_REALM/protocol/openid-connect/auth?"*)
-      log_event "curl: login page"
-      [ "${FAKE_TERM_AT:-}" != login-page ] || terminate_command
-      code=200
-      body="<html><form action=\"$FAKE_KEYCLOAK_ORIGIN/realms/$FAKE_REALM/login-actions/authenticate?session_code=FAKECODE&amp;execution=1\" method=\"post\"></form></html>" ;;
+      redirect_uri="$(sed -n 's/.*[?&]redirect_uri=\([^&]*\).*/\1/p' <<<"$url")"
+      if [ -n "$cookie_file" ] && grep -q "$FAKE_KEYCLOAK_COOKIE_VALUE" "$cookie_file" && [ -e "$FAKE_STATE/keycloak-session" ] &&
+        [ "${FAKE_SECOND_HOST:-}" != login-page ]; then
+        log_event "curl: single sign-on"
+        [ "${FAKE_SECOND_HOST:-}" != foreign-callback ] || redirect_uri=https://foreign.example/callback
+        code=302 redirect="$redirect_uri?code=FAKECODE3&state=fake-state"
+      else
+        log_event "curl: login page"
+        [ "${FAKE_TERM_AT:-}" != login-page ] || terminate_command
+        code=200
+        body="<html><form action=\"$FAKE_KEYCLOAK_ORIGIN/realms/$FAKE_REALM/login-actions/authenticate?session_code=FAKECODE&amp;execution=1&amp;redirect_uri=$redirect_uri\" method=\"post\"></form></html>"
+      fi ;;
     "$FAKE_KEYCLOAK_ORIGIN/realms/$FAKE_REALM/login-actions/authenticate?"*)
       log_event "curl: sign-in form"
       [ "$password_stdin" = true ] || violate "curl: the form was posted without the password on stdin"
@@ -231,7 +283,8 @@ else
         [ "$(<"$FAKE_STATE/required")" = '[]' ] && [ "${FAKE_SIGNIN:-}" != refused ]; then
         touch "$FAKE_STATE/password-on-curl-stdin" "$FAKE_STATE/keycloak-session"
         printf '%s\tFALSE\t/realms/\tTRUE\t0\tKEYCLOAK_SESSION\t%s\n' "${FAKE_KEYCLOAK_ORIGIN#*//}" "$FAKE_KEYCLOAK_COOKIE_VALUE" >>"$jar"
-        code=302 redirect="$FAKE_CALLBACK_URL?code=FAKECODE2&state=fake-state"
+        redirect_uri="$(sed -n 's/.*[?&]redirect_uri=\([^&]*\).*/\1/p' <<<"$url")"
+        code=302 redirect="${FAKE_CALLBACK_URL:-$redirect_uri}?code=FAKECODE2&state=fake-state"
       fi ;;
     *) echo "fake curl: unexpected request" >&2; exit 1 ;;
   esac
@@ -373,8 +426,8 @@ for tool in kubectl curl probe-run ps mise; do
 done
 
 # prepare_case <name> [start]: the state of the model before a run: the person as the realm file leaves it, or, for
-# start=enabled, as an untrapped run left it (enabled, a credential, both sessions), or, for start=jar:<app>, with that
-# app's cookie jar and session.
+# start=enabled, as an untrapped run left it (enabled, a credential, both sessions), or, for start=jar:<app>, with the cookie
+# jar and session of each host of the app, or for start=jar-lobby:<app> of its first host only.
 prepare_case() {
   state="$work_directory/state-$1"
   runtime="$work_directory/runtime-$1"
@@ -396,30 +449,34 @@ prepare_case() {
       echo true >"$state/enabled"
       echo credential-left >"$state/credentials"
       touch "$state/keycloak-session" "$state/session-$checked_app" ;;
-    jar:*)
+    jar:* | jar-lobby:*)
       mkdir -m 700 "$runtime/live-check"
-      printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\n' "$(app_host "${2#jar:}")" "$cookie_value" >"$runtime/live-check/cookies-${2#jar:}"
-      touch "$state/session-${2#jar:}" ;;
+      : >"$runtime/live-check/cookies-${2#*:}"
+      while read -r host_name host_client host_origin _; do
+        [ "$host_client" = "${2#*:}" ] && { [ "$host_name" = "$host_client" ] || [ "${2%%:*}" = jar ]; } || continue
+        printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\n' "${host_origin#*//}" "$cookie_value" >>"$runtime/live-check/cookies-${2#*:}"
+        touch "$state/session-$host_name"
+      done <"$apps_file" ;;
   esac
 }
 cookie_value=SECRETCOOKIEVALUE
 keycloak_cookie_value=KEYCLOAKCOOKIEVALUE
 # app_host <app>: the host of the app's origin, which is the domain of its cookies.
-app_host() { awk -v wanted="$1" '$1 == wanted { sub(/^https?:\/\//, "", $2); print $2 }' "$apps_file"; }
+app_host() { awk -v wanted="$1" '$1 == wanted { sub(/^https?:\/\//, "", $3); print $3 }' "$apps_file"; }
 # The app the command checks, its argument; empty is no argument.
 checked_app=hopin
 # The arguments after the app: --tier and --checkout for a journeys run.
 live_check_arguments=()
 # run_command <name> <environment assignment>...: runs the command for checked_app; sets status.
 run_command() {
-  local name="$1" callback deployment
+  local name="$1" deployment
   shift
-  # An app the table does not hold (no argument, an unknown one) has no callback or Deployment.
-  read -r callback deployment < <(awk -v wanted="$checked_app" '$1 == wanted { print $3, $7 }' "$apps_file") || true
+  # An app the table does not hold (no argument, an unknown one) has no Deployment.
+  read -r deployment < <(awk -v wanted="$checked_app" '$1 == wanted { print $8 }' "$apps_file") || true
   status=0
   (cd "$repository_root" && env XDG_RUNTIME_DIR="$runtime" TMPDIR="$work_directory/tmp-$name" FAKE_STATE="$state" \
     FAKE_LIB="$work_directory/fake_lib.sh" FAKE_PERSON="$person" FAKE_REALM="$realm" FAKE_APPS="$apps_file" \
-    FAKE_CALLBACK_URL="$callback" FAKE_DEPLOYMENT_REF="$deployment" FAKE_KEYCLOAK_ORIGIN="$keycloak_origin" \
+    FAKE_DEPLOYMENT_REF="$deployment" FAKE_KEYCLOAK_ORIGIN="$keycloak_origin" \
     FAKE_COOKIE_VALUE="$cookie_value" FAKE_KEYCLOAK_COOKIE_VALUE="$keycloak_cookie_value" "$@" \
     mise run live:check ${checked_app:+"$checked_app"} "${live_check_arguments[@]}") >"$output_file" 2>&1 || status=$?
 }

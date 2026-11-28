@@ -50,6 +50,28 @@ for contract in "${contracts[@]}"; do
 done
 checked_app=hopin
 
+# An app with one host prints its result line as it always did; one with two signs in at both and reads the second back
+# after Keycloak's logout.
+prepare_case one-host-line
+run_command one-host-line
+grep -qxF 'live:check: hopin green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 sign-out=200 account-after=401)' "$output_file" ||
+  refuse "one-host-line: the result line changed"
+no_event 'second-host' || refuse "one-host-line: a second host was reached"
+echo "hopin: an app with one host prints its result line byte for byte as before and reaches no second host"
+
+checked_app=presentator
+prepare_case two-hosts-line
+run_command two-hosts-line
+grep -qxF 'live:check: presentator green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 presentator-talk-start=303 presentator-talk-sso=302 presentator-talk-callback=303 presentator-talk-account=404 sign-out=200 account-after=401 presentator-talk-account-after=401)' "$output_file" ||
+  refuse "two-hosts-line: the result line holds not both hosts' codes"
+kept_secret two-hosts-line
+left_clean two-hosts-line
+in_order two-hosts-line 'curl: second-host start' 'curl: single sign-on' 'curl: second-host account keycloak=live' 'curl: logout' 'keycloak-logout' \
+  'curl: second-host account keycloak=ended file=absent'
+[ "$(grep -c 'curl: sign-in form' "$state/log")" = 1 ] || refuse "two-hosts-line: the form was not posted exactly once"
+checked_app=hopin
+echo "presentator: the sign-in tier signs in at both hosts with one password post and reads the second back after Keycloak's logout"
+
 # ---------------------------------------------------------------------------- each exit that is not a success (hopin)
 prepare_case term-during-sign-in
 run_command term-during-sign-in FAKE_TERM_AT=login-page
@@ -150,8 +172,8 @@ echo "a credential that cannot be deleted is named, and the person is still disa
 
 # ------------------------------------------------------------------------------- what stops the run before a write
 refused_before_any_call() {
-  local case_name="$1" deletion="$2" refusal="$3" realm_without="$work_directory/realm-$1.yaml"
-  yq "$deletion" "$realm_file" >"$realm_without"
+  local case_name="$1" change="$2" refusal="$3" realm_without="$work_directory/realm-$1.yaml"
+  yq "$change" "$realm_file" >"$realm_without"
   prepare_case "$case_name" enabled
   run_command "$case_name" REALM_FILE="$realm_without"
   [ "$status" = 1 ] || refuse "$case_name: exit $status, not 1"
@@ -163,6 +185,19 @@ refused_before_any_call undeclared-person 'del(.users[] | select(.serviceAccount
 echo "a person the realm file does not declare is refused before any call"
 refused_before_any_call undeclared-client 'del(.clients[] | select(.clientId == "hopin"))' "declares no client"
 echo "a client the realm file does not declare is refused before any call"
+
+# The hosts come from the client's redirect URIs and each other host needs its own row in scripts/live_check_apps.sh.
+presentator_client='.clients[] | select(.clientId == "presentator")'
+checked_app=hopin refused_before_any_call realm-host-without-row \
+  '(.clients[] | select(.clientId == "hopin") | .redirectUris) += ["https://hopin-extra.hallucinai.de/auth/callback"]' "which has no row"
+refused_before_any_call row-without-realm-host "del($presentator_client | .redirectUris[1])" "which the client does not redirect to"
+refused_before_any_call row-names-the-base-host "($presentator_client | .baseUrl) = \"https://presentator-talk.hallucinai.de/\"" "names the baseUrl host"
+refused_before_any_call host-with-two-redirect-uris "($presentator_client | .redirectUris) += [\"https://presentator-talk.hallucinai.de/other\"]" "more than one redirect URI"
+refused_before_any_call no-redirect-uri-at-the-base-origin "del($presentator_client | .redirectUris[0])" "no redirect URI at the baseUrl origin"
+refused_before_any_call second-host-without-back-channel "del($presentator_client | .attributes[\"backchannel.logout.url\"])" "backchannel.logout.url"
+refused_before_any_call redirect-uri-not-https "($presentator_client | .redirectUris[1]) = \"http://presentator-talk.hallucinai.de/auth/callback\"" "not an exact https"
+refused_before_any_call three-hosts "($presentator_client | .redirectUris) += [\"https://presentator-extra.hallucinai.de/auth/callback\"]" "more than two hosts"
+echo "a realm whose hosts and rows disagree, with a second host without a back-channel, a redirect URI that is not exact https or more than two hosts is refused before any call, and each refusal names its cause"
 
 prepare_case lock-held enabled
 mkdir -m 700 "$runtime/live-check"
