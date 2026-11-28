@@ -429,11 +429,31 @@ expect_status() {
   codes+=("$1=${answer%% *}")
   [ "${answer%% *}" = "$2" ] || fail "$1 answered ${answer%% *}, not $2"
 }
+# visit_step <step> <status> <path or url> <curl argument>...: the step of the sign-in under way, which must answer the status.
+visit_step() {
+  local step="$1" status="$2" target="$3"
+  shift 3
+  sign_in_step="$step"
+  visit "$target" "$@"
+  expect_status "$step" "$status"
+}
+# return_through_callback <step prefix> <what returned the address> <callback url> <check target> <signed-in code>
+# <curl argument>...: the address in answer leads to the host's own callback, which answers 303 and starts the session,
+# and the host's session check, sent the curl arguments, answers the code of a signed-in session. The prefix is the host's
+# label with a dash, none for the first host.
+return_through_callback() {
+  local prefix="$1" returner="$2" host_callback_url="$3" check_target="$4" signed_in_code="$5" return_url host
+  shift 5
+  host="${prefix%-}"
+  return_url="${answer#* }"
+  [ "${return_url%%\?*}" = "$host_callback_url" ] || fail "$returner returns to ${return_url%%\?*}, not the callback of ${host:-$app}"
+  visit_step "${prefix}callback" 303 "$return_url"
+  visit_step "${prefix}account" "$signed_in_code" "$check_target" "$@"
+  sign_in_step=""
+}
 
 : >"$cookie_jar"
-sign_in_step=start
-visit "$start_path"
-expect_status start 303
+visit_step start 303 "$start_path"
 login_url="${answer#* }"
 sign_in_step=login-page
 fetch_page "$login_url"
@@ -443,35 +463,16 @@ sign_in_step=sign-in-form
 answer="$(printf '%s' "$password" | post_form <(printf '%s' "$page") "${login_url%%/realms/*}" \
   --data-urlencode "username=$person" --data-urlencode password@-)"
 expect_status sign-in-form 302
-return_url="${answer#* }"
-[ "${return_url%%\?*}" = "$callback_url" ] || fail "the sign-in form returns to ${return_url%%\?*}, not the callback of $app"
-sign_in_step=callback
-visit "$return_url"
-expect_status callback 303
-sign_in_step=account
-visit "$account_path"
-expect_status account 200
-sign_in_step=""
+return_through_callback "" "the sign-in form" "$callback_url" "$account_path" 200
 
 # sign_in_at_second_host: with Keycloak's cookies in the jar, the host's start leads straight to its own callback with a code,
 # and its session check, which answers its row's code once the host's session gate accepted the session, proves the session.
 sign_in_at_second_host() {
   local prefix="$second_host_label-"
-  sign_in_step="${prefix}start"
-  visit "$second_origin$start_path"
-  expect_status "${prefix}start" 303
-  sign_in_step="${prefix}sso"
-  visit "${answer#* }"
-  expect_status "${prefix}sso" 302
-  return_url="${answer#* }"
-  [ "${return_url%%\?*}" = "$second_callback_url" ] || fail "the single sign-on returns to ${return_url%%\?*}, not the callback of $second_host_label"
-  sign_in_step="${prefix}callback"
-  visit "$return_url"
-  expect_status "${prefix}callback" 303
-  sign_in_step="${prefix}account"
-  visit "$second_origin$second_account_path" --header "Accept: $second_accept"
-  expect_status "${prefix}account" "$second_signed_in_code"
-  sign_in_step=""
+  visit_step "${prefix}start" 303 "$second_origin$start_path"
+  visit_step "${prefix}sso" 302 "${answer#* }"
+  return_through_callback "$prefix" "the single sign-on" "$second_callback_url" "$second_origin$second_account_path" \
+    "$second_signed_in_code" --header "Accept: $second_accept"
 }
 [ -z "$second_origin" ] || sign_in_at_second_host
 [ "$tier" != journeys ] || hand_over_to_the_journeys
