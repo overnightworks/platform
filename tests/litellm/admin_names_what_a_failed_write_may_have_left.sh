@@ -12,6 +12,8 @@ set -euo pipefail
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../failure.sh
 source "$repository_root/tests/failure.sh"
+# shellcheck source=fake_litellm.sh
+source "$repository_root/tests/litellm/fake_litellm.sh"
 work_directory="$(mktemp -d)"
 trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
@@ -21,111 +23,38 @@ reply_body=REPLY-BODY-THAT-MUST-NOT-APPEAR
 person_id=11111111-2222-3333-4444-555555555555
 issuer=https://fake.example/realms/hallucinai
 
-# The fake answers what the command reads from the cluster and from Keycloak's kcadm. Every call is recorded in
-# FAKE_STATE/calls, and every write in FAKE_STATE/writes.
-cat >"$fake_bin/kubectl" <<'FAKE'
-#!/usr/bin/env bash
-set -euo pipefail
-arguments=("$@")
-echo "kubectl" >>"$FAKE_STATE/calls"
-case " ${arguments[*]} " in
-  *" sk-"*) echo "fake kubectl: a key in the arguments" >&2; exit 1 ;;
-  *" rm -f -- "*) touch "$FAKE_STATE/config-removed"; exit 0 ;;
-  *" bash -c "*"config credentials"*) exit 0 ;;
-  *"get secret litellm "*) printf '%s' "$FAKE_MASTER_KEY" | base64 --wrap=0; exit 0 ;;
-  *"get service litellm "*) printf 4000; exit 0 ;;
-  *"port-forward service/litellm "*) echo "Forwarding from 127.0.0.1:4000 -> 4000"; exec sleep 600 ;;
-  *"port-forward service/keycloak "*) echo "Forwarding from 127.0.0.1:8080 -> 8080"; exec sleep 600 ;;
-esac
-for index in "${!arguments[@]}"; do
-  [ "${arguments[$index]}" = /opt/keycloak/bin/kcadm.sh ] && break
-done
-kcadm_arguments="${arguments[*]:$((index + 1)):$((${#arguments[@]} - index - 3))}"
-case "$kcadm_arguments" in
-  "get users --target-realm "*"--query search=\"alice\""*)
-    if [[ "$kcadm_arguments" == *"--offset 0 "* ]]; then echo "[{\"id\": \"$FAKE_PERSON_ID\", \"username\": \"alice\"}]"; else echo '[]'; fi ;;
-  "get users --target-realm "*) echo '[]' ;;
-  "get group-by-path/services/litellm/admin "*) echo admin-group-id ;;
-  "get users/$FAKE_PERSON_ID/groups --target-realm "*)
-    if [ "${FAKE_READBACK_FAILS-}" = membership ] && [ -f "$FAKE_STATE/member" ]; then exit 1; fi
-    if [ -f "$FAKE_STATE/member" ]; then
-      case "$kcadm_arguments" in *"--fields path"*) echo /services/litellm/admin ;; *) echo admin-group-id ;; esac
-    fi ;;
-  "update users/$FAKE_PERSON_ID/groups/admin-group-id "*)
-    echo "write membership" >>"$FAKE_STATE/writes"
-    if [ "${FAKE_FAILING_WRITE-}" = membership ]; then
-      echo "Resource not found for url: http://localhost:8080/admin/realms/hallucinai/users/$FAKE_PERSON_ID/groups/admin-group-id" >&2
-      [ -z "${FAKE_TRANSPORT_FAILURE-}" ] || touch "$FAKE_STATE/member"
-      exit 1
-    fi
-    touch "$FAKE_STATE/member" ;;
-  *) echo "fake kubectl: unexpected $kcadm_arguments" >&2; exit 1 ;;
-esac
+# The cell adds to the shared fakes (tests/litellm/fake_litellm.sh) what it alone answers: Keycloak's users, the admin
+# group and the person's membership, which the fake kcadm keeps in FAKE_STATE/member and records as the write "membership".
+# FAKE_FAILING_WRITE=membership fails that write, applied and lost with FAKE_TRANSPORT_FAILURE, and FAKE_READBACK_FAILS=membership
+# fails the read of the groups once it was written.
+cat >"$work_directory/answers" <<'FAKE'
+answer() {
+  case "$kcadm_arguments" in
+    "get users --target-realm "*"--query search=\"alice\""*)
+      if [[ "$kcadm_arguments" == *"--offset 0 "* ]]; then echo "[{\"id\": \"$FAKE_PERSON_ID\", \"username\": \"alice\"}]"; else echo '[]'; fi ;;
+    "get users --target-realm "*) echo '[]' ;;
+    "get group-by-path/services/litellm/admin "*) echo admin-group-id ;;
+    "get users/$FAKE_PERSON_ID/groups --target-realm "*)
+      if [ "${FAKE_READBACK_FAILS-}" = membership ] && [ -f "$FAKE_STATE/member" ]; then exit 1; fi
+      if [ -f "$FAKE_STATE/member" ]; then
+        case "$kcadm_arguments" in *"--fields path"*) echo /services/litellm/admin ;; *) echo admin-group-id ;; esac
+      fi ;;
+    "update users/$FAKE_PERSON_ID/groups/admin-group-id "*)
+      echo "membership" >>"$FAKE_STATE/writes"
+      if [ "${FAKE_FAILING_WRITE-}" = membership ]; then
+        echo "Resource not found for url: http://localhost:8080/admin/realms/hallucinai/users/$FAKE_PERSON_ID/groups/admin-group-id" >&2
+        [ -z "${FAKE_TRANSPORT_FAILURE-}" ] || touch "$FAKE_STATE/member"
+        exit 1
+      fi
+      touch "$FAKE_STATE/member" ;;
+    *) return 1 ;;
+  esac
+}
 FAKE
-# The fake LiteLLM keeps the admin budget and the customer row in FAKE_STATE. A write named by FAKE_FAILING_WRITE (a
-# path) is answered with 500 and a body, or, with FAKE_TRANSPORT_FAILURE, applied and answered by a lost connection; a
-# write named by FAKE_SLOW_WRITE waits for the file FAKE_STATE/release before it is applied. FAKE_READBACK_FAILS names
-# the read (budget, membership or customer) that fails once its own write was sent; FAKE_PREWRITE_FAILS=customer fails
-# the customer read of a run that wrote nothing yet.
-cat >"$fake_bin/curl" <<'FAKE'
-#!/usr/bin/env bash
-set -euo pipefail
-url="${*: -1}"
-path="${url#http://127.0.0.1:}"
-port="${path%%/*}"
-path="/${path#*/}"
-config="$(cat)"
-echo "curl $path" >>"$FAKE_STATE/calls"
-for argument in "$@"; do
-  case "$argument" in *"$FAKE_MASTER_KEY"*) echo "fake curl: the key in the arguments" >&2; exit 1 ;; esac
-done
-json() { yq --input-format json --output-format json --indent 0 "$@"; }
-status=200 reply='{}'
-fails_read() { [ "${FAKE_READBACK_FAILS-}" = "$1" ] && grep -q "^write /$1/" "$FAKE_STATE/writes"; }
-if [ "$port" = 8080 ]; then
-  printf '{"issuer":"%s"}\n' "$FAKE_ISSUER"
-  exit 0
-fi
-case "$config" in *"Bearer $FAKE_MASTER_KEY"*) ;; *) echo "fake curl: no master key on stdin" >&2; exit 1 ;; esac
-case "$path" in
-  /budget/list)
-    reply='[]'
-    [ ! -f "$FAKE_STATE/budget.json" ] || reply="[$(cat "$FAKE_STATE/budget.json")]"
-    ! fails_read budget || status=500 ;;
-  "/customer/info?end_user_id="*)
-    if [ ! -f "$FAKE_STATE/customer.json" ]; then status=404
-    else reply="$(cat "$FAKE_STATE/customer.json")"; fi
-    ! fails_read customer || status=500
-    [ "${FAKE_PREWRITE_FAILS-}" != customer ] || [ -s "$FAKE_STATE/writes" ] || status=500 ;;
-  /budget/new | /budget/update | /customer/new | /customer/update)
-    echo "write $path" >>"$FAKE_STATE/writes"
-    data="$(grep '^data = ' <<<"$config")"
-    data="${data#data = \"}"
-    data="$(sed 's/\\"/"/g; s/\\\\/\\/g' <<<"${data%\"}")"
-    failing=false
-    [ "${FAKE_FAILING_WRITE-}" != "$path" ] || failing=true
-    [ "${FAKE_SLOW_WRITE-}" != "$path" ] || until [ -f "$FAKE_STATE/release" ]; do sleep 0.1; done
-    if [ "$failing" = false ] || [ -n "${FAKE_TRANSPORT_FAILURE-}" ]; then
-      case "$path" in
-        /budget/*)
-          [ -f "$FAKE_STATE/budget.json" ] || echo '{}' >"$FAKE_STATE/budget.json"
-          json -i ". + $data" "$FAKE_STATE/budget.json" ;;
-        /customer/new) echo "{\"spend\":0,\"alias\":null}" | json ". + $data" >"$FAKE_STATE/customer.json" ;;
-        /customer/update) json -i ". + $data" "$FAKE_STATE/customer.json" ;;
-      esac
-    fi
-    [ "$failing" = false ] || { [ -z "${FAKE_TRANSPORT_FAILURE-}" ] || exit 28; status=500 reply="$FAKE_REPLY_BODY"; } ;;
-  *) echo "fake curl: unexpected $path" >&2; exit 1 ;;
-esac
-case " $* " in *" --output /dev/null "*) reply="" ;; esac
-printf '%s\n%s' "$reply" "$status"
-FAKE
-chmod +x "$fake_bin/kubectl" "$fake_bin/curl"
-# mise puts its own kubectl before PATH and the tasks fall back to the PC's kubeconfig, so neither may be reachable.
-export PATH="$fake_bin:$PATH" MISE_DISABLE_TOOLS=kubectl,flux,flux2 KUBECONFIG=/nonexistent
-[ "$(command -v kubectl)" = "$fake_bin/kubectl" ] || fail "kubectl on PATH is not the fake"
-[ "$(command -v curl)" = "$fake_bin/curl" ] || fail "curl on PATH is not the fake"
-export FAKE_MASTER_KEY="$master_key" FAKE_REPLY_BODY="$reply_body" FAKE_PERSON_ID="$person_id" FAKE_ISSUER="$issuer"
+: >"$work_directory/routes"
+export FAKE_MASTER_KEY="$master_key" FAKE_REPLY_BODY="$reply_body" FAKE_PERSON_ID="$person_id" FAKE_ISSUER="$issuer" \
+  FAKE_ANSWERS="$work_directory/answers" FAKE_ROUTES="$work_directory/routes"
+install_fake_litellm "$fake_bin"
 
 # The fingerprint is agent-runtime's recipe, computed here apart from the command.
 fingerprint="$(ISS="$issuer" SUB="$person_id" python3 -I -c '
@@ -136,16 +65,12 @@ print("fp-" + hashlib.sha256(identity.encode("utf-8")).hexdigest())')"
 # seed <case name> <none|finite-budget|customer>: a fresh fake LiteLLM and Keycloak. finite-budget is an admin budget
 # with a limit, a customer on the person budget with spend 3 and an alias, and nothing else.
 seed() {
-  export FAKE_STATE="$work_directory/state-$1"
-  rm -rf "$FAKE_STATE"
-  mkdir "$FAKE_STATE"
-  : >"$FAKE_STATE/calls"
-  : >"$FAKE_STATE/writes"
+  fresh_fake_state "$1"
   case "$2" in
-    finite-budget) echo '{"budget_id":"litellm-admin","max_budget":5,"budget_duration":"1d"}' >"$FAKE_STATE/budget.json" ;;
+    finite-budget) put_budget litellm-admin 5 1d ;;
     customer)
-      echo '{"budget_id":"litellm-admin","max_budget":null,"budget_duration":"1mo"}' >"$FAKE_STATE/budget.json"
-      printf '{"user_id":"%s","spend":3,"alias":"keep","budget_id":"person-monthly"}\n' "$fingerprint" >"$FAKE_STATE/customer.json" ;;
+      put_budget litellm-admin null 1mo
+      printf '{"user_id":"%s","spend":3,"alias":"keep","budget_id":"person-monthly"}\n' "$fingerprint" >"$FAKE_STATE/customers/$fingerprint.json" ;;
   esac
 }
 # scan_for_secrets <what> <output>: fails when the output holds the person's id, the fingerprint, a key or a reply body.
@@ -156,7 +81,7 @@ scan_for_secrets() {
   done
 }
 # run_task <expected exit> <task argument>...: runs the task in FAKE_STATE, which must end as expected, and sets status,
-# output and writes. No output holds the person's id, the fingerprint, a key or a reply body.
+# output, writes and written_paths. No output holds the person's id, the fingerprint, a key or a reply body.
 run_task() {
   local expected="$1"
   shift
@@ -164,17 +89,19 @@ run_task() {
   : >"$FAKE_STATE/writes"
   output="$(cd "$repository_root" && mise run "$@" 2>&1)" || status=$?
   writes="$(cat "$FAKE_STATE/writes")"
+  written_paths="$(cut -d ' ' -f 1 <<<"$writes")"
   scan_for_secrets "$*" "$output"
   [ "$status" = "$expected" ] || fail "$*: exit $status, not $expected: $output"
 }
+customer_field() { field "$FAKE_STATE/customers/$fingerprint.json" "$1"; }
 # completes <case name>: a run without failure ends the work: the budget, the membership and the customer row on it.
 completes() {
   unset FAKE_FAILING_WRITE FAKE_TRANSPORT_FAILURE FAKE_READBACK_FAILS FAKE_PREWRITE_FAILS
   run_task 0 litellm:admin alice
   [ -f "$FAKE_STATE/member" ] || fail "$1: the rerun left the person out of the group"
-  [ "$(yq --input-format json --output-format yaml '.max_budget // "null"' "$FAKE_STATE/budget.json")" = null ] && [ "$(yq --input-format json --output-format yaml '.budget_duration' "$FAKE_STATE/budget.json")" = 1mo ] ||
+  [ "$(budget_field litellm-admin '.max_budget // "null"')" = null ] && [ "$(budget_field litellm-admin .budget_duration)" = 1mo ] ||
     fail "$1: the rerun left the admin budget limited"
-  [ "$(yq --input-format json --output-format yaml '.budget_id' "$FAKE_STATE/customer.json")" = litellm-admin ] || fail "$1: the rerun left the customer off the admin budget"
+  [ "$(customer_field .budget_id)" = litellm-admin ] || fail "$1: the rerun left the customer off the admin budget"
 }
 
 seed missing-argument none
@@ -185,10 +112,10 @@ echo "a missing argument is refused with nothing changed and no call"
 
 seed fresh none
 run_task 0 litellm:admin alice
-[ "$writes" = $'write /budget/new\nwrite membership\nwrite /customer/new' ] || fail "fresh: the writes are not budget, membership, customer: $writes"
+[ "$written_paths" = $'/budget/new\nmembership\n/customer/new' ] || fail "fresh: the writes are not budget, membership, customer: $writes"
 grep -q '^litellm:admin: alice is in ' <<<"$output" && ! grep -qE 'possibly|run again|nothing changed' <<<"$output" ||
   fail "fresh: a finished run does not say it finished: $output"
-[ "$(yq --input-format json --output-format yaml '.user_id' "$FAKE_STATE/customer.json")" = "$fingerprint" ] || fail "fresh: the row is not under agent-runtime's fingerprint"
+[ "$(customer_field .user_id)" = "$fingerprint" ] || fail "fresh: the row is not under agent-runtime's fingerprint"
 run_task 0 litellm:admin alice
 [ -z "$writes" ] || fail "second run: a write was sent: $writes"
 grep -q '^litellm:admin: alice unchanged$' <<<"$output" || fail "second run: no unchanged line: $output"
@@ -220,10 +147,10 @@ for write_case in "${write_cases[@]}"; do
     grep -qF "written or possibly written: " <<<"$output" && grep -qF "$named" <<<"$output" && grep -q 'run again to complete it$' <<<"$output" ||
       fail "$failing lost=$lost: the output does not name the write and the rerun: $output"
     ! grep -q 'nothing changed' <<<"$output" || fail "$failing lost=$lost: a run that wrote claims nothing changed: $output"
-    [ "$(tail -n 1 <<<"$writes")" = "write $failing" ] || fail "$failing lost=$lost: a write ran after the failed one: $writes"
+    [ "$(tail -n 1 <<<"$written_paths")" = "$failing" ] || fail "$failing lost=$lost: a write ran after the failed one: $writes"
     completes "$failing lost=$lost"
     [ "$scenario" != customer ] || {
-      [ "$(yq --input-format json --output-format yaml '.spend' "$FAKE_STATE/customer.json")" = 3 ] && [ "$(yq --input-format json --output-format yaml '.alias' "$FAKE_STATE/customer.json")" = keep ] ||
+      [ "$(customer_field .spend)" = 3 ] && [ "$(customer_field .alias)" = keep ] ||
         fail "$failing lost=$lost: the rerun changed the customer's spend or alias"
     }
   done
@@ -233,9 +160,9 @@ echo "a failure and a lost answer at each of the five writes name what may be wr
 
 # A read-back that fails after its own write names that write; the write before it was sent and the next one was not.
 readback_cases=(
-  'budget:write /budget/new:budget litellm-admin'
-  'membership:write membership:alice in /services/litellm/admin'
-  'customer:write /customer/new:customer row of alice'
+  'budget:/budget/new:budget litellm-admin'
+  'membership:membership:alice in /services/litellm/admin'
+  'customer:/customer/new:customer row of alice'
 )
 for readback_case in "${readback_cases[@]}"; do
   IFS=: read -r readback last_write named <<<"$readback_case"
@@ -244,7 +171,7 @@ for readback_case in "${readback_cases[@]}"; do
   run_task 1 litellm:admin alice
   grep -qF "written or possibly written: " <<<"$output" && grep -qF "$named" <<<"$output" && ! grep -q 'nothing changed' <<<"$output" ||
     fail "readback $readback: the output does not name what was written: $output"
-  [ "$(tail -n 1 <<<"$writes")" = "$last_write" ] || fail "readback $readback: the last write is not '$last_write': $writes"
+  [ "$(tail -n 1 <<<"$written_paths")" = "$last_write" ] || fail "readback $readback: the last write is not '$last_write': $writes"
   completes "readback $readback"
 done
 unset FAKE_READBACK_FAILS

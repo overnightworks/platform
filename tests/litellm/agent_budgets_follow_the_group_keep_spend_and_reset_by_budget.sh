@@ -17,6 +17,8 @@ set -euo pipefail
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../failure.sh
 source "$repository_root/tests/failure.sh"
+# shellcheck source=fake_litellm.sh
+source "$repository_root/tests/litellm/fake_litellm.sh"
 work_directory="$(mktemp -d)"
 trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
@@ -31,105 +33,46 @@ next_reset=2099-01-01T00:00:00Z
 agents=(agent-leonardo agent-mozart)
 subjects=(11111111-aaaa-bbbb-cccc-000000000001 22222222-aaaa-bbbb-cccc-000000000002)
 
-# The fake answers what the commands read from the cluster and from Keycloak's kcadm; the shipped configuration and routes
-# are its data. Each key row of the table starts with fields that differ from it.
-cat >"$fake_bin/kubectl" <<'FAKE'
-#!/usr/bin/env bash
-set -euo pipefail
-arguments=("$@")
-case " ${arguments[*]} " in
-  *" sk-"*) echo "fake kubectl: a key in the arguments" >&2; exit 1 ;;
-  *" rm -f -- "*) exit 0 ;;
-  *" bash -c "*"config credentials"*) exit 0 ;;
-  *"get secret litellm "*) printf '%s' "$FAKE_MASTER_KEY" | base64 --wrap=0; exit 0 ;;
-  *"get service litellm "*) printf 4000; exit 0 ;;
-  *port-forward*) echo "Forwarding from 127.0.0.1:4000 -> 4000"; exec "$FAKE_REAL_SLEEP" 600 ;;
-  *"get configmap litellm-keys"*) cat "$FAKE_LAYER/keys.yaml"; exit 0 ;;
-  *"get deployment litellm "*) printf litellm-config; exit 0 ;;
-  *"get configmap litellm-config"*) cat "$FAKE_LAYER/litellm-config.yaml"; exit 0 ;;
-  *"get deployment litellm-front"*) printf front-routes; exit 0 ;;
-  *"get configmap front-routes"*) cat "$FAKE_LAYER/front-route.yml"; exit 0 ;;
-  *"get kustomization litellm"*) printf 'main@sha1:fake'; exit 0 ;;
-esac
-for index in "${!arguments[@]}"; do
-  [ "${arguments[$index]}" = /opt/keycloak/bin/kcadm.sh ] && break
-done
-kcadm_arguments="${arguments[*]:$((index + 1)):$((${#arguments[@]} - index - 3))}"
-case "$kcadm_arguments" in
-  "get group-by-path/agents "*) echo agents-group-id ;;
-  "get groups/agents-group-id/members "*"--fields id,username --format csv --noquotes --offset "*)
-    offset="${kcadm_arguments##*--offset }"
-    offset="${offset%% *}"
-    sed -n "$((offset + 1)),$((offset + 100))p" "$FAKE_STATE/members" ;;
-  *) echo "fake kubectl: unexpected $kcadm_arguments" >&2; exit 1 ;;
-esac
+# The cell adds to the shared fakes what it alone answers: the members of /agents, the shipped configuration and routes
+# the commands read from the cluster, and the models and key rows of the app keys; the shipped files are its data.
+cat >"$work_directory/answers" <<'FAKE'
+answer() {
+  case "$*" in
+    *"get configmap litellm-keys"*) cat "$FAKE_LAYER/keys.yaml"; return ;;
+    *"get deployment litellm "*) printf litellm-config; return ;;
+    *"get configmap litellm-config"*) cat "$FAKE_LAYER/litellm-config.yaml"; return ;;
+    *"get deployment litellm-front"*) printf front-routes; return ;;
+    *"get configmap front-routes"*) cat "$FAKE_LAYER/front-route.yml"; return ;;
+    *"get kustomization litellm"*) printf 'main@sha1:fake'; return ;;
+  esac
+  case "$kcadm_arguments" in
+    "get group-by-path/agents "*) echo agents-group-id ;;
+    "get groups/agents-group-id/members "*"--fields id,username --format csv --noquotes --offset "*)
+      local offset="${kcadm_arguments##*--offset }"
+      offset="${offset%% *}"
+      sed -n "$((offset + 1)),$((offset + 100))p" "$FAKE_STATE/members" ;;
+    *) return 1 ;;
+  esac
+}
 FAKE
-# The fake LiteLLM keeps the budgets (a JSON list) and the customer rows (a file each) in FAKE_STATE, and records each
-# write as its path and body. A POST /budget/update that sets budget_reset_at arms LiteLLM's reset job: from the
-# FAKE_JOB_TICKS-th read of a customer row after it, the job zeroes the spend of the rows on that budget and moves the
-# budget's reset to FAKE_NEXT_RESET; FAKE_JOB_TICKS=never leaves it unrun.
-cat >"$fake_bin/curl" <<'FAKE'
-#!/usr/bin/env bash
-set -euo pipefail
-url="${*: -1}"
-path="${url#http://127.0.0.1:4000}"
-config="$(cat)"
-json() { yq --input-format json --output-format json --indent 0 "$@"; }
-case "$path" in
-  /realms/*/.well-known/openid-configuration) printf '{"issuer":"%s"}\n' "$FAKE_ISSUER"; exit 0 ;;
-esac
-for argument in "$@"; do
-  case "$argument" in *"$FAKE_MASTER_KEY"*) echo "fake curl: the key in the arguments" >&2; exit 1 ;; esac
-done
-case "$config" in *"Bearer $FAKE_MASTER_KEY"*) ;; *) echo "fake curl: no master key on stdin" >&2; exit 1 ;; esac
-budgets="$FAKE_STATE/budgets.json"
-status=200 reply='{}'
-case "$path" in
-  /v1/models) reply='{"data":[{"id":"model-one"}]}' ;;
-  /budget/list) reply="$(cat "$budgets")" ;;
-  "/customer/info?end_user_id="*)
-    row="$FAKE_STATE/customers/${path#*end_user_id=}.json"
-    if [ ! -f "$row" ]; then status=404 reply=''; else
-      if [ -f "$FAKE_STATE/armed" ] && [ "$FAKE_JOB_TICKS" != never ]; then
-        echo read >>"$FAKE_STATE/armed"
-        if [ "$(wc -l <"$FAKE_STATE/armed")" -gt "$FAKE_JOB_TICKS" ]; then
-          armed_budget="$(head -n 1 "$FAKE_STATE/armed")"
-          for customer in "$FAKE_STATE"/customers/*.json; do
-            [ "$(yq --input-format json '.budget_id' "$customer")" != "$armed_budget" ] || json -i '.spend = 0' "$customer"
-          done
-          json -i "(.[] | select(.budget_id == \"$armed_budget\") | .budget_reset_at) = \"$FAKE_NEXT_RESET\"" "$budgets"
-          rm "$FAKE_STATE/armed"
-        fi
-      fi
-      reply="$(cat "$row")"
-    fi ;;
-  "/key/list?key_alias="*)
-    alias="${path#*key_alias=}"
-    alias="${alias%%&*}"
-    row="$FAKE_STATE/key-$alias.json"
-    [ -f "$row" ] || echo "{\"key_alias\":\"$alias\",\"token\":\"hash-$alias\",\"max_budget\":1,\"budget_duration\":\"1d\",\"max_parallel_requests\":1,\"models\":[],\"allowed_routes\":[]}" >"$row"
-    reply="{\"keys\":[$(cat "$row")]}" ;;
-  /budget/new | /budget/update | /customer/new | /customer/update | /key/update)
-    data="$(grep '^data = ' <<<"$config")"
-    data="${data#data = \"}"
-    data="$(sed 's/\\"/"/g; s/\\\\/\\/g' <<<"${data%\"}")"
-    echo "$path $data" >>"$FAKE_STATE/writes"
-    id="$(yq --input-format json '.user_id // .budget_id // .key' <<<"$data")"
-    case "$path" in
-      /budget/new) json -i ". + [$data]" "$budgets" ;;
-      /budget/update)
-        json -i "(.[] | select(.budget_id == \"$id\")) *= $data" "$budgets"
-        ! grep -q budget_reset_at <<<"$data" || echo "$id" >"$FAKE_STATE/armed" ;;
-      /customer/new) echo '{"spend":0,"alias":null}' | json ". + $data" >"$FAKE_STATE/customers/$id.json" ;;
-      /customer/update) json -i ". + $data" "$FAKE_STATE/customers/$id.json" ;;
-      /key/update)
-        row="$FAKE_STATE/key-${id#hash-}.json"
-        json -i ". * $data | del(.key) | .metadata.enable_prompt_caching = .enable_prompt_caching | del(.enable_prompt_caching)" "$row" ;;
-    esac ;;
-  *) echo "fake curl: unexpected $path" >&2; exit 1 ;;
-esac
-case " $* " in *" --output /dev/null "*) reply="" ;; esac
-printf '%s\n%s' "$reply" "$status"
+cat >"$work_directory/routes" <<'FAKE'
+route() {
+  case "$1" in
+    /v1/models) reply='{"data":[{"id":"model-one"}]}' ;;
+    "/key/list?key_alias="*)
+      local alias="${1#*key_alias=}"
+      alias="${alias%%&*}"
+      local row="$FAKE_STATE/key-$alias.json"
+      [ -f "$row" ] || echo "{\"key_alias\":\"$alias\",\"token\":\"hash-$alias\",\"max_budget\":1,\"budget_duration\":\"1d\",\"max_parallel_requests\":1,\"models\":[],\"allowed_routes\":[]}" >"$row"
+      reply="{\"keys\":[$(cat "$row")]}" ;;
+    /key/update)
+      read_write_body
+      local id
+      id="$(yq --input-format json '.key' <<<"$data")"
+      json -i ". * $data | del(.key) | .metadata.enable_prompt_caching = .enable_prompt_caching | del(.enable_prompt_caching)" "$FAKE_STATE/key-${id#hash-}.json" ;;
+    *) return 1 ;;
+  esac
+}
 FAKE
 # The waits of the reset task are recorded and not slept; the forward's own short polls and the fake kubectl's wait are real.
 cat >"$fake_bin/sleep" <<'FAKE'
@@ -137,13 +80,11 @@ cat >"$fake_bin/sleep" <<'FAKE'
 case "$1" in 0.*) exec "$FAKE_REAL_SLEEP" "$@" ;; esac
 echo "$1" >>"$FAKE_STATE/sleeps"
 FAKE
-chmod +x "$fake_bin/kubectl" "$fake_bin/curl" "$fake_bin/sleep"
+chmod +x "$fake_bin/sleep"
 FAKE_REAL_SLEEP="$(command -v sleep)"
-# mise puts its own kubectl before PATH and the tasks fall back to the PC's kubeconfig, so neither may be reachable.
-export PATH="$fake_bin:$PATH" MISE_DISABLE_TOOLS=kubectl,flux,flux2 KUBECONFIG=/nonexistent
-[ "$(command -v kubectl)" = "$fake_bin/kubectl" ] || fail "kubectl on PATH is not the fake"
-[ "$(command -v curl)" = "$fake_bin/curl" ] || fail "curl on PATH is not the fake"
-export FAKE_MASTER_KEY="$master_key" FAKE_ISSUER="$issuer" FAKE_REAL_SLEEP FAKE_NEXT_RESET="$next_reset" FAKE_JOB_TICKS=2
+export FAKE_MASTER_KEY="$master_key" FAKE_ISSUER="$issuer" FAKE_REAL_SLEEP FAKE_NEXT_RESET="$next_reset" FAKE_JOB_TICKS=2 \
+  FAKE_ANSWERS="$work_directory/answers" FAKE_ROUTES="$work_directory/routes"
+install_fake_litellm "$fake_bin"
 
 # fingerprint_of <subject>: agent-runtime's recipe, computed here apart from the command.
 fingerprint_of() {
@@ -167,27 +108,16 @@ use_table
 
 # seed <case name>: a fresh fake LiteLLM with no budget and no customer row, and the two agents as members of /agents.
 seed() {
-  export FAKE_STATE="$work_directory/state-$1"
-  rm -rf "$FAKE_STATE"
-  mkdir -p "$FAKE_STATE/customers"
-  : >"$FAKE_STATE/writes"
+  fresh_fake_state "$1"
   : >"$FAKE_STATE/sleeps"
-  echo '[]' >"$FAKE_STATE/budgets.json"
   for index in "${!agents[@]}"; do echo "${subjects[$index]},service-account-${agents[$index]}" >>"$FAKE_STATE/members"; done
 }
-# put_budget <id> <max budget> <period>, put_customer <agent index> <spend> <budget id>: rows as an earlier run or a hand
-# left them.
-put_budget() {
-  yq -i --input-format json --output-format json --indent 0 ". + [{\"budget_id\":\"$1\",\"max_budget\":$2,\"budget_duration\":\"$3\"}]" "$FAKE_STATE/budgets.json"
-}
+# put_customer <agent index> <spend> <budget id>: a row as an earlier run or a hand left it.
 put_customer() {
   printf '{"user_id":"%s","spend":%s,"alias":"keep","budget_id":"%s"}\n' "${fingerprints[$1]}" "$2" "$3" \
     >"$FAKE_STATE/customers/${fingerprints[$1]}.json"
 }
-# field <JSON file> <yq expression>: a value of a row the fake keeps.
-field() { yq --input-format json "$2" "$1"; }
 customer_field() { field "$FAKE_STATE/customers/${fingerprints[$1]}.json" "$2"; }
-budget_field() { field "$FAKE_STATE/budgets.json" ".[] | select(.budget_id == \"$1\") | $2"; }
 # body_of <write path> <agent>: the body of the one write to the path that names the agent, as a sorted JSON list of its fields.
 body_of() {
   grep "^$1 " "$FAKE_STATE/writes" | grep -F "$2" | head -n 1 | cut -d ' ' -f 2- |
