@@ -25,10 +25,10 @@ Impact: what the apps and the people may spend through LiteLLM.
 5. An admin's unlimited budget, an agent, for a person the operator names: `mise run litellm:admin <username>`. A second run
    prints `<username> unchanged`.
 
-6. An agent that is refused for its budget: `mise run litellm:keys --plan` first, since an agent not yet in the table
-   rides the person budget and `litellm:keys` gives it its own. To let it speak again at once, `mise run litellm:reset-agent
-   <agent-client-id>` (`agent-leonardo`): it prints the spend, resets the agent's own budget and waits up to 12 minutes for
-   LiteLLM's reset job; the agent may then spend its budget's amount again, and the personas key's own budget still bounds
+6. An agent that is refused for its budget: `mise run litellm:keys --plan` first, since an agent without its own
+   budget yet (a new member of `/agents`) rides the person budget and `litellm:keys` gives it its own. To let it speak
+   again at once, `mise run litellm:reset-agent <agent-client-id>` (`agent-leonardo`): it prints the spend, resets the
+   agent's own budget and waits up to 12 minutes for LiteLLM's reset job, then prints the spend it read; the agent may then spend its budget's amount again, and the personas key's own budget still bounds
    all its agents together. A budget's amount is raised in LiteLLM's page, which a later `litellm:keys` leaves as it is.
    A new member of `/agents` has its budget after the next `litellm:keys`.
 

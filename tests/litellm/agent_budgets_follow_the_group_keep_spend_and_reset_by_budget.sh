@@ -5,7 +5,8 @@
 # makes the budget with its amount only when none exists, so an amount set in LiteLLM's page stays and only a wrong
 # period is corrected; it links the customer row, found under the fingerprint agent-runtime makes of the issuer and the
 # service account's id, by /customer/new or by /customer/update of budget_id alone, so spend and alias stay; a second
-# run writes nothing; a table without a number agent_budget is refused before any write; the reset task sends one POST
+# run writes nothing; a table without a number agent_budget, or a person among the members of /agents, is refused before
+# any write; the reset task sends one POST
 # /budget/update holding budget_id and budget_reset_at and nothing else, prints the agent's spend before and after,
 # which is above 0 when a call came between the job and the read, waits at least 30 seconds between reads for at most 12
 # minutes in all, leaves another agent's row as it was, and ends 1 without a write for a name that is no member of
@@ -199,6 +200,14 @@ for edit in 'del(.agent_budget)' '.agent_budget = "thirty"'; do
 done
 use_table
 echo "a table without a number agent_budget is refused naming it, before any write"
+
+# A person among the members of /agents stops the run before any write, app keys included, and gets no agent budget.
+seed person-member
+echo "33333333-aaaa-bbbb-cccc-000000000003,alice" >>"$FAKE_STATE/members"
+run_task 1 litellm:keys
+grep -q 'a member of /agents is no service account$' <<<"$output" && [ -z "$writes" ] ||
+  fail "person member: not refused before a write: $output $writes"
+echo "a person among the members of /agents ends litellm:keys with nothing written"
 
 # The reset task: the budget and the reset time alone, spend before and after, waits of 30 seconds or more within 12
 # minutes, another agent's row untouched.

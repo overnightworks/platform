@@ -412,8 +412,19 @@ plan_agent() {
   [ -z "$link_path" ] || add_change "customer-${link_path##*/}" "$1"
 }
 
+# plan_person_budget: queues the person budget, made or corrected to the table's amount and period.
+plan_person_budget() {
+  local desired kind
+  desired="$(PERIOD="$period" yq --output-format json --indent 0 '{"max_budget": .person_budget,
+    "budget_duration": strenv(PERIOD)}' <<<"$table")"
+  read_budget "$budget_id"
+  differences "$desired" "$found"
+  if [ "$found" = null ]; then kind=budget-new; else kind=budget-update; fi
+  add_change "$kind" "$budget_id"
+}
+
 keys_command() {
-  local plan=false app desired found kind path index not_made_index missing=0 made="" not_made=""
+  local plan=false app desired path index not_made_index missing=0 made="" not_made=""
   case "$*" in
     "") ;;
     --plan) plan=true ;;
@@ -425,12 +436,7 @@ keys_command() {
   read_agents
 
   # The person budget, each agent's budget and link, then each app in name order.
-  desired="$(PERIOD="$period" yq --output-format json --indent 0 '{"max_budget": .person_budget,
-    "budget_duration": strenv(PERIOD)}' <<<"$table")"
-  read_budget "$budget_id"
-  differences "$desired" "$found"
-  if [ "$found" = null ]; then kind=budget-new; else kind=budget-update; fi
-  add_change "$kind" "$budget_id"
+  plan_person_budget
   for index in "${!agent_ids[@]}"; do plan_agent "${agent_ids[$index]}" "${agent_subjects[$index]}"; done
   for app in "${app_names[@]}"; do
     found_keys "$app"

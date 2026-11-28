@@ -342,13 +342,15 @@ echo "no output of any run holds a key's value, the master key or a value's sha2
 
 # An agent past its own budget is refused by LiteLLM; the reset task and LiteLLM's reset job, which runs about every ten
 # minutes, bring its spend to 0 and move its budget's reset to the first of the next month, and the agent is answered; a
-# second agent's spend and reset, and the first one's amount and row, stay. The rows are moved to spend as the loaded copy
-# has it, since a mocked call costs nothing.
+# second agent's spend and reset, and the first one's amount and row, stay. The second agent's spend is past the person
+# budget and within its own, so that its answer shows its own amount in force. The rows are moved to spend as the loaded
+# copy has it, since a mocked call costs nothing.
 stuck="${agents[0]}" other="${agents[1]}"
 stuck_fingerprint="$(customer_on "$stuck" user_id)" other_fingerprint="$(customer_on "$other" user_id)"
 admin_discard /customer/delete "$(FP="$stuck_fingerprint $other_fingerprint" yq --null-input --output-format json --indent 0 '{"user_ids": (strenv(FP) | split(" "))}')"
-over=$((${agent_budget%.*} + 1))
-for agent_row in "$stuck:$stuck_fingerprint:$over" "$other:$other_fingerprint:5"; do
+over=$((${agent_budget%.*} + 1)) between=$((${person_budget%.*} + 1))
+[ "$between" -lt "${agent_budget%.*}" ] || fail "the table's person budget $person_budget leaves no spend below the agent budget $agent_budget"
+for agent_row in "$stuck:$stuck_fingerprint:$over" "$other:$other_fingerprint:$between"; do
   IFS=: read -r agent fingerprint spend <<<"$agent_row"
   admin_discard /customer/new "$(AGENT="$agent" FP="$fingerprint" SPEND="$spend" yq --null-input --output-format json --indent 0 \
     '{"user_id": strenv(FP), "budget_id": strenv(AGENT), "spend": (strenv(SPEND) | to_number)}')"
