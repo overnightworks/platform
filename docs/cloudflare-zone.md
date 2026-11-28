@@ -45,8 +45,8 @@ Reader: whoever changes `src/opentofu/cloudflare`.
 Outside the root stay Always Use HTTPS, the SSL mode and the MX and TXT records; the root neither reads nor changes
 them.
 
-A plan with the read-only token shows the imports and writes nothing to Cloudflare; the first apply writes the one change
-of `www`'s record (below) and needs a token with Edit on DNS. A removed host is a `removed` block with
+A plan shows the imports and writes nothing to Cloudflare; the first apply writes the one change of `www`'s record
+(below). A removed host is a `removed` block with
 `destroy = false`, since the command refuses a delete.
 
 ## The first write: the adoption
@@ -137,13 +137,20 @@ live outside the checkout under `platform/opentofu/` and are separate from the G
 network to Cloudflare; `mise run cloudflare:test` checks the root's format, lock and validity, its lookups, records,
 rulesets, import maps and settings under a mocked provider, the token's path with a fake tofu, the plan guard against
 synthetic plans and the edge probe against a fake edge. The mocks cannot run an import: which names a plan adopts is read
-from the import maps, and the plan with the read-only token is where the imports run.
+from the import maps, and the plan is where the imports run.
 `--apply` also refuses an uncommitted change to the host file, which the root reads, and to the guard's script.
 
 ## The token
 
-The token is the read-only API token in the file `mise run cloudflare:token` writes, at 0600 in a 0700 directory. The
-command checks that the file exists, is readable and holds a value, naming only its path, and gives tofu only that path
+The token is the API token in the file `mise run cloudflare:token` writes, at 0600 in a 0700 directory. One token plans
+and applies. It holds these rights and no others:
+
+- zone `hallucinai.de`: Zone Read, DNS Edit, Zone Settings Edit, Single Redirect Edit, Transform Rules Edit and Zone WAF
+  Edit;
+- the account: Cloudflare Tunnel Read.
+
+It has no expiry. To renew or replace it, the operator creates a token with these rights in Cloudflare's dashboard and
+stores it with `mise run cloudflare:token`. The command checks that the file exists, is readable and holds a value, naming only its path, and gives tofu only that path
 as `-var=api_token_file=…`; the provider reads the value itself. The command keeps the caller's environment from tofu,
 and no argument, environment variable or trace of a run holds the value.
 
