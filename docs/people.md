@@ -69,7 +69,8 @@ other people; it is `[]` where nothing is. In a real erasure `dry_run` is `false
 
 Rules:
 
-- **Idempotent.** An unknown subject answers `200` with zero counts, never `404`. Running it twice leaves the second run at zero.
+- **Idempotent.** An unknown subject answers `200` with zero counts, never `404`.
+  Running it twice leaves the second run at zero.
 - **Leftovers.** When the erasure leaves something behind, it answers `500` with the same body and one more key,
   `leftover`: a list of `{kind, count, path}`, where `path` is relative to the app's data volume. A path may contain the
   subject's internal id, never a name, an email or file content. A complete erasure has no `leftover` key and answers
