@@ -30,6 +30,15 @@ K3S_INSTALLER_SHA256 = "ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4
 # The one source of GitHub's host keys, which secrets:github-host-keys checks the deploy key's known_hosts against.
 GITHUB_META_URL = "https://api.github.com/meta"
 
+# Docker's engine and its two CLI plugins come from Ubuntu's archive, as on the PC, so the host has one trust root
+# and one update path. The packages create the docker group and start Docker, which bootstrap:docker-group and the
+# docker service below build on. Docker's own apt source is not used; its conflicting docker-ce would replace the
+# engine and stop every container.
+[bootstrap.packages]
+"apt:docker.io" = "latest"
+"apt:docker-buildx" = "latest"
+"apt:docker-compose-v2" = "latest"
+
 # mise creates no missing parent of a file, and k3s's own directory exists only once k3s has run.
 [bootstrap.directories."/etc/rancher/k3s"]
 owner = "root"
@@ -113,14 +122,68 @@ state = "running"
 enabled = false
 on_change = "restart"
 
-# hal's two enabled root units, stopped and disabled while their files still exist.
-[bootstrap.services."cloudflared.service"]
-state = "stopped"
-enabled = false
+# Docker's daemon.json: the journald log driver puts container logs under the journal's bound, the build cache bound
+# keeps the disk bound every docker build is held to, and the nvidia runtime serves songmaker's GPU test stack, which
+# starts the container with `runtime: nvidia`. mise compares bytes, so a changed byte restarts Docker, which stops
+# every container on the PC, and waits for the operator's word. /etc/docker comes with docker.io.
+[bootstrap.files."/etc/docker/daemon.json"]
+source = "host/docker/daemon.json"
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["docker"]
 
-[bootstrap.services."hal-journal-retention.timer"]
-state = "stopped"
-enabled = false
+[bootstrap.services.docker]
+state = "running"
+enabled = true
+on_change = "restart"
+
+# The root files hal's tunnel and journal setup left on the PC: its units, their drop-ins, its polkit rules and the
+# tunnel's directory. A directory goes once its files do.
+[bootstrap.files."/etc/systemd/system/cloudflared.service"]
+state = "absent"
+
+[bootstrap.files."/etc/systemd/system/cloudflared.service.d/20-nonroot.conf"]
+state = "absent"
+
+[bootstrap.files."/etc/systemd/system/cloudflared.service.d/30-edge-global-stop.conf"]
+state = "absent"
+
+[bootstrap.files."/etc/systemd/system/cloudflared.service.d/30-hal-global-stop.conf"]
+state = "absent"
+
+[bootstrap.files."/etc/systemd/system/hal-journal-retention.service"]
+state = "absent"
+
+[bootstrap.files."/etc/systemd/system/hal-journal-retention.timer"]
+state = "absent"
+
+[bootstrap.files."/etc/systemd/system/cloudflared-update.service"]
+state = "absent"
+
+[bootstrap.files."/etc/systemd/system/cloudflared-update.timer"]
+state = "absent"
+
+[bootstrap.files."/etc/polkit-1/rules.d/10-edge-cloudflared-stop.rules"]
+state = "absent"
+
+[bootstrap.files."/etc/polkit-1/rules.d/10-hal-cloudflared-stop.rules"]
+state = "absent"
+
+[bootstrap.files."/etc/cloudflared/config.yml"]
+state = "absent"
+
+[bootstrap.files."/etc/cloudflared/cert.pem"]
+state = "absent"
+
+[bootstrap.files."/etc/cloudflared/a903516a-2660-4507-90a5-5a27d20c82c4.json"]
+state = "absent"
+
+[bootstrap.directories."/etc/systemd/system/cloudflared.service.d"]
+state = "absent"
+
+[bootstrap.directories."/etc/cloudflared"]
+state = "absent"
 
 # The disk's bounds run in the operator's own user manager, with no sudo: Docuum keeps Docker's images within 100 GB, a
 # weekly clean empties uv's cache, a daily tmpfiles clean deletes Codex sessions after 30 days and a daily gtrash
@@ -133,12 +196,12 @@ mode = "copy"
 # The global commit hook: one template under both names git calls, in a directory of platform's own, so a quality bump
 # needs no change of the files. bootstrap:hook installs quality and sets core.hooksPath once these exist.
 [dotfiles."~/.local/share/platform/git-hooks/pre-commit"]
-source = "host/git-hooks/git_hook"
+source = "host/git-hooks/scripts/git_hook"
 mode = "copy"
 permissions = "0755"
 
 [dotfiles."~/.local/share/platform/git-hooks/pre-merge-commit"]
-source = "host/git-hooks/git_hook"
+source = "host/git-hooks/scripts/git_hook"
 mode = "copy"
 permissions = "0755"
 
@@ -199,14 +262,14 @@ unit = "trash-prune"
 # and 01:30 UTC is 02:30 CET and 03:30 CEST, outside the DST hour and before litellm-expire's 04:00 UTC. working_directory
 # names the checkout the runbook and the apply name, which mise's `{{ config_root }}` would replace by the checkout the apply
 # runs from. The start limit ends a stuck run well before the next night; the stop delay lets a run's cleanup, which
-# live:check bounds at 300 seconds after a TERM, finish.
+# live:check bounds at 380 seconds after a TERM, finish.
 [bootstrap.linux.systemd.units.live-check]
 description = "Sign in to every app and report each result to Gatus"
 type = "oneshot"
 exec_start = "~/.local/bin/mise run live:report nightly"
 working_directory = "~/git/platform"
 timeout_start_sec = "6h"
-timeout_stop_sec = "330"
+timeout_stop_sec = "410"
 start = false
 wanted_by = []
 
@@ -659,9 +722,22 @@ scripts/release_bump_compute.sh "$1" "$workspace/output" ${2:+"$2"}
 scripts/release_bump_publish.sh "$1" "$workspace/output"
 '''
 
+[tasks."release:create-app"]
+description = "Create the release App through GitHub's manifest flow in the browser and store only its key as the secret of the environment release-bump on platform: release:create-app <name>; the operator's, the key passes no agent"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+# The script ends with mise, so a killed command leaves neither it nor its listener running.
+exec setpriv --pdeathsig KILL scripts/release_bump_create_app.sh "$@"
+'''
+
+[tasks."release:fetch"]
+description = "Start the release bump's workflow on main at once, instead of waiting for its next look"
+run = "gh workflow run release-bump.yml --ref main --repo overnightworks/platform"
+
 [tasks.bootstrap]
-description = "The PC's own steps after the declarative parts: the commit hook, then k3s, then Flux, then its access to platform-secrets"
-run = [{ task = "bootstrap:hook" }, { task = "bootstrap:k3s" }, { task = "bootstrap:flux" }, { task = "bootstrap:secrets" }]
+description = "The PC's own steps after the declarative parts: the commit hook, the user's docker group, then k3s, then Flux, then its access to platform-secrets"
+run = [{ task = "bootstrap:hook" }, { task = "bootstrap:docker-group" }, { task = "bootstrap:k3s" }, { task = "bootstrap:flux" }, { task = "bootstrap:secrets" }]
 
 [tasks."bootstrap:hook"]
 description = "Install quality at the gate pin of ci.yml with its engines, then set git's core.hooksPath to the global commit hook"
@@ -674,7 +750,7 @@ run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 workflow=.github/workflows/ci.yml
-template=host/git-hooks/git_hook
+template=host/git-hooks/scripts/git_hook
 hooks_directory="$HOME/.local/share/platform/git-hooks"
 quality_repository=https://github.com/overnightworks/quality
 fail() { echo "bootstrap:hook: $1" >&2; exit 1; }
@@ -712,6 +788,28 @@ if [ "$(git config --global --get core.hooksPath || true)" != "$hooks_directory"
   git config --global core.hooksPath "$hooks_directory"
 fi
 echo "bootstrap:hook: core.hooksPath is $hooks_directory"
+'''
+
+[tasks."bootstrap:docker-group"]
+description = "Add the user running the bootstrap to the docker group, and stop for a new login when this process lacks the group"
+# The user is the machine's, so [bootstrap.users] would hardcode a login in the repository. bootstrap:k3s and
+# bootstrap:flux read the kubeconfig through the docker group that host/k3s/config.yaml's write-kubeconfig-group
+# names, so they must run in a process that has it, and a group added to a running process takes effect only in the
+# next login.
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+fail() { echo "bootstrap:docker-group: $1" >&2; exit 1; }
+
+members="$(getent group docker)" || fail "the group docker does not exist; run scripts/bootstrap_pc.sh --only packages first"
+if ! tr ',' '\n' <<<"${members##*:}" | grep -qxF "$USER"; then
+  sudo usermod --append --groups docker "$USER"
+  echo "bootstrap:docker-group: $USER added to docker"
+fi
+if ! id --name --groups | tr ' ' '\n' | grep -qxF docker; then
+  fail "$USER is in docker, but this login has not read it yet; log in again and run the bootstrap again"
+fi
+echo "bootstrap:docker-group: $USER is in docker"
 '''
 
 [tasks."bootstrap:k3s"]
@@ -1201,7 +1299,7 @@ say "wrote the latest dump of $namespace to $file ($(stat --format=%s "$file") b
 '''
 
 [tasks."backup:now"]
-description = "Take one Backup of a namespace's k8up Schedule now and run its restore test on it, so a backup is proven the same hour"
+description = "Seed a claim layer's first copy of its claim and bucket, take one Backup of a namespace's k8up Schedule now and run its restore test on it, so a backup is proven the same hour"
 usage = '''
 arg "<namespace>" help="The namespace with a k8up Schedule and the CronJob restore-test"
 '''
@@ -1536,14 +1634,25 @@ say "$client's agent_owner is $username; $username is in ${groups[*]}; $owners_g
 '''
 
 # The live check of an app where a person signs in, on the operator's PC against the public names; never from CI. The
-# cap's -k covers the cleanup: at most 15 calls of 20 seconds each, 300 seconds (scripts/live_check.sh), which the first
-# live run measures. A cleanup pass meets at most one cookie jar, of hopin, skat, presentator or songmaker, since a run
-# makes its own only after a heal that deleted every leftover.
+# sign-in tier's cap -k covers the cleanup: at most 15 calls of 20 seconds each, the two listings of the journeys drive's
+# processes and their stop, 380 seconds (cleanup_seconds in scripts/live_check_journeys.sh), which the first live run
+# measures. A cleanup pass meets at most one cookie jar, of hopin, skat, presentator or songmaker, since a run makes its
+# own only after a heal that deleted every leftover. The journeys tier has no timeout of its own: it calls probe-run, whose
+# load wait and cap bound it (scripts/live_check_journeys.sh names K, that cleanup, and CAP).
 [tasks."live:check"]
-description = "Runs on the operator's PC against the public names, never from CI: signs the one test person of realm.yaml in to <app> through its own page, then signs it out and disables it again; prints the app, green, red or skipped (exit 0, 1, 3) and codes only"
-usage = 'arg "[app]" help="The app to check: one of the apps in the table in scripts/live_check_apps.sh"'
+description = "Runs on the operator's PC against the public names, never from CI: signs the one test person of realm.yaml in to <app> through its own page, then signs it out and disables it again; prints the app, green, red or skipped (exit 0, 1, 3) and codes only. With --tier journeys it also runs the app's live:journeys task of --checkout, a checkout the command only reads, in a session of its own, handing it the origin and a storage-state file of the run's own cookies and keeping its output out of the command's; the load gate's timeout and the task's exit 3 are skipped (docs/operations.md OPS-25)"
+usage = '''
+arg "[app]" help="The app to check: one of the apps in the table in scripts/live_check_apps.sh"
+flag "--tier <tier>" help="sign-in (the default) or journeys" default="sign-in"
+flag "--checkout <dir>" help="The app's checkout, required for the journeys tier and refused for the sign-in tier"
+'''
 quiet = true
-run = 'exec timeout -k 300 900 scripts/live_check.sh "${usage_app:-}"'
+run = '''
+if [ "${usage_tier:-sign-in}" = journeys ]; then
+  exec scripts/live_check.sh "${usage_app:-}" "$usage_tier" "${usage_checkout:-}"
+fi
+exec timeout -k 380 900 scripts/live_check.sh "${usage_app:-}" "${usage_tier:-sign-in}" "${usage_checkout:-}"
+'''
 
 # The report of the sign-in check, on the operator's PC, never from CI: it waits for the report's lock up to 60 minutes
 # and then runs `live:check` for each app with its waits, so it has no cap of its own; the nightly timer's unit caps it.

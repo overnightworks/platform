@@ -31,7 +31,7 @@ settings and the zone's lookups, and `src/legal`, which validates the legal page
 
 ## 2. Building Block View
 
-The host parts (`host/`) hold k3s's config, the pod-log bounds, journald's retention, the inotify limits, the tmpfiles rule that ages out Codex's session files
+The host parts (`host/`) hold k3s's config, Docker's engine from Ubuntu's archive with its `daemon.json`, the pod-log bounds, journald's retention, the inotify limits, the tmpfiles rule that ages out Codex's session files
 and the global git hook that runs quality. Flux's three controllers (source, kustomize, notification; no Helm controller) apply one Kustomization per
 layer, listed in `clusters/pc/`. Each layer is a directory of manifests under `infrastructure/` or `apps/`. A base is
 a directory a layer includes and that is no layer: `infrastructure/postgres`, `infrastructure/redis`,
@@ -135,13 +135,17 @@ Facts of today's boundaries, each held by a manifest or a cell:
   none, and the tunnel's token and credential are one Secret.
 - The ServiceAccount `bridge` of `speech-runtime-bridge` reads the two speech Deployments and scales only the CPU
   one; no right reaches the GPU Deployment's scale, so no Job can start or stop the card's user.
+- The release App's private key lives only in the environment `release-bump` of platform, which only a job on main
+  reads (`docs/github-settings.md`, GH-8).
 - LiteLLM's provider keys reach no host but those `infrastructure/litellm/egress-allowed.yml` lists: only `agent-egress`
   dials out, and it dials only those upstreams.
 - Keycloak's admin console, Grafana and Gatus are reached through a port-forward from the PC; the tunnel routes
   none of them. Only the realm `hallucinai`, its localization and its static resources are routed.
 - No access token carries a person's name or e-mail address; the ID token and userinfo do.
 - A declared test person can sign in to hopin, skat, presentator and songmaker only during a run of `mise run live:check`: at rest it is disabled with no
-  credential, and the boundary that keeps its password from a non-cooperative agent is the operator's account on the PC.
+  credential, and the boundary that keeps its password from a non-cooperative agent is the operator's account on the PC;
+  an app's live journeys get only that app's session cookies of the run, in a file deleted on exit and valid until the run
+  signs out; the boundary that keeps a copy from a non-cooperative journey is the operator's account, as for the password.
 - Each app connects to its Postgres as its own role, named like its namespace: the owner of its database and of every
   object in it, no superuser and a member of no role (`infrastructure/postgres/scripts/app_role.sh`, at every start), so
   a flaw in an app reaches its own data and not the server: no program, server file or untrusted extension. The

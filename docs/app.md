@@ -72,8 +72,14 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
   bucket as its output `bucket`. An app pins it as `uses: overnightworks/platform/.github/actions/garage@<commit sha>`.
   The store has no object
   versioning and no `If-None-Match` on a write. Plain HTTP stays inside the cluster. A bucket is backed up only where
-  its app's layer declares it (below), and an app may keep a file that is its only copy in such a bucket while one pre-sync stages
-  the backup's first copy of the bucket within its budget (`PRE_SYNC_BUDGET`, `infrastructure/postgres/backup/files/files.yaml`). The restore command puts back each object's key and bytes,
+  its app's layer declares it (below). A weekly Backup stages what a declared bucket gained since the last one up to about
+  33 GB, the bound under which an app may keep a file that is its only copy in the bucket; its window is `PRE_SYNC_BUDGET`
+  in `infrastructure/postgres/backup/files/files.yaml`. The figure assumes objects of about 35 MB (songmaker's audio) on the
+  PC's NVMe at the 115 MB/s that a probe measured (Garage with its fsyncs into the staging disk, the slowest of three runs of
+  150 objects, the data just written); smaller objects stage less, since each costs about 0.15 ms of listing.
+  `mise run backup:now <namespace>` stages a larger first copy or week without the Backup's deadline, in its own Pod, before
+  its Backup. A Backup or a seed refuses a copy that would leave less free than the kubelet's eviction threshold plus any
+  storage reservation, naming counts and bytes. The restore command puts back each object's key and bytes,
   not its Content-Type (guessed from the extension), its user metadata or its server time, which becomes the time of the load.
 - **Its names in the realm.** Keycloak's realm `hallucinai` (`infrastructure/keycloak/realm.yaml`) holds an app `<name>`'s objects under one scheme: the client `<name>`, through which it signs people in; the group `/apps/<name>` and, where the app has admins, `/apps/<name>/admin`, which mean what webauth's host contract (APP-03, APP-04) says; the group `/apps/<name>/mcp`, whose members' agents may reach its MCP endpoint; and the client scope `mcp-<name>`, which a token for that endpoint carries. Two names belong to the fleet: the group `/agents`, which holds every agent with an account of its own, and the public client `agents`, through which a person's own agent signs in. The app's Deployment hands each name the app uses to the container that checks tokens, as a plain environment value under the same key in every app: `REALM_CLIENT_ID`, `REALM_LOGIN_GROUP`, `REALM_ADMIN_GROUP`, `REALM_MCP_GROUP`, `REALM_MCP_SCOPE`, `REALM_AGENT_GROUP` and `REALM_MCP_CLIENT_ID`. Two names of services belong to the fleet too: the group `/services/litellm`, the AI gateway's right, under `REALM_AI_GROUP`, and the client scope `speech-service-audience`, the speech service's, under `REALM_SPEECH_SCOPE`; the Deployment hands them whether or not the app's code reads them yet. A service's own names (speech's client, role and group) stand in its own configuration. The app maps the keys onto its own settings and holds no literal of them. A container that hands any `REALM_` key hands every one that the realm file demands of its app, and the check judges the two service keys when handed and never demands them. No container under `apps/` takes `envFrom`. Which clients may ask for an app's scope, and which agents are members of its MCP group, is the app's choice, written in the realm file.
 
@@ -165,6 +171,30 @@ at the landed main, and records the result line on its release item. The report 
 the app's Gatus row and opens the item at the app for a red after the rerun; exit 4 means a timer or another head is
 running, and the head runs it again after that run ends. A red whose line names another app's leftover goes to platform's
 head.
+
+## Live journeys
+
+An app where a person signs in may ship journeys that platform runs on the operator's PC against the public names, never
+from CI: `mise run live:check <app> --tier journeys --checkout <dir>` (`docs/operations.md`, OPS-25). Platform owns the
+calling side; the app owns its journeys and declares one mise task, `live:journeys`, in its repository. Platform runs it
+as `mise -C <checkout> run live:journeys --origin <origin> --storage-state <file>`.
+
+- **Origin and file.** `<origin>` is the app client's `baseUrl` in `infrastructure/keycloak/realm.yaml` without its trailing
+  slash. `<file>` is a Playwright storage state, `{"cookies": [...], "origins": []}`, holding the app host's cookies of the
+  run's sign-in only; session cookies have `expires: -1` and `sameSite` is `Lax`.
+- **Exit codes.** 0 means every journey passed, 1 one failed, and 3 skipped for a precondition the app names. Any other
+  exit is red. Platform reads only the exit code; a report stays the app's own, in its checkout.
+- **Without the file.** The task fails loud, with a non-zero exit and no journey run, when `--storage-state` is missing or
+  names no readable file: CI never has that file.
+- **Output.** Its stdout and stderr go to `/dev/null`. It still prints codes and counts only, since its report is what an
+  agent reads.
+- **Copies.** The app keeps no copy of the file, and no trace, video or report that holds a cookie, outside a git-ignored
+  directory of its checkout.
+- **Environment.** The command passes the task only `HOME`, a `PATH` of `/usr/bin:/bin` and `LANG`: no password, no
+  `KUBECONFIG`, no runtime directory and no platform variable. The app's own mise supplies its tools and adds its task
+  variables, and the caller prepares the checkout, which the command never changes.
+- **Limits.** The task runs in a session of its own inside probe-run's cap, which ends it and every process it
+  started.
 
 ## The GPU
 
