@@ -70,8 +70,13 @@ left_clean two-hosts-line
 in_order two-hosts-line 'curl: second-host start' 'curl: single sign-on' 'curl: second-host account keycloak=live' 'curl: logout' 'keycloak-logout' \
   'curl: second-host account keycloak=ended file=absent'
 [ "$(grep -c 'curl: sign-in form' "$state/log")" = 1 ] || refuse "two-hosts-line: the form was not posted exactly once"
+prepare_case two-hosts-backchannel-fails
+run_command two-hosts-backchannel-fails FAKE_BACKCHANNEL=fails
+[ "$status" = 1 ] || refuse "two-hosts-backchannel-fails: exit $status, not 1"
+grep -qE '^live:check: presentator red .*presentator-talk-account-after=404\) step=presentator-talk-sign-out$' "$output_file" ||
+  refuse "two-hosts-backchannel-fails: the result line holds not the talk read-back and its step"
 checked_app=hopin
-echo "presentator: the sign-in tier signs in at both hosts with one password post and reads the second back after Keycloak's logout"
+echo "presentator: the sign-in tier signs in at both hosts with one password post and reads the second back after Keycloak's logout, and a back-channel that leaves the talk session standing is red"
 
 # ---------------------------------------------------------------------------- each exit that is not a success (hopin)
 prepare_case term-during-sign-in

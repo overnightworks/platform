@@ -197,7 +197,7 @@ red_at_second_host talk-answers-200 "$second_label-account" FAKE_SECOND_HOST_COD
 red_at_second_host talk-answers-503 "$second_label-account" FAKE_SECOND_HOST_CODE=503
 red_at_second_host lobby-form-refused sign-in-form FAKE_SIGNIN=refused
 no_event 'second-host start' || refuse "lobby-form-refused: the second host was started"
-red_at_second_host talk-unreadable-jar storage-state FAKE_JAR_GARBAGE=true
+red_at_second_host talk-unreadable-jar storage-state FAKE_JAR_GARBAGE=second-host
 echo "a second host that fails to start, asks for a form, returns to another callback, refuses its session or answers another code is red at its own step before the drive, with no second form post and the person disabled; a refused first host never reaches it"
 
 journeys_run backchannel-fails exit:0 FAKE_BACKCHANNEL=fails

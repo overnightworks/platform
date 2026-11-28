@@ -163,7 +163,8 @@ FAKE
 # the page again, and returns to the request's redirect_uri unless FAKE_CALLBACK_URL names another; a request that carries the
 # Keycloak session cookie while the realm session exists is sent on to its redirect_uri without a form; FAKE_LOGOUT_STATUS sets an app's sign-out answer, which ends the session only when it is 200 unless
 # FAKE_LOGOUT_ENDS_SESSION is set and never when FAKE_LOGOUT_KEEPS_SESSION is (the app clears its cookie only);
-# FAKE_JAR_GARBAGE=true adds a jar line of the app's host that no cookie format reads; FAKE_TRANSPORT_FAILS=start makes the request to an app's start fail the way curl's
+# FAKE_JAR_GARBAGE=true adds a jar line of the app's host that no cookie format reads at every host's callback and =second-host at the
+# second host's only; FAKE_TRANSPORT_FAILS=start makes the request to an app's start fail the way curl's
 # timeout does (exit 28); FAKE_SECOND_HOST sets what a second host does wrong: start-502 and transport-fails at its start,
 # login-page (Keycloak asks for the form again), foreign-callback (Keycloak returns to another address) and refused-session
 # (its callback answers 303 and starts no session); FAKE_SECOND_HOST_CODE sets the code its session check answers a signed-in
@@ -235,7 +236,9 @@ if [ "$app_matched" = true ]; then
       if [ "$second_host" != true ] || [ "${FAKE_SECOND_HOST:-}" != refused-session ]; then
         touch "$FAKE_STATE/session-$app_name"
         printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\n%s\tFALSE\t/\tFALSE\t4102444800\ttheme\tdark\n' "${app_origin#*//}" "$FAKE_COOKIE_VALUE" "${app_origin#*//}" >>"$jar"
-        [ "${FAKE_JAR_GARBAGE:-}" != true ] || printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\textra\n' "${app_origin#*//}" "$FAKE_COOKIE_VALUE" >>"$jar"
+        case "${FAKE_JAR_GARBAGE:-}:$second_host" in
+          true:* | second-host:true) printf '#HttpOnly_%s\tFALSE\t/\tTRUE\t0\tsession\t%s\textra\n' "${app_origin#*//}" "$FAKE_COOKIE_VALUE" >>"$jar" ;;
+        esac
       fi
       code=303 redirect="$app_origin/" ;;
     "$app_origin$app_account")
@@ -255,7 +258,11 @@ if [ "$app_matched" = true ]; then
       sent_header "Origin: $app_origin" || violate "curl: a sign-out without $app_name's own Origin"
       code="${FAKE_LOGOUT_STATUS:-200}"
       if { [ "$code" = 200 ] || [ -n "${FAKE_LOGOUT_ENDS_SESSION:-}" ]; } && [ -z "${FAKE_LOGOUT_KEEPS_SESSION:-}" ]; then rm -f "$FAKE_STATE/session-$app_name"; fi
-      if [ "$code" = 200 ] && [ -n "$jar" ]; then : >"$jar"; fi ;;
+      # A sign-out clears the cookies of its own host only, as the cookie the app expires does.
+      if [ "$code" = 200 ] && [ -n "$jar" ]; then
+        awk -F'\t' -v http_only="#HttpOnly_${app_origin#*//}" -v host="${app_origin#*//}" '$1 != http_only && $1 != host' "$jar" >"$jar.rest"
+        mv "$jar.rest" "$jar"
+      fi ;;
     "$app_origin$app_decoy") code=200 ;;
     *) echo "fake curl: unexpected request" >&2; exit 1 ;;
   esac
