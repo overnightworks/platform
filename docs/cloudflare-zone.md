@@ -46,8 +46,7 @@ Outside the root stay Always Use HTTPS, the SSL mode and the MX and TXT records;
 them.
 
 A plan shows the imports and writes nothing to Cloudflare; the first apply writes the one change of `www`'s record
-(below). A removed host is a `removed` block with
-`destroy = false`, since the command refuses a delete.
+(below). A removed host is a `removed` block with `destroy = false`, since the command refuses a delete.
 
 ## The first write: the adoption
 
@@ -150,9 +149,10 @@ and applies. It holds these rights and no others:
 - the account: Cloudflare Tunnel Read.
 
 It has no expiry. To renew or replace it, the operator creates a token with these rights in Cloudflare's dashboard and
-stores it with `mise run cloudflare:token`. The command checks that the file exists, is readable and holds a value, naming only its path, and gives tofu only that path
-as `-var=api_token_file=…`; the provider reads the value itself. The command keeps the caller's environment from tofu,
-and no argument, environment variable or trace of a run holds the value.
+stores it with `mise run cloudflare:token`. The command checks that the file exists, is readable and holds a value,
+naming only its path, and gives tofu only that path as `-var=api_token_file=…`; the provider reads the value itself.
+The command keeps the caller's environment from tofu, and no argument, environment variable or trace of a run holds
+the value.
 
 `mise run cloudflare:token-absent` counts the lines that hold the token file's value in the kept plan (read
 decompressed), every file of the root's data directory and the state if one exists, prints only the count and fails
