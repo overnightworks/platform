@@ -262,7 +262,8 @@ which stays until Keycloak's pod restarts, all inside that boundary; the passwor
 when green, 1 when red and 3 when skipped, which is the app's Deployment not being Available, or for the journeys tier
 the load gate's timeout or the app's exit 3 (OPS-25), after the cleanup and with no other write. A run whose lock another run holds reads and writes nothing, prints the result `refused` and exits 4; a red
 result line ends with `step=<step>` while the sign-in was under way (`start`, `login-page`, `sign-in-form`, `callback`,
-`account`, or `sign-out` once it passed, each at a second host with its label before it), and the names that may remain survive a failed first cleanup. (OPS-20)
+`account`, or `sign-out` once it passed; at a second host, with its label before it, `start`, `sso`, `callback`, `account` or
+`sign-out`), and the names that may remain survive a failed first cleanup. (OPS-20)
 
 A realm apply during a run disables the person, so that run is red and a rerun is green. A rollout of the app during a
 run may end its session, so that run is red too, while presentator's session lives in its
