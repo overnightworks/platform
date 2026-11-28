@@ -298,36 +298,40 @@ delete_stranded_config_files() {
   done
   stranded_config_files=("${remaining[@]}")
 }
-# sign_out_of_app <app>: with the app's jar, its own sign-out route and Origin, read back by its account route answering
-# 401; for a jar whose cookies were handed over, that proves the session ended at the app, not that the jar was cleared.
-# The codes of a jar that is not this run's own, or of the first cleanup's, carry the app's name, so the result line
-# holds no key twice.
-sign_out_of_app() {
-  local name="$1" code_prefix="" logout_status account_status
+# with_app_jar <step function> <app>: runs the step function with the app's own values, only when the app's jar is left;
+# the step function gets the app's name and the prefix of its codes. The codes of a jar that is not this run's own, or of the
+# first cleanup's, carry the app's name, so the result line holds no key twice. The locals keep load_app's and load_hosts'
+# globals from leaking out of the cleanup.
+with_app_jar() {
+  local step_function="$1" name="$2" code_prefix=""
   local deployment_namespace deployment start_path account_path logout_path origin callback_url cookie_jar handed_over_marker
   local second_origin second_callback_url second_host_label second_account_path second_accept second_signed_in_code
   [ -e "$(cookie_jar_of "$name")" ] || return 0
   load_app "$name" || return 1
-  { [ "$name" != "$app" ] || [ "$healing" = true ]; } && code_prefix="$name-"
+  if [ "$name" != "$app" ] || [ "$healing" = true ]; then code_prefix="$name-"; fi
+  "$step_function" "$name" "$code_prefix"
+}
+# name_failed_step <code prefix> <step>: the step of this run's own cleanup that failed, unless the sign-in already named one.
+name_failed_step() { [ -n "$1" ] || [ -n "$sign_in_step" ] || sign_in_step="$2"; }
+# sign_out_of_app <app> <code prefix>: with the app's jar, its own sign-out route and Origin, read back by its account route
+# answering 401; for a jar whose cookies were handed over, that proves the session ended at the app, not that the jar was cleared.
+sign_out_of_app() {
+  local code_prefix="$2" logout_status account_status
   logout_status="$(app_request "$logout_path" --header "Origin: $origin" --data '')" || logout_status=none
   account_status="$(app_request "$account_path")" || account_status=none
   codes+=("${code_prefix}sign-out=$logout_status" "${code_prefix}account-after=$account_status")
   [[ "$logout_status" == [23]?? ]] && [ "$account_status" = 401 ] && return 0
-  [ "$name" != "$app" ] || [ "$healing" = true ] || [ -n "$sign_in_step" ] || sign_in_step=sign-out
+  name_failed_step "$code_prefix" sign-out
   return 1
 }
-# read_back_second_host <app>: Keycloak's back-channel has ended the session of the app's second host, which has no sign-out
-# of its own; its session check, sent the jar's own cookies, answers 401. The key carries the host's label.
+# read_back_second_host <app> <code prefix>: Keycloak's back-channel has ended the session of the app's second host, which has no
+# sign-out of its own; its session check, sent the jar's own cookies, answers 401. The key carries the host's label.
 read_back_second_host() {
-  local name="$1" status
-  local deployment_namespace deployment start_path account_path logout_path origin callback_url cookie_jar handed_over_marker
-  local second_origin second_callback_url second_host_label second_account_path second_accept second_signed_in_code
-  [ -e "$(cookie_jar_of "$name")" ] || return 0
-  load_app "$name" || return 1
+  local code_prefix="$2" status
   status="$(app_request "$second_origin$second_account_path" --header "Accept: $second_accept")" || status=none
   codes+=("$second_host_label-account-after=$status")
   [ "$status" != 401 ] || return 0
-  [ "$name" != "$app" ] || [ "$healing" = true ] || [ -n "$sign_in_step" ] || sign_in_step="$second_host_label-sign-out"
+  name_failed_step "$code_prefix" "$second_host_label-sign-out"
   return 1
 }
 end_keycloak_sessions() {
@@ -356,12 +360,12 @@ clean_up_person() {
   attempt "$journeys_drive_name" stop_the_drive
   attempt "kcadm's sign-in to Keycloak" sign_in_kcadm_again
   for name in $(app_names); do
-    attempt "the person's $name session" sign_out_of_app "$name"
+    attempt "the person's $name session" with_app_jar sign_out_of_app "$name"
   done
   attempt "the person's Keycloak sessions" end_keycloak_sessions
   for name in $(app_names); do
     for second_label in $(second_host_labels "$name"); do
-      attempt "the person's $second_label session" read_back_second_host "$name"
+      attempt "the person's $second_label session" with_app_jar read_back_second_host "$name"
     done
   done
   for name in $(app_names); do
