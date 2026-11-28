@@ -23,7 +23,8 @@ cannot trace).
 
   A missing token or any failure among these answers `401`. A valid token whose `groups` hold neither `/apps/<app>/admin`
   nor a group below it (subgroups count, as in the browser login) answers `403`. There is no standing secret for these
-  routes, and every erasure is attributable to the person who ran it.
+  routes. The app's own record of an erasure names neither the caller nor the person; who ran it is the caller's and
+  the identity provider's record.
 - A request to these routes never creates or provisions an account, neither the caller's nor the target's.
 - An app that admits only browser sessions says so in its own document, and an access token cannot call it.
 - Every answer carries `Cache-Control: no-store`.
@@ -44,7 +45,7 @@ The ZIP may stream. `export.json` has these shared keys; everything else is the 
 | `withheld` | list of `{kind, count, reason}`; `reason` is `secret` or `others` |
 
 What the export leaves out (a secret, or data that belongs to other people) is listed in `withheld`, never dropped
-silently. An unknown subject answers `200` with empty `data`, `files` and `withheld`, never `404`, and is never created.
+silently. An unknown subject answers `200` with empty `data`, `files` and `withheld`, never `404`.
 
 ## Erase
 
@@ -68,8 +69,7 @@ other people; it is `[]` where nothing is. In a real erasure `dry_run` is `false
 
 Rules:
 
-- **Idempotent.** An unknown subject answers `200` with zero counts, never `404`, and the call never creates the
-  subject. Running it twice leaves the second run at zero.
+- **Idempotent.** An unknown subject answers `200` with zero counts, never `404`. Running it twice leaves the second run at zero.
 - **Leftovers.** When the erasure leaves something behind, it answers `500` with the same body and one more key,
   `leftover`: a list of `{kind, count, path}`, where `path` is relative to the app's data volume. A path may contain the
   subject's internal id, never a name, an email or file content. A complete erasure has no `leftover` key and answers
