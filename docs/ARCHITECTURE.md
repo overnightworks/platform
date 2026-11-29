@@ -160,6 +160,13 @@ Facts of today's boundaries, each held by a manifest or a cell:
   `tests/postgres/reader_refuses_the_listed_writes_and_returns_at_start.sh` lists, and the boundary against a
   non-cooperative agent is the operator's account on the PC, whose cluster-admin kubeconfig reaches the superuser
   through `kubectl exec`.
+- `mise run logs:count` is an agent's one way to read live log events: it sends one fixed GET to Loki's instant query
+  endpoint through the API server's Service proxy, builds only aggregating queries and prints only numbers and code
+  values from a `vector` result, so no line leaves Loki. It is a tripwire, an aid for a cooperative agent: its contract is
+  the cases of `tests/loki/logs_count_prints_only_counts_and_codes_of_named_events.sh`, and the boundary against a
+  non-cooperative agent is the operator's account on the PC, whose kubeconfig reads every line. The access that can
+  only read is that endpoint, through which no LogQL query writes; an RBAC role adds nothing, since one with only `get`
+  on `services/proxy` cannot limit the proxied path, so it would add a credential and stop nothing more.
 - Flux reads two sources: this repository's default branch and `platform-secrets`.
 
 ### Proof strategy

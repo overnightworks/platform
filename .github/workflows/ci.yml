@@ -1130,6 +1130,15 @@ jobs:
           OTHER_NAMESPACE: alloy-client
         run: tests/alloy/alloy_ships_pod_lines_to_loki.sh
 
+      - name: Assert that mise run logs:count prints only counts, statistics and code values of a named event, buckets a sentence under other, refuses person and denied fields, a field of more than 20 values and bad input, names its step when Loki cannot be reached, and that Loki answers a bare log selector at the instant path with 400
+        if: matrix.part == 'apps'
+        env:
+          LOKI_NAMESPACE: loki
+          ALLOY_NAMESPACE: alloy
+          # The throwaway namespace of the Pod that writes the events.
+          SOURCE_NAMESPACE: logs-count-source
+        run: tests/loki/logs_count_prints_only_counts_and_codes_of_named_events.sh
+
       - name: Assert that Prometheus scrapes every target and Flux's Kustomizations, goes pending on real failures, answers only its readers and keeps its claim
         if: matrix.part == 'observability'
         env:
