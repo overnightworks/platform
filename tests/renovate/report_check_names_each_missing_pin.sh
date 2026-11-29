@@ -22,7 +22,7 @@ echo "image: registry.example/one:1.0@${digest_a}" >"${tree}/infrastructure/one/
 echo "image: registry.example/shared:1.0@${digest_b}" >"${tree}/infrastructure/one/shared.yaml"
 echo "image: registry.example/shared:1.0@${digest_b}" >"${tree}/infrastructure/two/shared.yaml"
 echo "image: registry.example/rendered:1.0@${digest_c}" >"${tree}/infrastructure/two/rendered.yaml"
-printf 'K3S_VERSION = "v1.2.3+k3s1"\nrender chart oci://registry.example/chart:2.0@%s\n' "${digest_d}" >"${tree}/mise.toml"
+printf 'K3S_VERSION = "v1.2.3+k3s1"\nLOGLINE_TAG = "v9.9.9"\nrender chart oci://registry.example/chart:2.0@%s\n' "${digest_d}" >"${tree}/mise.toml"
 echo "RENOVATE_IMAGE: registry.example/renovate:3.0@${digest_a}" >"${tree}/.github/workflows/renovate.yml"
 
 # report <dependency>...: a file report whose dependencies are the given packageFile, value, skipReason triples.
@@ -39,8 +39,8 @@ report() {
 }
 complete_report() {
   report infrastructure/one/one.yaml "${digest_a}" "" infrastructure/one/shared.yaml "${digest_b}" "" \
-    infrastructure/two/shared.yaml "${digest_b}" "" mise.toml "v1.2.3+k3s1" "" mise.toml "${digest_d}" "" \
-    .github/workflows/renovate.yml "${digest_a}" ""
+    infrastructure/two/shared.yaml "${digest_b}" "" mise.toml "v1.2.3+k3s1" "" mise.toml "v9.9.9" "" \
+    mise.toml "${digest_d}" "" .github/workflows/renovate.yml "${digest_a}" ""
 }
 
 check() { "${tree}/scripts/check_renovate_report.sh" "$@" 2>&1; }
@@ -70,6 +70,10 @@ report infrastructure/one/one.yaml "${digest_a}" "" infrastructure/one/shared.ya
   infrastructure/two/shared.yaml "${digest_b}" "" mise.toml "v1.2.3+k3s1" "" mise.toml "${digest_d}" "" >"${work_directory}/no-image.json"
 expect_fail "when the workflow's own image is absent" ".github/workflows/renovate.yml ${digest_a}" "${work_directory}/no-image.json"
 report infrastructure/one/one.yaml "${digest_a}" "" infrastructure/one/shared.yaml "${digest_b}" "" \
-  infrastructure/two/shared.yaml "${digest_b}" "" mise.toml "v1.2.3+k3s1" "" mise.toml "${digest_d}" "no-version" \
+  infrastructure/two/shared.yaml "${digest_b}" "" mise.toml "v1.2.3+k3s1" "" mise.toml "v9.9.9" "" mise.toml "${digest_d}" "no-version" \
   .github/workflows/renovate.yml "${digest_a}" "" >"${work_directory}/skipped.json"
 expect_fail "when a pin is skipped" "mise.toml ${digest_d} (skipReason: no-version)" "${work_directory}/skipped.json"
+report infrastructure/one/one.yaml "${digest_a}" "" infrastructure/one/shared.yaml "${digest_b}" "" \
+  infrastructure/two/shared.yaml "${digest_b}" "" mise.toml "v1.2.3+k3s1" "" mise.toml "${digest_d}" "" \
+  .github/workflows/renovate.yml "${digest_a}" "" >"${work_directory}/no-logline.json"
+expect_fail "when LOGLINE_TAG is absent" "mise.toml v9.9.9" "${work_directory}/no-logline.json"

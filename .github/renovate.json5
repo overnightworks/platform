@@ -78,6 +78,14 @@
       versioningTemplate: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$",
     },
     {
+      // The logline release that logs:count reads standard.json at.
+      customType: "regex",
+      managerFilePatterns: ["/^mise\\.toml$/"],
+      matchStrings: ["LOGLINE_TAG = \"(?<currentValue>[^\"]+)\""],
+      depNameTemplate: "overnightworks/logline",
+      datasourceTemplate: "github-tags",
+    },
+    {
       customType: "regex",
       managerFilePatterns: ["/^scripts\\/bootstrap_pc\\.sh$/"],
       matchStrings: ["MISE_VERSION=\"(?<currentValue>[^\"]+)\""],

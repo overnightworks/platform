@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fail unless Renovate's file report holds every pin of this checkout: each pair of file and digest under
-# infrastructure/ (rendered.yaml excepted), each chart line of mise.toml, K3S_VERSION and the workflow's own image,
+# infrastructure/ (rendered.yaml excepted), each chart line of mise.toml, K3S_VERSION, LOGLINE_TAG and the workflow's own image,
 # with no skipReason. A pin form no manager extracts cannot go unwatched in silence.
 # Usage: scripts/check_renovate_report.sh <report>
 # The report is the file at RENOVATE_REPORT_PATH of a run with RENOVATE_REPORT_TYPE=file.
@@ -27,7 +27,7 @@ pins="$(
   {
     grep -rEo --exclude=rendered.yaml "${digest_pattern}" infrastructure | sed 's/:/\t/'
     grep -Eo "${digest_pattern}" mise.toml .github/workflows/renovate.yml | sed 's/:/\t/'
-    sed -n 's/^K3S_VERSION = "\(.*\)"$/mise.toml\t\1/p' mise.toml
+    sed -n 's/^\(K3S_VERSION\|LOGLINE_TAG\) = "\(.*\)"$/mise.toml\t\2/p' mise.toml
   } | sort -u
 )"
 [ -n "${pins}" ] || fail "no pin found in ${repository_root}"

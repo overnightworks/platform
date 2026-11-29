@@ -29,6 +29,8 @@ FLUX_COMPONENTS = "source-controller,kustomize-controller,notification-controlle
 K3S_INSTALLER_SHA256 = "ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b"
 # The one source of GitHub's host keys, which secrets:github-host-keys checks the deploy key's known_hosts against.
 GITHUB_META_URL = "https://api.github.com/meta"
+# The release of logline whose standard.json names the event pattern and the person and denied fields that logs:count refuses.
+LOGLINE_TAG = "v1.16.0"
 
 # Docker's engine and its two CLI plugins come from Ubuntu's archive, as on the PC, so the host has one trust root
 # and one update path. The packages create the docker group and start Docker, which bootstrap:docker-group and the
@@ -948,6 +950,13 @@ set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 exec kubectl --namespace "${usage_namespace?}" exec --stdin postgres-0 --container postgres -- sh /etc/postgres-roles/reader_role.sh read
 '''
+
+# The one way an agent reads live log events: counts and code values of one named event of one namespace over a window,
+# aggregated inside Loki (scripts/logs_count.sh), so no line leaves it.
+[tasks."logs:count"]
+description = "Count one named log event of a namespace over a window and print only numbers and code values: <namespace> --from <time> --to <time> <event> [--where <field>=<code>]... [--by <field>]... [--number <field>]... (times in RFC 3339 UTC)"
+quiet = true
+run = "scripts/logs_count.sh"
 
 # The platform's restore command. A dump holds keys and hashes, so every line it prints is a name, a count or an
 # outcome, never a row. A layer that declares a claim also restores the claim, and its bucket where it declares one, of
