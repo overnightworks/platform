@@ -1,5 +1,5 @@
 claim_id = "a5332ae796cf4797be4d44bee51a964d"
-agent = "Claude 0f6bba5f-8cef-48bf-84b7-7c7f07017d6b"
+agent = "Claude 91e323ce-8682-49c0-bbe7-fe7c9a52ea98"
 role = "builder"
 base = "1e0fea4041a4ef05f15eabd53e290d7449630a2f"
 branch = "release/songmaker"
