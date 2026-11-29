@@ -1,7 +1,0 @@
-claim_id = "6e075c3590764e2882436f921f00797f"
-agent = "Claude 91e323ce-8682-49c0-bbe7-fe7c9a52ea98"
-role = "builder"
-base = "51b6e64c5819f1335cbe394ebaeddd8efb4d8589"
-branch = "claude/issue-1065-hal-entries-leave-mise-toml"
-scope = ["mise.lock", "mise.toml"]
-opened_commit = "956704f7069a312c06b95f92e88a98f8ad571763"
