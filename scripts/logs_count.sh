@@ -7,6 +7,8 @@
 #          [--where <field>=<code>]... [--by <field>]... [--number <field>]...
 # Needs LOGLINE_TAG, the tag of logline whose standard.json names the event pattern and the refused fields.
 set -euo pipefail
+# The checks below are ASCII ranges; a locale would let [A-Za-z] match umlauts.
+export LC_ALL=C
 
 fail() { echo "logs:count: $1" >&2; exit 1; }
 
@@ -66,6 +68,8 @@ refused_suffixes="$(jq -er '.denied_field_suffixes | select(length > 0) | .[]' <
 
 [[ "$namespace" =~ $namespace_pattern ]] || fail "namespace: '$namespace' is no namespace name"
 [[ "$event" =~ $event_pattern ]] || fail "event: '$event' does not match logline's event name pattern"
+# The event sits inside two LogQL string literals, so no pattern of logline's may let a quote or backslash through.
+[[ "$event" != *[\"\\]* ]] || fail "event: '$event' holds a quote or a backslash"
 
 # check_field <option> <name>: a snake_case field that no list refuses.
 check_field() {

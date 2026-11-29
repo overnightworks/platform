@@ -113,7 +113,8 @@ in every option, the stream labels, the fields of class `person` in logline's `s
 `denied_field_names` and the names ending in one of its `denied_field_suffixes`, read from logline's `standard.json` at
 `LOGLINE_TAG`, and a `--by` field of more than 20 values in the window. It is a tripwire, an aid for a cooperative agent:
 its contract is the cases of `tests/loki/logs_count_prints_only_counts_and_codes_of_named_events.sh`, and the boundary
-against a non-cooperative agent is the operator's account on the PC, whose kubeconfig reads every line. What it reads and
-passes on is the operator's rule: counts and identifiers as evidence, never secrets, credentials, session data or user
+against a non-cooperative agent is the operator's account on the PC, whose kubeconfig reads every line. That it sends only
+the one GET and prints only from a `vector` result holds in the script and its review, not in a cell case. What it
+reads and passes on is the operator's rule: counts and identifiers as evidence, never secrets, credentials, session data or user
 content. A secret of code shape under a field name on no list, in a field of at most 20 values, still prints. (PD-12)
 The promise: none.

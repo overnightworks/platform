@@ -162,8 +162,9 @@ Facts of today's boundaries, each held by a manifest or a cell:
   through `kubectl exec`.
 - `mise run logs:count` is an agent's one way to read live log events: it sends one fixed GET to Loki's instant query
   endpoint through the API server's Service proxy, builds only aggregating queries and prints only numbers and code
-  values from a `vector` result, so no line leaves Loki. It is a tripwire, an aid for a cooperative agent: its contract is
-  the cases of `tests/loki/logs_count_prints_only_counts_and_codes_of_named_events.sh`, and the boundary against a
+  values from a `vector` result, so no line leaves Loki; that it sends only the one GET and prints only from a `vector`
+  result holds in the script and its review, not in a cell case. It is a tripwire, an aid for a cooperative agent: its
+  contract is the cases of `tests/loki/logs_count_prints_only_counts_and_codes_of_named_events.sh`, and the boundary against a
   non-cooperative agent is the operator's account on the PC, whose kubeconfig reads every line. The access that can
   only read is that endpoint, through which no LogQL query writes; an RBAC role adds nothing, since one with only `get`
   on `services/proxy` cannot limit the proxied path, so it would add a credential and stop nothing more.
