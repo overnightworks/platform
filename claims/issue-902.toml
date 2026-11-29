@@ -1,8 +1,0 @@
-claim_id = "188324c9c17d43fe86806cc2a3305392"
-agent = "Claude 91e323ce-8682-49c0-bbe7-fe7c9a52ea98"
-role = "builder"
-base = "d0471dd2a903e5ccbefc3a8d016d8a8687fee300"
-branch = "claude/issue-902-an-agent-s-account-is-not-stopped-by-the"
-scope = [".github/workflows/ci.yml", "docs/operations.md", "docs/personal-data.md", "docs/runbooks/change-ai-keys-and-budgets.md", "infrastructure/litellm/keys.yaml", "mise.toml", "scripts/cutover_load.sh", "scripts/keycloak_kcadm.sh", "scripts/litellm_keys.sh", "tests/litellm"]
-opened_commit = "9c41b0f41fbfc472c218e08376994709b685b186"
-whole_reason = "Per-agent budgets and their reset are one owner's change in litellm_keys.sh, with its table field, its task, its cells and the documents that name the budgets; split, either half leaves the other's budgets unowned."
