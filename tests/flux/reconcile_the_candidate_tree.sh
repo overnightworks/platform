@@ -28,18 +28,6 @@ patches:
               apiVersion: kustomize.toolkit.fluxcd.io/v1
               kind: Kustomization
               metadata: {name: flux-system, namespace: flux-system}
-          # The PC-only sources: CI never fetches them, and their consumers run on the job's own source.
-          - target: {group: source.toolkit.fluxcd.io, kind: GitRepository, name: platform-secrets}
-            patch: |
-              $patch: delete
-              apiVersion: source.toolkit.fluxcd.io/v1
-              kind: GitRepository
-              metadata: {name: platform-secrets, namespace: flux-system}
-          - target: {group: kustomize.toolkit.fluxcd.io, kind: Kustomization, name: platform-secrets}
-            patch: |
-              - op: replace
-                path: /spec/sourceRef/kind
-                value: OCIRepository
           # cloudflared's manifests apply, but no pod runs: its token is the PC's alone.
           - target: {group: kustomize.toolkit.fluxcd.io, kind: Kustomization, name: tunnel}
             patch: |
@@ -182,9 +170,24 @@ candidate_patches="$(cat <<'YAML'
             - op: replace
               path: /spec/url
               value: @CANDIDATE_URL@
+      # The PC's platform-secrets is a private repository read with its deploy key; the job reads the stand-in the
+      # server serves beside the candidate, which needs no key, and k3d holds no Secret platform-secrets.
+      - op: add
+        path: /spec/patches/-
+        value:
+          target: {group: source.toolkit.fluxcd.io, kind: GitRepository, name: platform-secrets}
+          patch: |
+            - op: replace
+              path: /spec/url
+              value: @SECRETS_URL@
+            - op: remove
+              path: /spec/secretRef
 YAML
 )"
+# The stand-in is the second repository of the server that serves the candidate.
+secrets_url="${CANDIDATE_SOURCE_URL%/repository.git}/platform-secrets.git"
 candidate_patches="${candidate_patches//@CANDIDATE_REF@/${candidate_ref}}"
+candidate_patches="${candidate_patches//@SECRETS_URL@/${secrets_url}}"
 printf '%s\n' "${candidate_patches//@CANDIDATE_URL@/${CANDIDATE_SOURCE_URL}}" >> "$overlay/kustomization.yaml"
 # A second run, which moves the candidate to a child commit, takes spec.ref and spec.patches over from the field manager
 # of Flux's own apply of the first run.
