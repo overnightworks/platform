@@ -1344,7 +1344,7 @@ raw = true
 run = 'scripts/keycloak_hold.sh --scratch "${usage_scratch?}"'
 
 [tasks."litellm:keys"]
-description = "Make LiteLLM's person budget and the app keys' limits equal to infrastructure/litellm/keys.yaml; --plan only lists the differences (exit 2 with changes)"
+description = "Make LiteLLM's person budget, the agents' budgets and the app keys' limits equal to infrastructure/litellm/keys.yaml; --plan only lists the differences (exit 2 with changes)"
 quiet = true
 run = "scripts/litellm_keys.sh keys"
 
@@ -1372,6 +1372,11 @@ run = "scripts/litellm_keys.sh key"
 description = "Put a person on LiteLLM's unlimited admin budget and into /services/litellm/admin"
 quiet = true
 run = "scripts/litellm_keys.sh admin"
+
+[tasks."litellm:reset-agent"]
+description = "Zero one agent's LiteLLM spend of the month through the reset of its own budget, and wait up to 12 minutes for LiteLLM's reset job"
+quiet = true
+run = "scripts/litellm_keys.sh reset-agent"
 
 [tasks."litellm:cache-probe"]
 description = "Live proof of prompt caching: send three streamed rounds, each adding one user message to the round before, with the app key in <key file> to the smallest text model under one test person, print the usage counts and the cache writes and reads LiteLLM recorded for the key (writes the test person's row and three spend log rows); --remove deletes the test person's row"

@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# The commands behind `mise run litellm:keys`, `mise run litellm:key` and `mise run litellm:admin`: the first two make the
-# budgets and the app keys of LiteLLM in namespace litellm equal to the table infrastructure/litellm/keys.yaml, which the
-# ConfigMap litellm-keys carries.
+# The commands behind `mise run litellm:keys`, `mise run litellm:key`, `mise run litellm:admin` and `mise run
+# litellm:reset-agent`: the first two make the budgets and the app keys of LiteLLM in namespace litellm equal to the table
+# infrastructure/litellm/keys.yaml, which the ConfigMap litellm-keys carries.
 #   scripts/litellm_keys.sh keys [--plan]  sends only the fields that differ; --plan writes nothing and exits 0 with no
-#                                          change, 2 with changes, 1 on a failure or a table row without a key
+#                                          change, 2 with changes, 1 on a failure or a table row without a key; each member
+#                                          of the realm group /agents gets the budget named by its client id, made with the
+#                                          table's agent_budget only when it does not exist, and its customer row linked
+#                                          to it, by a change of budget_id alone
 #   scripts/litellm_keys.sh key <app> [--replace]
 #                                          registers the value of key litellm_key in Secret <app> of namespace <app> as
 #                                          the key of the table's row <app>; another value under the alias is refused,
@@ -11,6 +14,10 @@
 #                                          alias holds no key until the registration, which the same command completes
 #   scripts/litellm_keys.sh admin <user>   puts the person on the unlimited admin budget and into the admin group of
 #                                          Keycloak, each step written and read back
+#   scripts/litellm_keys.sh reset-agent <agent>
+#                                          asks LiteLLM to reset the budget of the agent (a member of /agents, named by its
+#                                          client id) now, so that its reset job zeroes the spend of the agent's customer
+#                                          row, and waits for that
 # A key's value and the master key travel from kubectl's stdout through shell variables to curl's stdin, never into an
 # argument, a URL, a file or a child's environment, and are never printed. A failure names the step and the HTTP
 # status, never a reply body.
@@ -33,7 +40,7 @@ key_prefix=sk-
 key_minimum_length=16
 
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
-command_name="" task_name=litellm:admin realm="" username="" reported=false
+command_name="" task_name="" realm="" username="" reported=false
 # The writes of the admin and key commands, each recorded before it is sent, since an answer lost on the way leaves it
 # unknown; a key registration the server answered with a failure is taken out again.
 attempted=()
@@ -42,7 +49,7 @@ alias_state=""
 # What the key command's failure says of the way on: the same command completes a write that did not come to the
 # registration.
 key_way_on="the same command again completes it"
-# written_list: what the admin command wrote or may have written.
+# written_list: what the admin or reset-agent command wrote or may have written.
 written_list() {
   local written
   written="$(printf '%s, ' "${attempted[@]}")"
@@ -54,7 +61,7 @@ written_text() { echo "written or possibly written: $(written_list); run again t
 key_written_text() { echo "${alias_state:+$alias_state; }written or possibly written: $(written_list); $key_way_on"; }
 fail() {
   local suffix=""
-  if [ "$command_name" = admin ]; then
+  if [ "$command_name" = admin ] || [ "$command_name" = reset-agent ]; then
     if [ "${#attempted[@]}" = 0 ]; then suffix="; nothing changed"; else suffix="; $(written_text)"; fi
   elif [ "$command_name" = key ] && [ "${#attempted[@]}" != 0 ]; then
     suffix="; $(key_written_text)"
@@ -88,7 +95,7 @@ on_exit() {
   local exit_status=${1:-$?} pid
   if [ "$reported" = false ] && [ "$exit_status" != 0 ] && [ "${#attempted[@]}" != 0 ]; then
     case "$command_name" in
-      admin) echo "litellm:admin: interrupted; $(written_text)" >&2 ;;
+      admin | reset-agent) echo "litellm:$command_name: interrupted; $(written_text)" >&2 ;;
       key) echo "litellm:key: interrupted; $(key_written_text)" >&2 ;;
     esac
   fi
@@ -203,7 +210,7 @@ applied_revision() {
 }
 # is_number <yq tag>: whether the tag names a number.
 is_number() { [ "$1" = '!!int' ] || [ "$1" = '!!float' ]; }
-# check_table: refuses a table whose person budget or any row's budget or parallel limit is no number, whose
+# check_table: refuses a table whose person budget, agent budget or any row's budget or parallel limit is no number, whose
 # prompt_caching is no boolean, whose apps are no map of rows or whose names are no namespace names, naming the row; sets
 # app_names, the rows' names in order.
 check_table() {
@@ -211,6 +218,8 @@ check_table() {
   app_names=()
   budget_tag="$(yq '.person_budget | tag' <<<"$table")" || fail "the table is no YAML"
   is_number "$budget_tag" || fail "the table's person_budget is no number"
+  budget_tag="$(yq '.agent_budget | tag' <<<"$table")"
+  is_number "$budget_tag" || fail "the table's agent_budget is no number"
   rows="$(yq '.apps | select(tag == "!!map") | to_entries | sort_by(.key) | .[] | .key + " " + (.value | tag) + " " +
     ((.value | select(tag == "!!map") | .budget | tag) // "none") + " " +
     ((.value | select(tag == "!!map") | .parallel | tag) // "none") + " " +
@@ -319,6 +328,7 @@ add_change() {
   case "$kind" in
     budget-new | budget-update) body="{\"budget_id\":\"$subject\",${change_fields#\{}" ;;
     key-update) body="{\"key\":\"$(key_hash)\",${change_fields#\{}" ;;
+    customer-new | customer-update) body="$(customer_body)" ;;
   esac
   change_kinds+=("$kind")
   change_subjects+=("$subject")
@@ -329,8 +339,92 @@ add_change() {
   done <<<"$change_text"
 }
 
+# sign_in_realm: signs kcadm in and sets realm, the realm of infrastructure/keycloak/realm.yaml, and issuer, the public
+# issuer its discovery document names.
+sign_in_realm() {
+  realm="$(yq '.realm' "$(dirname "${BASH_SOURCE[0]}")/../infrastructure/keycloak/realm.yaml")"
+  sign_in_kcadm
+  forward_to keycloak keycloak http
+  reply="$(curl --silent --fail --max-time 30 "http://127.0.0.1:$forward_port/realms/$realm/.well-known/openid-configuration" \
+    </dev/null)" || fail "Keycloak's discovery document of the realm cannot be read"
+  issuer="$(json '.issuer')"
+  [[ $issuer == http*://* ]] || fail "Keycloak's discovery document names no issuer"
+}
+# fingerprint_of <Keycloak id>: sets fingerprint, the end user id of the person or service account; agent-runtime's
+# person_fingerprint: the compact JSON of [issuer, subject], whose sha256 follows fp-.
+fingerprint_of() {
+  local identity
+  identity="$(ISSUER="$issuer" SUBJECT="$1" yq --null-input --output-format json --indent 0 '[strenv(ISSUER), strenv(SUBJECT)]')"
+  fingerprint="fp-$(printf '%s' "$identity" | sha256sum | cut -d ' ' -f 1)"
+}
+# read_agents: sets agent_ids, the client ids of the members of /agents, and agent_subjects, their Keycloak ids in the
+# same order; a member is a service account, named by Keycloak service-account-<client id>.
+read_agents() {
+  local member_id member_name
+  agent_ids=() agent_subjects=()
+  group_members /agents id,username
+  while IFS=, read -r member_id member_name; do
+    [ -n "$member_id" ] || continue
+    [[ $member_name =~ ^service-account-([A-Za-z0-9_-]+)$ ]] || fail "a member of /agents is no service account"
+    agent_ids+=("${BASH_REMATCH[1]}")
+    agent_subjects+=("$member_id")
+  done <<<"$member_rows"
+}
+
+# read_customer: sets customer_row to the customer row of fingerprint as JSON, or null when LiteLLM has none; username
+# names its owner in a failure.
+read_customer() {
+  request "reading the customer row of $username" "/customer/info?end_user_id=$fingerprint" || [ "$status" = 404 ] ||
+    fail "$failure"
+  if [ "$status" = 404 ]; then customer_row=null; else customer_row="$(json --output-format json --indent 0 '.')"; fi
+}
+# customer_body: the write of the customer row that plan_link planned: the fingerprint and the budget alone.
+customer_body() { echo "{\"user_id\":\"$fingerprint\",${change_fields#\{}"; }
+# plan_link <budget id>: plans the link of the customer row read by read_customer to the budget, as differences does, and
+# sets link_path to its write: /customer/new for no row, /customer/update for a row, whose other fields stay, and nothing
+# when the row is on the budget already.
+plan_link() {
+  local found_budget=null
+  [ "$customer_row" = null ] || found_budget="$(yq --output-format json --indent 0 'pick(["budget_id"])' <<<"$customer_row")"
+  differences "$(BUDGET="$1" yq --null-input --output-format json --indent 0 '{"budget_id": strenv(BUDGET)}')" "$found_budget"
+  link_path=""
+  [ "$change_fields" = "{}" ] || if [ "$customer_row" = null ]; then link_path=/customer/new; else link_path=/customer/update; fi
+}
+# plan_agent <client id> <Keycloak id>: queues the agent's budget, made with the table's amount and period when it does not
+# exist and otherwise corrected in its period alone, so an amount set in LiteLLM's page stays, and then the link of the
+# agent's customer row to it.
+plan_agent() {
+  local desired kind
+  username="$1"
+  fingerprint_of "$2"
+  read_budget "$1"
+  if [ "$found" = null ]; then
+    kind=budget-new
+    desired="$(PERIOD="$period" yq --output-format json --indent 0 '{"max_budget": .agent_budget, "budget_duration": strenv(PERIOD)}' <<<"$table")"
+  else
+    kind=budget-update
+    desired="$(PERIOD="$period" yq --null-input --output-format json --indent 0 '{"budget_duration": strenv(PERIOD)}')"
+  fi
+  differences "$desired" "$found"
+  add_change "$kind" "$1"
+  read_customer
+  plan_link "$1"
+  [ -z "$link_path" ] || add_change "customer-${link_path##*/}" "$1"
+}
+
+# plan_person_budget: queues the person budget, made or corrected to the table's amount and period.
+plan_person_budget() {
+  local desired kind
+  desired="$(PERIOD="$period" yq --output-format json --indent 0 '{"max_budget": .person_budget,
+    "budget_duration": strenv(PERIOD)}' <<<"$table")"
+  read_budget "$budget_id"
+  differences "$desired" "$found"
+  if [ "$found" = null ]; then kind=budget-new; else kind=budget-update; fi
+  add_change "$kind" "$budget_id"
+}
+
 keys_command() {
-  local plan=false app desired found kind path index not_made_index missing=0 made="" not_made=""
+  local plan=false app desired path index not_made_index missing=0 made="" not_made=""
   case "$*" in
     "") ;;
     --plan) plan=true ;;
@@ -338,14 +432,12 @@ keys_command() {
   esac
   connect
   read_table
+  sign_in_realm
+  read_agents
 
-  # The person budget, then each app in name order.
-  desired="$(PERIOD="$period" yq --output-format json --indent 0 '{"max_budget": .person_budget,
-    "budget_duration": strenv(PERIOD)}' <<<"$table")"
-  read_budget "$budget_id"
-  differences "$desired" "$found"
-  if [ "$found" = null ]; then kind=budget-new; else kind=budget-update; fi
-  add_change "$kind" "$budget_id"
+  # The person budget, each agent's budget and link, then each app in name order.
+  plan_person_budget
+  for index in "${!agent_ids[@]}"; do plan_agent "${agent_ids[$index]}" "${agent_subjects[$index]}"; done
   for app in "${app_names[@]}"; do
     found_keys "$app"
     if [ "$key_count" != 1 ]; then
@@ -373,6 +465,8 @@ keys_command() {
       budget-new) path=/budget/new ;;
       budget-update) path=/budget/update ;;
       key-update) path=/key/update ;;
+      customer-new) path=/customer/new ;;
+      customer-update) path=/customer/update ;;
     esac
     if ! request "writing ${change_kinds[$index]%%-*} ${change_subjects[$index]}" "$path" "${change_bodies[$index]}" discard; then
       # The write may have reached LiteLLM before its answer was lost, so it is neither made nor not made.
@@ -467,12 +561,6 @@ key_command() {
 # The admin budget has no limit and resets monthly; its group marks who is on it.
 admin_budget=litellm-admin admin_period=1mo admin_group=/services/litellm/admin
 
-# read_customer: sets customer_row to the person's customer row as JSON, or null when LiteLLM has none.
-read_customer() {
-  request "reading the customer row of $username" "/customer/info?end_user_id=$fingerprint" || [ "$status" = 404 ] ||
-    fail "$failure"
-  if [ "$status" = 404 ]; then customer_row=null; else customer_row="$(json --output-format json --indent 0 '.')"; fi
-}
 # make_admin_budget: creates the admin budget or corrects its fields, then reads it back.
 make_admin_budget() {
   local desired path
@@ -488,35 +576,24 @@ make_admin_budget() {
   differences "$desired" "$found"
   [ "$change_fields" = "{}" ] || fail "the budget $admin_budget did not read back as written"
 }
-# link_customer: puts the person's customer row, as read before the first write, on the admin budget, by a new row or a
-# change of its budget alone, then reads it back.
+# link_customer: puts the person's customer row, as read before the first write, on the admin budget, then reads it back.
 link_customer() {
-  local path=/customer/update
-  [ "$(yq '.budget_id' <<<"$customer_row")" != "$admin_budget" ] || return 0
-  [ "$customer_row" != null ] || path=/customer/new
+  plan_link "$admin_budget"
+  [ -n "$link_path" ] || return 0
   attempted+=("customer row of $username")
-  ask "writing the customer row of $username" "$path" \
-    "{\"user_id\":\"$fingerprint\",\"budget_id\":\"$admin_budget\"}" discard
+  ask "writing the customer row of $username" "$link_path" "$(customer_body)" discard
   read_customer
   [ "$(yq '.budget_id' <<<"$customer_row")" = "$admin_budget" ] || fail "the customer row of $username did not read back on $admin_budget"
 }
 
 admin_command() {
-  local issuer identity person_groups
+  local person_groups
   username="${1-}"
   [ "$#" = 1 ] && [ -n "$username" ] || fail "usage: scripts/litellm_keys.sh admin <username>"
-  realm="$(yq '.realm' "$(dirname "${BASH_SOURCE[0]}")/../infrastructure/keycloak/realm.yaml")"
   connect
-  sign_in_kcadm
+  sign_in_realm
   find_person "$username"
-  forward_to keycloak keycloak http
-  reply="$(curl --silent --fail --max-time 30 "http://127.0.0.1:$forward_port/realms/$realm/.well-known/openid-configuration" \
-    </dev/null)" || fail "Keycloak's discovery document of the realm cannot be read"
-  issuer="$(json '.issuer')"
-  [[ $issuer == http*://* ]] || fail "Keycloak's discovery document names no issuer"
-  # agent-runtime's person_fingerprint: the compact JSON of [issuer, subject], whose sha256 follows fp-.
-  identity="$(ISSUER="$issuer" SUBJECT="$person_id" yq --null-input --output-format json --indent 0 '[strenv(ISSUER), strenv(SUBJECT)]')"
-  fingerprint="fp-$(printf '%s' "$identity" | sha256sum | cut -d ' ' -f 1)"
+  fingerprint_of "$person_id"
   kcadm get "group-by-path$admin_group" --target-realm "$realm" --fields id --format csv --noquotes >/dev/null ||
     fail "$realm holds no $admin_group or Keycloak cannot be read"
 
@@ -535,24 +612,78 @@ admin_command() {
   fi
 }
 
+# LiteLLM's reset job runs every ten minutes or so, so the task reads again every 30 seconds for 12 minutes.
+reset_poll_seconds=30 reset_polls=24
+
+# reset_agent_command <agent>: asks LiteLLM to reset the agent's own budget now, by its reset time alone, so that the job
+# zeroes the spend of the customer rows on it and moves the budget's next reset to the first of the next month; reads the
+# row until the budget's reset has moved past the instant it was asked for, which shows the job ran, and prints the spend
+# read then: the budget is read before the customer row, so a moved reset means the row read after it is the one after the
+# job; an agent answered again since the job has spend above 0, which is no failure.
+reset_agent_command() {
+  local agent="${1-}" index position=-1 sent spend_before spend reset_at
+  username="$agent"
+  [ "$#" = 1 ] && [ -n "$agent" ] || fail "usage: scripts/litellm_keys.sh reset-agent <agent>"
+  connect
+  sign_in_realm
+  read_agents
+  for index in "${!agent_ids[@]}"; do
+    [ "${agent_ids[$index]}" != "$agent" ] || position=$index
+  done
+  [ "$position" -ge 0 ] || fail "no agent named $agent in /agents"
+  fingerprint_of "${agent_subjects[$position]}"
+  read_budget "$agent"
+  [ "$found" != null ] || fail "$agent has no budget; run mise run litellm:keys"
+  read_customer
+  [ "$(yq '.budget_id' <<<"$customer_row")" = "$agent" ] ||
+    fail "the customer row of $agent is not on its budget; run mise run litellm:keys"
+  spend_before="$(yq '.spend' <<<"$customer_row")"
+  echo "litellm:reset-agent: $agent spend $spend_before"
+  sent="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  attempted+=("reset of budget $agent")
+  ask "writing the reset of budget $agent" /budget/update "{\"budget_id\":\"$agent\",\"budget_reset_at\":\"$sent\"}" discard
+  for _ in $(seq "$reset_polls"); do
+    sleep "$reset_poll_seconds"
+    read_budget "$agent"
+    read_customer
+    spend="$(yq '.spend' <<<"$customer_row")"
+    reset_at="$(yq '.budget_reset_at' <<<"$found")"
+    [[ $spend =~ ^[0-9.e+-]+$ && $reset_at =~ ^[0-9]{4}- ]] || continue
+    if [ "$(date -u -d "$reset_at" +%s)" -gt "$(date -u -d "$sent" +%s)" ]; then
+      echo "litellm:reset-agent: $agent spend $spend_before -> $spend; the budget resets next at $reset_at"
+      return 0
+    fi
+  done
+  fail "the reset of $agent did not move within $((reset_polls * reset_poll_seconds / 60)) minutes; LiteLLM's reset job may still run"
+}
+
 # scripts/litellm_cache_probe.sh sources this file for the connection and the requests, and runs none of the commands.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1-}" in
     keys)
       command_name=keys
+      task_name=litellm:keys
       shift
       keys_command "$@"
       ;;
     key)
       command_name=key
+      task_name=litellm:key
       shift
       key_command "$@"
       ;;
     admin)
       command_name="admin"
+      task_name=litellm:admin
       shift
       admin_command "$@"
       ;;
-    *) fail "usage: scripts/litellm_keys.sh keys [--plan] | key <app> [--replace] | admin <username>" ;;
+    reset-agent)
+      command_name=reset-agent
+      task_name=litellm:reset-agent
+      shift
+      reset_agent_command "$@"
+      ;;
+    *) fail "usage: scripts/litellm_keys.sh keys [--plan] | key <app> [--replace] | admin <username> | reset-agent <agent>" ;;
   esac
 fi

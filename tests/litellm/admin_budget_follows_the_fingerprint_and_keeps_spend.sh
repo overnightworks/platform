@@ -16,6 +16,8 @@ namespace="$KEYCLOAK_NAMESPACE"
 litellm_namespace="$LITELLM_NAMESPACE"
 # shellcheck source=../keycloak/admin_api.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../keycloak/admin_api.sh"
+# shellcheck source=end_user_call.sh
+source "$(dirname "${BASH_SOURCE[0]}")/end_user_call.sh"
 admin_group=/services/litellm/admin
 admin_budget=litellm-admin
 person_budget_id="" person_budget_made=false litellm_port="" litellm_forward=""
@@ -69,6 +71,8 @@ litellm_forward=$!
 for _ in $(seq 30); do grep -q '^Forwarding from 127.0.0.1:' "$litellm_log" && break; sleep 1; done
 litellm_port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$litellm_log" | head -n 1)"
 [ -n "$litellm_port" ] || fail "kubectl port-forward to the Service litellm did not start"
+# shellcheck disable=SC2034 # the sourced call helpers read it
+gateway_port="$litellm_port"
 # LiteLLM migrates when it starts, so the budget list answers once it has.
 for _ in $(seq 60); do litellm /budget/list >/dev/null 2>&1 && break; sleep 2; done
 
@@ -164,25 +168,6 @@ app_key="$(litellm /key/generate "$(MODEL="$model" yq --null-input --output-form
   '{"key_alias": "admin-cell", "models": [strenv(MODEL)], "metadata": {"allow_client_mock_response": true}}')" |
   yq --input-format json '.key')"
 forbidden+=("$app_key")
-# call_probe <fingerprint>: sets call_http to the status of a mocked completion by the person with the app key and
-# call_cause to person-limit when the refusal is LiteLLM's budget_exceeded error for an end user, else other. The reply
-# is read for its type and the start of its message and never printed, since the message names the end user.
-call_probe() {
-  local result body
-  result="$(printf 'header = "Authorization: Bearer %s"\n' "$app_key" |
-    curl --silent --max-time 30 --config - --write-out '\n%{http_code}' \
-      --header 'Content-Type: application/json' --data "$(MODEL="$model" FP="$1" yq --null-input --output-format json --indent 0 \
-      '{"model": strenv(MODEL), "messages": [{"role": "user", "content": "probe"}], "user": strenv(FP), "mock_response": "ok"}')" \
-      "http://127.0.0.1:$litellm_port/v1/chat/completions")"
-  call_http="${result##*$'\n'}"
-  body="${result%$'\n'*}"
-  call_cause="$(jq --raw-output 'if .error.type == "budget_exceeded" and (.error.message | startswith("ExceededBudget: End User=")) then "person-limit" else "other" end' <<<"$body" 2>/dev/null)" ||
-    call_cause=other
-}
-# refused_by_person_limit <fingerprint>: whether a call is refused and the refusal comes from the person limit.
-refused_by_person_limit() { call_probe "$1"; [ "$call_http" != 200 ] && [ "$call_cause" = person-limit ]; }
-# admitted <fingerprint>: whether a call passes.
-admitted() { call_probe "$1"; [ "$call_http" = 200 ]; }
 make_person admin-cell-moved
 moved_fingerprint="$fingerprint"
 new_customer "$moved_fingerprint" "{\"budget_id\": \"$person_budget_id\", \"spend\": 5, \"alias\": \"kept\"}"
@@ -192,7 +177,7 @@ new_customer "$unlinked_fingerprint" '{"spend": 5, "alias": "kept"}'
 make_person admin-cell-ordinary
 ordinary_fingerprint="$fingerprint"
 new_customer "$ordinary_fingerprint" "{\"budget_id\": \"$person_budget_id\", \"spend\": 5}"
-refused_by_person_limit "$moved_fingerprint" && refused_by_person_limit "$ordinary_fingerprint" ||
+refused_by_end_user_limit "$moved_fingerprint" && refused_by_end_user_limit "$ordinary_fingerprint" ||
   fail "a call past the person budget was not refused by the person limit before the person was an admin"
 [ "$(budget_of "$moved_fingerprint")" = "$person_budget_id" ] && [ "$(budget_of "$unlinked_fingerprint")" = null ] ||
   fail "the starting budgets are not the person budget and none"
@@ -206,7 +191,7 @@ for person in moved unlinked; do
 done
 echo "a row on the person budget and one with no budget move to the admin budget with spend and alias unchanged"
 admitted "$moved_fingerprint" && admitted "$unlinked_fingerprint" || fail "a call past the person budget did not pass for an admin"
-refused_by_person_limit "$ordinary_fingerprint" || fail "the ordinary person's call was not refused by the person limit"
+refused_by_end_user_limit "$ordinary_fingerprint" || fail "the ordinary person's call was not refused by the person limit"
 echo "a call past the person budget passes for an admin and is refused for the ordinary person"
 
 run_task second-run 0 admin-cell-moved

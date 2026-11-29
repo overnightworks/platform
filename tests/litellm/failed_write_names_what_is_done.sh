@@ -28,12 +28,15 @@ master_key=sk-fake-master-key-0001
 app_key=sk-fake-app-value-0123456789
 reply_body=REPLY-BODY-THAT-MUST-NOT-APPEAR
 
-# The fake answers what the task reads from the cluster; the shipped table, configuration and routes are its data.
+# The fake answers what the task reads from the cluster; the shipped table, configuration and routes are its data, and
+# /agents has no member, so that no agent budget joins the writes counted here.
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
 case " $* " in *" sk-"*) echo "fake kubectl: a key in the arguments" >&2; exit 1 ;; esac
 case "$*" in
+  *" rm -f -- "* | *" bash -c "*"config credentials"* | *"groups/agents-group-id/members "*) ;;
+  *"get group-by-path/agents "*) echo agents-group-id ;;
   *"get secret litellm "*) printf '%s' "$FAKE_MASTER_KEY" | base64 --wrap=0 ;;
   *"get service litellm "*) printf 4000 ;;
   *port-forward*) echo "Forwarding from 127.0.0.1:4000 -> 4000"; exec sleep 600 ;;
@@ -68,6 +71,7 @@ set -euo pipefail
 url="${*: -1}"
 path="${url#http://127.0.0.1:4000}"
 config="$(cat)"
+case "$path" in /realms/*) echo '{"issuer":"https://fake.example/realms/hallucinai"}'; exit 0 ;; esac
 for argument in "$@"; do
   case "$argument" in *"$FAKE_MASTER_KEY"* | *"$FAKE_APP_KEY"* | *"$FAKE_APP_HASH"*) echo "fake curl: a key or its hash in the arguments" >&2; exit 1 ;; esac
 done

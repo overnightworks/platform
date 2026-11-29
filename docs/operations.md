@@ -139,8 +139,9 @@ is not seen; a change of that file meets this sentence.
 
 ## AI budgets (`scripts/litellm_keys.sh`)
 
-`keys.yaml` is the table of the person budget and each app's budget, parallel limit and optional `prompt_caching`; the
-ConfigMap `litellm-keys` carries it, without a hash suffix, as no pod reads it. A row's `prompt_caching` (a boolean, true
+`keys.yaml` is the table of the person budget, the agent budget and each app's budget, parallel limit and optional
+`prompt_caching`; a person has one budget for all apps together, and an agent has a budget of its own (below), so a
+talkative agent never spends what the people may. The ConfigMap `litellm-keys` carries it, without a hash suffix, as no pod reads it. A row's `prompt_caching` (a boolean, true
 when absent) is the key's `enable_prompt_caching`: LiteLLM marks the system text and the last message of the key's calls
 to Claude for the provider's prompt cache, and `false` leaves them unmarked. LiteLLM keeps the field in the key's
 metadata, where `litellm:keys` reads it back, and records the cache reads and writes of each call in its spend log row,
@@ -192,14 +193,30 @@ caller names the models, the probe reads no app's configuration, a name that is 
 before any key is made, as does a `--model` on any question other than 4, and without `--model` it asks the pair of the
 full run. It sends seven requests per model, after one small calibration request per model on `/v1/messages`.
 
-`mise run litellm:keys [--plan]` makes the person budget (the id of `max_end_user_budget_id`) and each row's key equal
-to it, sending only the fields that differ, so a pure budget change keeps the period's reset; it prints the revision
-Flux applied to the table it read, which it refuses when absent or changed during the read, one line per field with old
-and new, and a count; it refuses a table whose person budget or a row's budget or parallel limit is no number, or a row's
-`prompt_caching` no boolean, naming the row; a row without a key is named with `run litellm:key <app>` and ends 1 after
-the rest; a failed write stops the rest
-and names what was made, the failed write, whose outcome is unknown when its answer was lost, and what was not made;
+`mise run litellm:keys [--plan]` makes the person budget (the id of `max_end_user_budget_id`), each agent's budget and
+each row's key equal to it, sending only the fields that differ, so a pure budget change keeps the period's reset; it
+prints the revision Flux applied to the table it read, which it refuses when absent or changed during the read, one line
+per field with old and new, and a count; it refuses a table whose person budget, agent budget or a row's budget or
+parallel limit is no number, or a row's `prompt_caching` no boolean, naming the row; a row without a key is named with
+`run litellm:key <app>` and ends 1 after the rest; a failed write stops the rest and names what was made, the failed
+write, whose outcome is unknown when its answer was lost, and what was not made;
 `--plan` writes nothing and exits 0 with no change, 2 with changes, 1 on a failure. (OPS-14)
+
+Each member of the realm group `/agents` has its own LiteLLM budget, named by the agent's client id (`agent-leonardo`),
+with `agent_budget` USD per period; the personas key's own budget still bounds all its agents together. `litellm:keys`
+reads the members through kcadm as `litellm:admin` reads a person, makes the budget when it does not exist, sets its
+amount only then, so an amount set in LiteLLM's page stays, and corrects its period alone afterwards. It links the
+agent's customer row, under agent-runtime's `person_fingerprint` of the realm's issuer and the service account's id, to
+the budget by `/customer/new` or by `/customer/update` of `budget_id` alone, so spend and other fields stay; a budget or
+row made by hand is adopted: its amount stays and only a wrong period is corrected. A new member of `/agents` rides the
+person budget until the next run, and a departed agent's budget stays. `mise run litellm:reset-agent <agent>` zeroes one
+agent's spend of the period: it prints the spend, sends `POST /budget/update` with the budget's id and `budget_reset_at`
+now and nothing else, so LiteLLM's reset job (about every ten minutes) zeroes the spend of the rows on that budget and
+moves the next reset to the first of the next month, and it reads the row every 30 seconds for 12 minutes until the
+budget's reset has moved, which shows the job ran, and prints the spend it read then: an agent answered again since the
+job has some. Nothing is written past LiteLLM, nothing restarts, and no other row changes; a name that is no member of
+`/agents`, an agent without a budget or one whose row is not on it is refused with nothing written. Each reset allows
+the agent another period's amount; a LiteLLM update re-runs the k3d cell that proves the job's behaviour. (OPS-26)
 
 `mise run litellm:admin <username>` is the unlimited AI budget of one admin, through the same script: it reads the
 person as `keycloak:agent-owner` does (`scripts/keycloak_kcadm.sh`, which both tasks source, and whose kcadm diagnostics
