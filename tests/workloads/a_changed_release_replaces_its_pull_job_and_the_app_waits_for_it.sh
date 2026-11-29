@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: CANDIDATE_REVISION=<sha> CANDIDATE_BRANCH=<branch> CANDIDATE_SOURCE_URL=<url> RUNNER_TEMP=<dir> \
+# Usage: CANDIDATE_REVISION=<sha> CANDIDATE_BRANCH=<branch> CANDIDATE_SOURCE_URL=<url> PLATFORM_SECRETS_SOURCE_URL=<url> RUNNER_TEMP=<dir> \
 #   tests/workloads/a_changed_release_replaces_its_pull_job_and_the_app_waits_for_it.sh <app>...
 # Run after the candidate was reconciled and served by tests/flux/serve_the_candidate_commit.sh, and last of its part: it
 # leaves each named app on a release that may not start. For each app, whose pull layer is apps/<app>/pull and whose

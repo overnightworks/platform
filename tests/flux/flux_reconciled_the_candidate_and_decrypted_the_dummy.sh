@@ -13,8 +13,7 @@ assert_job_source() {
   kind="$(kubectl -n flux-system get kustomization platform-secrets -o jsonpath='{.spec.sourceRef.kind}')"
   [ "$kind" = GitRepository ] || fail "the Kustomization platform-secrets runs on a $kind, not a GitRepository"
   source_url="$(kubectl -n flux-system get gitrepository platform-secrets -o jsonpath='{.spec.url}')"
-  expected_url="${CANDIDATE_SOURCE_URL%/repository.git}/platform-secrets.git"
-  [ "$source_url" = "$expected_url" ] || fail "the GitRepository platform-secrets reads $source_url, not the stand-in $expected_url"
+  [ "$source_url" = "$PLATFORM_SECRETS_SOURCE_URL" ] || fail "the GitRepository platform-secrets reads $source_url, not the stand-in $PLATFORM_SECRETS_SOURCE_URL"
   [ -z "$(kubectl -n flux-system get gitrepository platform-secrets -o jsonpath='{.spec.secretRef}')" ] ||
     fail "the GitRepository platform-secrets names a Secret, which k3d does not hold"
   echo "the Kustomization platform-secrets runs on the GitRepository of the job's stand-in at $source_url"

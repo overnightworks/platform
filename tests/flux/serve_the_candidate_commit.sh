@@ -60,4 +60,5 @@ secrets_url="${url%/repository.git}/platform-secrets.git"
   fail "the stand-in at $secrets_url serves no branch ${secrets_branch}"
 # The cluster reaches the runner by that address, which needs no record in CoreDNS.
 echo "CANDIDATE_SOURCE_URL=${url}" >> "$GITHUB_ENV"
+echo "PLATFORM_SECRETS_SOURCE_URL=${secrets_url}" >> "$GITHUB_ENV"
 echo "the server (pid $(<"$RUNNER_TEMP/candidate-source.pid"), bound to ${bind_address}) serves ${CANDIDATE_BRANCH} at the candidate"

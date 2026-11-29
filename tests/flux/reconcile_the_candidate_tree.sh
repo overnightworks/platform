@@ -184,10 +184,8 @@ candidate_patches="$(cat <<'YAML'
               path: /spec/secretRef
 YAML
 )"
-# The stand-in is the second repository of the server that serves the candidate.
-secrets_url="${CANDIDATE_SOURCE_URL%/repository.git}/platform-secrets.git"
 candidate_patches="${candidate_patches//@CANDIDATE_REF@/${candidate_ref}}"
-candidate_patches="${candidate_patches//@SECRETS_URL@/${secrets_url}}"
+candidate_patches="${candidate_patches//@SECRETS_URL@/${PLATFORM_SECRETS_SOURCE_URL}}"
 printf '%s\n' "${candidate_patches//@CANDIDATE_URL@/${CANDIDATE_SOURCE_URL}}" >> "$overlay/kustomization.yaml"
 # A second run, which moves the candidate to a child commit, takes spec.ref and spec.patches over from the field manager
 # of Flux's own apply of the first run.
