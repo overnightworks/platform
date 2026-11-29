@@ -344,7 +344,8 @@ echo "no output of any run holds a key's value, the master key or a value's sha2
 # minutes, bring its spend to 0 and move its budget's reset to the first of the next month, and the agent is answered; a
 # second agent's spend and reset, and the first one's amount and row, stay. The second agent's spend is past the person
 # budget and within its own, so that its answer shows its own amount in force. The rows are moved to spend as the loaded
-# copy has it, since a mocked call costs nothing.
+# copy has it. A mocked call is billed like any other and LiteLLM's spend writer adds its cost to the customer row within
+# minutes, so the second agent's row is compared before it makes a successful call.
 stuck="${agents[0]}" other="${agents[1]}"
 stuck_fingerprint="$(customer_on "$stuck" user_id)" other_fingerprint="$(customer_on "$other" user_id)"
 admin_discard /customer/delete "$(FP="$stuck_fingerprint $other_fingerprint" yq --null-input --output-format json --indent 0 '{"user_ids": (strenv(FP) | split(" "))}')"
@@ -360,12 +361,11 @@ app_key="$(admin /key/generate "$(MODEL="$model" yq --null-input --output-format
   '{"key_alias": "agent-cell", "models": [strenv(MODEL)], "metadata": {"allow_client_mock_response": true}}')" |
   yq --input-format json '.key')"
 forbid "$app_key"
-refused_by_end_user_limit "$stuck_fingerprint" && admitted "$other_fingerprint" ||
-  fail "$stuck is not refused by its own budget or $other is not answered"
+refused_by_end_user_limit "$stuck_fingerprint" || fail "$stuck is not refused by its own budget"
 other_before="$(admin "/customer/info?end_user_id=$other_fingerprint" | yq --input-format json --output-format json --indent 0 '.')"
 other_reset="$(budget_field "$other" budget_reset_at)"
 stuck_amount="$(budget_field "$stuck" max_budget)"
-echo "$stuck is refused by its own budget past $agent_budget while $other is answered"
+echo "$stuck is refused by its own budget past $agent_budget"
 
 run_task agent-reset 0 litellm:reset-agent "$stuck"
 grep -q "^litellm:reset-agent: $stuck spend $over -> 0; the budget resets next at " <<<"$output" || fail "the reset did not report the spend: $output"
@@ -375,6 +375,8 @@ next_month="$(date -u -d "$(date -u +%Y-%m-01) +1 month" +%Y-%m-%dT%H:%M:%S)"
 [[ "$(budget_field "$stuck" budget_reset_at)" == "$next_month"* ]] || fail "$stuck's next reset is not $next_month: $(budget_field "$stuck" budget_reset_at)"
 equal_numbers "$(budget_field "$stuck" max_budget)" "$stuck_amount" && [ "$(customer_on "$stuck" user_id)" = "$stuck_fingerprint" ] ||
   fail "$stuck's amount or row changed by the reset"
-[ "$(admin "/customer/info?end_user_id=$other_fingerprint" | yq --input-format json --output-format json --indent 0 '.')" = "$other_before" ] &&
-  [ "$(budget_field "$other" budget_reset_at)" = "$other_reset" ] || fail "$other's row or reset changed by $stuck's reset"
-echo "after the task and one reset job $stuck is answered with spend 0 and its next reset on $next_month; $other's spend and reset are unchanged"
+[ "$(admin "/customer/info?end_user_id=$other_fingerprint" | yq --input-format json --output-format json --indent 0 '.')" = "$other_before" ] ||
+  fail "$other's customer row changed by $stuck's reset"
+[ "$(budget_field "$other" budget_reset_at)" = "$other_reset" ] || fail "$other's budget_reset_at changed by $stuck's reset"
+admitted "$other_fingerprint" || fail "$other is not answered under its own amount after $stuck's reset"
+echo "after the task and one reset job $stuck is answered with spend 0 and its next reset on $next_month; $other's spend and reset are unchanged and $other is answered"
