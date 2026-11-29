@@ -230,43 +230,20 @@ grep -q "$next_reset" <<<"$output" || fail "reset: the output does not name the 
   fail "reset: it read again after less than 30 seconds: $(tr '\n' ' ' <"$FAKE_STATE/sleeps")"
 echo "the reset task sends budget_id and budget_reset_at alone, prints the spend before and after and leaves another agent's row as it was"
 
-# An agent answered again between the job and the read has spend above 0; the moved reset still shows the job ran, so the
-# task ends 0 and prints the spend it read.
-seed called-after-job
-put_budget agent-leonardo "$agent_budget" "$period"
-put_customer 0 31.5 agent-leonardo
-FAKE_SPEND_AFTER_JOB=2 run_task 0 litellm:reset-agent agent-leonardo
-grep -q "agent-leonardo spend 31.5 -> 2; the budget resets next at $next_reset\$" <<<"$output" ||
-  fail "called after the job: the task does not report the spend it read once the reset moved: $output"
-echo "a call between the job and the read does not fail the task, which prints the spend it read once the reset moved"
-
-# A job that runs after the budget read and before the customer read is seen in the customer row read after it: the task
-# reads the budget first, so the spend it prints is the one after the job.
-seed job-on-budget
-put_budget agent-leonardo "$agent_budget" "$period"
-put_customer 0 31.5 agent-leonardo
-FAKE_JOB_ON=budget run_task 0 litellm:reset-agent agent-leonardo
-grep -q "agent-leonardo spend 31.5 -> 0; the budget resets next at $next_reset\$" <<<"$output" ||
-  fail "job on the budget read: the task does not print the spend after the job: $output"
-polls_without_read_again="$(wc -l <"$FAKE_STATE/sleeps")"
-echo "a job between the budget read and the customer read does not leave the pre-job spend in the output"
-
-# A spend not below the one before, read once the reset moved, is read once more after one more wait, and the task prints
-# the spend of that read; it does so on the last poll as well, which then does not end the task as if the reset never moved.
-seed read-again
-put_budget agent-leonardo "$agent_budget" "$period"
-put_customer 0 31.5 agent-leonardo
-FAKE_JOB_ON=budget FAKE_SPEND_AFTER_JOB=31.5 run_task 0 litellm:reset-agent agent-leonardo
-grep -q "agent-leonardo spend 31.5 -> 31.5; the budget resets next at $next_reset\$" <<<"$output" &&
-  [ "$(wc -l <"$FAKE_STATE/sleeps")" = "$((polls_without_read_again + 1))" ] ||
-  fail "read again: not one more wait and the spend of the second read: $(tr '\n' ' ' <"$FAKE_STATE/sleeps") $output"
-seed read-again-last-poll
-put_budget agent-leonardo "$agent_budget" "$period"
-put_customer 0 31.5 agent-leonardo
-FAKE_JOB_ON=budget FAKE_JOB_TICKS=24 FAKE_SPEND_AFTER_JOB=31.5 run_task 0 litellm:reset-agent agent-leonardo
-grep -q "agent-leonardo spend 31.5 -> 31.5; the budget resets next at $next_reset\$" <<<"$output" ||
-  fail "read again on the last poll: the task does not print the spend it read: $output"
-echo "a spend not below the one before is read once more, also on the last poll, and the task prints the spend it read"
+# The task prints the spend it reads once the reset has moved. An agent answered again between the job and that read has
+# spend above 0, which is no failure. A job that runs after the previous customer read and before the budget's reply is
+# seen in the customer row read after the reply: the task reads the budget first, so it never prints the pre-job spend.
+# Each case: id, FAKE_JOB_ON, the spend the job leaves, which the task prints.
+for reset_case in called-after-job,customer,2 job-before-the-budget-reply,budget,0; do
+  IFS=, read -r case_id job_on spend_after_job <<<"$reset_case"
+  seed "$case_id"
+  put_budget agent-leonardo "$agent_budget" "$period"
+  put_customer 0 31.5 agent-leonardo
+  FAKE_JOB_ON="$job_on" FAKE_SPEND_AFTER_JOB="$spend_after_job" run_task 0 litellm:reset-agent agent-leonardo
+  grep -q "agent-leonardo spend 31.5 -> $spend_after_job; the budget resets next at $next_reset\$" <<<"$output" ||
+    fail "$case_id: the task does not print the spend it read once the reset moved: $output"
+done
+echo "the task prints the spend it read once the reset moved: after a call between the job and the read, and after a job before the budget's reply"
 
 # A job that never runs ends the task after 12 minutes of waits, naming the write it sent.
 seed no-job

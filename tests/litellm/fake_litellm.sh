@@ -16,8 +16,8 @@
 #   - A POST /budget/update that sets budget_reset_at arms LiteLLM's reset job: from the FAKE_JOB_TICKS-th read of a
 #     customer row after it, the job sets the spend of the rows on that budget to FAKE_SPEND_AFTER_JOB (default 0) and moves
 #     the budget's reset to FAKE_NEXT_RESET; FAKE_JOB_TICKS=never leaves it unrun. The reads that count are those of a
-#     customer row, or, with FAKE_JOB_ON=budget, those of the budget list, so that the job runs after a budget read and
-#     before the customer read that follows it.
+#     customer row, or, with FAKE_JOB_ON=budget, those of the budget list, so that the job runs after the
+#     previous customer read and before the budget list's reply, which already shows the moved reset.
 #   - A write whose path is FAKE_FAILING_WRITE is answered with 500 and FAKE_REPLY_BODY, or, with FAKE_TRANSPORT_FAILURE,
 #     applied and answered by a lost connection; a write whose path is FAKE_SLOW_WRITE waits for the file
 #     FAKE_STATE/release before it is applied.
