@@ -1,7 +1,0 @@
-claim_id = "cfc088dd02914ac9ad3672fa866afc3c"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
-role = "builder"
-base = "b7adb5b15e4236c9abad871d9671ea67b85fd924"
-branch = "claude/issue-1081-hal-account-and-packages-leave"
-scope = ["mise.lock", "mise.toml"]
-opened_commit = "a2d5c993dc7927e2988812763c77a30535870054"
