@@ -1,7 +1,0 @@
-claim_id = "b5de4cfd1cd84842be7168066d5f7aed"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
-role = "builder"
-base = "89270aa8fff82617e7c74930c01b2a8627a921d4"
-branch = "claude/issue-1095-checks-limit-15"
-scope = [".github/workflows/ci.yml"]
-opened_commit = "292f44200959e0bb9d0310a7eec0d3fbb60c9e2e"
