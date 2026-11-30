@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: CANDIDATE_REVISION=<sha> CANDIDATE_BRANCH=<branch> CANDIDATE_SOURCE_URL=<url> RUNNER_TEMP=<dir> \
+# Usage: CANDIDATE_REVISION=<sha> CANDIDATE_BRANCH=<branch> CANDIDATE_SOURCE_URL=<url> PLATFORM_SECRETS_SOURCE_URL=<url> RUNNER_TEMP=<dir> \
 #   tests/speech_runtime/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh
 # Run after the candidate was reconciled and served by tests/flux/serve_the_candidate_commit.sh, and last of its part. k3d
 # has no card, so the cell commits a stand-in: the GPU Deployment without its runtime class and card, with the

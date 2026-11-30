@@ -311,11 +311,7 @@ jobs:
       TEST_AGENTS_BY_PART: '{"presentator": "agent-humboldt agent-curie", "agents": "agent-lovelace agent-hildegard"}'
       # The k3s configuration the PC and this cluster share.
       K3S_CONFIG_SOURCE: host/k3s/config.yaml
-      # The k3d-managed registry serving the job's platform-secrets source: the cluster reaches it by its address on
-      # the k3d network, the runner on localhost, both on this port.
-      REGISTRY_NAME: platform-registry
-      REGISTRY_PORT: "5000"
-      # The dummy Secret the job encrypts, serves as platform-secrets and reads back decrypted.
+      # The dummy Secret the job encrypts, serves as its platform-secrets stand-in and reads back decrypted.
       PROOF_SECRET_NAMESPACE: default
       PROOF_SECRET_NAME: decryption-proof
       # The client Pods' image: each sends its requests and is deleted after them.
@@ -414,25 +410,20 @@ jobs:
         if: matrix.part == 'core'
         run: tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh
 
-      - name: Route Docker Hub pulls through the mirror and pull the registry image at its digest
+      - name: Route Docker Hub pulls through the mirror
         run: |
           # Google's public pull-through cache of Docker Hub needs no credential: the runner's Docker daemon and the
           # cluster's containerd ask it first, since the matrix parts share runner addresses Docker Hub rate-limits (429).
           mirror=https://mirror.gcr.io
-          # k3d's registry, which k3d pulls as docker.io/library/registry:2 when the runner holds no such image.
-          registry_image=docker.io/library/registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
           # The mirror serves what it holds or fetches from Docker Hub itself. Containerd and Docker both fall back to
           # docker.io when the mirror fails or lacks an image, so a failing mirror costs the rate limit again, never a pull.
           sudo mkdir -p /etc/docker
           jq --null-input --arg mirror "$mirror" '{"registry-mirrors": [$mirror]}' |
             sudo tee /etc/docker/daemon.json >/dev/null
           sudo systemctl restart docker
-          docker pull --quiet "$registry_image"
-          # k3d pulls only an image it does not find under this name.
-          docker tag "$registry_image" docker.io/library/registry:2
           printf 'mirrors:\n  docker.io:\n    endpoint:\n      - "%s"\n' "$mirror" > "$RUNNER_TEMP/registries.yaml"
 
-      - name: Create the k3d cluster with its registry
+      - name: Create the k3d cluster
         id: create-cluster
         run: |
           # k3d only warns about a missing volume source, and k3s would start on its defaults.
@@ -445,7 +436,6 @@ jobs:
           K3D_FIX_DNS=0 k3d cluster create "$CLUSTER_NAME" --image "rancher/k3s:${K3S_VERSION//+/-}" \
             --volume "$PWD/$K3S_CONFIG_SOURCE:/etc/rancher/k3s/config.yaml:ro@server:0" \
             --registry-config "$RUNNER_TEMP/registries.yaml" \
-            --registry-create "${REGISTRY_NAME}:127.0.0.1:${REGISTRY_PORT}" --enforce-registry-port-match \
             --wait --timeout 3m
 
       - name: Apply the Flux controllers from the committed components
@@ -500,9 +490,6 @@ jobs:
           ATTESTATION_LAYER: infrastructure/app-attestations
         run: tests/secrets/encrypt_secrets_to_a_throwaway_age_key.sh
 
-      - name: Push the encrypted Secrets and serve them as the job's platform-secrets source
-        run: tests/secrets/serve_encrypted_secrets_as_platform_secrets.sh
-
       - name: Create the Secret sops-age with the task the PC bootstrap runs
         run: mise run secrets:age-secret "$AGE_KEY_FILE"
 
@@ -512,7 +499,7 @@ jobs:
       - name: Check that the committed root and tunnel carry no spec.patches
         run: tests/flux/root_and_tunnel_carry_no_spec_patches.sh
 
-      - name: Serve the candidate commit to Flux
+      - name: Serve the candidate commit and the job's platform-secrets stand-in to Flux
         run: tests/flux/serve_the_candidate_commit.sh
 
       - name: Reconcile the candidate tree

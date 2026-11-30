@@ -10,14 +10,13 @@ kubectl -n traefik wait deployment/traefik --for=condition=Available --timeout=3
 echo "the Kustomization traefik applied the candidate, and the Deployment traefik is Available"
 
 # Charts reach the cluster only as committed manifests: no HelmRelease can exist, as its CRD is not installed,
-# and the job's own platform-secrets source is no chart.
+# and no OCIRepository exists.
 helm_release_crd="$(kubectl get crd --ignore-not-found helmreleases.helm.toolkit.fluxcd.io -o name)"
 [ -z "$helm_release_crd" ] || fail "the cluster holds the CRD $helm_release_crd"
 sources="$(kubectl get ocirepositories.source.toolkit.fluxcd.io -A \
   -o jsonpath='{range .items[*]}{.kind}/{.metadata.namespace}/{.metadata.name}{"\n"}{end}')"
-chart_sources="$(grep -vxF OCIRepository/flux-system/platform-secrets <<<"$sources" || true)"
-[ -z "$chart_sources" ] || fail "the cluster holds ${chart_sources//$'\n'/ }"
-echo "no HelmRelease CRD and no OCIRepository beyond the job's platform-secrets source exists"
+[ -z "$sources" ] || fail "the cluster holds ${sources//$'\n'/ }"
+echo "no HelmRelease CRD and no OCIRepository exists"
 traefik_crds="$(kubectl get crd -o jsonpath='{range .items[*]}{.spec.group} {.metadata.name}{"\n"}{end}' |
   awk '$1 == "traefik.io" || $1 == "hub.traefik.io" { print $2 }')"
 [ -z "$traefik_crds" ] || fail "the cluster holds Traefik's CRDs ${traefik_crds//$'\n'/ }"

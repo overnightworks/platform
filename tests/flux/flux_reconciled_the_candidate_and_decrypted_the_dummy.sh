@@ -11,17 +11,16 @@ inventory() {
 assert_job_source() {
   local kind entries value
   kind="$(kubectl -n flux-system get kustomization platform-secrets -o jsonpath='{.spec.sourceRef.kind}')"
-  [ "$kind" = OCIRepository ] || fail "the Kustomization platform-secrets runs on a $kind, not the job's OCIRepository"
-  echo "the Kustomization platform-secrets runs on the job's OCIRepository"
-  [ -z "$(kubectl -n flux-system get gitrepository platform-secrets --ignore-not-found -o name)" ] ||
-    fail "the GitRepository platform-secrets exists, though CI never fetches it"
-  echo "no GitRepository platform-secrets exists"
+  [ "$kind" = GitRepository ] || fail "the Kustomization platform-secrets runs on a $kind, not a GitRepository"
+  source_url="$(kubectl -n flux-system get gitrepository platform-secrets -o jsonpath='{.spec.url}')"
+  [ "$source_url" = "$PLATFORM_SECRETS_SOURCE_URL" ] || fail "the GitRepository platform-secrets reads $source_url, not the stand-in $PLATFORM_SECRETS_SOURCE_URL"
+  [ -z "$(kubectl -n flux-system get gitrepository platform-secrets -o jsonpath='{.spec.secretRef}')" ] ||
+    fail "the GitRepository platform-secrets names a Secret, which k3d does not hold"
+  echo "the Kustomization platform-secrets runs on the GitRepository of the job's stand-in at $source_url"
   entries="$(inventory)"
-  for entry in flux-system_flux-system_kustomize.toolkit.fluxcd.io_Kustomization \
-    flux-system_platform-secrets_source.toolkit.fluxcd.io_GitRepository; do
-    if grep -qxF "$entry" <<<"$entries"; then fail "the flux-system inventory holds $entry"; fi
-    echo "inventory lacks: $entry"
-  done
+  entry=flux-system_flux-system_kustomize.toolkit.fluxcd.io_Kustomization
+  if grep -qxF "$entry" <<<"$entries"; then fail "the flux-system inventory holds $entry"; fi
+  echo "inventory lacks: $entry"
   value="$(kubectl -n "$PROOF_SECRET_NAMESPACE" get secret "$PROOF_SECRET_NAME" -o jsonpath='{.data.value}' |
     base64 --decode)"
   [ "$value" = "$(<"$DUMMY_FILE")" ] || fail "the Secret $PROOF_SECRET_NAME does not hold the dummy"
