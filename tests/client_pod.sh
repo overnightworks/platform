@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Sourced by the scripts under tests/ that send requests from client Pods built from CLIENT_POD with CLIENT_IMAGE.
+# Sourced by the scripts under tests/ that send requests from client Pods, or run writer Pods that only print lines,
+# built from CLIENT_POD with CLIENT_IMAGE.
 # shellcheck source=failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/failure.sh"
 

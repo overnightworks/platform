@@ -122,6 +122,7 @@ expect_refusal "a field of 21 values is refused with its count" "21 distinct val
 # 7. A bad event name, field name or time is refused.
 expect_refusal "a bad event name is refused" "event name pattern" Bad_Event
 expect_refusal "a bad field name is refused" "no snake_case field name" turn.ended --by Bad-Field
+expect_refusal "an option given with an equals sign names the next-argument form" "takes its value as the next argument" turn.ended --by=outcome
 (from=yesterday && expect_refusal "a bad time is refused" "no RFC 3339 UTC time" turn.ended)
 # 8. An injection-shaped value is refused before any query.
 expect_refusal "an injection-shaped --where value is refused" "no code" turn.ended --where 'outcome=ok" or 1=1 #'

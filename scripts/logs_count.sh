@@ -45,7 +45,7 @@ while [ $# -gt 0 ]; do
         --number) number_fields+=("$2") ;;
       esac
       shift 2 ;;
-    --from=* | --to=* | --where=* | --by=* | --number=*)
+    --*=*)
       fail "argument: ${1%%=*} takes its value as the next argument, not after an equals sign" ;;
     --*) fail "argument: $1 is no option" ;;
     *)
