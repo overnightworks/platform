@@ -17,6 +17,8 @@ Impact: the platform does not run on the PC before step 6. hal runs beside it th
 
 - On a PC that runs Docker the plan lists no Docker row: the three packages, `/etc/docker/daemon.json` and the `docker`
   service match. A fresh machine lists them, with `docker` as `unknown` until the packages part has installed its unit.
+- The plan lists no NVIDIA row on an installed PC: the source, the toolkit and the removal of the hand-written source
+  match. A fresh machine lists the source and the toolkit, and no driver, which is Ubuntu's.
 - Before steps 10 and 11, an agent: `loginctl show-user "$USER" --property=Linger`. It must print `Linger=yes`.
 
 ## Fix
@@ -25,7 +27,10 @@ Impact: the platform does not run on the PC before step 6. hal runs beside it th
    restarts Docker and every container in it, so it waits for his word. A full `scripts/bootstrap_pc.sh` run stops once
    after `bootstrap:docker-group` when it has just added the user to `docker`; after a new login, run it again. After
    an `--only` run, the operator runs `mise run bootstrap:docker-group` before step 4, which reads the kubeconfig
-   through that group, and runs it again after a new login when it asks.
+   through that group, and runs it again after a new login when it asks. A run of the packages part always includes
+   `files`: a hand-written NVIDIA source that is still present breaks `apt-get update` until the files part removes it.
+   k3s registers the `nvidia` runtime at its start because the packages part, which installs the toolkit, runs before
+   `bootstrap:k3s`. A fresh machine without a driver gets Ubuntu's: `sudo ubuntu-drivers install` and a reboot.
 4. The operator: `mise run bootstrap:k3s`.
 5. An agent: `mise run bootstrap:flux`.
 6. An agent: `mise run bootstrap:secrets`, once the age key file is in place. A public key it prints is the
