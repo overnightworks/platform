@@ -85,4 +85,6 @@ jobs:
         run: sudo --preserve-env=FRESH_MACHINE_NAME tests/fresh-machine/a_fresh_vm_runs_the_bootstraps_release_and_holds_no_mise_docker_or_k3s.sh
 
       - name: Record the machine and try a tunnel to the guest's loopback
+        # Runs after a failed boot or case too: a red result's card needs these readings.
+        if: always()
         run: sudo --preserve-env=FRESH_MACHINE_NAME,GITHUB_STEP_SUMMARY tests/fresh-machine/record_the_machine_and_try_a_tunnel_to_the_guest_loopback.sh

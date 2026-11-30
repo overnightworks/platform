@@ -21,7 +21,8 @@ record() {
   end_section
 }
 
-image_fingerprint="$(lxc config get "$FRESH_MACHINE_NAME" volatile.base_image)"
+# A missing guest leaves the fingerprint empty; each reading below records its own failure and the next one still runs.
+image_fingerprint="$(lxc config get "$FRESH_MACHINE_NAME" volatile.base_image 2>/dev/null || true)"
 tunnel_trial() {
   local forwarder_command
   if in_guest sh -c 'command -v socat' >/dev/null; then
@@ -69,6 +70,6 @@ record "lxc exec reaches the guest" in_guest uname -srm
 record "The guest's memory" in_guest free --mebi
 record "The guest's disk" in_guest df --human-readable
 record "The runner's disk" df --human-readable
-record "The guest image (fingerprint $image_fingerprint)" lxc image info "$image_fingerprint"
+record "The guest image (fingerprint ${image_fingerprint:-unread})" lxc image info "$image_fingerprint"
 record "ssh-keyscan github.com from the guest" in_guest ssh-keyscan -T 10 github.com
 record "TCP tunnel over lxc exec to the guest's loopback" tunnel_trial
