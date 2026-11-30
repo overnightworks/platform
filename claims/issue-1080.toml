@@ -1,5 +1,5 @@
 claim_id = "f0116c1f700b4c0b966f04d8bbc00d6f"
-agent = "Claude 91e323ce-8682-49c0-bbe7-fe7c9a52ea98"
+agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
 role = "builder"
 base = "68017ed32c509ca46d363c98eaad054d662cd3da"
 branch = "release/hopin"
