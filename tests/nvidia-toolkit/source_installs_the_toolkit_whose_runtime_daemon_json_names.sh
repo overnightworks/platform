@@ -34,5 +34,7 @@ mise bootstrap packages status --missing || fail "a second run left a package di
 [ "$(sha256sum "${source_files[@]}")" = "$before" ] || fail "a second run rewrote a source file"
 plan="$(mise bootstrap plan 2>&1 || true)"
 [ -n "$plan" ] || fail "mise bootstrap plan printed nothing"
-! grep -qi nvidia <<<"$plan" || fail "the plan after the second run lists an NVIDIA row: $(grep -i nvidia <<<"$plan")"
+# A row that changes something starts with its change; `unchanged` rows are the entries that already match.
+changing_rows="$(grep -i nvidia <<<"$plan" | grep -v '^unchanged ' || true)"
+[ -z "$changing_rows" ] || fail "the plan after the second run lists an NVIDIA row: $changing_rows"
 echo "$runtime is $runtime_file of $package, which comes from ${origins//$'\n'/ }, and a second run changed nothing"
