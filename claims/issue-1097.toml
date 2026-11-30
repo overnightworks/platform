@@ -1,0 +1,7 @@
+claim_id = "087fa41d5a39480dbd45f087dd77cf29"
+agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
+role = "builder"
+base = "7f944c8b3e6c24c125baaa7cb48f384140669363"
+branch = "claude/issue-1097-mise-one-job"
+scope = [".github/workflows/ci.yml"]
+opened_commit = "15e3bc95fc64f06b0fd78bad1c06ed5fd3b5bb0c"
