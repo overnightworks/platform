@@ -139,15 +139,14 @@ enabled = true
 on_change = "restart"
 
 # hal's leftovers on the PC: its account with the home that holds only skeleton files, its cron.deny line, its copies of
-# unit files, and what the hand install of cloudflared left beyond the package. The two packages, msmtp and cloudflared,
-# leave by the operator's `apt-get purge` in the same paste, since mise removes no apt package; the purge leaves
+# unit files, and what the hand install of cloudflared left beyond the package. `userdel` removes the private group
+# `agent` with the user, since USERGROUPS_ENAB is yes and no other user has it, so no group entry follows: mise's
+# `groupdel` would run after the group is gone and stop the bootstrap. The two packages, msmtp and cloudflared, leave by
+# the operator's `apt-get purge` in the same paste, since mise removes no apt package; the purge leaves
 # /usr/local/etc/cloudflared empty, so it needs no `recursive`.
 [bootstrap.users.agent]
 state = "absent"
 remove_home = true
-
-[bootstrap.groups.agent]
-state = "absent"
 
 [bootstrap.files."/etc/cron.deny"]
 state = "absent"
