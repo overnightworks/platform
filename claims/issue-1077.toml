@@ -3,6 +3,6 @@ agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
 role = "builder"
 base = "e5142589e1b12b7c0d96c656cc15098a6d8d49cc"
 branch = "claude/issue-1077-platform-secrets-git-stand-in"
-scope = [".github/workflows/ci.yml", "tests/cloudflared/tunnel_applied_at_zero_replicas.sh", "tests/flux", "tests/ingress/the_cluster_exposes_only_traefik_and_trusts_the_pod_network.sh", "tests/secrets"]
+scope = [".github/workflows/ci.yml", "tests/cloudflared/tunnel_applied_at_zero_replicas.sh", "tests/flux", "tests/ingress/the_cluster_exposes_only_traefik_and_trusts_the_pod_network.sh", "tests/secrets", "tests/speech_runtime/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh", "tests/workloads/a_changed_release_replaces_its_pull_job_and_the_app_waits_for_it.sh"]
 opened_commit = "6a4c89718adcf18185cf381bdba3efe2a635dc0a"
 whole_reason = "One stand-in swapped in the cluster job: the overlay, the candidate server, the job's steps and the cells that pin the old OCI source change together, or the job serves two sources."
