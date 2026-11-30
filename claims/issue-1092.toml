@@ -1,0 +1,7 @@
+claim_id = "88e62893a67a490bb123c99d8ad9d821"
+agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
+role = "builder"
+base = "89270aa8fff82617e7c74930c01b2a8627a921d4"
+branch = "claude/issue-1092-pin-quality-v0-29-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", "src/legal/pyproject.toml"]
+opened_commit = "dec72b091a5e6b7a71ec74667fa4c0dcc9533cb6"
