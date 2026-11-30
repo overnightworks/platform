@@ -3,6 +3,6 @@ agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
 role = "builder"
 base = "e5142589e1b12b7c0d96c656cc15098a6d8d49cc"
 branch = "claude/issue-1043-logs-count"
-scope = [".github/renovate.json5", ".github/workflows/ci.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "docs/personal-data.md", "infrastructure/loki/network-policy.yaml", "mise.toml", "scripts/check_renovate_report.sh", "scripts/logs_count.sh", "tests/flux/parts.yaml", "tests/loki"]
+scope = [".github/renovate.json5", ".github/workflows/ci.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "docs/personal-data.md", "infrastructure/loki/network-policy.yaml", "mise.toml", "scripts/check_renovate_report.sh", "scripts/logs_count.sh", "tests/alloy/alloy_ships_pod_lines_to_loki.sh", "tests/client_pod.sh", "tests/flux/parts.yaml", "tests/loki", "tests/renovate/report_check_names_each_missing_pin.sh"]
 opened_commit = "d8dcc38b0ab2104c29c119c8674c3c5094781a1c"
 whole_reason = "One read-only command with its real-Loki cell, its CI call and the documents that name the read path; split, the command lands unproven or the documents name a path that does not exist."
