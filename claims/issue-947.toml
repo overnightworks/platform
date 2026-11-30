@@ -1,8 +1,0 @@
-claim_id = "c22e70b51a1b437aada2c5d66e79226c"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
-role = "builder"
-base = "051b9fe7e3b00b765d26e99885a8613f29887000"
-branch = "claude/issue-947-the-bootstrap-owns-the-gpu-container-too"
-scope = [".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "docs/runbooks/gpu-runtime-handler-missing.md", "docs/runbooks/install-the-pc.md", "mise.toml", "tests/nvidia-toolkit"]
-opened_commit = "8af83126f0a4530834542e5922215183cd291680"
-whole_reason = "One host part whose apt source, package, predecessor removal, cell and documents change together, about 5 production files and 55 lines."
