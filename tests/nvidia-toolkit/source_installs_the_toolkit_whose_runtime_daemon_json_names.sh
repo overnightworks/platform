@@ -33,7 +33,10 @@ scripts/bootstrap_pc.sh --only packages --yes
 mise bootstrap packages status --missing || fail "a second run left a package differing from mise.toml"
 [ "$(sha256sum "${source_files[@]}")" = "$before" ] || fail "a second run rewrote a source file"
 plan="$(mise bootstrap plan 2>&1 || true)"
-[ -n "$plan" ] || fail "mise bootstrap plan printed nothing"
+# A plan that failed prints no package row, which would pass the check below without checking anything.
+declared="$(mise exec -- yq -p toml -oy '.bootstrap.packages | keys | .[] | select(test("nvidia"))' mise.toml)"
+[ -n "$declared" ] || fail "mise.toml declares no NVIDIA package"
+grep -qF "package:$declared" <<<"$plan" || fail "mise bootstrap plan has no row for $declared: $plan"
 # A row that changes something starts with its change; `unchanged` rows are the entries that already match.
 changing_rows="$(grep -i nvidia <<<"$plan" | grep -v '^unchanged ' || true)"
 [ -z "$changing_rows" ] || fail "the plan after the second run lists an NVIDIA row: $changing_rows"

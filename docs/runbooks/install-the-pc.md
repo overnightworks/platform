@@ -17,8 +17,8 @@ Impact: the platform does not run on the PC before step 6. hal runs beside it th
 
 - On a PC that runs Docker the plan lists no Docker row: the three packages, `/etc/docker/daemon.json` and the `docker`
   service match. A fresh machine lists them, with `docker` as `unknown` until the packages part has installed its unit.
-- The plan lists no NVIDIA row on an installed PC: the source, the toolkit and the removal of the hand-written source
-  match. A fresh machine lists the source and the toolkit, and no driver, which is Ubuntu's.
+- The plan lists every NVIDIA row as unchanged on an installed PC: the source, the toolkit and the removal of the
+  hand-written source match. A fresh machine lists the source and the toolkit, and no driver, which is Ubuntu's.
 - Before steps 10 and 11, an agent: `loginctl show-user "$USER" --property=Linger`. It must print `Linger=yes`.
 
 ## Fix

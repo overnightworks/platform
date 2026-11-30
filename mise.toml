@@ -805,7 +805,7 @@ run = '''
 set -euo pipefail
 fail() { echo "bootstrap:docker-group: $1" >&2; exit 1; }
 
-members="$(getent group docker)" || fail "the group docker does not exist; run scripts/bootstrap_pc.sh --only packages first"
+members="$(getent group docker)" || fail "the group docker does not exist; run scripts/bootstrap_pc.sh --only files,packages first"
 if ! tr ',' '\n' <<<"${members##*:}" | grep -qxF "$USER"; then
   sudo usermod --append --groups docker "$USER"
   echo "bootstrap:docker-group: $USER added to docker"
