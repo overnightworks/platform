@@ -30,6 +30,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Validate the Dependabot configuration against its schema
+        # runtime-install: a one-off schema check of one file; the job installs no mise tools before it, and the pinned version keeps the run reproducible.
+        run: uvx --no-build check-jsonschema@0.39.0 --builtin-schema vendor.dependabot .github/dependabot.yml
+
       - name: Check that every directory under apps/ has its Kustomization over it, every subdirectory of one whose kustomization.yaml is a Kustomization its own, and every one of those a directory
         # pipefail: a find or yq that fails after printing its names must fail the step, not pass the comparison. A
         # subdirectory that is a Component, as release is, is no layer.
@@ -57,9 +64,6 @@ jobs:
         run: |
           scripts/bootstrap_pc.sh --only tools
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Validate the Dependabot configuration against its schema
-        run: mise exec -- check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml
 
       - name: Check that part_closure.sh follows dependsOn and refuses an unknown part and a missing layer, and that the reconcile script refuses an unset or unknown CLUSTER_PART
         run: |
