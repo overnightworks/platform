@@ -6,7 +6,7 @@ apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
   - name: ghcr.io/overnightworks/skat
-    newTag: 2026.11.30.1
-    digest: sha256:7875c62cd86f55469af185231bc06b558593596f5404a8690a808084504c2ddb
+    newTag: 2026.11.30.2
+    digest: sha256:6ba40e3be06acc5c04030274601306192e8b80aecb10e8c3a1a380ea8733bfed
 configurations:
   - image-volume.yaml
