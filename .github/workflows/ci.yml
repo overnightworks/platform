@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+# mise's concurrent downloads now and then verify another download's bytes and fail the locked checksum, until jdx/mise#16287 is fixed.
+env:
+  MISE_JOBS: "1"
+
 # A run on main gets a group of its own, so it neither waits for nor is cancelled by another run: every landing is proven to its end.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
