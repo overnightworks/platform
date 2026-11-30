@@ -180,7 +180,9 @@ the two entries an app's own CI calls; `release-bump-scope` judges every `releas
 the base's `scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's
 release Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is
 a script under `tests/<area>/` named for what it proves. `fresh-machine.yml`, dispatched on demand and never by a
-pull request, boots a fresh Ubuntu VM in LXD on a hosted runner and runs the cells under `tests/fresh-machine/` in it. `release-bump.yml` computes each app's bump on its schedule or
+pull request, boots a fresh Ubuntu VM in LXD on a hosted runner and runs the cells under `tests/fresh-machine/` on the
+runner, which reach the guest through `lxc exec`.
+`release-bump.yml` computes each app's bump on its schedule or
 on dispatch, without a write credential, and publishes nothing yet.
 
 ### Persistence and backup

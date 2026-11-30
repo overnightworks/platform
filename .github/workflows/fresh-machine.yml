@@ -36,6 +36,7 @@ jobs:
 
       - name: Install LXD from its snap and configure a directory storage pool and the bridge
         run: |
+          # runtime-install: the job boots a fresh machine, and LXD is the pinned snap, not a runner tool
           sudo snap install lxd --channel="$LXD_TRACK"
           sudo mkdir -p /mnt/lxd-pool
           sudo lxd init --preseed <<'EOF_PRESEED'

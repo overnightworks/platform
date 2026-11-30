@@ -28,8 +28,21 @@ tunnel_trial() {
     forwarder_command="socat - TCP:127.0.0.1:$guest_port"
   elif in_guest sh -c 'command -v nc' >/dev/null; then
     forwarder_command="nc 127.0.0.1 $guest_port"
+  elif in_guest sh -c 'command -v python3' >/dev/null; then
+    in_guest sh -c 'cat > /tmp/forward.py' <<'EOF_FORWARDER'
+import os, socket, sys, threading
+connection = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
+def to_server():
+    while data := os.read(0, 65536):
+        connection.sendall(data)
+    connection.shutdown(socket.SHUT_WR)
+threading.Thread(target=to_server, daemon=True).start()
+while data := connection.recv(65536):
+    os.write(1, data)
+EOF_FORWARDER
+    forwarder_command="python3 /tmp/forward.py $guest_port"
   else
-    echo "the guest has neither socat nor nc"
+    echo "the guest has none of socat, nc and python3"
     return 1
   fi
   in_guest sh -c "mkdir -p /tmp/tunnel-trial && echo reached > /tmp/tunnel-trial/answer && cd /tmp/tunnel-trial && exec python3 -m http.server $guest_port --bind 127.0.0.1" >/dev/null 2>&1 &
