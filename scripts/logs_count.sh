@@ -46,7 +46,7 @@ while [ $# -gt 0 ]; do
       esac
       shift 2 ;;
     --*=*)
-      fail "argument: ${1%%=*} takes its value as the next argument, not after an equals sign" ;;
+      fail "argument: $1: an option takes its value as the next argument, not after an equals sign" ;;
     --*) fail "argument: $1 is no option" ;;
     *)
       if [ -z "$namespace" ]; then namespace="$1"
@@ -56,7 +56,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$namespace" ] && [ -n "$event" ] && [ -n "$from" ] && [ -n "$to" ] ||
-  fail "usage: mise run logs:count <namespace> --from <time> --to <time> <event> [--where <field>=<code>]... [--by <field>]... [--number <field>]..."
+  fail "usage: mise run logs:count <namespace> --from <time> --to <time> <event> [--where <field>=<code>]... [--by <field>]... [--number <field>]... (an option takes its value as the next argument; the window reaches back only as far as Loki keeps lines)"
 
 # The event pattern and the refused fields are logline's, read at the pinned tag and never copied.
 standard="$(curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 30 \
