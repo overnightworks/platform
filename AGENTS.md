@@ -8,12 +8,12 @@
 - `mise run github:test` and `cloudflare:test`: check `src/opentofu`'s roots; tools only.
 - `mise run legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
 - `mise run check:secrets-expiry`: names Secrets expiring within 30 days; needs the PC's k3s.
-- The operator's: `mise run secrets:new-key` (the age key, its one copy in his password manager), `check:pod-logs`
+- The operator's: `mise run secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
   (sudo) and `keycloak:admin` (his console sign-in).
 - An agent runs `mise run bootstrap:secrets` once the age key file is in place, `litellm:admin <username>` only for
-  a person he names and `gpu:use <songs|speech|free>` only inside a window he named; `db:read <namespace>` is its one
-  way to read a live Postgres: SQL on stdin, as a read-only role.
-- `mise run offline` and `online` take the public names off and back: `docs/runbooks/take-the-platform-offline.md`.
+  a person he names and `gpu:use <songs|speech|free>` only inside a window he named; its only live reads:
+  `db:read <namespace>` (Postgres, SQL on stdin), `logs:count` (log events, counts only).
+- `mise run offline`/`online` take the public names off and back: `docs/runbooks/take-the-platform-offline.md`.
 - `mise run admission:pause` and `admission:resume` are the head's: suspend and restore the attestation check.
 
 ## Rules
@@ -22,7 +22,7 @@
   `charts:render` or `legal:build`; `.terraform.lock.hcl` comes from `tofu providers lock -platform=linux_amd64`.
 - helm runs only in `charts:render`, never on the PC.
 - On the PC run only the bootstrap parts and sub-tasks a slice names, never `mise bootstrap` or
-  `scripts/bootstrap_pc.sh` without `--only` (`plan --detailed-exitcode` aside), because hal runs beside it.
+  `scripts/bootstrap_pc.sh` without `--only` (`plan --detailed-exitcode` aside), as hal runs beside it.
 - On the PC `secrets:age-secret` runs only through `bootstrap:secrets`, since a bare run reads `~/.kube/config`.
 - A cell is a script under `tests/<area>/`, named for what it proves, called from `ci.yml`; it joins the part in
   `tests/flux/parts.yaml` that declares the layers it reads.

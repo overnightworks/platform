@@ -101,3 +101,20 @@ programs and shell escapes that `tests/postgres/reader_refuses_the_listed_writes
 reads and passes on is the operator's rule, which the role does not enforce: only the rows and columns needed, never
 secrets, credentials, session data or user content, and counts and identifiers as evidence. (PD-11)
 The promise: none.
+
+## The count of log events (`scripts/logs_count.sh`)
+
+A delegated agent reads live log events only through `mise run logs:count <namespace> --from <time> --to <time> <event>`,
+which asks Loki's instant query endpoint through the API server's Service proxy, with one fixed GET, for aggregating
+metric queries over the lines of one named event, and prints only numbers and code values from a `vector` result. A group
+or `--where` value passes only as 1 to 40 characters of `A-Za-z0-9._:/+-`; Loki buckets any other under `other` and a
+missing one under `absent` before it aggregates, so no line and no other value leaves Loki. The command refuses by name,
+in every option, the stream labels, the fields of class `person` in logline's `shared_fields` (`sub`, `ip`), its
+`denied_field_names` and the names ending in one of its `denied_field_suffixes`, read from logline's `standard.json` at
+`LOGLINE_TAG`, and a `--by` field of more than 20 values in the window. It is a tripwire, an aid for a cooperative agent:
+its contract is the cases of `tests/loki/logs_count_prints_only_counts_and_codes_of_named_events.sh`, and the boundary
+against a non-cooperative agent is the operator's account on the PC, whose kubeconfig reads every line. That it sends only
+the one GET and prints only from a `vector` result holds in the script and its review, not in a cell case. What it
+reads and passes on is the operator's rule: counts and identifiers as evidence, never secrets, credentials, session data or user
+content. A secret of code shape under a field name on no list, in a field of at most 20 values, still prints. (PD-12)
+The promise: none.

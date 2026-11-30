@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Sourced by the scripts under tests/ that send requests from client Pods built from CLIENT_POD with CLIENT_IMAGE.
+# Sourced by the scripts under tests/ that send requests from client Pods, or run writer Pods that only print lines,
+# built from CLIENT_POD with CLIENT_IMAGE.
 # shellcheck source=failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/failure.sh"
 
@@ -33,3 +34,17 @@ request() {
 
 # request_body <namespace> <name> <host> <url> [<curl argument>...]: request, with status holding what the URL answered.
 request_body() { client_report=body request "$@"; }
+
+# writer_pod <namespace> <name> <lines>: creates a Pod from CLIENT_POD that prints the lines once and then sleeps, so
+# that Alloy ships them to Loki; sets writer_container to the name of its container.
+# shellcheck disable=SC2034 # writer_container is the result the sourcing script reads.
+writer_pod() {
+  local namespace="$1" name="$2" manifest
+  manifest="${CLIENT_POD//@IMAGE@/${CLIENT_IMAGE}}"
+  manifest="${manifest//@NAME@/${name}}"
+  manifest="$(LINES="$3" yq '.spec.containers[0].command = ["sh", "-c"]
+    | .spec.containers[0].args = ["printf \"%s\\n\" \"$LINES\"; sleep 600"]
+    | .spec.containers[0].env = [{"name": "LINES", "value": strenv(LINES)}]' <<<"$manifest")"
+  writer_container="$(yq '.spec.containers[0].name' <<<"$manifest")"
+  kubectl -n "$namespace" create -f - <<<"$manifest"
+}
