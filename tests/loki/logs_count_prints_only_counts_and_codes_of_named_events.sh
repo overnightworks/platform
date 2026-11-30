@@ -8,10 +8,12 @@
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+# shellcheck source=../client_pod.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
 # logs:count runs as on the PC, against this cluster.
 export KUBECONFIG="$HOME/.kube/config"
 arrival_deadline_seconds=120
-writer_pod=logs-count-writer
+writer_name=logs-count-writer
 scratch="$(mktemp -d)"
 
 remove_objects() {
@@ -47,12 +49,7 @@ lines="$(
   for item in $(seq -w 21); do printf '{"event":"item.seen","item_id":"item_%s"}\n' "$item"; done
 )"
 from="$(date -u -d '-5 minutes' +%Y-%m-%dT%H:%M:%SZ)"
-writer_manifest="${CLIENT_POD//@IMAGE@/${CLIENT_IMAGE}}"
-writer_manifest="${writer_manifest//@NAME@/${writer_pod}}"
-writer_manifest="$(LINES="$lines" yq '.spec.containers[0].command = ["sh", "-c"]
-  | .spec.containers[0].args = ["printf \"%s\\n\" \"$LINES\"; sleep 600"]
-  | .spec.containers[0].env = [{"name": "LINES", "value": strenv(LINES)}]' <<<"$writer_manifest")"
-kubectl -n "$SOURCE_NAMESPACE" create -f - <<<"$writer_manifest"
+writer_pod "$SOURCE_NAMESPACE" "$writer_name" "$lines"
 
 # logs_count <argument>...: the real task over the writer's namespace and the window; sets output to what it printed,
 # errors to what it said on stderr and code to its status. The window ends a minute ahead so that no arrival second
@@ -117,6 +114,9 @@ for field in token sub ip; do
   expect_refusal "--by refuses $field" "field $field is refused" session.opened --by "$field"
   expect_refusal "--number refuses $field" "field $field is refused" session.opened --number "$field"
 done
+expect_refusal "--where refuses a stream label" "refused as a stream label" turn.ended --where pod=writer
+expect_refusal "--by refuses a stream label" "refused as a stream label" turn.ended --by pod
+expect_refusal "a field with a denied suffix is refused" "denied suffix" turn.ended --by wait_seconds
 # 6. A field with more than 20 values is refused with its count.
 expect_refusal "a field of 21 values is refused with its count" "21 distinct values" item.seen --by item_id
 # 7. A bad event name, field name or time is refused.
@@ -125,6 +125,11 @@ expect_refusal "a bad field name is refused" "no snake_case field name" turn.end
 (from=yesterday && expect_refusal "a bad time is refused" "no RFC 3339 UTC time" turn.ended)
 # 8. An injection-shaped value is refused before any query.
 expect_refusal "an injection-shaped --where value is refused" "no code" turn.ended --where 'outcome=ok" or 1=1 #'
+forty_characters="$(printf 'a%.0s' $(seq 40))"
+expect_output "a value of 40 characters is accepted" count=0 turn.ended --where "outcome=$forty_characters"
+expect_refusal "a value of 41 characters is refused" "no code" turn.ended --where "outcome=${forty_characters}a"
+expect_refusal "a value with an at sign is refused" "no code" turn.ended --where 'outcome=a@b'
+expect_refusal "a value with an umlaut is refused" "no code" turn.ended --where 'outcome=schön'
 # 9. No match: zero counts and exit 0.
 expect_output "no match is zero counts" count=0 nothing.here
 # 10. Loki that cannot be reached: the step is named.

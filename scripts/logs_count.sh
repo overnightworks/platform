@@ -5,6 +5,8 @@
 # the aggregation. The command sends only the GET below and prints only from a `vector` result.
 # Usage: scripts/logs_count.sh <namespace> --from <RFC 3339 UTC> --to <RFC 3339 UTC> <event>
 #          [--where <field>=<code>]... [--by <field>]... [--number <field>]...
+# An option takes its value as the next argument, never after an equals sign. The window reaches back only as far as
+# Loki keeps lines; a window in the future counts nothing.
 # Needs LOGLINE_TAG, the tag of logline whose standard.json names the event pattern and the refused fields.
 set -euo pipefail
 # The checks below are ASCII ranges; a locale would let [A-Za-z] match umlauts.
@@ -43,6 +45,8 @@ while [ $# -gt 0 ]; do
         --number) number_fields+=("$2") ;;
       esac
       shift 2 ;;
+    --from=* | --to=* | --where=* | --by=* | --number=*)
+      fail "argument: ${1%%=*} takes its value as the next argument, not after an equals sign" ;;
     --*) fail "argument: $1 is no option" ;;
     *)
       if [ -z "$namespace" ]; then namespace="$1"

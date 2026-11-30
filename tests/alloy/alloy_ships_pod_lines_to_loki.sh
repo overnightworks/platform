@@ -10,12 +10,12 @@ http_port=12345
 # The rules of Alloy's ClusterRole.
 expected_rules='[{"apiGroups":[""],"resources":["pods"],"verbs":["get","list","watch"]},{"apiGroups":[""],"resources":["pods/log"],"verbs":["get"]}]'
 loki_address="http://loki.${LOKI_NAMESPACE}.svc:3100"
-writer_pod=alloy-nonce-writer
+writer_name=alloy-nonce-writer
 
 # Every deletion is attempted, whichever fails; namespace alloy stays, as the layer owns it.
 remove_objects() {
   local cell_status=$?
-  delete_object -n "$SOURCE_NAMESPACE" delete pod --ignore-not-found --wait --timeout=2m "$writer_pod"
+  delete_object -n "$SOURCE_NAMESPACE" delete pod --ignore-not-found --wait --timeout=2m "$writer_name"
   delete_object -n "$ALLOY_NAMESPACE" delete pod --ignore-not-found --wait --timeout=2m query
   delete_object delete namespace --ignore-not-found --wait --timeout=2m "$OTHER_NAMESPACE"
   end_deletions "$cell_status"
@@ -63,12 +63,8 @@ echo "a Pod in namespace $OTHER_NAMESPACE gets no answer from Alloy"
 # A line of a pod in another namespace comes back from Loki with exactly the labels of its stream. The header keeps
 # Loki's detected level, structured metadata, out of the stream's labels.
 nonce="nonce-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-writer_manifest="${CLIENT_POD//@IMAGE@/${CLIENT_IMAGE}}"
-writer_manifest="${writer_manifest//@NAME@/${writer_pod}}"
-writer_manifest="$(NONCE="$nonce" yq '.spec.containers[0].command = ["sh", "-c"]
-  | .spec.containers[0].args = ["echo " + strenv(NONCE) + "; sleep 300"]' <<<"$writer_manifest")"
-writer_container="$(yq '.spec.containers[0].name' <<<"$writer_manifest")"
-kubectl -n "$SOURCE_NAMESPACE" create -f - <<<"$writer_manifest"
+writer_container="$(yq '.spec.containers[0].name' <<<"$CLIENT_POD")"
+writer_pod "$SOURCE_NAMESPACE" "$writer_name" "$nonce"
 started="$SECONDS"
 returned_streams=0
 while [ "$returned_streams" != 1 ]; do
@@ -86,6 +82,6 @@ returned_line="$(yq -p=json '.data.result[0].values | map(.[1]) | join(",")' <<<
 [ "$returned_line" = "$nonce" ] || fail "the query for $nonce returned the lines '$returned_line'"
 labels="$(yq -p=json '.data.result[0].stream | to_entries | sort_by(.key) | .[] | .key + "=" + .value' <<<"$status" |
   { grep -v '^service_name=' || true; } | tr '\n' ' ')"
-expected_labels="container=$writer_container namespace=$SOURCE_NAMESPACE pod=$writer_pod "
+expected_labels="container=$writer_container namespace=$SOURCE_NAMESPACE pod=$writer_name "
 [ "$labels" = "$expected_labels" ] || fail "the stream of $nonce carries '${labels% }', not '${expected_labels% }'"
 echo "the line of a Pod in namespace $SOURCE_NAMESPACE reached Loki within $log_deadline_seconds seconds with the labels ${labels% }"
