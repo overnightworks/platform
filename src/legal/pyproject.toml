@@ -12,6 +12,7 @@ dev = ["coverage>=7", "pytest>=8", "pytest-randomly>=3"]
 package = false
 
 [tool.pytest.ini_options]
+addopts = ["--durations=0", "--durations-min=1"]
 pythonpath = ["src"]
 testpaths = ["tests"]
 
