@@ -63,7 +63,6 @@ echo "a Pod in namespace $OTHER_NAMESPACE gets no answer from Alloy"
 # A line of a pod in another namespace comes back from Loki with exactly the labels of its stream. The header keeps
 # Loki's detected level, structured metadata, out of the stream's labels.
 nonce="nonce-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-writer_container="$(yq '.spec.containers[0].name' <<<"$CLIENT_POD")"
 writer_pod "$SOURCE_NAMESPACE" "$writer_name" "$nonce"
 started="$SECONDS"
 returned_streams=0
