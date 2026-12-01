@@ -3,7 +3,7 @@
 # check, so no VM starts. On that exit it prints the guest's count of `converted to stacking` kernel lines and of
 # apparmor="DENIED" lines with operation signal or ptrace for cri-containerd, or says the kernel log could not be read,
 # and its own status stays the failure's.
-# Usage: mise exec -- tests/fresh-machine/bootstrap_alone_prints_the_guests_apparmor_counts_on_every_exit.sh
+# Usage: mise exec -- tests/fresh-machine/bootstrap_alone_prints_the_guests_apparmor_counts_on_a_failing_exit.sh
 set -euo pipefail
 
 # shellcheck source=../failure.sh
