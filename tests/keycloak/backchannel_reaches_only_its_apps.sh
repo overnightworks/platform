@@ -34,6 +34,9 @@ logout_status() {
 }
 
 read -r -a policy_manifests <<<"$POLICY_MANIFESTS"
+# A client whose app has no layer yet has no Service to answer; its entry ends with the layer, and a Service that already
+# answers makes the entry stale.
+read -r -a awaiting_layer <<<"${CLIENTS_AWAITING_LAYER:-}"
 counter=0
 while IFS= read -r client_id; do
   url="$(admin GET "$realm/clients?clientId=$client_id" | jq --raw-output --arg key "$backchannel_attribute" \
@@ -42,6 +45,14 @@ while IFS= read -r client_id; do
     fail "the back-channel URL of the client $client_id in the running realm is not http://<host>:<port>/<path>"
   host="${BASH_REMATCH[1]}" port="${BASH_REMATCH[2]}" path="${BASH_REMATCH[3]}"
   authority="$host:$port"
+  if [[ " ${awaiting_layer[*]} " == *" $client_id "* ]]; then
+    service="$(kubectl -n "$(cut -d. -f2 <<<"$host")" get service "$(cut -d. -f1 <<<"$host")" \
+      --ignore-not-found --output name)"
+    [ -z "$service" ] ||
+      fail "the client $client_id has its Service, so CLIENTS_AWAITING_LAYER lists it no longer"
+    echo "the client $client_id awaits its layer, so its back-channel has no Service to probe"
+    continue
+  fi
   # The node may not have programmed the new policies yet, so only a missing connection is tried again; a status is final.
   answer=none
   for _ in 1 2 3 4 5 6; do

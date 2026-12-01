@@ -105,6 +105,11 @@ groups:
           # skat's MCP right: an agent token reaches /mcp only for a member. The agents' service accounts are members
           # through users below; no person is declared.
           - name: mcp
+      - name: board
+        subGroups:
+          - name: admin
+          # Empty at first; webauth admits an agent token only for a member.
+          - name: mcp
   - name: services
     subGroups:
       # Exactly this path is the speech service's right; it has no subgroup.
@@ -471,6 +476,24 @@ clientScopes:
           access.token.claim: "true"
           userinfo.token.claim: "false"
           introspection.token.claim: "true"
+  - name: mcp-board
+    description: An agent's access to board's MCP front
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "true"
+      consent.screen.text: board
+    protocolMappers:
+      - name: mcp-board-audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        consentRequired: false
+        config:
+          included.custom.audience: https://board.hallucinai.de/mcp
+          id.token.claim: "false"
+          access.token.claim: "true"
+          userinfo.token.claim: "false"
+          introspection.token.claim: "true"
   # The owner of an autonomous agent's service account, which webauth requires; agents only.
   - name: agent-identity
     description: An agent's owner, read from its service account
@@ -747,6 +770,34 @@ clients:
       post.logout.redirect.uris: "https://skat.hallucinai.de/login"
       pkce.code.challenge.method: "S256"
       backchannel.logout.url: "http://skat.skat.svc.cluster.local:8080/auth/backchannel-logout"
+      backchannel.logout.session.required: "false"
+      use.refresh.tokens: "true"
+    defaultClientScopes:
+      - basic
+      - profile
+      - groups
+      - roles
+    optionalClientScopes: []
+  # board signs people in the way skat does and is logged out the same way, at its own Service. profile is a default
+  # scope, so the locale claim reaches it. It has no service account, and no client lists its scope mcp-board yet.
+  - clientId: board
+    name: board
+    enabled: true
+    publicClient: false
+    secret: $(env:BOARD_CLIENT_SECRET)
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    frontchannelLogout: false
+    baseUrl: "https://board.hallucinai.de/"
+    alwaysDisplayInConsole: false
+    redirectUris:
+      - "https://board.hallucinai.de/auth/callback"
+    attributes:
+      post.logout.redirect.uris: "https://board.hallucinai.de/login"
+      pkce.code.challenge.method: "S256"
+      backchannel.logout.url: "http://board.board.svc.cluster.local:8080/auth/backchannel-logout"
       backchannel.logout.session.required: "false"
       use.refresh.tokens: "true"
     defaultClientScopes:
