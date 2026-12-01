@@ -1,7 +1,0 @@
-claim_id = "8599cfaf58554ead998140b724066870"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
-role = "builder"
-base = "5340daed6cdd3314e11d74f3a48f223310d23597"
-branch = "claude/issue-1106-board-namespace"
-scope = ["infrastructure/namespaces/namespaces.yaml"]
-opened_commit = "3b2418bb672e4e65caa3b66e04af10f7157f74ce"
