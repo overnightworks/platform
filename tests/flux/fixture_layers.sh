@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Sourced by the tests of part_closure.sh and every_layer_is_in_a_part.sh. make_fixture <directory>
-# writes a git repository of three layers, base, middle (depends on base) and alone, with their directories and a few
+# writes three layers, base, middle (depends on base) and alone, with their directories, and a parts file with
 # the parts core, chain (middle) and single (alone).
 make_fixture() {
   local directory="$1"
