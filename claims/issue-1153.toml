@@ -1,7 +1,0 @@
-claim_id = "16314153e8cd49eea0f4c68915b0ada5"
-agent = "Claude d5b7c7be-9506-4c60-846a-667bd879a931"
-role = "builder"
-base = "c91b3cdb62abc821a461098a455a4eeed21bc473"
-branch = "release/skat"
-scope = ["apps/skat/release/kustomization.yaml"]
-opened_commit = "0e71fdc97d96e0d08d792a2363b15020bc14e3d2"
