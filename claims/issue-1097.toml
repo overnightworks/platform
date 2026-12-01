@@ -3,5 +3,6 @@ agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
 role = "builder"
 base = "7f944c8b3e6c24c125baaa7cb48f384140669363"
 branch = "claude/issue-1097-mise-one-job"
-scope = [".github/actions/install-tools", ".github/workflows/ci.yml", ".github/workflows/release-bump.yml"]
+scope = [".github/actions/install-tools", ".github/workflows/ci.yml", ".github/workflows/release-bump.yml", "scripts/bootstrap_pc.sh", "tests/release_bump/the_dry_run_computes_every_component_and_holds_no_write_credential.sh"]
 opened_commit = "15e3bc95fc64f06b0fd78bad1c06ed5fd3b5bb0c"
+whole_reason = "The action and its seven callers change together, since the callers are what the action replaces."
