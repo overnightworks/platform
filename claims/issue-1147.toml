@@ -1,7 +1,0 @@
-claim_id = "c334ad98b32945ea8f1974176b972970"
-agent = "Claude 1ae215e7-1dc0-4563-8314-07ada48823e6"
-role = "builder"
-base = "fa40a39289228db7ef2e5e013eb862b86b49731b"
-branch = "claude/issue-1147-people-503-dry-run"
-scope = ["docs/people.md"]
-opened_commit = "4dc96dc377075aad265c951ad00bd207e8241023"
