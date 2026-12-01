@@ -120,5 +120,5 @@ Rules:
 
 Both shapes (`people_export`, `people_erasure`) start at the integer `1`. A new key may be added without a version
 change, and readers ignore keys they do not know. A new word in a listed value (`action`, `reason`) may be added the
-same way, and a reader shows a word it does not know as it is. Renaming or removing a key, or changing the meaning of a key or
-of a word, bumps the integer.
+same way, and a reader shows a word it does not know as it is. Renaming or removing a key, or changing the meaning of a
+key or of a word, bumps the integer.
