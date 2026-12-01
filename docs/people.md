@@ -96,8 +96,8 @@ Rules:
   after the erasure counted it. The erasure first stops new work for the person from starting and cancels queued and
   retrying work for the person (cancelled, not paused). The block holds until the erasure has answered; a `409` lifts
   it. The caller switches the person's sign-in off before the erasure, so the app's block only has to bridge the
-  erasure itself. Work that ends by itself within 60 seconds may be waited for; otherwise the app answers `409` with `Retry-After` and
-  deletes nothing. The `409` body is `{"people_erasure": 1, "app": ..., "subject": ..., "busy": [{"kind": ..., "count": ...}]}`.
+  erasure itself. Work that ends by itself within 60 seconds may be waited for; otherwise the app answers `409` with
+  `Retry-After` and deletes nothing. The `409` body is `{"people_erasure": 1, "app": ..., "subject": ..., "busy": [{"kind": ..., "count": ...}]}`.
   A dry run never waits and never changes anything: it lists running work as a kind. The person's part in
   an activity with others (a hosted call, a seat at a table) is none and never answers `409`. Work the app runs for
   the person inside such an activity ends with the person's part: a real erasure takes the person out before it
