@@ -241,7 +241,7 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
   its repository is a claim on the same disk.
 - OpenTofu provider 6.13.0 cannot carry `require_extra_approval_for_unattributed_changes` and returns no default for a
   `true_false` property; a test holds the count at 0.
-- `fresh-machine.yml` proves no card (the GPU driver and runtime handler, which `docs/ARCHITECTURE.md` names above), no
+- `fresh-machine.yml` proves no card (the GPU driver and runtime handler, named above), no
   public route, no real Secret and no data, and its guest is a server image, not the PC's desktop install. The layers
   apply from GitHub's main until the second run prints the deploy key and the overlay switches the root to the candidate,
   and a start between 00:00 and 01:30 UTC is refused, since the guest's nightly live check runs at 01:30. It records
