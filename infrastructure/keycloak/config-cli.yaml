@@ -181,6 +181,11 @@ spec:
                 secretKeyRef:
                   name: keycloak
                   key: client-skat
+            - name: BOARD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak
+                  key: client-board
             - name: AGENT_MOZART_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
