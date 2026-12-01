@@ -1,0 +1,7 @@
+claim_id = "3ed3072b96af4ef69b94ecd155e0de3a"
+agent = "Claude 1ae215e7-1dc0-4563-8314-07ada48823e6"
+role = "builder"
+base = "c64ab1f224aab58caaaf5d3c7c8c02180f08a744"
+branch = "claude/issue-1129-the-people-contract-says-how-an-erasure"
+scope = ["docs/people.md"]
+opened_commit = "0f761e56c26621f37b89dd58e8dca2318a959be4"
