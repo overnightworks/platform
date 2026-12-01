@@ -16,7 +16,7 @@ observability: {layers: [prometheus, grafana, loki, alloy, gatus, speech-runtime
 observability-2: {layers: [gatus, traefik, hopin, skat, keycloak, speech-runtime, loki, prometheus, grafana, litellm, songmaker], paths: [tests/gatus/*]}
 apps: {layers: [presentator, songmaker, keycloak, hopin, skat, legal, traefik, tunnel, loki, alloy], paths: [scripts/logs_count.sh, tests/alloy/*, tests/keycloak/*, tests/legal/*, tests/loki/*, tests/no_network/*, tests/presentator/*, tests/songmaker/*]}
 # The Postgres cells loop over every namespace whose layer includes the Postgres base, the reader's among them.
-load-1: {layers: [hopin, keycloak, litellm, personas, presentator, skat, songmaker, nvidia, traefik], paths: [tests/nvidia/*, tests/personas/migrate_pod.sh, tests/postgres/*, tests/songmaker/*]}
+load-1: {layers: [board, hopin, keycloak, litellm, personas, presentator, skat, songmaker, nvidia, traefik], paths: [tests/nvidia/*, tests/personas/migrate_pod.sh, tests/postgres/*, tests/songmaker/*]}
 load-2: {layers: [songmaker, hopin, skat], paths: [tests/redis/*]}
 # The loader's interrupt cells and the reader's refusal cell run on litellm's Postgres alone, which takes most of a
 # part's time.
@@ -29,7 +29,7 @@ load-3: {layers: [litellm], paths: [tests/postgres/*]}
 backup-1: {layers: [backup, prometheus, keycloak, litellm, personas], paths: [scripts/backup_now.sh, tests/backup/*, tests/personas/*, tests/prometheus/*]}
 # backup-2, backup-4 and backup-5 fill songmaker's bucket from a client Pod that the objectstore cell's helper builds from litellm's image.
 backup-2: {layers: [backup, songmaker], paths: [tests/backup/*, tests/disk/*, tests/objectstore/*, infrastructure/litellm/litellm.yaml]}
-backup-3: {layers: [backup, prometheus, hopin, presentator, skat, songmaker], paths: [scripts/backup_now.sh, tests/backup/*, tests/prometheus/*]}
+backup-3: {layers: [backup, prometheus, board, hopin, presentator, skat, songmaker], paths: [scripts/backup_now.sh, tests/backup/*, tests/prometheus/*]}
 # The Backups of songmaker's bucket that need one run each; the namespace songmaker is held by backup-2 and backup-3 too.
 backup-4: {layers: [backup, songmaker], paths: [tests/backup/*, tests/objectstore/*, infrastructure/litellm/litellm.yaml]}
 # The seed of songmaker's first copy and the fit that refuses a copy beyond the node's eviction margin patch the PreBackupPod
@@ -38,6 +38,8 @@ backup-6: {layers: [backup, songmaker], paths: [scripts/backup_now.sh, tests/bac
 # The load of songmaker's database, claim and bucket restores them after each of several refusals, kills and re-runs, which takes
 # a part's time on its own.
 backup-5: {layers: [backup, songmaker], paths: [scripts/load_snapshot.*, tests/backup/*, tests/objectstore/*, infrastructure/litellm/litellm.yaml]}
+# board runs without a route: its cell probes the egress its NetworkPolicy leaves it, from Pods of its own namespace.
+board: {layers: [board], paths: [tests/board/*]}
 # The test agents' cells drive Keycloak.
 presentator: {layers: [presentator, keycloak], paths: [tests/keycloak/*, tests/no_network/*, tests/presentator/*, tests/redis/*]}
 # The attestation probe patches a live presentator Pod, and speech's cell of the two small pods needs the speech layer.
