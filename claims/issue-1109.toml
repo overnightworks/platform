@@ -1,8 +1,0 @@
-claim_id = "a7d0c077f31746bba7c69b51f84b132f"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
-role = "builder"
-base = "68713624aeabcb9917112129fbd817ae980ab2e5"
-branch = "claude/issue-1109-board-realm"
-scope = [".github/workflows/ci.yml", "infrastructure/keycloak", "tests/keycloak"]
-opened_commit = "c28635baba6e702099b0b37a313e151585bf7c69"
-whole_reason = "One app's realm objects, their config-cli secret line, Keycloak's back-channel egress and the realm cells that name every app, which change together"
