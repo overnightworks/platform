@@ -1,8 +1,0 @@
-claim_id = "00ce648fc18d43e4ad0311d7d2da6655"
-agent = "Claude d5b7c7be-9506-4c60-846a-667bd879a931"
-role = "builder"
-base = "fa40a39289228db7ef2e5e013eb862b86b49731b"
-branch = "claude/issue-1143-every-part-runs-always"
-scope = [".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "docs/runbooks/remove-a-host-part.md", "tests/flux"]
-opened_commit = "9c118791ad929d7a23283faabc8c48a276b84d8d"
-whole_reason = "tests/flux holds the part list, its selector, its checks and their fixture, which change together when selection goes"
