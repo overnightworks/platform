@@ -7,7 +7,8 @@
 # The cluster cells run on the runner, against the guest's API server through a tunnel over the VM agent to its loopback.
 # Expects CANDIDATE_REVISION, CANDIDATE_BRANCH, CANDIDATE_SOURCE_PORT, CANDIDATE_BIND_ADDRESS, SECRETS_ARTIFACT_DIR,
 # AGE_KEY_FILE, DUMMY_FILE, PROOF_SECRET_NAMESPACE, PROOF_SECRET_NAME, CLUSTER_NAME, GITHUB_REPOSITORY and RUNNER_TEMP,
-# as the workflow's steps before it set them; it also reads the stand-in's values of tests/flux/stand_in.vars.
+# as the workflow's steps before it set them, and GITHUB_META_TOKEN, which the guest's shared runner address needs for
+# GitHub's anonymous meta read; it also reads the stand-in's values of tests/flux/stand_in.vars.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -28,7 +29,7 @@ as_root_in_guest() { sudo lxc exec "$FRESH_MACHINE_NAME" --force-noninteractive 
 login_in_guest() { as_root_in_guest su -l "$guest_user" -c "$1"; }
 bootstrap_in_guest() {
   # mise cuts a failure's text at the terminal's width, which a login without a terminal sets to 80.
-  login_in_guest "cd ~/git/platform && COLUMNS=400 timeout --kill-after=30 $bootstrap_timeout_seconds scripts/bootstrap_pc.sh $*"
+  login_in_guest "cd ~/git/platform && COLUMNS=400 GITHUB_META_TOKEN='${GITHUB_META_TOKEN-}' timeout --kill-after=30 $bootstrap_timeout_seconds scripts/bootstrap_pc.sh $*"
 }
 lap_started=$SECONDS
 lap() { echo "timing: $1 took $((SECONDS - lap_started)) s"; lap_started=$SECONDS; }

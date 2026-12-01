@@ -126,6 +126,9 @@ jobs:
 
       - name: Bring the guest from the bootstrap alone to every layer Ready
         shell: mise exec -- bash --noprofile --norc -euo pipefail {0}
+        env:
+          # GitHub answers 403 to anonymous meta reads once a runner address used up its hourly limit.
+          GITHUB_META_TOKEN: ${{ github.token }}
         run: tests/fresh-machine/bootstrap_alone_brings_a_fresh_vm_to_every_layer_ready.sh
 
       - name: Record the machine and try a tunnel to the guest's loopback
