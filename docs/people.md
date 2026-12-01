@@ -9,13 +9,13 @@ cannot trace).
 
 ## Target and caller
 
-- **Target.** `{subject}` is the person's Keycloak `sub`, compared exactly. An agent with an account of its own is a target like a person: `{subject}` is then its service
-  account's `sub`, and the app exports and erases its items as any account's. It is the one person id: with the
-  issuer,
-  the realm's `sub` is the pair (`iss`, `sub`) that agents' `Principal` carries, so a call that names a person by the id
-  the app keeps names the person by this `sub`. A lookup by `{subject}` never creates an account in the app. An app erases only the subject it is asked
-  for: it removes that subject wherever its own rows hold it, an agent's recorded owner included, and never erases another
-  account because of it.
+- **Target.** `{subject}` is the person's Keycloak `sub`, compared exactly. It is the one person id: with the issuer,
+  the realm's `sub` is the pair (`iss`, `sub`) that agents' `Principal` carries, so a call that names a person by the
+  id the app keeps names the person by this `sub`. An agent with an account of its own is a target like a person:
+  `{subject}` is then its service account's `sub`, and the app exports and erases its items as any account's. A lookup
+  by `{subject}` never creates an account in the app. An app erases only the subject it is asked for: it removes that
+  subject wherever its own rows hold it, an agent's recorded owner included, and never erases another account because
+  of it.
 - **Caller.** A person with an admin right, using their own access token or, where the app admits only browser
   sessions, their signed-in admin browser session. The token authenticates the caller and never names the target. The
   app checks a token in this order:
@@ -59,7 +59,7 @@ erasure would do. Both answer one body:
 ```json
 {"people_erasure": 1, "app": "songmaker", "subject": "3f6c2a7e-...", "dry_run": true,
  "kinds": [{"kind": "song", "count": 12}, {"kind": "generation_audio", "count": 40, "bytes": 412000000}],
- "affects_others": [{"kind": "playlist_entry", "count": 3, "action": "delete"}, {"kind": "game_record", "count": 2, "action": "redact"}]}
+ "affects_others": [{"kind": "playlist_entry", "count": 3, "action": "delete"}]}
 ```
 
 `kinds` counts what belongs to the person. `bytes` is optional: an app gives it where files are involved and can
@@ -75,8 +75,9 @@ search of free text for that name), so a second dry run reads zero in both lists
 - `affects_others[].action` is `delete` (others lose an object that is deleted, a shared one included) or `end` (an
   activity others take part in ends, such as a hosted call) or `redact` (others keep a record, and the person's part in
   it is removed or replaced by a neutral mark, such as a finished game record). That the person leaves a live activity
-  which goes on (a guest leaves a call) is not counted when nothing the others keep names the person afterwards; what
-  the others keep that still named the person is `redact`, even while the activity goes on.
+  which goes on (a guest leaves a call, a player is stood up from a live table) is not counted under `affects_others`
+  when nothing the others keep names the person afterwards: the person's part in it counts under `kinds`. What the
+  others keep that still named the person is `redact`, even while the activity goes on.
 
 Rules:
 
@@ -98,8 +99,9 @@ Rules:
   itself runs for the person and that could write the person's data after the erasure counted it. The person's part in
   an activity with others (a hosted call, a seat at a table) is none and never answers `409`. Work the app runs for
   the person inside such an activity ends with the person's part: a real erasure takes the person out before it
-  counts, a dry run counts what it would take, and the erasure may wait up to 60 seconds for a step in flight and
-  otherwise cancels it with the person's part. An activity that thereby ends for the others is counted as `end`.
+  counts, so the activity holds and writes nothing of the person afterwards, a dry run counts what it would take, and
+  the erasure may wait up to 60 seconds for a step in flight and otherwise cancels it with the person's part. An
+  activity that thereby ends for the others is counted as `end`.
 - **Backups.** The routes act on the live store and count no backup. What an erasure removed stays in what the backup
   component copied (the database's dump, a claim a layer names, a bucket a layer declares) until its prune drops the
   snapshots that hold it. [`personal-data.md`](personal-data.md) (The backup component) states that prune and
