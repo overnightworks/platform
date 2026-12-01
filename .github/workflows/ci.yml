@@ -74,6 +74,9 @@ jobs:
       - name: Check that the fresh-machine driver prints the guest's AppArmor counts on a failing exit, or that they could not be read, and keeps its own status
         run: mise exec -- tests/fresh-machine/bootstrap_alone_prints_the_guests_apparmor_counts_on_a_failing_exit.sh
 
+      - name: Check that a Docker container label that is stacked or names another profile fails the fresh-machine case, and an unstacked docker-default passes
+        run: mise exec -- tests/fresh-machine/a_stacked_or_foreign_docker_container_label_fails_the_case.sh
+
       - name: Check that every layer a part names exists, that core applies all layers, and that the check names each breach
         run: |
           mise exec -- tests/flux/every_layer_is_in_a_part.sh
