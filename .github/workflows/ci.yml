@@ -968,7 +968,7 @@ jobs:
 
       # The step suspends the Kustomization litellm, which would otherwise restore the table it changes.
       - name: P9c cells
-        if: matrix.part == 'litellm'
+        if: matrix.part == 'litellm-2'
         env:
           LITELLM_NAMESPACE: litellm
           KEYCLOAK_NAMESPACE: keycloak
