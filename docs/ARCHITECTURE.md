@@ -180,8 +180,11 @@ the two entries an app's own CI calls; `release-bump-scope` judges every `releas
 the base's `scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's
 release Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is
 a script under `tests/<area>/` named for what it proves. `fresh-machine.yml`, dispatched on demand and never by a
-pull request, boots a fresh Ubuntu VM in LXD on a hosted runner and runs the cells under `tests/fresh-machine/` on the
-runner, which reach the guest through `lxc exec`.
+pull request, boots a fresh Ubuntu VM in LXD on a hosted runner and plays the operator's moves from the runner
+(`tests/fresh-machine/`): a clone, two runs of `scripts/bootstrap_pc.sh` in logins of the guest, the throwaway age key
+and the candidate overlay in place of the deploy key. The runner's cells then reach the guest's API server through a tunnel
+over `lxc exec` and judge every layer Ready; the candidate server and the stand-in values of `tests/flux/stand_in.vars`
+are the `cluster` job's own.
 `release-bump.yml` computes each app's bump on its schedule or
 on dispatch, without a write credential, and publishes nothing yet.
 
@@ -238,5 +241,10 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
   its repository is a claim on the same disk.
 - OpenTofu provider 6.13.0 cannot carry `require_extra_approval_for_unattributed_changes` and returns no default for a
   `true_false` property; a test holds the count at 0.
+- `fresh-machine.yml` proves no card (the GPU driver and runtime handler, which `docs/ARCHITECTURE.md` names above), no
+  public route, no real Secret and no data, and its guest is a server image, not the PC's desktop install. The layers
+  apply from GitHub's main until the second run prints the deploy key and the overlay switches the root to the candidate,
+  and a start between 00:00 and 01:30 UTC is refused, since the guest's nightly live check runs at 01:30. It records
+  `Linger`, which no bootstrap part sets.
 - Renovate misses `MISE_VERSION`, `mise.lock`'s tools, the digests in `ci.yml`'s `env` and the LXD snap track in
   `fresh-machine.yml`, and opens no pull request of its own.

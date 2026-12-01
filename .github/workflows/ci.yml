@@ -85,7 +85,7 @@ jobs:
           mise exec -- tests/flux/test_agent_parts_claim_the_keycloak_cells.sh
 
       - name: Load the values the platform-secrets stand-in and its cells read
-        run: cat tests/flux/stand_in.env >> "$GITHUB_ENV"
+        run: cat tests/flux/stand_in.vars >> "$GITHUB_ENV"
 
       - name: Check that the parts that run the backup cells apply every namespace that backs up, and that the check names one they leave out
         run: |
@@ -351,7 +351,7 @@ jobs:
         uses: $/.github/actions/install-tools
 
       - name: Load the values the platform-secrets stand-in and its cells read
-        run: cat tests/flux/stand_in.env >> "$GITHUB_ENV"
+        run: cat tests/flux/stand_in.vars >> "$GITHUB_ENV"
 
       - name: Check that Docuum with the service's arguments deletes the least recently used unprotected image and keeps the rest
         if: matrix.part == 'backup-2'
