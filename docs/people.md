@@ -37,6 +37,10 @@ cannot trace).
   later. An export that has begun streaming its ZIP cannot change its status: a store lost then ends the stream, and the
   caller treats a ZIP without a complete `export.json` as failed. A store lost during an erasure after something
   changed answers as the Leftovers rule says, never `503`, since a `503` promises that nothing changed.
+  An erasure answers `503` only before it blocks or cancels any work; once it has blocked or cancelled work, a lost
+  store answers as the Leftovers rule says (`500`), never `503`. An unknown subject whose store cannot be reached
+  answers `503`, since the app cannot know the subject is unknown; a bad `dry_run` answers `422` before the store is
+  reached, so `422` wins over `503`.
 
 ## Export
 
@@ -89,6 +93,7 @@ search of free text for that name), so a second dry run reads zero in both lists
 Rules:
 
 - **Idempotent.** An unknown subject answers `200` with zero counts, never `404`.
+  With the store unreachable it is not known to be unknown and answers `503`.
   Running it twice leaves the second run at zero.
 - **Leftovers.** When the erasure leaves something behind, it answers `500` with the same body and one more key,
   `leftover`: a list of `{kind, count, path}`, where `path` is relative to the app's data volume. A path may contain the
@@ -122,7 +127,8 @@ Rules:
 - **An app without durable data** still answers every route: the export lists what it holds in memory, the erasure
   removes it and answers zeros when nothing is held. A restart is not an erasure.
 - **A bad `dry_run`.** `dry_run` absent is a real erasure. Given once with exactly `true` or `false`, it is a dry run
-  or a real erasure. Any other value (empty, `1`, `True`, a repeated parameter) answers `422` and deletes nothing.
+  or a real erasure. Any other value (empty, `1`, `True`, a repeated parameter) answers `422` and deletes nothing. It is checked before the store is reached, so
+  `422` wins over `503`.
 
 ## Versioning
 
