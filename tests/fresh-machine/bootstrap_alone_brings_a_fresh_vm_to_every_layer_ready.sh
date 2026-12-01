@@ -41,6 +41,9 @@ cleanup() {
   if [ "$status" -ne 0 ] && [ -f "$kubeconfig" ]; then
     echo "::group::the cluster's state at the failure"
     KUBECONFIG="$kubeconfig" tests/flux/print_flux_state.sh || true
+    # The first Postgres a layer starts shows what a slow disk or CPU did to the layers' first start.
+    kubectl --kubeconfig "$kubeconfig" --namespace hopin logs postgres-0 --all-containers --tail=60 || true
+    as_root_in_guest sh -c 'uptime; free --mebi; vmstat 1 5' || true
     echo "::endgroup::"
   fi
   [ -z "$tail_pid" ] || kill "$tail_pid" 2>/dev/null || true

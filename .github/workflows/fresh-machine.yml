@@ -111,8 +111,9 @@ jobs:
 
       - name: Boot the VM from Canonical's ubuntu:26.04 image
         run: |
+          # io.cache=unsafe: the guest's fsyncs stay in the runner's page cache, since a lost disk costs only this run.
           sudo lxc launch ubuntu:26.04 "$FRESH_MACHINE_NAME" --vm \
-            --config limits.cpu=4 --config limits.memory=12GiB --device root,size=60GiB
+            --config limits.cpu=4 --config limits.memory=12GiB --device root,size=60GiB,io.cache=unsafe
           # The VM agent answers once the guest has booted, which is when lxc exec starts to work.
           for attempt in $(seq 1 60); do
             sudo lxc exec "$FRESH_MACHINE_NAME" -- cloud-init status --wait && exit 0
