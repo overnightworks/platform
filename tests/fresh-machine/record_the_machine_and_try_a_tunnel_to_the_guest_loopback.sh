@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Writes what a fresh-machine run knows about its machine to the step summary: KVM, lxc exec, the guest's memory and
-# disk, the runner's disk, the guest image, ssh to github.com from the guest, and whether a TCP tunnel over lxc exec
-# reaches a port on the guest's loopback. The tunnel trial records its result and never fails the run: it decides whether
-# the cluster steps run through a tunnel or inside the guest.
+# Writes what a fresh-machine run knows about its machine to the step summary and to the job log, since no API returns
+# a step summary: KVM, lxc exec, the guest's memory and disk, the runner's disk, the guest image, ssh to github.com from
+# the guest, and whether a TCP tunnel over lxc exec reaches a port on the guest's loopback. The tunnel trial records its
+# result and never fails the run: it decides whether the cluster steps run through a tunnel or inside the guest.
 set -eo pipefail
 : "${FRESH_MACHINE_NAME:?the lxc name of the guest}"
 : "${GITHUB_STEP_SUMMARY:?the step summary file}"
@@ -11,14 +11,13 @@ guest_port=8080
 
 in_guest() { lxc exec "$FRESH_MACHINE_NAME" -- "$@"; }
 
-section() { printf '\n### %s\n\n```\n' "$1" >>"$GITHUB_STEP_SUMMARY"; }
-end_section() { printf '```\n' >>"$GITHUB_STEP_SUMMARY"; }
 record() {
-  local title="$1"
+  local title="$1" reading
   shift
-  section "$title"
-  "$@" >>"$GITHUB_STEP_SUMMARY" 2>&1 || echo "exit status $?" >>"$GITHUB_STEP_SUMMARY"
-  end_section
+  reading="$(mktemp)"
+  { printf '\n### %s\n\n```\n' "$title"; "$@" 2>&1 || echo "exit status $?"; printf '```\n'; } >"$reading"
+  tee -a "$GITHUB_STEP_SUMMARY" <"$reading"
+  rm -f "$reading"
 }
 
 # A missing guest leaves the fingerprint empty; each reading below records its own failure and the next one still runs.
