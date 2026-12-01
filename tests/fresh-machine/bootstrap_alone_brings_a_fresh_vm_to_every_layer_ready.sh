@@ -48,6 +48,18 @@ print_postgres_evidence() {
   as_root_in_guest sh -c 'uname -r; aa-status 2>&1 | head -5; dmesg | grep -i -E "apparmor|denied|audit" | tail -20' || true
   echo "::endgroup::"
 }
+# The kernel's AppArmor record of the guest, printed on every exit: how many stacked-profile conversions it logged and how
+# many signal or ptrace denials hit a container. A count that cannot be read is named, never a failure of the run.
+print_apparmor_counts() {
+  local kernel_log stacking denials
+  if ! kernel_log=$(as_root_in_guest journalctl --kernel --no-pager 2>&1); then
+    echo "apparmor evidence: the guest's kernel log could not be read"
+    return 0
+  fi
+  stacking=$(grep -c 'converted to stacking' <<<"$kernel_log" || true)
+  denials=$(grep 'apparmor="DENIED"' <<<"$kernel_log" | grep -E 'operation="(signal|ptrace)"' | grep -c 'cri-containerd' || true)
+  echo "apparmor evidence: converted to stacking lines: $stacking; DENIED signal or ptrace lines for cri-containerd: $denials"
+}
 tunnel_pid=""
 tail_pid=""
 evidence_pid=""
@@ -60,6 +72,7 @@ cleanup() {
     as_root_in_guest sh -c 'uptime; free --mebi; vmstat 1 5' || true
     echo "::endgroup::"
   fi
+  print_apparmor_counts || true
   [ -z "$tail_pid" ] || kill "$tail_pid" 2>/dev/null || true
   [ -z "$evidence_pid" ] || kill "$evidence_pid" 2>/dev/null || true
   [ -z "$tunnel_pid" ] || kill "$tunnel_pid" 2>/dev/null || true
