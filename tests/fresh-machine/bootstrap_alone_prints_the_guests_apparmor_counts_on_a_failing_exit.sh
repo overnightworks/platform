@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Drive the fresh-machine driver against a fake sudo, first on PATH, whose guest lacks git: the driver stops at its first
-# check, so no VM starts. On that exit it prints the guest's kernel version, its count of `converted to stacking` kernel
-# lines, of those that name docker-default, and of apparmor="DENIED" lines with operation signal or ptrace for cri-containerd and for docker-default, or says
-# the kernel log could not be read,
-# and its own status stays the failure's.
+# Drive the fresh-machine driver against a fake sudo, first on PATH, whose guest lacks git: the driver stops at its
+# first check, so no VM starts. On that exit it prints the guest's kernel version, its count of `converted to stacking`
+# kernel lines, of those that name docker-default, and of apparmor="DENIED" lines with operation signal or ptrace for
+# cri-containerd and for docker-default, or says the kernel log could not be read, and its own status stays the
+# failure's.
 # Usage: mise exec -- tests/fresh-machine/bootstrap_alone_prints_the_guests_apparmor_counts_on_a_failing_exit.sh
 set -euo pipefail
 
@@ -29,7 +29,6 @@ kernel: audit: type=1400 apparmor="DENIED" operation="signal" profile="docker-de
 kernel: audit: type=1400 apparmor="DENIED" operation="signal" profile="docker-default" pid=7 signal=term
 kernel: audit: type=1400 apparmor="DENIED" operation="open" profile="docker-default" pid=8
 LOG
-# The guest's kernel version is the fake uname's.
 # The guest's arguments follow the `--` that ends lxc exec's own: its kernel log script runs against a fake journalctl
 # that answers the canned log for the short kernel flag `-k` (the guest's journalctl refuses `--kernel`) or fails; any other guest command fails.
 cat >"$scratch/bin/journalctl" <<'FAKE'
