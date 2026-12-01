@@ -44,6 +44,8 @@ print_postgres_evidence() {
   kubectl --namespace hopin get pod postgres-0 --output jsonpath='{.spec.containers[*].resources}{"\n"}' || true
   kubectl --namespace hopin logs postgres-0 --all-containers --timestamps || true
   kubectl --namespace hopin logs postgres-0 --all-containers --timestamps --previous || true
+  # A signal between two processes of one user refused with "Permission denied" is a security module's or a seccomp's answer.
+  as_root_in_guest sh -c 'uname -r; aa-status 2>&1 | head -5; dmesg | grep -i -E "apparmor|denied|audit" | tail -20' || true
   echo "::endgroup::"
 }
 tunnel_pid=""
