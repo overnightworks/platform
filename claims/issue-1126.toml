@@ -1,5 +1,5 @@
 claim_id = "a9d5c246989748bf9334b6e857f41f62"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
+agent = "Claude 1ae215e7-1dc0-4563-8314-07ada48823e6"
 role = "builder"
 base = "b14b85216b2141cc3dc917a1e1f46d392562622d"
 branch = "release/skat"
