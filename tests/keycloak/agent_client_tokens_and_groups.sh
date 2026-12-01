@@ -50,18 +50,12 @@ client_entry="$(CLIENT="$client" yq --output-format json '.clients[] | select(.c
 [ -n "$client_entry" ] || fail "$REALM_FILE declares no client $client"
 lifespan="$(yq --exit-status '.accessTokenLifespan' "$REALM_FILE")"
 agent_name="$(jq --raw-output '.protocolMappers[] | select(.name == "agent_name") | .config."claim.value"' <<<"$client_entry")"
-# scope_audiences <scope>: the audiences of the scope in REALM_FILE, sorted, one per line.
-scope_audiences() {
-  SCOPE="$1" yq '.clientScopes[] | select(.name == strenv(SCOPE)) | .protocolMappers[]
-    | select(.protocolMapper == "oidc-audience-mapper") | .config."included.custom.audience" // .config."included.client.audience"' \
-    "$REALM_FILE" | sorted_list
-}
 # audience_words <scope>: its audiences on one line.
-audience_words() { scope_audiences "$1" | tr '\n' ' ' | sed 's/ $//'; }
+audience_words() { file_scope_audiences "$1" | tr '\n' ' ' | sed 's/ $//'; }
 mapfile -t optional_scopes < <(jq --raw-output '.optionalClientScopes[]' <<<"$client_entry")
 [ "${#optional_scopes[@]}" != 0 ] || fail "$REALM_FILE gives $client no optional scope"
 for scope in "${optional_scopes[@]}"; do
-  [ -n "$(scope_audiences "$scope")" ] || fail "$REALM_FILE gives the scope $scope no audience"
+  [ -n "$(file_scope_audiences "$scope")" ] || fail "$REALM_FILE gives the scope $scope no audience"
 done
 # The mcp-* scopes of the file that the client does not list.
 mapfile -t unlisted_scopes < <(yq --output-format json '[.clientScopes[].name | select(test("^mcp-"))]' "$REALM_FILE" |
@@ -249,7 +243,7 @@ for scope in "${unlisted_scopes[@]}"; do
     4??) outcome="is refused with $token_status" ;;
     200)
       unlisted_claims="$(jwt_part 2 "$(access_token)")"
-      for audience in $(scope_audiences "$scope"); do
+      for audience in $(file_scope_audiences "$scope"); do
         [ "$(jq --arg audience "$audience" '[.aud] | flatten | index($audience) == null' <<<"$unlisted_claims")" = true ] ||
           fail "a token asking for the unlisted scope $scope carries its audience $audience"
       done

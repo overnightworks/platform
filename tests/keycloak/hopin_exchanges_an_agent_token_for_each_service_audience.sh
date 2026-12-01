@@ -352,8 +352,7 @@ for compared in $(yq '.clients[] | select(.bearerOnly != true) | .clientId' "$RE
     if [ -n "$scope" ] && [ -z "$(CLIENT="$compared" SCOPE="$scope" yq '.clients[] | select(.clientId == strenv(CLIENT))
       | (.optionalClientScopes // [])[] | select(. == strenv(SCOPE))' "$scratch/base-realm.yaml")" ]; then
       base_arguments=()
-      gained_audiences="$(SCOPE="$scope" yq --output-format json --indent 0 '[.clientScopes[] | select(.name == strenv(SCOPE))
-        | .protocolMappers[] | select(.protocolMapper == "oidc-audience-mapper") | .config["included.custom.audience"] // .config["included.client.audience"]]' "$REALM_FILE")"
+      gained_audiences="$(file_scope_audiences "$scope" | jq --raw-input . | jq --slurp --compact-output .)"
       [ "$gained_audiences" != '[]' ] || fail "the realm file's scope $scope adds no audience to $compared"
     fi
     candidate_claims="$(person_claims_at "$token_endpoint" "$twin_client" "${scope_arguments[@]}")"
