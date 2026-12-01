@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Cases 2 to 5 of the fresh-machine run: the operator's moves on the guest named by FRESH_MACHINE_NAME, played from the
+# Cases 2 to 6 of the fresh-machine run: the operator's moves on the guest named by FRESH_MACHINE_NAME, played from the
 # runner. The guest clones the candidate commit and runs scripts/bootstrap_pc.sh twice, each in a login through PAM that
 # has its user manager. The first run must stop after bootstrap:docker-group. The throwaway age key stands in for his
 # restore from the password manager, and the candidate overlay for his adding the deploy key at the moment the second
-# run prints it. Every layer must then be Ready at the candidate, and a plan of the bootstrap must find nothing to do.
+# run prints it. Every layer must then be Ready at the candidate, a plan of the bootstrap must find nothing to do, and
+# the Postgres image the platform pins must answer and stop cleanly in the guest's Docker, with no process of it stacked.
 # The cluster cells run on the runner, against the guest's API server through a tunnel over the VM agent to its loopback.
 # Expects CANDIDATE_REVISION, CANDIDATE_BRANCH, CANDIDATE_SOURCE_PORT, CANDIDATE_BIND_ADDRESS, SECRETS_ARTIFACT_DIR,
 # AGE_KEY_FILE, DUMMY_FILE, PROOF_SECRET_NAMESPACE, PROOF_SECRET_NAME, CLUSTER_NAME, GITHUB_REPOSITORY and RUNNER_TEMP,
@@ -12,6 +13,8 @@
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+# shellcheck source=docker_default_label.sh
+source "$(dirname "${BASH_SOURCE[0]}")/docker_default_label.sh"
 : "${FRESH_MACHINE_NAME:?the lxc name of the guest}" "${CANDIDATE_REVISION:?}" "${AGE_KEY_FILE:?}" "${RUNNER_TEMP:?}"
 : "${GITHUB_REPOSITORY:?}" "${CANDIDATE_BIND_ADDRESS:?}"
 guest_user=ubuntu
@@ -49,22 +52,26 @@ print_postgres_evidence() {
   as_root_in_guest sh -c 'uname -r; aa-status 2>&1 | head -5; dmesg | grep -i -E "apparmor|denied|audit" | tail -20' || true
   echo "::endgroup::"
 }
-# The kernel's AppArmor record of the guest, printed on every exit: how many stacked-profile conversions it logged and how
-# many signal or ptrace denials hit a container. The guest counts, so that only two numbers cross the VM agent; a count that
-# cannot be read is named, never a failure of the run.
+# The guest's kernel and its AppArmor record, printed on every exit: how many stacked-profile conversions it logged and how
+# many of them name docker-default, and how many signal or ptrace denials hit a container of containerd's profile and of
+# Docker's. The guest counts, so that only five lines cross the VM agent; a count that cannot be read is named, never a failure of the run.
 print_apparmor_counts() {
-  local counts stacking denials
-  if ! counts=$(as_root_in_guest sh -c 'log=$(journalctl -k --no-pager 2>/dev/null)
+  local counts kernel stacking docker_stacking containerd_denials docker_denials
+  if ! counts=$(as_root_in_guest sh -c 'uname -r
+    log=$(journalctl -k --no-pager 2>/dev/null)
     [ -n "$log" ] || { journalctl -k --no-pager 2>&1 | tail -2; exit 1; }
     printf "%s\n" "$log" | grep -c "converted to stacking"
-    printf "%s\n" "$log" | grep "apparmor=\"DENIED\"" | grep -E "operation=\"(signal|ptrace)\"" | grep -c cri-containerd
+    printf "%s\n" "$log" | grep "converted to stacking" | grep -c docker-default
+    for profile in cri-containerd docker-default; do
+      printf "%s\n" "$log" | grep "apparmor=\"DENIED\"" | grep -E "operation=\"(signal|ptrace)\"" | grep -c "$profile"
+    done
     true' 2>&1); then
     echo "apparmor evidence: the guest's kernel log could not be read"
     echo "${counts:-no output}" | tail -3
     return 0
   fi
-  { read -r stacking; read -r denials; } <<<"$counts"
-  echo "apparmor evidence: converted to stacking lines: $stacking; DENIED signal or ptrace lines for cri-containerd: $denials"
+  { read -r kernel; read -r stacking; read -r docker_stacking; read -r containerd_denials; read -r docker_denials; } <<<"$counts"
+  echo "apparmor evidence: guest kernel $kernel; converted to stacking lines: $stacking, of them for docker-default: $docker_stacking; DENIED signal or ptrace lines for cri-containerd: $containerd_denials; for docker-default: $docker_denials"
 }
 tunnel_pid=""
 tail_pid=""
@@ -75,6 +82,7 @@ cleanup() {
     echo "::group::the cluster's state at the failure"
     KUBECONFIG="$kubeconfig" tests/flux/print_flux_state.sh || true
     print_postgres_evidence "at the failure" || true
+    as_root_in_guest docker logs proof-postgres || true
     as_root_in_guest sh -c 'uptime; free --mebi; vmstat 1 5' || true
     echo "::endgroup::"
   fi
@@ -175,3 +183,28 @@ echo "timing: from the overlay's apply to every layer Ready took $((SECONDS - ov
 bootstrap_in_guest plan --detailed-exitcode
 echo "plan --detailed-exitcode ended 0"
 echo "the guest's login: $(login_in_guest "loginctl show-user $guest_user --property=Linger")"
+
+# Case 6: the Postgres image the platform pins, run in the guest's Docker, answers and stops with the server's clean exit.
+postgres_image="$(yq 'select(.kind == "StatefulSet") | .spec.template.spec.containers[] | select(.name == "postgres") | .image' infrastructure/postgres/postgres.yaml)"
+[ -n "$postgres_image" ] || fail "infrastructure/postgres/postgres.yaml names no image for the container postgres"
+as_root_in_guest docker pull --quiet "$postgres_image" >/dev/null
+as_root_in_guest docker run --detach --name proof-postgres --env POSTGRES_HOST_AUTH_METHOD=trust "$postgres_image" >/dev/null
+until_true 60 "the Postgres container answers pg_isready" as_root_in_guest docker exec proof-postgres pg_isready --quiet
+# The container's first process takes its profile before runc drops privileges, a process of `docker exec` after it; each
+# label is read from the guest's /proc as root. `cat` is the process the exec starts, so its own label is the exec's.
+label_of_pid() { as_root_in_guest sh -c "tr -d '\\0' </proc/$1/attr/current"; }
+first_pid="$(as_root_in_guest docker inspect --format '{{.State.Pid}}' proof-postgres)"
+child_pid="$(as_root_in_guest pgrep --parent "$first_pid" | head -n 1)"
+[ -n "$child_pid" ] || fail "the first process $first_pid of the Postgres container has no child"
+first_label="$(label_of_pid "$first_pid")"
+child_label="$(label_of_pid "$child_pid")"
+exec_label="$(as_root_in_guest docker exec proof-postgres cat /proc/self/attr/current | tr -d '\0')"
+echo "apparmor evidence: labels in the Postgres container: first process '$first_label', its child '$child_label', a process of docker exec '$exec_label'"
+require_unstacked_docker_default "the container's first process" "$first_label"
+require_unstacked_docker_default "a child of the container's first process" "$child_label"
+require_unstacked_docker_default "a process started by docker exec" "$exec_label"
+as_root_in_guest docker stop proof-postgres >/dev/null
+postgres_exit_status="$(as_root_in_guest docker inspect --format '{{.State.ExitCode}}' proof-postgres)"
+as_root_in_guest docker rm proof-postgres >/dev/null
+[ "$postgres_exit_status" -eq 0 ] || fail "docker stop ended the Postgres container with exit status $postgres_exit_status, not the server's clean 0"
+echo "the Postgres container of the pinned image answered pg_isready and docker stop ended it with exit status 0"
