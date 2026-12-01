@@ -1,0 +1,8 @@
+claim_id = "3e3f4aa0cd37427ab1bc279f0fc18a6b"
+agent = "Claude 1ae215e7-1dc0-4563-8314-07ada48823e6"
+role = "builder"
+base = "b2d3d57aaea70ea81243358965ebc11bed62afd2"
+branch = "claude/issue-1151-agent-babbage-client"
+scope = [".github/workflows/ci.yml", "infrastructure/keycloak/config-cli.yaml", "infrastructure/keycloak/realm.yaml", "tests/keycloak/agent_client_tokens_and_groups.sh"]
+opened_commit = "eb0a684d9b1e84acea375ef8654d6eb3b9347d5e"
+whole_reason = "One agent client: its realm declaration, its secret's reader and the CI cell, generalised to read each client's scopes, that proves its token change together."
