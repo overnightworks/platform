@@ -64,6 +64,16 @@ def status_of(error: ClientError) -> int:
     return error.response["ResponseMetadata"]["HTTPStatusCode"]
 
 
+def error_of(error: ClientError) -> str:
+    """Garage's S3 error code and message, with the access key id its 403 messages quote left out."""
+    block = error.response.get("Error", {})
+    message = str(block.get("Message", ""))
+    access_key_id = os.environ.get("AWS_ACCESS_KEY_ID")
+    if access_key_id:
+        message = message.replace(access_key_id, "<access key id>")
+    return f"{block.get('Code', 'no code')}: {message}"
+
+
 def require(condition: bool, description: str) -> None:
     if not condition:
         raise SystemExit(f"FAIL: {description}")
@@ -74,7 +84,7 @@ def refused_with(status: int, description: str, call) -> None:
         call()
     except ClientError as error:
         if status_of(error) != status:
-            raise SystemExit(f"FAIL: {description}: answered {status_of(error)}, not {status}") from error
+            raise SystemExit(f"FAIL: {description}: answered {status_of(error)} ({error_of(error)}), not {status}") from error
         print(f"ok: {description}: {status}")
         return
     raise SystemExit(f"FAIL: {description}: succeeded, not {status}")
