@@ -25,10 +25,17 @@ expect_breach() {
   echo "$name: $text"
 }
 
-# declared_target_of <source> <mise file>: sets declared_target to the path the file's [bootstrap.files] entry with that
-# source installs, else fails; it fails too when the entry notifies no service, since the bootstrap then installs the
-# file and never applies it. It sets a variable and prints nothing, so that the failure is not captured.
-declared_target_of() {
+# mutant <source file> <mutant file> <sed script>: writes the source file changed by the script to the mutant file; it
+# fails when the two do not differ, as the cell then proves nothing.
+mutant() {
+  sed "$3" "$1" >"$2"
+  ! cmp -s "$1" "$2" || fail "the mutant $2 equals $1"
+}
+
+# declared_notifying_target_of <source> <mise file>: sets declared_target to the path the file's [bootstrap.files] entry
+# with that source installs, else fails; it fails too when the entry notifies no service, since the bootstrap then
+# installs the file and never applies it. It sets a variable and prints nothing, so that the failure is not captured.
+declared_notifying_target_of() {
   declared_target="$(mise exec -- yq -p toml -oy ".bootstrap.files | to_entries | .[] | select(.value.source == \"$1\") | .key" "$2")"
   [ -n "$declared_target" ] || fail "$2 declares no file with the source $1"
   [ "$(mise exec -- yq -p toml -oy ".bootstrap.files[\"$declared_target\"].notify | length" "$2")" -gt 0 ] ||

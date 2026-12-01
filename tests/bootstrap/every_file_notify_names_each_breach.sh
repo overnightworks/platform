@@ -12,21 +12,15 @@ trap 'rm -rf "$scratch"' EXIT
 "$cell" >/dev/null || fail "the cell refuses the repository's mise.toml"
 echo "the cell passes on the repository's mise.toml"
 
-# mutant <name> <sed script>: a mise.toml changed by the script, which must differ from the repository's.
-mutant() {
-  sed "$2" mise.toml >"$scratch/$1.toml"
-  cmp -s mise.toml "$scratch/$1.toml" && fail "the mutant mise.toml $1 equals mise.toml"
-  return 0
-}
-
 # Only the last notifying entry, docker's, changes, so that the cell reds only by walking every entry.
-mutant undeclared '/^\[bootstrap.files."\/etc\/docker\/daemon.json"\]/,/^$/s/^notify = .*/notify = ["service-unknown"]/'
+mutant mise.toml "$scratch/undeclared.toml" \
+  '/^\[bootstrap.files."\/etc\/docker\/daemon.json"\]/,/^$/s/^notify = .*/notify = ["service-unknown"]/'
 MISE_FILE="$scratch/undeclared.toml" expect_breach "an entry that notifies an undeclared service" \
   "notifies service-unknown, which [bootstrap.services] does not declare" "$cell"
 
-mutant silent 's/^notify = .*/notify = []/'
+mutant mise.toml "$scratch/silent.toml" 's/^notify = .*/notify = []/'
 MISE_FILE="$scratch/silent.toml" expect_breach "an entry with an empty notify" "notifies no service" "$cell"
 
-mutant unnotified '/^notify = /d'
+mutant mise.toml "$scratch/unnotified.toml" '/^notify = /d'
 MISE_FILE="$scratch/unnotified.toml" expect_breach "a mise.toml in which no entry notifies" \
   "declares no file that notifies a service" "$cell"

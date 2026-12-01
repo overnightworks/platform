@@ -7,7 +7,7 @@ export PATH="$HOME/.local/bin:$PATH"
 apt-get install --yes --no-install-recommends systemd >/dev/null
 source_file=host/journald/90-retention.conf
 promised_seconds=$((29 * 24 * 3600))
-declared_target_of "$source_file" mise.toml
+declared_notifying_target_of "$source_file" mise.toml
 target="$declared_target"
 
 # The drop-in sits where systemd reads it and holds both keys.

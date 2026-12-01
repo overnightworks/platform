@@ -17,16 +17,15 @@ echo "the cell passes on the repository's profile and mise.toml"
 printf '%s\nsignal (send peer=unconfined,\n' "$(cat "$source_file")" >"$scratch/broken"
 PROFILE_FILE="$scratch/broken" expect_breach "a profile that does not parse" "apparmor_parser refuses" "$cell"
 
-sed 's/^profile cri-containerd.apparmor.d /profile other.apparmor.d /' "$source_file" >"$scratch/renamed"
+mutant "$source_file" "$scratch/renamed" 's/^profile cri-containerd.apparmor.d /profile other.apparmor.d /'
 PROFILE_FILE="$scratch/renamed" expect_breach "a profile of another name" \
   "holds no profile named cri-containerd.apparmor.d" "$cell"
 
-sed "s#^source = \"$source_file\"#source = \"host/apparmor/other\"#" mise.toml >"$scratch/unsourced.toml"
-cmp -s mise.toml "$scratch/unsourced.toml" && fail "the mutant mise.toml equals mise.toml"
+mutant mise.toml "$scratch/unsourced.toml" "s#^source = \"$source_file\"#source = \"host/apparmor/other\"#"
 MISE_FILE="$scratch/unsourced.toml" expect_breach "a mise.toml with no entry for the copy" \
   "declares no file with the source $source_file" "$cell"
 
-sed "/^\[bootstrap.files.\"\/etc\/apparmor.d\/cri-containerd.apparmor.d\"\]/,/^$/{/^notify = /d}" mise.toml >"$scratch/unnotified.toml"
-cmp -s mise.toml "$scratch/unnotified.toml" && fail "the mutant mise.toml equals mise.toml"
+mutant mise.toml "$scratch/unnotified.toml" \
+  "/^\[bootstrap.files.\"\/etc\/apparmor.d\/cri-containerd.apparmor.d\"\]/,/^$/{/^notify = /d}"
 MISE_FILE="$scratch/unnotified.toml" expect_breach "an entry for the copy that notifies no service" \
   "/etc/apparmor.d/cri-containerd.apparmor.d notifies no service" "$cell"
