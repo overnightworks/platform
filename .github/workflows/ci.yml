@@ -875,7 +875,7 @@ jobs:
           OUTSIDE_TARGET: github.com:443
         run: tests/songmaker/workers_are_ready_at_their_full_ref_and_scoring_reaches_only_its_stores.sh
 
-      - name: Assert that Keycloak's container gets 400 for a malformed logout token at the back-channel URL of each client whose app has a layer in clusters/pc and a Pod beside it without its labels gets no answer
+      - name: Assert that Keycloak's container gets 400 for a malformed logout token at each back-channel URL the realm holds and a Pod beside it without its labels gets no answer
         if: matrix.part == 'apps'
         env:
           KEYCLOAK_NAMESPACE: keycloak
