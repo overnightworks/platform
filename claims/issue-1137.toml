@@ -1,7 +1,0 @@
-claim_id = "7ddcfed9b8be41fab0293eb7da171fde"
-agent = "Claude 1ae215e7-1dc0-4563-8314-07ada48823e6"
-role = "builder"
-base = "7a8b84e8842d804308d9e7eef602ac362420bd39"
-branch = "claude/issue-1137-fresh-machine-timeout-33"
-scope = [".github/workflows/fresh-machine.yml"]
-opened_commit = "b127198d779977237dfaf70bc728e0d1a76e4e27"
