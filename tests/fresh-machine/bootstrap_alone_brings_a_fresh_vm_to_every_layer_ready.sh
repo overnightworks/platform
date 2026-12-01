@@ -49,15 +49,18 @@ print_postgres_evidence() {
   echo "::endgroup::"
 }
 # The kernel's AppArmor record of the guest, printed on every exit: how many stacked-profile conversions it logged and how
-# many signal or ptrace denials hit a container. A count that cannot be read is named, never a failure of the run.
+# many signal or ptrace denials hit a container. The guest counts, so that only two numbers cross the VM agent; a count that
+# cannot be read is named, never a failure of the run.
 print_apparmor_counts() {
-  local kernel_log stacking denials
-  if ! kernel_log=$(as_root_in_guest journalctl --kernel --no-pager 2>&1); then
+  local counts stacking denials
+  if ! counts=$(as_root_in_guest sh -c 'log=$(journalctl --kernel --no-pager) || exit 1
+    printf "%s\n" "$log" | grep -c "converted to stacking"
+    printf "%s\n" "$log" | grep "apparmor=\"DENIED\"" | grep -E "operation=\"(signal|ptrace)\"" | grep -c cri-containerd
+    true' 2>&1); then
     echo "apparmor evidence: the guest's kernel log could not be read"
     return 0
   fi
-  stacking=$(grep -c 'converted to stacking' <<<"$kernel_log" || true)
-  denials=$(grep 'apparmor="DENIED"' <<<"$kernel_log" | grep -E 'operation="(signal|ptrace)"' | grep -c 'cri-containerd' || true)
+  { read -r stacking; read -r denials; } <<<"$counts"
   echo "apparmor evidence: converted to stacking lines: $stacking; DENIED signal or ptrace lines for cri-containerd: $denials"
 }
 tunnel_pid=""

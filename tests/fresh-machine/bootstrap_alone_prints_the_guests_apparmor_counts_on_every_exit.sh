@@ -23,16 +23,23 @@ kernel: audit: type=1400 apparmor="DENIED" operation="ptrace" profile="cri-conta
 kernel: audit: type=1400 apparmor="DENIED" operation="signal" profile="snap.lxd.daemon" pid=3 signal=term
 kernel: audit: type=1400 apparmor="DENIED" operation="open" profile="cri-containerd.apparmor.d" pid=4
 LOG
-# The guest's arguments follow the `--` that ends lxc exec's own: the kernel log read answers the canned log or fails.
+# The guest's arguments follow the `--` that ends lxc exec's own: its kernel log script runs against a fake journalctl
+# that answers the canned log or fails; any other guest command fails.
+cat >"$scratch/bin/journalctl" <<'FAKE'
+#!/usr/bin/env bash
+[ -z "${FAKE_JOURNAL_FAILS-}" ] || { echo "no journal" >&2; exit 1; }
+cat "$FAKE_KERNEL_LOG"
+FAKE
 cat >"$scratch/bin/sudo" <<'FAKE'
 #!/usr/bin/env bash
 while [ "$1" != "--" ]; do shift; done
 shift
-case "$1" in
-  journalctl) [ -z "${FAKE_JOURNAL_FAILS-}" ] || { echo "no journal" >&2; exit 1; }; cat "$FAKE_KERNEL_LOG" ;;
-  sh) exit 1 ;;
+case "$1 $3" in
+  "sh "*journalctl*) exec sh -c "$3" ;;
 esac
+exit 1
 FAKE
+chmod +x "$scratch/bin/journalctl"
 chmod +x "$scratch/bin/sudo"
 
 # case id, FAKE_JOURNAL_FAILS, the line the driver prints
