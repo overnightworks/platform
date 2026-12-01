@@ -1,0 +1,7 @@
+claim_id = "d447591d54604f95b214857cb67119f5"
+agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
+role = "builder"
+base = "68713624aeabcb9917112129fbd817ae980ab2e5"
+branch = "claude/issue-1111-quality-v0-30-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", "quality/baseline.toml"]
+opened_commit = "a56edb372e4b343034d887e1a79670758af6bbc4"
