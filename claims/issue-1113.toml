@@ -1,0 +1,8 @@
+claim_id = "aaf067ee32924a13a3416910e5c19029"
+agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
+role = "builder"
+base = "92f4769f79f0ca48de8d65b2368bf81f39de366f"
+branch = "claude/issue-1113-apparmor-stacked-peer-bridge"
+scope = [".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "docs/runbooks/remove-a-host-part.md", "host/apparmor", "mise.toml", "tests/apparmor", "tests/flux/parts.yaml"]
+opened_commit = "d44f64735d152c93d168c8b5b9db3b63cf6b2f6f"
+whole_reason = "One host part with its exit check and runbook lines, which change together."
