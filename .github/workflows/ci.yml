@@ -823,6 +823,17 @@ jobs:
             tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh
           done
 
+      # Babbage reaches only board's MCP front: its cells are the same, with the optional scope the file lists for it, and
+      # no exchange, which only hopin's scope offers.
+      - name: P2 cells for Babbage
+        if: matrix.part == 'litellm'
+        env:
+          KEYCLOAK_NAMESPACE: keycloak
+          REALM_FILE: infrastructure/keycloak/realm.yaml
+          AGENT_CLIENT: agent-babbage
+          AGENT_GROUPS: /agents /apps/board/mcp
+        run: tests/keycloak/agent_client_tokens_and_groups.sh
+
       - name: Assert that cutover:load refuses the cluster's own Keycloak dump, naming agent_owner and the platform's six objects, before it loads anything
         if: matrix.part == 'access'
         env:
