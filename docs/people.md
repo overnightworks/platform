@@ -72,12 +72,14 @@ search of free text for that name), so a second dry run reads zero in both lists
 `people_erasure` is the integer `1`.
 
 - `kinds[].kind` and `withheld[].kind` are the app's own lowercase words.
-- `affects_others[].action` is `delete` (others lose an object that is deleted, a shared one included) or `end` (an
-  activity others take part in ends, such as a hosted call) or `redact` (others keep a record, and the person's part in
+- `affects_others[].action` is `delete` (others lose an object that is deleted, a shared one included), `end` (an
+  activity others take part in ends, such as a hosted call), or `redact` (others keep a record, and the person's part in
   it is removed or replaced by a neutral mark, such as a finished game record). That the person leaves a live activity
   which goes on (a guest leaves a call, a player is stood up from a live table) is not counted under `affects_others`
   when nothing the others keep names the person afterwards: the person's part in it counts under `kinds`. What the
   others keep that still named the person is `redact`, even while the activity goes on.
+  An agent's row that held the person as its recorded owner is such a record, kept by another account, so removing the
+  owner counts as `redact`.
 
 Rules:
 
@@ -90,18 +92,18 @@ Rules:
   that builds no body answers a plain `500`. A repeat finishes the erasure.
 - **Files before rows.** Delete the files before the rows that locate them, or keep them findable through a
   per-person directory, so an interrupted run can be repeated and still finds everything.
-- **Running work.** The erasure first stops new work for the person from starting and cancels queued and retrying work
-  for the person (cancelled, not paused). The block holds until the erasure has answered; a `409` lifts it. The caller
-  switches the person's sign-in off before the erasure, so the app's block only has to bridge the erasure itself. Work
-  that ends by itself within 60 seconds may be waited for; otherwise the app answers `409` with `Retry-After` and
+- **Running work.** Running work is work the app itself runs for the person and that could write the person's data
+  after the erasure counted it. The erasure first stops new work for the person from starting and cancels queued and
+  retrying work for the person (cancelled, not paused). The block holds until the erasure has answered; a `409` lifts
+  it. The caller switches the person's sign-in off before the erasure, so the app's block only has to bridge the
+  erasure itself. Work that ends by itself within 60 seconds may be waited for; otherwise the app answers `409` with `Retry-After` and
   deletes nothing. The `409` body is `{"people_erasure": 1, "app": ..., "subject": ..., "busy": [{"kind": ..., "count": ...}]}`.
-  A dry run never waits and never changes anything: it lists running work as a kind. Running work is work the app
-  itself runs for the person and that could write the person's data after the erasure counted it. The person's part in
+  A dry run never waits and never changes anything: it lists running work as a kind. The person's part in
   an activity with others (a hosted call, a seat at a table) is none and never answers `409`. Work the app runs for
   the person inside such an activity ends with the person's part: a real erasure takes the person out before it
-  counts, so the activity holds and writes nothing of the person afterwards, a dry run counts what it would take, and
-  the erasure may wait up to 60 seconds for a step in flight and otherwise cancels it with the person's part. An
-  activity that thereby ends for the others is counted as `end`.
+  counts, so the activity holds and writes nothing of the person afterwards, a dry run counts what it would take under
+  `kinds`, as any other item, never as `busy`, and the erasure may wait up to 60 seconds for a step in flight and
+  otherwise cancels it with the person's part. An activity that thereby ends for the others is counted as `end`.
 - **Backups.** The routes act on the live store and count no backup. What an erasure removed stays in what the backup
   component copied (the database's dump, a claim a layer names, a bucket a layer declares) until its prune drops the
   snapshots that hold it. [`personal-data.md`](personal-data.md) (The backup component) states that prune and
