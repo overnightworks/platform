@@ -7,8 +7,8 @@ export PATH="$HOME/.local/bin:$PATH"
 apt-get install --yes --no-install-recommends systemd >/dev/null
 source_file=host/journald/90-retention.conf
 promised_seconds=$((29 * 24 * 3600))
-target="$(mise exec -- yq -p toml -oy ".bootstrap.files | to_entries | .[] | select(.value.source == \"$source_file\") | .key" mise.toml)"
-[ -n "$target" ] || fail "mise.toml declares no file with the source $source_file"
+declared_target_of "$source_file" mise.toml
+target="$declared_target"
 
 # The drop-in sits where systemd reads it and holds both keys.
 root="$RUNNER_TEMP/journald-root"
@@ -31,12 +31,5 @@ file_seconds="$(seconds_of_timespan "$file_value")"
 [ $((retention_seconds + file_seconds)) -le "$promised_seconds" ] ||
   fail "the limits add up to $((retention_seconds + file_seconds)) seconds, over $promised_seconds"
 
-# Every name the file's notification holds is a service mise is told to manage.
-mapfile -t notified < <(mise exec -- yq -p toml -oy ".bootstrap.files[\"$target\"].notify[]" mise.toml)
-[ "${#notified[@]}" -gt 0 ] || fail "the entry for $target notifies no service"
-for name in "${notified[@]}"; do
-  [ "$(mise exec -- yq -p toml -oy ".bootstrap.services | has(\"$name\")" mise.toml)" = true ] ||
-    fail "$target notifies $name, which [bootstrap.services] does not declare"
-done
 echo "the drop-in at $target holds both limits, which add up to $((retention_seconds + file_seconds)) seconds," \
-  "within $promised_seconds, and notifies only declared services: ${notified[*]}"
+  "within $promised_seconds"

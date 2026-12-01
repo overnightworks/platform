@@ -14,6 +14,24 @@ expect_problem() {
   echo "the mutant '$description' is red: ${problems%%$'\n'*}"
 }
 
+# expect_breach <name> <text of the error> <command>...: the command, run on an input changed to break one rule, fails and
+# prints an `::error::` line that holds the text; else the script fails. A variable set before the call reaches the
+# command.
+expect_breach() {
+  local name="$1" text="$2" output
+  shift 2
+  if output="$("$@" 2>&1)"; then fail "$name: the check passed"; fi
+  [[ $output == *"::error::"*"$text"* ]] || fail "$name: the check printed '$output', which lacks '$text'"
+  echo "$name: $text"
+}
+
+# declared_target_of <source> <mise file>: sets declared_target to the path the file's [bootstrap.files] entry with that
+# source installs, else fails. It sets a variable and prints nothing, so that the failure is not captured.
+declared_target_of() {
+  declared_target="$(mise exec -- yq -p toml -oy ".bootstrap.files | to_entries | .[] | select(.value.source == \"$1\") | .key" "$2")"
+  [ -n "$declared_target" ] || fail "$2 declares no file with the source $1"
+}
+
 # keep_mise_directories: mise keeps its tools, trust, state and cache where they are, whichever HOME or XDG directory the
 # cell replaces next; call it before the replacement. It exports the four directories and lists them as
 # mise_dirs=(NAME=value ...) for a cell that runs a command under `env -i`.

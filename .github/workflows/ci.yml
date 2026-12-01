@@ -1226,13 +1226,18 @@ jobs:
       - name: Check that mise run disk names its table and warns at 85 % and not at 84 %
         run: tests/disk/mise_disk_warns_from_85_percent.sh
 
-      - name: Check that the journal's drop-in is read by systemd, its limits add up to under 30 days and its notification names a declared service
+      - name: Check that the journal's drop-in is read by systemd and its limits add up to under 30 days
         run: tests/journald/retention_drop_in_keeps_every_entry_under_30_days.sh
 
-      - name: Check that apparmor_parser accepts containerd's profile copy against the host's apparmor files, that the copy names the profile containerd looks for and its notification names a declared service, and that the check names each breach
+      - name: Check that apparmor_parser accepts containerd's profile copy against the host's apparmor files and that the copy names the profile containerd looks for, and that the check names each breach
         run: |
-          tests/apparmor/profile_parses_and_its_notify_names_a_declared_service.sh
+          tests/apparmor/profile_parses_and_is_named_for_containerd.sh
           tests/apparmor/profile_cell_names_each_breach.sh
+
+      - name: Check that every file entry that notifies names at least one service that is declared, and that the check names each breach
+        run: |
+          tests/bootstrap/every_file_notify_names_a_declared_service.sh
+          tests/bootstrap/every_file_notify_names_each_breach.sh
 
       - name: Check that the nightly live check's timer parses in UTC, starts the one service that runs live:report nightly, and that the service's start limit stays below the timer's period and its stop delay above live:check's kill delay
         run: tests/live-check/nightly_timer_parses_in_utc_and_its_start_limit_stays_below_its_period.sh

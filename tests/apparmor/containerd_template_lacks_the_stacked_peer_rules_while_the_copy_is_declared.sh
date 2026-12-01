@@ -3,7 +3,8 @@
 # once that containerd's apparmor template holds the stacked-peer rules while mise.toml still declares the copy and the
 # copy exists. A declared state of absent or a missing copy counts as removed. K3S_GO_MOD_FILE and
 # CONTAINERD_TEMPLATE_FILE replace the two reads of GitHub, MISE_FILE and COPY_FILE replace the repository's mise.toml
-# and copy; names_each_breach.sh sets them. The reads are of pinned refs, so only an outage of GitHub fails this.
+# and copy; exit_check_names_each_breach.sh sets them. The reads are of pinned refs, so only an outage of GitHub fails
+# this.
 set -eo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
