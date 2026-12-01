@@ -26,6 +26,9 @@ jobs:
       # The part whose Secrets the encrypting step serves (core: every layer) and the name the failure report asks for.
       CLUSTER_PART: core
       CLUSTER_NAME: fresh-machine
+      # The guest's four vCPUs run nested under KVM on a four-vCPU runner while every layer starts at once; with the
+      # bootstrap's own time before it, this fits the job's timeout.
+      LAYERS_READY_TIMEOUT: 30m
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

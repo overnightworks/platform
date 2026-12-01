@@ -41,7 +41,7 @@ for case_row in "first-wait-fails 1 7" "last-wait-fails 3 7" "all-waits-pass 0 0
   export FAKE_DIR="$scratch/$case_id" FAKE_FAILING_WAIT="$failing_wait"
   mkdir "$FAKE_DIR"
   status=0
-  PATH="$scratch/bin:$PATH" RUNNER_TEMP="$FAKE_DIR" CANDIDATE_BRANCH=candidate CANDIDATE_REVISION=abc123 \
+  PATH="$scratch/bin:$PATH" RUNNER_TEMP="$FAKE_DIR" CANDIDATE_BRANCH=candidate CANDIDATE_REVISION=abc123 LAYERS_READY_TIMEOUT=10m \
     "$reconcile" >"$FAKE_DIR/out" 2>&1 || status=$?
   [ "$status" -eq "$expected_status" ] || fail "$case_id: the step ended with $status, not $expected_status"
   [ "$(grep -c '^peaks of the wait: r 7, b 1' "$FAKE_DIR/out")" -eq 1 ] ||

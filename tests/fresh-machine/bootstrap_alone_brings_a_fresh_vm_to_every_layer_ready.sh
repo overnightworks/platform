@@ -6,14 +6,14 @@
 # run prints it. Every layer must then be Ready at the candidate, and a plan of the bootstrap must find nothing to do.
 # The cluster cells run on the runner, against the guest's API server through a tunnel over the VM agent to its loopback.
 # Expects CANDIDATE_REVISION, CANDIDATE_BRANCH, CANDIDATE_SOURCE_PORT, CANDIDATE_BIND_ADDRESS, SECRETS_ARTIFACT_DIR,
-# AGE_KEY_FILE, DUMMY_FILE, PROOF_SECRET_NAMESPACE, PROOF_SECRET_NAME, CLUSTER_NAME, GITHUB_REPOSITORY and RUNNER_TEMP,
+# AGE_KEY_FILE, DUMMY_FILE, LAYERS_READY_TIMEOUT, PROOF_SECRET_NAMESPACE, PROOF_SECRET_NAME, CLUSTER_NAME, GITHUB_REPOSITORY and RUNNER_TEMP,
 # as the workflow's steps before it set them, and GITHUB_META_TOKEN, which the guest's shared runner address needs for
 # GitHub's anonymous meta read; it also reads the stand-in's values of tests/flux/stand_in.vars.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 : "${FRESH_MACHINE_NAME:?the lxc name of the guest}" "${CANDIDATE_REVISION:?}" "${AGE_KEY_FILE:?}" "${RUNNER_TEMP:?}"
-: "${GITHUB_REPOSITORY:?}" "${CANDIDATE_BIND_ADDRESS:?}"
+: "${GITHUB_REPOSITORY:?}" "${CANDIDATE_BIND_ADDRESS:?}" "${LAYERS_READY_TIMEOUT:?}"
 guest_user=ubuntu
 api_port=6443
 # bootstrap:secrets waits up to 15 minutes for the deploy key, and k3s's installer and Flux's first pulls come before it.
@@ -34,19 +34,32 @@ bootstrap_in_guest() {
 lap_started=$SECONDS
 lap() { echo "timing: $1 took $((SECONDS - lap_started)) s"; lap_started=$SECONDS; }
 
+# What a killed or restarting Postgres leaves: the Pod's last state, exit code, restarts and events with their times, the
+# container's logs from their first line (the postStart hook writes to PID 1's stderr) and its limits. A hook killed
+# from outside, not failed, shows here as an exit code 137 and a FailedPostStartHook with no line from the hook.
+print_postgres_evidence() {
+  local -x KUBECONFIG="$kubeconfig"
+  echo "::group::postgres-0 in hopin ($1)"
+  kubectl --namespace hopin describe pod postgres-0 || true
+  kubectl --namespace hopin get pod postgres-0 --output jsonpath='{.spec.containers[*].resources}{"\n"}' || true
+  kubectl --namespace hopin logs postgres-0 --all-containers --timestamps || true
+  kubectl --namespace hopin logs postgres-0 --all-containers --timestamps --previous || true
+  echo "::endgroup::"
+}
 tunnel_pid=""
 tail_pid=""
+evidence_pid=""
 cleanup() {
   local status=$?
   if [ "$status" -ne 0 ] && [ -f "$kubeconfig" ]; then
     echo "::group::the cluster's state at the failure"
     KUBECONFIG="$kubeconfig" tests/flux/print_flux_state.sh || true
-    # The first Postgres a layer starts shows what a slow disk or CPU did to the layers' first start.
-    kubectl --kubeconfig "$kubeconfig" --namespace hopin logs postgres-0 --all-containers --tail=60 || true
+    print_postgres_evidence "at the failure" || true
     as_root_in_guest sh -c 'uptime; free --mebi; vmstat 1 5' || true
     echo "::endgroup::"
   fi
   [ -z "$tail_pid" ] || kill "$tail_pid" 2>/dev/null || true
+  [ -z "$evidence_pid" ] || kill "$evidence_pid" 2>/dev/null || true
   [ -z "$tunnel_pid" ] || kill "$tunnel_pid" 2>/dev/null || true
   tests/flux/stop_the_candidate_server.sh || true
   exit "$status"
@@ -108,6 +121,10 @@ set -a
 source "$server_environment"
 set +a
 CLUSTER_PART=core tests/flux/reconcile_the_candidate_tree.sh >/dev/null
+overlay_applied_at=$SECONDS
+# One reading while the layers start, to set beside the one at a failure.
+{ sleep 180; print_postgres_evidence "3 minutes after the overlay"; } &
+evidence_pid=$!
 
 second_status=0
 wait "$second_run_pid" || second_status=$?
@@ -131,6 +148,7 @@ echo "the Kustomizations that exist are the $(wc -l <<<"$expected_layers") layer
 CLUSTER_PART=core tests/flux/scoped_layers_reconcile_the_candidate.sh
 tests/flux/flux_reconciled_the_candidate_and_decrypted_the_dummy.sh
 lap "every layer's Ready"
+echo "timing: from the overlay's apply to every layer Ready took $((SECONDS - overlay_applied_at)) s"
 
 # Case 5: a plan of the bootstrap finds nothing to do.
 bootstrap_in_guest plan --detailed-exitcode
