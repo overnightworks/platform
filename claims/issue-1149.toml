@@ -3,5 +3,6 @@ agent = "Claude 1ae215e7-1dc0-4563-8314-07ada48823e6"
 role = "builder"
 base = "fa40a39289228db7ef2e5e013eb862b86b49731b"
 branch = "claude/issue-1149-litellm-p9c-own-part"
-scope = [".github/workflows/ci.yml", "tests/flux/parts.yaml"]
+scope = [".github/workflows/ci.yml", "scripts/litellm_keys.sh", "tests/flux/parts.yaml", "tests/litellm/agent_budgets_follow_the_group_keep_spend_and_reset_by_budget.sh"]
 opened_commit = "b3139be6c3773443497ee48b223610cce16ec3af"
+whole_reason = "The part split and the port-forward limit P9c needs to finish land together, since the leg is red without either."
