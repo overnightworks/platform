@@ -1,5 +1,5 @@
 claim_id = "86941751b38c469aad5ff603bc2be234"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
+agent = "Claude 1ae215e7-1dc0-4563-8314-07ada48823e6"
 role = "builder"
 base = "e9f7f4c4ab6e4a4bb8c07d0374072a3b21c18e32"
 branch = "claude/issue-947-the-bootstrap-owns-the-gpu-container-too"
