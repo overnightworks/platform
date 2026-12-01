@@ -173,22 +173,21 @@ Facts of today's boundaries, each held by a manifest or a cell:
 ### Proof strategy
 
 CI is the gate (`.github/workflows/ci.yml`). `checks` runs the tree's own tests and the scripts' unit cells; `scope`
-chooses the parts of `cluster` from the changed paths (`tests/flux/parts.yaml`); `cluster` applies each part's layers
-to k3d and runs its cells; `bootstrap` runs the host step on a bare Ubuntu image; `opentofu` tests both roots;
-`images` renders the tree as Flux does and judges every image and Flux source; `keycloak-hold` and `app-garage` prove
-the two entries an app's own CI calls; `release-bump-scope` judges every `release/*` pull request of this repository with
-the base's `scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's
-release Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is
-a script under `tests/<area>/` named for what it proves. `fresh-machine.yml`, dispatched on demand and never by a
-pull request, boots a fresh Ubuntu VM in LXD on a hosted runner and plays the operator's moves from the runner
+chooses the parts of `cluster` from the changed paths (`tests/flux/parts.yaml`); `cluster` applies each part's layers to
+k3d and runs its cells; `bootstrap` runs the host step on a bare Ubuntu image; `opentofu` tests both roots; `images`
+renders the tree as Flux does and judges every image and Flux source; `keycloak-hold` and `app-garage` prove the two
+entries an app's own CI calls; `release-bump-scope` judges every `release/*` pull request of this repository with the
+base's `scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's
+release Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is a
+script under `tests/<area>/` named for what it proves. `fresh-machine.yml`, dispatched on demand and never by a pull
+request, boots a fresh Ubuntu VM in LXD on a hosted runner and plays the operator's moves from the runner
 (`tests/fresh-machine/`): a clone, two runs of `scripts/bootstrap_pc.sh` in logins of the guest, the throwaway age key
-and the candidate overlay in place of the deploy key. The runner's cells then reach the guest's API server through a tunnel
-over `lxc exec` and judge every layer Ready; the candidate server and the stand-in values of `tests/flux/stand_in.vars`
-are the `cluster` job's own. The job also starts a container of the pinned Postgres image in the guest's Docker and fails
-when its first process, a child of it or a process of `docker exec` carries a stacked AppArmor label, which is why Docker's profile has no host copy as containerd's
-has.
-`release-bump.yml` computes each app's bump on its schedule or
-on dispatch, without a write credential, and publishes nothing yet.
+and the candidate overlay in place of the deploy key. The runner's cells then reach the guest's API server through a
+tunnel over `lxc exec` and judge every layer Ready; the candidate server and the stand-in values of
+`tests/flux/stand_in.vars` are the `cluster` job's own. The job also starts a container of the pinned Postgres image in
+the guest's Docker and fails when its first process, a child of it or a process of `docker exec` carries a stacked
+AppArmor label, which is why Docker's profile has no host copy as containerd's has. `release-bump.yml` computes each
+app's bump on its schedule or on dispatch, without a write credential, and publishes nothing yet.
 
 ### Persistence and backup
 
