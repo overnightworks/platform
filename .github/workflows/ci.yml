@@ -61,7 +61,7 @@ jobs:
           echo "each directory under apps/ and each layer in a subdirectory has its Kustomization: $(echo $expected)"
 
       - name: Install the pinned tools
-        uses: ./.github/actions/install-tools
+        uses: $/.github/actions/install-tools
 
       - name: Check that part_closure.sh follows dependsOn and refuses an unknown part and a missing layer, and that the reconcile script refuses an unset or unknown CLUSTER_PART
         run: |
@@ -252,7 +252,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install the pinned tools
-        uses: ./.github/actions/install-tools
+        uses: $/.github/actions/install-tools
 
       - name: Select the parts this run executes
         id: select
@@ -365,7 +365,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the pinned tools
-        uses: ./.github/actions/install-tools
+        uses: $/.github/actions/install-tools
 
       - name: Check that Docuum with the service's arguments deletes the least recently used unprotected image and keeps the rest
         if: matrix.part == 'backup-2'
@@ -1194,7 +1194,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the pinned tools and write the commit hooks
-        uses: ./.github/actions/install-tools
+        uses: $/.github/actions/install-tools
         with:
           parts: tools,dotfiles
 
@@ -1273,7 +1273,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the pinned tools
-        uses: ./.github/actions/install-tools
+        uses: $/.github/actions/install-tools
 
       - name: Check the GitHub settings root against its lock and mocked tests
         run: mise run github:test
@@ -1299,7 +1299,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the pinned tools
-        uses: ./.github/actions/install-tools
+        uses: $/.github/actions/install-tools
 
       # gh reads an image's digest from the registry with Docker's keychain; the token reaches it only through stdin.
       - name: Log in to the registry
@@ -1353,7 +1353,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the pinned tools
-        uses: ./.github/actions/install-tools
+        uses: $/.github/actions/install-tools
 
       - name: Check that the Keycloak hold serves hallucinai's realm to an app's proof and leaves no container, network or volume
         run: mise exec -- tests/keycloak/hold_serves_the_realm_and_leaves_nothing.sh

@@ -32,7 +32,7 @@ fake_step() {
       return 0
       ;;
   esac
-  [[ $3 == *'bootstrap_pc.sh --only tools'* ]]
+  [[ $2 == '$/.github/actions/install-tools' ]]
 }
 # dry_run: the job's steps in a fresh workspace; sets job_status, job_log and job_directory.
 dry_run() {

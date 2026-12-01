@@ -10,18 +10,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Run the bootstrap parts, up to three attempts
-      shell: bash
+    - name: Run the bootstrap parts, up to three attempts, and put the tools on the PATH
+      shell: sh
       env:
         PARTS: ${{ inputs.parts }}
-      run: |
-        for attempt in 1 2 3; do
-          if scripts/bootstrap_pc.sh --only "$PARTS"; then
-            exit 0
-          fi
-          echo "::warning::Attempt $attempt of 3 to install the pinned tools ($PARTS) failed"
-        done
-        exit 1
-    - name: Put the tools on the PATH
-      shell: bash
-      run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      run: ${{ github.action_path }}/scripts/install_tools.sh

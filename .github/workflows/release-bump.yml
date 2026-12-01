@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the pinned tools
-        uses: ./.github/actions/install-tools
+        uses: $/.github/actions/install-tools
 
       # The registry read of the compute step goes through Docker's keychain; the token reaches it only through stdin.
       - name: Log in to the registry
