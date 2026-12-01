@@ -1,0 +1,8 @@
+claim_id = "7bf923a6b0334b799515a7063b8f57b2"
+agent = "Claude 1ae215e7-1dc0-4563-8314-07ada48823e6"
+role = "builder"
+base = "ffff69593063eebd9d96ed52dc0eaf5660a96ee1"
+branch = "claude/issue-1114-docker-profile-stacked-peer-rules"
+scope = [".github/workflows/ci.yml", ".github/workflows/fresh-machine.yml", "docs/ARCHITECTURE.md", "docs/runbooks/remove-a-host-part.md", "host/apparmor", "mise.toml", "tests/apparmor", "tests/failure.sh", "tests/fresh-machine"]
+opened_commit = "58d6d7976e15ea2324e6a14713ea03d2f5329912"
+whole_reason = "One host part with its exit check, its runbook lines and its proof on the fresh-machine guest, which change together."
