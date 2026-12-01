@@ -1,7 +1,0 @@
-claim_id = "9f674df27f4547f4928d4e31710f0696"
-agent = "Claude d5b7c7be-9506-4c60-846a-667bd879a931"
-role = "builder"
-base = "ffea2edad048e3e7d5405128dbf77ffccea9374f"
-branch = "claude/issue-1011-objectstore-refusal-names-garage-error"
-scope = ["tests/objectstore/client.py"]
-opened_commit = "aae534c35722b164c1ddf021e6782db2345ad37b"
