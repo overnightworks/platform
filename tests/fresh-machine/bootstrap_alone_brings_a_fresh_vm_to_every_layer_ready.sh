@@ -94,7 +94,7 @@ sudo apt-get install --yes --no-install-recommends socat >/dev/null
 socat "TCP-LISTEN:$api_port,bind=127.0.0.1,fork,reuseaddr" \
   "EXEC:sudo lxc exec $FRESH_MACHINE_NAME --force-noninteractive -- nc -N 127.0.0.1 $api_port" &
 tunnel_pid=$!
-until_true 60 "the guest's API server answers through the tunnel" curl --silent --fail --insecure "https://127.0.0.1:$api_port/livez"
+until_true 60 "the guest's API server answers through the tunnel" kubectl get --raw /livez
 
 # The moment he would add the key on GitHub: Flux reads the job's stand-in and the candidate commit.
 server_environment="$scratch/candidate-server.env"
