@@ -3,6 +3,6 @@ agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
 role = "builder"
 base = "8d36db5fcc23d5d63a5d073d75ce0bf8cf759539"
 branch = "claude/issue-1090-fresh-machine-every-layer"
-scope = [".github/workflows/ci.yml", ".github/workflows/fresh-machine.yml", "docs/ARCHITECTURE.md", "tests/flux/serve_the_candidate_commit.sh", "tests/flux/stand_in.env", "tests/fresh-machine"]
+scope = [".github/workflows/ci.yml", ".github/workflows/fresh-machine.yml", "docs/ARCHITECTURE.md", "mise.toml", "scripts/bootstrap_pc.sh", "tests/flux/reconcile_the_candidate_tree.sh", "tests/flux/scoped_layers_reconcile_the_candidate.sh", "tests/flux/scoped_layers_reconcile_the_candidate_prints_the_peaks_on_every_exit.sh", "tests/flux/serve_the_candidate_commit.sh", "tests/flux/stand_in.env", "tests/flux/stand_in.vars", "tests/fresh-machine"]
 opened_commit = "9f33ef7e7b0a632061bdfa20e1212897f84e4ea8"
 whole_reason = "The driver, the stand-in file both jobs load and the bind address change together, since the second caller is what moves them; about 3 production files and 150 lines."
