@@ -17,6 +17,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=realm_groups.sh
 source "$(dirname "${BASH_SOURCE[0]}")/realm_groups.sh"
+# shellcheck source=flux_layers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/flux_layers.sh"
 # shellcheck source=../flux/render_layer.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../flux/render_layer.sh"
 
@@ -115,10 +117,8 @@ judge_layers() {
     judged="${judged##*$'\n'}"
     judged="${judged%%$'\t'*}"
     handed[$app]=$(( ${handed[$app]:-0} + ${judged:?judge_render printed no count} ))
-  done < <(yq --no-doc 'select(.kind == "Kustomization") | select(.spec.sourceRef.name == "flux-system")
-    | select((.spec.path // "") | test("^([.]/)?apps(/|$)"))
-    | .metadata.name + " " + .spec.path + " " + ([.spec | keys | .[] | select(. == "patches" or . == "postBuild" or . == "images"
-      or . == "components" or . == "targetNamespace" or . == "namePrefix")] | join(","))' "$root"/clusters/pc/*.yaml)
+  done < <(flux_app_layers "$root" '.metadata.name + " " + .spec.path + " " + ([.spec | keys | .[] | select(. == "patches" or . == "postBuild" or . == "images"
+      or . == "components" or . == "targetNamespace" or . == "namePrefix")] | join(","))')
   for app in "${!handed[@]}"; do
     [ "${handed[$app]}" -eq 0 ] && [ -z "${unjudged[$app]:-}" ] || continue
     jq --null-input --raw-output --arg app "$app" --argjson facts "$facts" "$key_definitions"'

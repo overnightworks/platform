@@ -7,6 +7,8 @@ kubectl -n "$namespace" wait --for=condition=Available --timeout=5m deployment/k
 kubectl -n "$namespace" wait job/config-cli --for=condition=Complete --timeout=10m
 # shellcheck source=admin_api.sh
 source "$(dirname "${BASH_SOURCE[0]}")/admin_api.sh"
+# shellcheck source=flux_layers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/flux_layers.sh"
 
 # Every client whose back-channel URL the realm file states, read from the running realm.
 backchannel_attribute=backchannel.logout.url
@@ -35,12 +37,10 @@ logout_status() {
 
 read -r -a policy_manifests <<<"$POLICY_MANIFESTS"
 # The apps that have a layer: a client whose app has none has no Service to answer, so the cell judges it once its
-# Kustomization under ./apps/<namespace> stands in clusters/pc.
-has_layer() {
-  [ -n "$(APP_NAMESPACE="$1" yq --no-doc 'select(.kind == "Kustomization") | select(.spec.sourceRef.name == "flux-system")
-    | select((.spec.path // "") | test("^[.]/apps/" + strenv(APP_NAMESPACE) + "(/|$)")) | .metadata.name' \
-    clusters/pc/*.yaml)" ]
-}
+# Kustomization under ./apps/<namespace> stands in clusters/pc. The read is a plain assignment, so a failing yq stops the
+# cell, and an empty answer fails, so the cell never judges nothing.
+layer_namespaces="$(flux_app_layers "$(dirname "${BASH_SOURCE[0]}")/../.." '.spec.path | sub("^([.]/)?apps/", "") | sub("/.*$", "")')"
+[ -n "$layer_namespaces" ] || fail "clusters/pc holds no layer under apps"
 counter=0
 while IFS= read -r client_id; do
   url="$(admin GET "$realm/clients?clientId=$client_id" | jq --raw-output --arg key "$backchannel_attribute" \
@@ -50,7 +50,7 @@ while IFS= read -r client_id; do
   host="${BASH_REMATCH[1]}" port="${BASH_REMATCH[2]}" path="${BASH_REMATCH[3]}"
   authority="$host:$port"
   app_namespace="$(cut -d. -f2 <<<"$host")"
-  if ! has_layer "$app_namespace"; then
+  if ! grep --quiet --line-regexp --fixed-strings "$app_namespace" <<<"$layer_namespaces"; then
     echo "the client $client_id has no layer under ./apps/$app_namespace in clusters/pc, so its back-channel has no Service to probe"
     continue
   fi
