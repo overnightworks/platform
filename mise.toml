@@ -936,6 +936,9 @@ else
   echo "bootstrap:secrets: Secret $deploy_key_secret created, host keys verified against $GITHUB_META_URL"
 fi
 
+# On a machine whose Flux has just been applied, the root has not yet created the source it reads from Git.
+kubectl --namespace flux-system wait "gitrepository/$source_name" --for=create --timeout=3m >/dev/null ||
+  fail "GitRepository $source_name not created by the root within 3 minutes; run this task again once the root applies it"
 # source-controller retries a failed source after a pause that doubles up to 15 minutes, so the task requests each try.
 if ! source_ready_within 60; then
   public_key="$(read_object Secret "$deploy_key_secret" '{.data.identity\.pub}' | base64 --decode)"
