@@ -1,5 +1,5 @@
 claim_id = "5d10ab06a9d0415eb5432741a95a8e5a"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
+agent = "Claude 1ae215e7-1dc0-4563-8314-07ada48823e6"
 role = "builder"
 base = "8d36db5fcc23d5d63a5d073d75ce0bf8cf759539"
 branch = "claude/issue-1090-fresh-machine-every-layer"
