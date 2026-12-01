@@ -36,10 +36,9 @@ GO
   cat "$scratch/go.mod"
   echo '	github.com/containerd/containerd/v2 => github.com/k3s-io/containerd/v2 v2.3.8-k3s1'
 } >"$scratch/go-with-two-replaces.mod"
-sed "${entry_range}s/^mode = .*/&\nstate = \"absent\"/" mise.toml >"$scratch/absent.toml"
-sed "${entry_range}d" mise.toml >"$scratch/entryless.toml"
-sed '/^K3S_VERSION = /d' mise.toml >"$scratch/unpinned.toml"
-for mutant in absent entryless unpinned; do cmp -s mise.toml "$scratch/$mutant.toml" && fail "the mutant mise.toml $mutant equals mise.toml"; done
+mutant mise.toml "$scratch/absent.toml" "${entry_range}s/^mode = .*/&\nstate = \"absent\"/"
+mutant mise.toml "$scratch/entryless.toml" "${entry_range}d"
+mutant mise.toml "$scratch/unpinned.toml" '/^K3S_VERSION = /d'
 export K3S_GO_MOD_FILE="$scratch/go.mod" CONTAINERD_TEMPLATE_FILE="$scratch/template-without-the-rules.go"
 
 # expect_pass <name> <text of the output>: the check, run on the files the caller set in the environment, passes.
