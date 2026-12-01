@@ -29,7 +29,8 @@ as_root_in_guest() { sudo lxc exec "$FRESH_MACHINE_NAME" --force-noninteractive 
 login_in_guest() { as_root_in_guest su -l "$guest_user" -c "$1"; }
 bootstrap_in_guest() {
   # mise cuts a failure's text at the terminal's width, which a login without a terminal sets to 80.
-  login_in_guest "cd ~/git/platform && COLUMNS=400 GITHUB_META_TOKEN='${GITHUB_META_TOKEN-}' timeout --kill-after=30 $bootstrap_timeout_seconds scripts/bootstrap_pc.sh $*"
+  # The token travels on stdin, never in an argument: argv shows in /proc and in sudo's log.
+  login_in_guest "read -r GITHUB_META_TOKEN; export GITHUB_META_TOKEN; cd ~/git/platform && COLUMNS=400 timeout --kill-after=30 $bootstrap_timeout_seconds scripts/bootstrap_pc.sh $*" <<<"${GITHUB_META_TOKEN-}"
 }
 lap_started=$SECONDS
 lap() { echo "timing: $1 took $((SECONDS - lap_started)) s"; lap_started=$SECONDS; }
