@@ -10,7 +10,7 @@ refused_ranges=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 127.0.0.0/
 
 cleanup() {
   local cell_status=$?
-  delete_object --namespace "$BOARD_NAMESPACE" delete pod board-egress-probe free-egress-probe --ignore-not-found --wait --timeout=2m
+  delete_object --namespace "$BOARD_NAMESPACE" delete pod private-listener board-egress-probe free-egress-probe --ignore-not-found --wait --timeout=2m
   end_deletions "$cell_status"
 }
 trap cleanup EXIT
@@ -39,26 +39,41 @@ holdings="$(jq --raw-output '.items[0].spec
 echo "board's pod mounts no service-account token and reads no Secret but its Postgres' password file"
 
 # Where a Pod beside the node's own services could reach: the node's address and its kubelet's port, which listens on
-# every interface, and the API server's Service, which sits in the private range.
+# every interface, and the API server's Service, which sits in the private range. Neither listens on 443, the only port
+# the rule for the internet opens, so a listener of its own on 443 at a Pod address, which the cluster's range puts
+# inside an excepted range, is what shows that the exception holds: only the exception can refuse it.
 node_address="$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')"
 node_port="$(kubectl get nodes -o jsonpath='{.items[0].status.daemonEndpoints.kubeletEndpoint.Port}')"
 api_address="$(kubectl --namespace default get service kubernetes -o jsonpath='{.spec.clusterIP}:{.spec.ports[0].port}')"
 postgres_target="postgres.$BOARD_NAMESPACE.svc.cluster.local:$(kubectl --namespace "$BOARD_NAMESPACE" get service postgres -o jsonpath='{.spec.ports[0].port}')"
 node_target="$node_address:$node_port"
+# Pod Security restricted admits the sysctl that lets uid 65534 bind 443.
+IMAGE="$PROBE_IMAGE" yq --null-input '
+  {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "private-listener"},
+   "spec": {"automountServiceAccountToken": false,
+     "securityContext": {"runAsNonRoot": true, "runAsUser": 65534, "seccompProfile": {"type": "RuntimeDefault"},
+       "sysctls": [{"name": "net.ipv4.ip_unprivileged_port_start", "value": "0"}]},
+     "containers": [{"name": "listener", "image": strenv(IMAGE),
+       "command": ["sh", "-c", "while true; do nc -l -p 443 >/dev/null 2>&1; done"],
+       "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}}}]}}' |
+  kubectl --namespace "$BOARD_NAMESPACE" create -f -
+kubectl --namespace "$BOARD_NAMESPACE" wait pod/private-listener --for=condition=Ready --timeout=2m
+listener_target="$(kubectl --namespace "$BOARD_NAMESPACE" get pod private-listener -o jsonpath='{.status.podIP}'):443"
 
-# A Pod with board's labels reaches its Postgres and the public internet on 443, and neither the node nor the API
-# server; one without them reaches all four, so the probe proves the policy.
+# A Pod with board's labels reaches its Postgres and the public internet on 443, and neither the node, the API server
+# nor the listener; one without them reaches all five, so the probe proves the policy.
 board_labels="$(kubectl --namespace "$BOARD_NAMESPACE" get networkpolicy board -o jsonpath='{.spec.podSelector.matchLabels}')"
-egress_probe "$BOARD_NAMESPACE" board-egress-probe "$board_labels" "$postgres_target" "$OUTSIDE_TARGET" "$node_target" "$api_address"
-[ "$probe_log" = "$postgres_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target closed"$'\n'"$api_address closed" ] ||
+targets=("$postgres_target" "$OUTSIDE_TARGET" "$node_target" "$api_address" "$listener_target")
+egress_probe "$BOARD_NAMESPACE" board-egress-probe "$board_labels" "${targets[@]}"
+[ "$probe_log" = "$postgres_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target closed"$'\n'"$api_address closed"$'\n'"$listener_target closed" ] ||
   fail "a Pod with board's labels $board_labels does not reach exactly its Postgres and $OUTSIDE_TARGET"
-egress_probe "$BOARD_NAMESPACE" free-egress-probe '{}' "$postgres_target" "$OUTSIDE_TARGET" "$node_target" "$api_address"
-[ "$probe_log" = "$postgres_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target open"$'\n'"$api_address open" ] ||
+egress_probe "$BOARD_NAMESPACE" free-egress-probe '{}' "${targets[@]}"
+[ "$probe_log" = "$postgres_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target open"$'\n'"$api_address open"$'\n'"$listener_target open" ] ||
   fail "a Pod without board's labels does not reach every target, so the probe proves no policy"
-echo "a Pod with board's labels reaches its Postgres and $OUTSIDE_TARGET, neither the node at $node_target nor the API server at $api_address"
+echo "a Pod with board's labels reaches its Postgres and $OUTSIDE_TARGET, neither the node at $node_target, the API server at $api_address nor the listener at $listener_target"
 
-# Only the two targets above have a listener the probe can find, so the policy itself holds the rest of the ranges: its
-# rule for port 443 excludes each.
+# The listener covers the private range the Pods sit in; the policy itself holds the rest of the ranges: its rule for
+# port 443 excludes each.
 excluded="$(kubectl --namespace "$BOARD_NAMESPACE" get networkpolicy board -o json |
   jq --compact-output '[.spec.egress[].to[]?.ipBlock | select(.cidr == "0.0.0.0/0") | .except[]] | unique')"
 for range in "${refused_ranges[@]}"; do
