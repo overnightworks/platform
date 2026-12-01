@@ -1,7 +1,0 @@
-claim_id = "89973b4d93c04f99ba183831dea137f4"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
-role = "builder"
-base = "5e29752788783f1d41ec5f1be6bcaac51d6d33c9"
-branch = "claude/issue-1101-board-managed"
-scope = ["src/opentofu/github/repositories.tf", "src/opentofu/github/tests/repository_listing.tftest.hcl"]
-opened_commit = "95f1c168bb0e5e8ead1b81a4d43eab9441efd817"
