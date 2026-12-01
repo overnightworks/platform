@@ -32,6 +32,13 @@ cannot trace).
 - A request to these routes never creates or provisions an account, neither the caller's nor the target's.
 - An app that admits only browser sessions says so in its own document, and an access token cannot call it.
 - Every answer carries `Cache-Control: no-store`.
+- **An unreachable store.** When the app cannot reach its store before the route has read or changed anything, the
+  route answers `503` with `Retry-After`, deletes nothing and sends no body of the shapes below; the caller repeats it
+  later. An export that has begun streaming its ZIP cannot change its status: a store lost then ends the stream, and the
+  caller treats a ZIP without a complete `export.json` as failed. An erasure answers `503` only before it blocks or
+  cancels any work; a store lost after that answers as the Leftovers rule says (`500`), never `503`, since a `503`
+  promises that nothing changed. An unknown subject whose store cannot be reached answers `503`, since the app cannot
+  know the subject is unknown; a bad `dry_run` answers `422` before the store is reached, so `422` wins over `503`.
 
 ## Export
 
@@ -54,7 +61,7 @@ silently. An unknown subject answers `200` with empty `data`, `files` and `withh
 ## Erase
 
 `DELETE /api/admin/people/{subject}` erases the person. With `?dry_run=true` it changes nothing and answers what the
-erasure would do. Both answer one body:
+erasure would do; without `dry_run` it erases. Both answer one body:
 
 ```json
 {"people_erasure": 1, "app": "songmaker", "subject": "3f6c2a7e-...", "dry_run": true,
@@ -84,7 +91,8 @@ search of free text for that name), so a second dry run reads zero in both lists
 Rules:
 
 - **Idempotent.** An unknown subject answers `200` with zero counts, never `404`.
-  Running it twice leaves the second run at zero.
+  Running an erasure twice leaves the second run at zero. With the store unreachable the subject is not known to be
+  unknown and the erasure answers `503`.
 - **Leftovers.** When the erasure leaves something behind, it answers `500` with the same body and one more key,
   `leftover`: a list of `{kind, count, path}`, where `path` is relative to the app's data volume. A path may contain the
   subject's internal id, never a name, an email or file content. A complete erasure has no `leftover` key and answers
@@ -116,7 +124,9 @@ Rules:
   `others` where they name another person) and erased. Server logs are neither exported nor erased by these routes.
 - **An app without durable data** still answers every route: the export lists what it holds in memory, the erasure
   removes it and answers zeros when nothing is held. A restart is not an erasure.
-- **A bad `dry_run`.** A `dry_run` that is not a boolean answers `422` and deletes nothing.
+- **A bad `dry_run`.** `dry_run` absent is a real erasure. Given once with exactly `true` or `false`, it is a dry run
+  or a real erasure. Any other value (empty, `1`, `True`, a repeated parameter) answers `422` and deletes nothing. It is
+  checked before the store is reached, so `422` wins over `503`.
 
 ## Versioning
 

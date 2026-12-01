@@ -10,6 +10,8 @@ core: {layers: all, paths: [docs/*, host/apparmor/*, tests/apparmor/*, tests/boo
 access: {layers: [keycloak, skat, litellm, traefik, hopin, speech-runtime], paths: [scripts/keycloak_login_form.sh, tests/cutover/*, tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh, tests/keycloak/*, tests/litellm/*]}
 agents: {layers: [keycloak], paths: [tests/keycloak/*]}
 litellm: {layers: [litellm, keycloak], paths: [tests/keycloak/*, tests/litellm/*]}
+# P9c's cells alone: the step takes about 11 minutes, which with the others would pass the part's 17-minute limit.
+litellm-2: {layers: [litellm, keycloak], paths: [tests/keycloak/*, tests/litellm/*]}
 # Prometheus scrapes songmaker's web and Gatus, and reads litellm's CronJob; Grafana's cell reads a Loki stream, which only alloy ships.
 observability: {layers: [prometheus, grafana, loki, alloy, gatus, speech-runtime, songmaker, litellm], paths: [tests/grafana/*, tests/prometheus/*]}
 # Gatus probes every endpoint of its configuration.
