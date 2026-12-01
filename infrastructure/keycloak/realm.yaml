@@ -88,7 +88,8 @@ groups:
       - name: songmaker
         subGroups:
           - name: admin
-          # No person is a member; the agents' service accounts are members through users below. Webauth admits an agent token only for a member.
+          # No person is a member; the agents' service accounts are members through users below. Webauth admits an
+          # agent token only for a member.
           - name: mcp
       - name: presentator
         subGroups:
