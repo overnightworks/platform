@@ -3,6 +3,7 @@ locals {
   managed = toset([
     "aco",
     "agents",
+    "board",
     "design",
     "figure",
     "hopin",
