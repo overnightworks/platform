@@ -34,9 +34,13 @@ logout_status() {
 }
 
 read -r -a policy_manifests <<<"$POLICY_MANIFESTS"
-# A client whose app has no layer yet has no Service to answer; its entry ends with the layer, and a Service that already
-# answers makes the entry stale.
-read -r -a awaiting_layer <<<"${CLIENTS_AWAITING_LAYER:-}"
+# The apps that have a layer: a client whose app has none has no Service to answer, so the cell judges it once its
+# Kustomization under ./apps/<namespace> stands in clusters/pc.
+has_layer() {
+  [ -n "$(APP_NAMESPACE="$1" yq --no-doc 'select(.kind == "Kustomization") | select(.spec.sourceRef.name == "flux-system")
+    | select((.spec.path // "") | test("^[.]/apps/" + strenv(APP_NAMESPACE) + "(/|$)")) | .metadata.name' \
+    clusters/pc/*.yaml)" ]
+}
 counter=0
 while IFS= read -r client_id; do
   url="$(admin GET "$realm/clients?clientId=$client_id" | jq --raw-output --arg key "$backchannel_attribute" \
@@ -45,12 +49,9 @@ while IFS= read -r client_id; do
     fail "the back-channel URL of the client $client_id in the running realm is not http://<host>:<port>/<path>"
   host="${BASH_REMATCH[1]}" port="${BASH_REMATCH[2]}" path="${BASH_REMATCH[3]}"
   authority="$host:$port"
-  if [[ " ${awaiting_layer[*]} " == *" $client_id "* ]]; then
-    service="$(kubectl -n "$(cut -d. -f2 <<<"$host")" get service "$(cut -d. -f1 <<<"$host")" \
-      --ignore-not-found --output name)"
-    [ -z "$service" ] ||
-      fail "the client $client_id has its Service, so CLIENTS_AWAITING_LAYER lists it no longer"
-    echo "the client $client_id awaits its layer, so its back-channel has no Service to probe"
+  app_namespace="$(cut -d. -f2 <<<"$host")"
+  if ! has_layer "$app_namespace"; then
+    echo "the client $client_id has no layer under ./apps/$app_namespace in clusters/pc, so its back-channel has no Service to probe"
     continue
   fi
   # The node may not have programmed the new policies yet, so only a missing connection is tried again; a status is final.
@@ -74,7 +75,6 @@ while IFS= read -r client_id; do
 
   # The three policies that open the path stand in the cluster: the app's ingress rule that admits Keycloak's labelled
   # pods and Keycloak's egress rule that names the app's namespace.
-  app_namespace="$(cut -d. -f2 <<<"$host")"
   ingress_policy="$(APP_NAMESPACE="$app_namespace" yq 'select(.kind == "NetworkPolicy"
     and .metadata.namespace == strenv(APP_NAMESPACE)
     and .spec.ingress[].from[].namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == strenv(KEYCLOAK_NAMESPACE))
