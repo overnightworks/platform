@@ -375,11 +375,11 @@ jobs:
         run: tests/generated/generated_files_match_regeneration.sh
 
       - name: Check Prometheus' rules and their tests with promtool from the rendered image
-        if: matrix.part == 'core'
+        if: matrix.part == 'ingress'
         run: tests/prometheus/rules_pass_promtool_and_their_tests.sh
 
       - name: Check that the live check's two alertnames reach their own Alertmanager route, that two firing reds of different rows form one group, and that the mail's text lists a row that turned green only under resolved
-        if: matrix.part == 'core'
+        if: matrix.part == 'ingress'
         run: tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh
 
       - name: Route Docker Hub pulls through the mirror
@@ -496,9 +496,9 @@ jobs:
         if: matrix.part == 'core'
         run: tests/ingress/the_cluster_exposes_only_traefik_and_trusts_the_pod_network.sh
 
-      # It runs two nginx pods of legal's image in a throwaway namespace, so it needs only Traefik's layer, which core applies.
+      # It runs two nginx pods of legal's image in a throwaway namespace, so it needs only Traefik's layer, which ingress applies.
       - name: Assert that a second request with the cookie reaches the same one of two pods through Traefik, that the other pod's cookie reaches the other, and that the cookie carries the annotations' name and SameSite, Secure, HttpOnly and Path=/ and no Domain, Max-Age or Expires
-        if: matrix.part == 'core'
+        if: matrix.part == 'ingress'
         env:
           # The throwaway namespace of the two pods.
           STICKY_NAMESPACE: sticky-cookie-proof
