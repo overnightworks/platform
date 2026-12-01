@@ -173,7 +173,7 @@ Facts of today's boundaries, each held by a manifest or a cell:
 ### Proof strategy
 
 CI is the gate (`.github/workflows/ci.yml`). `checks` runs the tree's own tests and the scripts' unit cells; `scope`
-chooses the parts of `cluster` from the changed paths (`tests/flux/parts.yaml`); `cluster` applies each part's layers
+lists every part of `tests/flux/parts.yaml`, and every run executes all of them; `cluster` applies each part's layers
 to k3d and runs its cells; `bootstrap` runs the host step on a bare Ubuntu image; `opentofu` tests both roots;
 `images` renders the tree as Flux does and judges every image and Flux source; `keycloak-hold` and `app-garage` prove
 the two entries an app's own CI calls; `release-bump-scope` judges every `release/*` pull request of this repository with
