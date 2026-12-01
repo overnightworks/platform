@@ -52,6 +52,8 @@ if [ -n "${GITHUB_PATH:-}" ]; then
   dirname "${MISE_BINARY}" >>"${GITHUB_PATH}"
 fi
 
+# The tasks of mise.toml call mise by name, and a login that began before this install has no ~/.local/bin on its PATH.
+export PATH="$(dirname "${MISE_BINARY}"):${PATH}"
 cd "${repository_root}"
 # mise reads ufw's output as English ("Status: active", "Default:"), and sudo keeps LC_ALL, so a German ufw reads as inactive.
 export LC_ALL=C

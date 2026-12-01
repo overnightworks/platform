@@ -74,6 +74,9 @@ jobs:
       - name: Check that the Ready step of a part prints the peaks of the runner's wait on every exit, a failed wait included, and leaves no sampler
         run: mise exec -- tests/flux/scoped_layers_reconcile_the_candidate_prints_the_peaks_on_every_exit.sh
 
+      - name: Check that the fresh-machine driver prints the guest's AppArmor counts on a failing exit, or that they could not be read, and keeps its own status
+        run: mise exec -- tests/fresh-machine/bootstrap_alone_prints_the_guests_apparmor_counts_on_a_failing_exit.sh
+
       - name: Check that the parts a run executes are core alone for a docs-only diff, those a changed layer or glob selects, and every part but the nightly-only ones for an unknown path, a zero base or a failing diff
         run: mise exec -- tests/flux/parts_for_paths_selects_by_changed_paths.sh
 
@@ -84,9 +87,10 @@ jobs:
           mise exec -- tests/flux/loki_readers_run_with_alloy.sh
           mise exec -- tests/flux/test_agent_parts_claim_the_keycloak_cells.sh
 
+      - name: Load the values the platform-secrets stand-in and its cells read
+        run: grep -v '^#' tests/flux/stand_in.vars >> "$GITHUB_ENV"
+
       - name: Check that the parts that run the backup cells apply every namespace that backs up, and that the check names one they leave out
-        env:
-          POSTGRES_BACKUP_COMPONENT: infrastructure/postgres/backup
         run: |
           mise exec -- tests/backup/backup_namespaces.sh --covered-by backup-1 backup-3
           mise exec -- tests/backup/backup_namespaces_are_covered_by_the_backup_parts_names_the_one_left_out.sh
@@ -305,19 +309,14 @@ jobs:
       # The commit the run's workflow comes from: the merge of the head into main on a pull request, main's commit on a
       # push. The job checks it out and serves it to Flux as the one branch of a repository on the runner.
       CANDIDATE_REVISION: ${{ github.sha }}
-      CANDIDATE_BRANCH: candidate
       # The part this leg runs: it applies the layers tests/flux/parts.yaml names for it and what they depend on, and
       # core applies every layer. The overlay reads it, also when a cell applies it again.
       CLUSTER_PART: ${{ matrix.part }}
-      CANDIDATE_SOURCE_PORT: "8081"
       CLUSTER_NAME: platform
       # The test agents whose P2 cells a part runs, by part name.
       TEST_AGENTS_BY_PART: '{"presentator": "agent-humboldt agent-curie", "agents": "agent-lovelace agent-hildegard"}'
       # The k3s configuration the PC and this cluster share.
       K3S_CONFIG_SOURCE: host/k3s/config.yaml
-      # The dummy Secret the job encrypts, serves as its platform-secrets stand-in and reads back decrypted.
-      PROOF_SECRET_NAMESPACE: default
-      PROOF_SECRET_NAME: decryption-proof
       # The client Pods' image: each sends its requests and is deleted after them.
       CLIENT_IMAGE: docker.io/curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
       # The image of the egress probe Pods and of B3's throwaway target; local-path's helper runs busybox too.
@@ -350,19 +349,6 @@ jobs:
       # cloudflared's Namespace and the host its ingress names no rule for.
       TUNNEL_NAMESPACE: cloudflared
       UNROUTED_HOST: unrouted.invalid
-      # The apps whose pull Secret and files the job's platform-secrets serves, by the names their Deployments read.
-      APP_MANIFESTS: apps/hopin/hopin.yaml apps/personas/personas.yaml apps/presentator/web.yaml apps/speech-runtime/speech-runtime.yaml apps/speech-runtime/speech-runtime-gpu.yaml apps/skat/skat.yaml apps/songmaker/web.yaml apps/songmaker/music-worker.yaml apps/songmaker/scoring-worker.yaml apps/songmaker/acestep-worker.yaml
-      # The Kustomization that serves the Secrets of every namespace, so that no other layer holds one of them.
-      SECRETS_LAYER: flux-system/platform-secrets
-      # The Postgres base the layers under infrastructure/ and apps/ include.
-      POSTGRES_BASE: infrastructure/postgres
-      # The object store's layer, whose Secret garage and whose buckets' Secrets object-store the job's platform-secrets serves.
-      OBJECTSTORE_LAYER: infrastructure/objectstore
-      # The component a Postgres layer includes to be backed up, and the rest-server it backs up to.
-      POSTGRES_BACKUP_COMPONENT: infrastructure/postgres/backup
-      # The component that holds the weekly Schedule every backed-up namespace gets.
-      BACKUP_SCHEDULE_COMPONENT: infrastructure/backup/schedule
-      REST_SERVER_MANIFEST: infrastructure/backup/rest-server.yaml
     steps:
       - name: Check out for the part ${{ matrix.part }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -373,6 +359,9 @@ jobs:
 
       - name: Install the pinned tools
         uses: $/.github/actions/install-tools
+
+      - name: Load the values the platform-secrets stand-in and its cells read
+        run: grep -v '^#' tests/flux/stand_in.vars >> "$GITHUB_ENV"
 
       - name: Check that Docuum with the service's arguments deletes the least recently used unprotected image and keeps the rest
         if: matrix.part == 'backup-2'
@@ -485,8 +474,6 @@ jobs:
           # The apps' pull Secrets hold this job's own token, which GitHub masks; each app's package grants it Read.
           PULL_USER: ${{ github.actor }}
           PULL_TOKEN: ${{ github.token }}
-          # The layers whose containers read Secrets by key, each of which gets a dummy per key.
-          SECRET_KEY_LAYERS: infrastructure/gatus infrastructure/keycloak infrastructure/litellm infrastructure/prometheus
           # Kyverno's layer, whose policy names the pull Secret of its own copy.
           ATTESTATION_LAYER: infrastructure/app-attestations
         run: tests/secrets/encrypt_secrets_to_a_throwaway_age_key.sh
@@ -501,7 +488,12 @@ jobs:
         run: tests/flux/root_and_tunnel_carry_no_spec_patches.sh
 
       - name: Serve the candidate commit and the job's platform-secrets stand-in to Flux
-        run: tests/flux/serve_the_candidate_commit.sh
+        run: |
+          # Only the cluster's own network reaches the server: its gateway is that address.
+          CANDIDATE_BIND_ADDRESS="$(docker network inspect "k3d-${CLUSTER_NAME}" --format '{{(index .IPAM.Config 0).Gateway}}')"
+          [ -n "$CANDIDATE_BIND_ADDRESS" ] || { echo "::error::no gateway address in the docker network k3d-${CLUSTER_NAME}"; exit 1; }
+          export CANDIDATE_BIND_ADDRESS
+          tests/flux/serve_the_candidate_commit.sh
 
       - name: Reconcile the candidate tree
         run: tests/flux/reconcile_the_candidate_tree.sh

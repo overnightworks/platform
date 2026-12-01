@@ -3,7 +3,8 @@ set -euo pipefail
 # Serves the checked-out commit to Flux over read-only smart HTTP: source-controller fetches only refs/heads/*, so
 # the merge commit of a pull request, which GitHub holds under refs/pull/<n>/merge, reaches it only from here. It serves
 # the job's platform-secrets stand-in beside it, the encrypted dummies of SECRETS_ARTIFACT_DIR on the branch main.
-# Expects CANDIDATE_REVISION, CANDIDATE_BRANCH, CANDIDATE_SOURCE_PORT, SECRETS_ARTIFACT_DIR, CLUSTER_NAME, RUNNER_TEMP and GITHUB_ENV.
+# Expects CANDIDATE_REVISION, CANDIDATE_BRANCH, CANDIDATE_SOURCE_PORT, CANDIDATE_BIND_ADDRESS, SECRETS_ARTIFACT_DIR, RUNNER_TEMP
+# and GITHUB_ENV. The caller names the address the cluster reaches the runner by: the gateway of the k3d network, or lxdbr0's.
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 head_revision="$(git rev-parse HEAD)"
@@ -36,18 +37,13 @@ SCRIPT
 chmod +x "$served/cgi-bin/git-http-backend"
 export GIT_PROJECT_ROOT="$served" GIT_HTTP_EXPORT_ALL=1
 
-# Only the cluster's own network reaches the server: its gateway is that address.
-network="k3d-${CLUSTER_NAME}"
-bind_address="$(docker network inspect "$network" --format '{{(index .IPAM.Config 0).Gateway}}')" || bind_address=""
-[ -n "$bind_address" ] || fail "no gateway address could be read from the docker network $network"
-
 # A new session, so that the step's end leaves the server running for the whole job.
 # CPython removes --cgi in 3.15, so a runner python of 3.15 or later makes this step fail.
-setsid python3 -m http.server --cgi --bind "$bind_address" --directory "$served" "$CANDIDATE_SOURCE_PORT" \
+setsid python3 -m http.server --cgi --bind "$CANDIDATE_BIND_ADDRESS" --directory "$served" "$CANDIDATE_SOURCE_PORT" \
   > "$RUNNER_TEMP/candidate-source.log" 2>&1 < /dev/null &
 echo "$!" > "$RUNNER_TEMP/candidate-source.pid"
 
-url="http://${bind_address}:${CANDIDATE_SOURCE_PORT}/cgi-bin/git-http-backend/repository.git"
+url="http://${CANDIDATE_BIND_ADDRESS}:${CANDIDATE_SOURCE_PORT}/cgi-bin/git-http-backend/repository.git"
 for _ in $(seq 30); do
   served_revision="$(git ls-remote "$url" "refs/heads/${CANDIDATE_BRANCH}" 2>/dev/null | cut -f1)" || true
   [ -z "$served_revision" ] || break
@@ -61,4 +57,4 @@ secrets_url="${url%/repository.git}/platform-secrets.git"
 # The cluster reaches the runner by that address, which needs no record in CoreDNS.
 echo "CANDIDATE_SOURCE_URL=${url}" >> "$GITHUB_ENV"
 echo "PLATFORM_SECRETS_SOURCE_URL=${secrets_url}" >> "$GITHUB_ENV"
-echo "the server (pid $(<"$RUNNER_TEMP/candidate-source.pid"), bound to ${bind_address}) serves ${CANDIDATE_BRANCH} at the candidate"
+echo "the server (pid $(<"$RUNNER_TEMP/candidate-source.pid"), bound to ${CANDIDATE_BIND_ADDRESS}) serves ${CANDIDATE_BRANCH} at the candidate"
