@@ -26,10 +26,13 @@ expect_breach() {
 }
 
 # declared_target_of <source> <mise file>: sets declared_target to the path the file's [bootstrap.files] entry with that
-# source installs, else fails. It sets a variable and prints nothing, so that the failure is not captured.
+# source installs, else fails; it fails too when the entry notifies no service, since the bootstrap then installs the
+# file and never applies it. It sets a variable and prints nothing, so that the failure is not captured.
 declared_target_of() {
   declared_target="$(mise exec -- yq -p toml -oy ".bootstrap.files | to_entries | .[] | select(.value.source == \"$1\") | .key" "$2")"
   [ -n "$declared_target" ] || fail "$2 declares no file with the source $1"
+  [ "$(mise exec -- yq -p toml -oy ".bootstrap.files[\"$declared_target\"].notify | length" "$2")" -gt 0 ] ||
+    fail "the entry for $declared_target notifies no service"
 }
 
 # keep_mise_directories: mise keeps its tools, trust, state and cache where they are, whichever HOME or XDG directory the

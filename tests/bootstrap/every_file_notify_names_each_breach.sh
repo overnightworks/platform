@@ -19,7 +19,8 @@ mutant() {
   return 0
 }
 
-mutant undeclared 's/^notify = .*/notify = ["service-unknown"]/'
+# Only the last notifying entry, docker's, changes, so that the cell reds only by walking every entry.
+mutant undeclared '/^\[bootstrap.files."\/etc\/docker\/daemon.json"\]/,/^$/s/^notify = .*/notify = ["service-unknown"]/'
 MISE_FILE="$scratch/undeclared.toml" expect_breach "an entry that notifies an undeclared service" \
   "notifies service-unknown, which [bootstrap.services] does not declare" "$cell"
 
