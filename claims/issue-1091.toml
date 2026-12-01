@@ -1,8 +1,0 @@
-claim_id = "35609d6d33944f00b397c212c3e9fdba"
-agent = "Claude b3c36e01-cf08-4d0f-be0b-9412225dd6e3"
-role = "builder"
-base = "89270aa8fff82617e7c74930c01b2a8627a921d4"
-branch = "claude/issue-1091-fresh-machine-boots-a-vm"
-scope = [".github/workflows/fresh-machine.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "tests/flux/parts.yaml", "tests/fresh-machine"]
-opened_commit = "6619934feeccfc938bbde91001dc4c1f75c202ca"
-whole_reason = "The workflow, its first cell and the three documents that say where a cell runs land together; about 4 production files and 140 lines."
