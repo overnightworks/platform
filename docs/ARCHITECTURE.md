@@ -184,7 +184,9 @@ pull request, boots a fresh Ubuntu VM in LXD on a hosted runner and plays the op
 (`tests/fresh-machine/`): a clone, two runs of `scripts/bootstrap_pc.sh` in logins of the guest, the throwaway age key
 and the candidate overlay in place of the deploy key. The runner's cells then reach the guest's API server through a tunnel
 over `lxc exec` and judge every layer Ready; the candidate server and the stand-in values of `tests/flux/stand_in.vars`
-are the `cluster` job's own.
+are the `cluster` job's own. The job also starts a container of the pinned Postgres image in the guest's Docker and fails
+when one of its processes carries a stacked AppArmor label, which is why Docker's profile has no host copy as containerd's
+has.
 `release-bump.yml` computes each app's bump on its schedule or
 on dispatch, without a write credential, and publishes nothing yet.
 
