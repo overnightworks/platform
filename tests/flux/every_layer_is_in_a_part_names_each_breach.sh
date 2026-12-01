@@ -11,13 +11,6 @@ check="$(dirname "${BASH_SOURCE[0]}")/every_layer_is_in_a_part.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
-# expect_breach <name> <text of the error>: the fixture, changed as the caller did, fails naming the text.
-expect_breach() {
-  local output
-  if output="$("$check" 2>&1)"; then fail "$1: the check passed"; fi
-  [[ $output == *"::error::"*"$2"* ]] || fail "$1: the check printed '$output', which lacks '$2'"
-  echo "$1: $2"
-}
 # fresh <name>: a new fixture, which the case then changes.
 fresh() { make_fixture "$scratch/$1"; }
 
@@ -27,16 +20,17 @@ echo "the check passes on a tree whose every layer is in a part"
 
 fresh orphan
 yq --inplace '.single.layers = []' "$PARTS_FILE"
-expect_breach "an orphan layer" "the layer alone of $LAYERS_DIRECTORY is in the closure of no part but core"
+expect_breach "an orphan layer" "the layer alone of $LAYERS_DIRECTORY is in the closure of no part but core" "$check"
 
 fresh stale
 yq --inplace '.single.layers = ["alone", "retired"]' "$PARTS_FILE"
-expect_breach "a stale name" "the part single of $PARTS_FILE names the layer retired"
+expect_breach "a stale name" "the part single of $PARTS_FILE names the layer retired" "$check"
 
 fresh dead_glob
 yq --inplace '.chain.paths += ["moved-cells/*"]' "$PARTS_FILE"
-expect_breach "a glob that matches nothing" "the glob moved-cells/* of the part chain in $PARTS_FILE matches no tracked file"
+expect_breach "a glob that matches nothing" \
+  "the glob moved-cells/* of the part chain in $PARTS_FILE matches no tracked file" "$check"
 
 fresh partial_core
 yq --inplace '.core.layers = ["base"]' "$PARTS_FILE"
-expect_breach "a core that applies less" "the part core of $PARTS_FILE does not apply all layers"
+expect_breach "a core that applies less" "the part core of $PARTS_FILE does not apply all layers" "$check"

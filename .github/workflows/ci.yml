@@ -148,6 +148,13 @@ jobs:
       - name: Check that every name a manifest under apps/ hands under a REALM_ key is a plain value that the realm file declares and that is its app's own or the fleet's, that every key the realm file demands of an app is handed, and that the check names each breach
         run: mise exec -- tests/keycloak/handed_realm_names_are_declared.sh infrastructure/keycloak/realm.yaml
 
+      - name: Check that the containerd that k3s pins still lacks the stacked-peer rules of containerd's apparmor template while host/apparmor is declared, and that the check names each breach
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mise exec -- tests/apparmor/containerd_template_lacks_the_stacked_peer_rules_while_the_copy_is_declared.sh
+          mise exec -- tests/apparmor/exit_check_names_each_breach.sh
+
       - name: Check that check:secrets-expiry passes no annotated Secret and a date 31 days out and names each Secret within 30 days, past, unparseable or unlisted
         run: tests/secrets/expiry_check_names_each_breach.sh
 
@@ -1212,8 +1219,18 @@ jobs:
       - name: Check that mise run disk names its table and warns at 85 % and not at 84 %
         run: tests/disk/mise_disk_warns_from_85_percent.sh
 
-      - name: Check that the journal's drop-in is read by systemd, its limits add up to under 30 days and its notification names a declared service
+      - name: Check that the journal's drop-in is read by systemd and its limits add up to under 30 days
         run: tests/journald/retention_drop_in_keeps_every_entry_under_30_days.sh
+
+      - name: Check that apparmor_parser accepts containerd's profile copy against the host's apparmor files and that the copy names the profile containerd looks for, and that the check names each breach
+        run: |
+          tests/apparmor/profile_parses_and_is_named_for_containerd.sh
+          tests/apparmor/profile_cell_names_each_breach.sh
+
+      - name: Check that every file entry that notifies names at least one service that is declared, and that the check names each breach
+        run: |
+          tests/bootstrap/every_file_notify_names_a_declared_service.sh
+          tests/bootstrap/every_file_notify_names_each_breach.sh
 
       - name: Check that the nightly live check's timer parses in UTC, starts the one service that runs live:report nightly, and that the service's start limit stays below the timer's period and its stop delay above live:check's kill delay
         run: tests/live-check/nightly_timer_parses_in_utc_and_its_start_limit_stays_below_its_period.sh
@@ -1422,7 +1439,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/gate.yml@555261ece7000210f17e5353a2c6a04b7de51617 # v0.29.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
     with:
       coverage-artifact: coverage
     secrets:
