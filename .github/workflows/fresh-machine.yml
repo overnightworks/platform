@@ -44,7 +44,7 @@ jobs:
           minutes_of_day() { echo $((10#${1%:*} * 60 + 10#${1#*:})); }
           start="$(minutes_of_day "$(date -u +%H:%M)")"
           nightly_minutes="$(minutes_of_day "$nightly")"
-          if [ "$start" -le "$nightly_minutes" ] && [ "$((start + timeout_minutes))" -ge "$nightly_minutes" ]; then
+          if [ "$(((nightly_minutes - start + 1440) % 1440))" -le "$timeout_minutes" ]; then
             echo "::error::a start at $(date -u +%H:%M) UTC runs until it may cross the nightly live check at $nightly UTC; dispatch again after it"
             exit 1
           fi
@@ -53,7 +53,7 @@ jobs:
         uses: $/.github/actions/install-tools
 
       - name: Load the values the platform-secrets stand-in and its cells read
-        run: cat tests/flux/stand_in.vars >> "$GITHUB_ENV"
+        run: grep -v '^#' tests/flux/stand_in.vars >> "$GITHUB_ENV"
 
       - name: Encrypt a dummy Secret and the app's Secrets to a throwaway age key
         shell: mise exec -- bash --noprofile --norc -euo pipefail {0}
