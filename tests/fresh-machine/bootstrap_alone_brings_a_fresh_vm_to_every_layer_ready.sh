@@ -27,7 +27,8 @@ as_root_in_guest() { sudo lxc exec "$FRESH_MACHINE_NAME" --force-noninteractive 
 # su -l logs in through PAM as a desktop login does: the login gets its user manager and the groups the account holds now.
 login_in_guest() { as_root_in_guest su -l "$guest_user" -c "$1"; }
 bootstrap_in_guest() {
-  login_in_guest "cd ~/git/platform && timeout --kill-after=30 $bootstrap_timeout_seconds scripts/bootstrap_pc.sh $*"
+  # mise cuts a failure's text at the terminal's width, which a login without a terminal sets to 80.
+  login_in_guest "cd ~/git/platform && COLUMNS=400 timeout --kill-after=30 $bootstrap_timeout_seconds scripts/bootstrap_pc.sh $*"
 }
 lap_started=$SECONDS
 lap() { echo "timing: $1 took $((SECONDS - lap_started)) s"; lap_started=$SECONDS; }
