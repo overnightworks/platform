@@ -24,9 +24,10 @@ kernel: audit: type=1400 apparmor="DENIED" operation="signal" profile="snap.lxd.
 kernel: audit: type=1400 apparmor="DENIED" operation="open" profile="cri-containerd.apparmor.d" pid=4
 LOG
 # The guest's arguments follow the `--` that ends lxc exec's own: its kernel log script runs against a fake journalctl
-# that answers the canned log or fails; any other guest command fails.
+# that answers the canned log for the short kernel flag `-k` (the guest's journalctl refuses `--kernel`) or fails; any other guest command fails.
 cat >"$scratch/bin/journalctl" <<'FAKE'
 #!/usr/bin/env bash
+[ "$*" = "-k --no-pager" ] || { echo "journalctl: unrecognized option '$1'" >&2; exit 1; }
 [ -z "${FAKE_JOURNAL_FAILS-}" ] || { echo "no journal" >&2; exit 1; }
 cat "$FAKE_KERNEL_LOG"
 FAKE

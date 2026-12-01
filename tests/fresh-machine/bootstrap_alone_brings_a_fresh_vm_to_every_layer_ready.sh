@@ -53,8 +53,8 @@ print_postgres_evidence() {
 # cannot be read is named, never a failure of the run.
 print_apparmor_counts() {
   local counts stacking denials
-  if ! counts=$(as_root_in_guest sh -c 'log=$(journalctl --kernel --no-pager 2>/dev/null)
-    [ -n "$log" ] || { journalctl --kernel --no-pager 2>&1 | tail -2; exit 1; }
+  if ! counts=$(as_root_in_guest sh -c 'log=$(journalctl -k --no-pager 2>/dev/null)
+    [ -n "$log" ] || { journalctl -k --no-pager 2>&1 | tail -2; exit 1; }
     printf "%s\n" "$log" | grep -c "converted to stacking"
     printf "%s\n" "$log" | grep "apparmor=\"DENIED\"" | grep -E "operation=\"(signal|ptrace)\"" | grep -c cri-containerd
     true' 2>&1); then
