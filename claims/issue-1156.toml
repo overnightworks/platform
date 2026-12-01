@@ -1,0 +1,7 @@
+claim_id = "d71737ab9aa0403f8e120cbc3b80991a"
+agent = "Claude d5b7c7be-9506-4c60-846a-667bd879a931"
+role = "builder"
+base = "2f6b77e24741ca2ec59eefa579f069c684bf3e5c"
+branch = "claude/issue-1156-core-sheds-cookie-and-promtool"
+scope = [".github/workflows/ci.yml", "docs/app.md", "tests/flux/parts.yaml"]
+opened_commit = "4321718ff2f77f943a26b68764649d33b2b2bd0a"
