@@ -18,6 +18,7 @@ run "a_listing_that_agrees_with_the_declarations_passes" {
         [
           {"name": "aco", "archived": false, "private": false, "fork": false},
           {"name": "agents", "archived": false, "private": false, "fork": false},
+          {"name": "board", "archived": false, "private": false, "fork": false},
           {"name": "design", "archived": false, "private": false, "fork": false},
           {"name": "figure", "archived": false, "private": false, "fork": false},
           {"name": "hal", "archived": true, "private": false, "fork": false},
@@ -59,6 +60,7 @@ run "an_undeclared_listed_repository_fails" {
         [
           {"name": "aco", "archived": false, "private": false, "fork": false},
           {"name": "agents", "archived": false, "private": false, "fork": false},
+          {"name": "board", "archived": false, "private": false, "fork": false},
           {"name": "design", "archived": false, "private": false, "fork": false},
           {"name": "figure", "archived": false, "private": false, "fork": false},
           {"name": "hal", "archived": true, "private": false, "fork": false},
@@ -101,6 +103,7 @@ run "a_managed_repository_missing_from_the_listing_fails" {
       body    = <<-JSON
         [
           {"name": "agents", "archived": false, "private": false, "fork": false},
+          {"name": "board", "archived": false, "private": false, "fork": false},
           {"name": "design", "archived": false, "private": false, "fork": false},
           {"name": "figure", "archived": false, "private": false, "fork": false},
           {"name": "hal", "archived": true, "private": false, "fork": false},
@@ -143,6 +146,7 @@ run "a_managed_repository_listed_as_archived_fails" {
         [
           {"name": "aco", "archived": true, "private": false, "fork": false},
           {"name": "agents", "archived": false, "private": false, "fork": false},
+          {"name": "board", "archived": false, "private": false, "fork": false},
           {"name": "design", "archived": false, "private": false, "fork": false},
           {"name": "figure", "archived": false, "private": false, "fork": false},
           {"name": "hal", "archived": true, "private": false, "fork": false},
@@ -185,6 +189,7 @@ run "a_managed_repository_listed_as_a_fork_fails" {
         [
           {"name": "aco", "archived": false, "private": false, "fork": true},
           {"name": "agents", "archived": false, "private": false, "fork": false},
+          {"name": "board", "archived": false, "private": false, "fork": false},
           {"name": "design", "archived": false, "private": false, "fork": false},
           {"name": "figure", "archived": false, "private": false, "fork": false},
           {"name": "hal", "archived": true, "private": false, "fork": false},
@@ -227,6 +232,7 @@ run "a_listing_with_a_next_page_cannot_be_judged" {
         [
           {"name": "aco", "archived": false, "private": false, "fork": false},
           {"name": "agents", "archived": false, "private": false, "fork": false},
+          {"name": "board", "archived": false, "private": false, "fork": false},
           {"name": "design", "archived": false, "private": false, "fork": false},
           {"name": "figure", "archived": false, "private": false, "fork": false},
           {"name": "hal", "archived": true, "private": false, "fork": false},
