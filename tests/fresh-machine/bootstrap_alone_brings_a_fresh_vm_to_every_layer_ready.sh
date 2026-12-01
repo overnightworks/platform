@@ -6,14 +6,14 @@
 # run prints it. Every layer must then be Ready at the candidate, and a plan of the bootstrap must find nothing to do.
 # The cluster cells run on the runner, against the guest's API server through a tunnel over the VM agent to its loopback.
 # Expects CANDIDATE_REVISION, CANDIDATE_BRANCH, CANDIDATE_SOURCE_PORT, CANDIDATE_BIND_ADDRESS, SECRETS_ARTIFACT_DIR,
-# AGE_KEY_FILE, DUMMY_FILE, LAYERS_READY_TIMEOUT, PROOF_SECRET_NAMESPACE, PROOF_SECRET_NAME, CLUSTER_NAME, GITHUB_REPOSITORY and RUNNER_TEMP,
+# AGE_KEY_FILE, DUMMY_FILE, PROOF_SECRET_NAMESPACE, PROOF_SECRET_NAME, CLUSTER_NAME, GITHUB_REPOSITORY and RUNNER_TEMP,
 # as the workflow's steps before it set them, and GITHUB_META_TOKEN, which the guest's shared runner address needs for
 # GitHub's anonymous meta read; it also reads the stand-in's values of tests/flux/stand_in.vars.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 : "${FRESH_MACHINE_NAME:?the lxc name of the guest}" "${CANDIDATE_REVISION:?}" "${AGE_KEY_FILE:?}" "${RUNNER_TEMP:?}"
-: "${GITHUB_REPOSITORY:?}" "${CANDIDATE_BIND_ADDRESS:?}" "${LAYERS_READY_TIMEOUT:?}"
+: "${GITHUB_REPOSITORY:?}" "${CANDIDATE_BIND_ADDRESS:?}"
 guest_user=ubuntu
 api_port=6443
 # bootstrap:secrets waits up to 15 minutes for the deploy key, and k3s's installer and Flux's first pulls come before it.

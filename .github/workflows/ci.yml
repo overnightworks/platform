@@ -499,10 +499,6 @@ jobs:
         run: tests/flux/reconcile_the_candidate_tree.sh
 
       - name: Assert that the part's layers are Ready and applied the candidate commit
-        env:
-          # songmaker's scoring worker pulls a 4 GB image while the other legs pull from GHCR at the same time; its layer
-          # took up to 333 s on main, so 6 minutes left too little margin.
-          LAYERS_READY_TIMEOUT: 10m
         run: tests/flux/scoped_layers_reconcile_the_candidate.sh
 
       - name: Assert that the root's inventory and health checks hold, that Flux decrypted the dummy and that the root reverts a deleted NetworkPolicy

@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # Run in every part: the root and every layer of the part's closure (tests/flux/part_closure.sh) are Ready and applied
 # the candidate commit. A layer outside the closure was deleted from the root's patches and never exists.
-# Expects LAYERS_READY_TIMEOUT, the bound of the wait for every Kustomization (a kubectl duration), which the caller sets
-# to what its job's time allows: the cluster job's runner starts the layers faster than a nested guest does.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
-: "${LAYERS_READY_TIMEOUT:?the bound of the wait for every Kustomization, as kubectl takes it}"
 step_started_at="$(date +%s)"
 # What the runner does during the wait, in every part: a stall of the node shows as run queue, I/O wait, steal or swap.
 runner_samples="$RUNNER_TEMP/runner-vmstat.log"
@@ -25,7 +22,9 @@ trap print_ready_times_once EXIT
 kubectl -n flux-system wait gitrepository/flux-system --for=condition=Ready --timeout=3m
 kubectl -n flux-system wait kustomization/flux-system --for=condition=Ready --timeout=5m
 wait_status=0
-kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout="$LAYERS_READY_TIMEOUT" ||
+# songmaker's scoring worker pulls a 4 GB image while the other legs pull from GHCR at the same time; its layer took
+# up to 333 s on main, so 6 minutes left too little margin.
+kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout=10m ||
   wait_status=$?
 print_ready_times_once
 [ "$wait_status" -eq 0 ] || exit "$wait_status"
