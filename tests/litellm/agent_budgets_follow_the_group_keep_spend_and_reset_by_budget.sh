@@ -82,7 +82,16 @@ case "$1" in 0.*) exec "$FAKE_REAL_SLEEP" "$@" ;; esac
 echo "$1" >>"$FAKE_STATE/sleeps"
 FAKE
 chmod +x "$fake_bin/sleep"
+# The limit each background port-forward is started under is recorded, then the real timeout runs.
+cat >"$fake_bin/timeout" <<'FAKE'
+#!/usr/bin/env bash
+case "$*" in *"port-forward service/litellm"*) echo "$1" >>"$FAKE_STATE/forward_limits" ;; esac
+exec "$FAKE_REAL_TIMEOUT" "$@"
+FAKE
+chmod +x "$fake_bin/timeout"
 FAKE_REAL_SLEEP="$(command -v sleep)"
+FAKE_REAL_TIMEOUT="$(command -v timeout)"
+export FAKE_REAL_TIMEOUT
 export FAKE_MASTER_KEY="$master_key" FAKE_ISSUER="$issuer" FAKE_REAL_SLEEP FAKE_NEXT_RESET="$next_reset" FAKE_JOB_TICKS=2 \
   FAKE_ANSWERS="$work_directory/answers" FAKE_ROUTES="$work_directory/routes"
 install_fake_litellm "$fake_bin"
@@ -255,6 +264,9 @@ FAKE_JOB_TICKS=never run_task 1 litellm:reset-agent agent-leonardo
 grep -q '12 minutes' <<<"$output" && grep -q 'written or possibly written: reset of budget agent-leonardo' <<<"$output" ||
   fail "no job: the failure does not name the 12 minutes and the write: $output"
 [ "$(customer_field 0 .spend)" = 31.5 ] || fail "no job: the task changed the spend itself"
+forward_seconds="$(awk '{ print ($1 ~ /m$/ ? $1 * 60 : $1 + 0) }' "$FAKE_STATE/forward_limits")"
+[ "$forward_seconds" -gt "$(awk '{ total += $1 } END { print total }' "$FAKE_STATE/sleeps")" ] ||
+  fail "no job: the port-forward ends before the waits do: $(tr '\n' ' ' <"$FAKE_STATE/forward_limits")"
 echo "a reset job that does not run ends the task after 12 minutes, naming the write it sent, and the task never writes spend itself"
 
 # A name that is no member of /agents, no name, an agent without a budget and one whose row is not on it are refused with nothing written.
