@@ -181,6 +181,11 @@ spec:
                 secretKeyRef:
                   name: keycloak
                   key: client-skat
+            - name: BOARD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak
+                  key: client-board
             - name: AGENT_MOZART_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
@@ -211,6 +216,11 @@ spec:
                 secretKeyRef:
                   name: keycloak
                   key: client-agent-hildegard
+            - name: AGENT_BABBAGE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak
+                  key: client-agent-babbage
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

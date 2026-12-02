@@ -1,0 +1,139 @@
+name: fresh-machine
+
+# A fresh Ubuntu VM on a hosted runner, where the bootstrap runs from nothing. Dispatch only: pull requests and pushes
+# never start it, so quality's job-time rule does not judge it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: fresh-machine
+  cancel-in-progress: false
+
+jobs:
+  fresh-machine:
+    runs-on: ubuntu-26.04
+    # The slowest green run plus a third; a slow download from Ubuntu's archive is what makes a run slow.
+    timeout-minutes: 33
+    env:
+      FRESH_MACHINE_NAME: fresh-machine
+      # LXD's recommended default track, the LTS. Renovate does not see it; docs/ARCHITECTURE.md names it.
+      LXD_TRACK: 5.21/stable
+      # The commit the run's workflow comes from: the candidate the guest clones and the runner serves to its Flux.
+      CANDIDATE_REVISION: ${{ github.sha }}
+      # The part whose Secrets the encrypting step serves (core: every layer) and the name the failure report asks for.
+      CLUSTER_PART: core
+      CLUSTER_NAME: fresh-machine
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The served repository holds this commit with its history, since a shallow one cannot be pushed.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse a start whose timeout window crosses the nightly live check
+        run: |
+          # The guest installs the live-check-nightly timer, and live:check never runs from CI.
+          nightly="$(awk '/^\[bootstrap.linux.systemd.units.live-check-nightly\]/ { found = 1 } found && /^on_calendar/ { print; exit }' mise.toml |
+            sed -nE 's/.*([0-9]{2}):([0-9]{2}) UTC".*/\1:\2/p')"
+          timeout_minutes="$(sed -nE 's/^    timeout-minutes: ([0-9]+)$/\1/p' .github/workflows/fresh-machine.yml)"
+          [ -n "$nightly" ] && [ -n "$timeout_minutes" ] || { echo "::error::mise.toml's nightly time or this job's timeout was not read"; exit 1; }
+          minutes_of_day() { echo $((10#${1%:*} * 60 + 10#${1#*:})); }
+          start="$(minutes_of_day "$(date -u +%H:%M)")"
+          nightly_minutes="$(minutes_of_day "$nightly")"
+          if [ "$(((nightly_minutes - start + 1440) % 1440))" -le "$timeout_minutes" ]; then
+            echo "::error::a start at $(date -u +%H:%M) UTC runs until it may cross the nightly live check at $nightly UTC; dispatch again after it"
+            exit 1
+          fi
+
+      - name: Install the pinned tools
+        uses: $/.github/actions/install-tools
+
+      - name: Load the values the platform-secrets stand-in and its cells read
+        run: grep -v '^#' tests/flux/stand_in.vars >> "$GITHUB_ENV"
+
+      - name: Encrypt a dummy Secret and the app's Secrets to a throwaway age key
+        shell: mise exec -- bash --noprofile --norc -euo pipefail {0}
+        env:
+          # The apps' pull Secrets hold this job's own token, which GitHub masks; each app's package grants it Read.
+          PULL_USER: ${{ github.actor }}
+          PULL_TOKEN: ${{ github.token }}
+          # Kyverno's layer, whose policy names the pull Secret of its own copy.
+          ATTESTATION_LAYER: infrastructure/app-attestations
+        run: tests/secrets/encrypt_secrets_to_a_throwaway_age_key.sh
+
+      - name: Give every user access to KVM, as GitHub's changelog of 2024-04-02 describes
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install LXD from its snap and configure a directory storage pool and the bridge
+        run: |
+          # runtime-install: the job boots a fresh machine, and LXD is the pinned snap, not a runner tool
+          sudo snap install lxd --channel="$LXD_TRACK"
+          sudo mkdir -p /mnt/lxd-pool
+          sudo lxd init --preseed <<'EOF_PRESEED'
+          networks:
+            - name: lxdbr0
+              type: bridge
+              config:
+                # Outside k3s's 10.42/16 and 10.43/16 and Docker's 172.17/16, so the guest's own networks never shadow it.
+                ipv4.address: 10.99.0.1/24
+                ipv4.nat: "true"
+                ipv6.address: none
+          storage_pools:
+            - name: default
+              driver: dir
+              config:
+                source: /mnt/lxd-pool
+          profiles:
+            - name: default
+              devices:
+                eth0:
+                  name: eth0
+                  network: lxdbr0
+                  type: nic
+                root:
+                  path: /
+                  pool: default
+                  type: disk
+          EOF_PRESEED
+          # Docker's FORWARD policy drops what leaves the bridge; these are LXD's documented rules for it.
+          sudo iptables -I DOCKER-USER -i lxdbr0 -j ACCEPT
+          sudo iptables -I DOCKER-USER -o lxdbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+          # The address the guest's cluster reaches the runner by, which the candidate server binds to.
+          echo "CANDIDATE_BIND_ADDRESS=$(sudo lxc network get lxdbr0 ipv4.address | cut --delimiter=/ --fields=1)" >> "$GITHUB_ENV"
+
+      - name: Boot the VM from Canonical's ubuntu:26.04 image
+        run: |
+          # io.cache=unsafe: the guest's fsyncs stay in the runner's page cache, since a lost disk costs only this run.
+          sudo lxc launch ubuntu:26.04 "$FRESH_MACHINE_NAME" --vm \
+            --config limits.cpu=4 --config limits.memory=12GiB --device root,size=60GiB --device root,io.cache=unsafe
+          # The VM agent answers once the guest has booted, which is when lxc exec starts to work.
+          for attempt in $(seq 1 60); do
+            sudo lxc exec "$FRESH_MACHINE_NAME" -- cloud-init status --wait && exit 0
+            sleep 5
+          done
+          echo "::error::lxc exec never reached the guest"
+          exit 1
+
+      - name: Check that a fresh VM runs the bootstrap's Ubuntu release and holds no mise, docker or k3s
+        run: sudo --preserve-env=FRESH_MACHINE_NAME tests/fresh-machine/a_fresh_vm_runs_the_bootstraps_release_and_holds_no_mise_docker_or_k3s.sh
+
+      - name: Bring the guest from the bootstrap alone to every layer Ready
+        shell: mise exec -- bash --noprofile --norc -euo pipefail {0}
+        env:
+          # GitHub answers 403 to anonymous meta reads once a runner address used up its hourly limit.
+          GITHUB_META_TOKEN: ${{ github.token }}
+        run: tests/fresh-machine/bootstrap_alone_brings_a_fresh_vm_to_every_layer_ready.sh
+
+      - name: Record the machine and try a tunnel to the guest's loopback
+        # Runs after a failed boot or case too: a red result's card needs these readings.
+        if: always()
+        run: sudo --preserve-env=FRESH_MACHINE_NAME,GITHUB_STEP_SUMMARY tests/fresh-machine/record_the_machine_and_try_a_tunnel_to_the_guest_loopback.sh

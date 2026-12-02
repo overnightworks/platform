@@ -147,6 +147,24 @@ state = "running"
 enabled = false
 on_change = "restart"
 
+# A bridge: containerd's container profile with two rules that Ubuntu's kernel 7.0.0-41 and later need, which
+# k3s's containerd lacks until a k3s release carries containerd v2.3.8. The file's header says why and what ends it; the
+# exit check in tests/apparmor turns red then, and docs/runbooks/remove-a-host-part.md names the removal. The unit
+# apparmor.service loads every profile in /etc/apparmor.d at each boot before k3s starts, and containerd loads its own
+# profile only when none of that name is loaded, so this copy stays. `systemctl reload apparmor` re-parses every profile
+# there and replaces a loaded one in place, a running container included; enabled stays true as on a stock Ubuntu.
+[bootstrap.files."/etc/apparmor.d/cri-containerd.apparmor.d"]
+source = "host/apparmor/cri-containerd.apparmor.d"
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["apparmor"]
+
+[bootstrap.services.apparmor]
+state = "running"
+enabled = true
+on_change = "reload"
+
 # Docker's daemon.json: the journald log driver puts container logs under the journal's bound, the build cache bound
 # keeps the disk bound every docker build is held to, and the nvidia runtime serves songmaker's GPU test stack, which
 # starts the container with `runtime: nvidia`. mise compares bytes, so a changed byte restarts Docker, which stops
@@ -959,6 +977,9 @@ else
   echo "bootstrap:secrets: Secret $deploy_key_secret created, host keys verified against $GITHUB_META_URL"
 fi
 
+# On a machine whose Flux has just been applied, the root has not yet created the source it reads from Git.
+kubectl --namespace flux-system wait "gitrepository/$source_name" --for=create --timeout=3m >/dev/null ||
+  fail "GitRepository $source_name not created by the root within 3 minutes; run this task again once the root applies it"
 # source-controller retries a failed source after a pause that doubles up to 15 minutes, so the task requests each try.
 if ! source_ready_within 60; then
   public_key="$(read_object Secret "$deploy_key_secret" '{.data.identity\.pub}' | base64 --decode)"

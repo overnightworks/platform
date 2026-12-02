@@ -1,4 +1,4 @@
-# The token in the Secret tunnel-token, applied from platform-secrets, names the tunnel and carries its credential, so
+# The token in the Secret cloudflared, applied from platform-secrets, names the tunnel and carries its credential, so
 # this tree holds neither.
 apiVersion: apps/v1
 kind: Deployment
@@ -66,7 +66,7 @@ spec:
             name: cloudflared
         - name: token
           secret:
-            secretName: tunnel-token
+            secretName: cloudflared
 ---
 # Gatus asks /ready through this Service, so the status page shows the tunnel's state; the Service has no endpoint
 # while cloudflared is stopped (docs/runbooks/take-the-platform-offline.md).

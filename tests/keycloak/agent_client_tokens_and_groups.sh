@@ -2,8 +2,10 @@
 # agent_client_tokens_and_groups.sh: the agent client AGENT_CLIENT of REALM_FILE, as config-cli applied it. Its tokens
 # carry exactly its rights, keycloak:agent-owner sets the person-linked facts and refuses everything else, a person
 # cannot read or write agent_owner, and a switch-off in the console stops new tokens and survives a config-cli re-run.
-# AGENT_GROUPS is the allowlist of the service account's rights, space-separated. Prints names, counts and outcomes,
-# never a token or a secret; every throwaway user and client is deleted on every exit.
+# AGENT_GROUPS is the allowlist of the service account's rights, space-separated. The client's optional scopes come from
+# REALM_FILE: a grant asking for one carries exactly that scope's audiences, a grant asking for an mcp-* scope the client
+# does not list gets none of its audiences. Prints names, counts and outcomes, never a token or a secret; every
+# throwaway user and client is deleted on every exit.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -48,11 +50,16 @@ client_entry="$(CLIENT="$client" yq --output-format json '.clients[] | select(.c
 [ -n "$client_entry" ] || fail "$REALM_FILE declares no client $client"
 lifespan="$(yq --exit-status '.accessTokenLifespan' "$REALM_FILE")"
 agent_name="$(jq --raw-output '.protocolMappers[] | select(.name == "agent_name") | .config."claim.value"' <<<"$client_entry")"
-# mcp_hopin_audiences: the audiences of the scope mcp-hopin, each mapper read by its name, sorted.
-mcp_hopin_audiences="$(yq --exit-status '[.clientScopes[] | select(.name == "mcp-hopin") | .protocolMappers[]
-  | select(.name == "mcp-hopin-audience" or .name == "mcp-hopin-exchange-audience")
-  | .config."included.custom.audience" // .config."included.client.audience"] | .[]' "$REALM_FILE" | sorted_list)"
-[ "$(wc -l <<<"$mcp_hopin_audiences")" = 2 ] || fail "$REALM_FILE gives mcp-hopin '${mcp_hopin_audiences//$'\n'/ }', not two audiences"
+# audience_words <scope>: its audiences on one line.
+audience_words() { file_scope_audiences "$1" | tr '\n' ' ' | sed 's/ $//'; }
+mapfile -t optional_scopes < <(jq --raw-output '.optionalClientScopes[]' <<<"$client_entry")
+[ "${#optional_scopes[@]}" != 0 ] || fail "$REALM_FILE gives $client no optional scope"
+for scope in "${optional_scopes[@]}"; do
+  [ -n "$(file_scope_audiences "$scope")" ] || fail "$REALM_FILE gives the scope $scope no audience"
+done
+# The mcp-* scopes of the file that the client does not list.
+mapfile -t unlisted_scopes < <(yq --output-format json '[.clientScopes[].name | select(test("^mcp-"))]' "$REALM_FILE" |
+  jq --raw-output --argjson listed "$(jq .optionalClientScopes <<<"$client_entry")" '. - $listed | .[]')
 file_groups="$(file_groups_of "service-account-$client")"
 [ "$file_groups" = "$(sorted_list <<<"$AGENT_GROUPS")" ] ||
   fail "$REALM_FILE gives $client the groups '${file_groups//$'\n'/ }', not the allowlist '$AGENT_GROUPS'"
@@ -177,27 +184,32 @@ expected_scope() {
       | sort | join(" ")' --args "$@"
 }
 
-# R1, R3: the token's rights are exactly the file's list, its audiences exactly hopin's /mcp and hopin, its life the realm's.
-agent_token --data scope=mcp-hopin
-[ "$token_status" = 200 ] || fail "the client-credentials grant with scope=mcp-hopin answered $token_status"
-[ "$(jq 'has("refresh_token")' <<<"$token_body")" = false ] || fail "the token response carries a refresh token"
-agent_access_token="$(access_token)"
-header="$(jwt_part 1 "$agent_access_token")"
-claims="$(jwt_part 2 "$agent_access_token")"
-claim() { jq --raw-output "$1" <<<"$claims"; }
-[ "$(jq --raw-output .typ <<<"$header")" = at+jwt ] || fail "the token's header typ is not at+jwt"
-[ "$(claim '.groups | sort | join(" ")')" = "${file_groups//$'\n'/ }" ] ||
-  fail "the token's groups are '$(claim '.groups | sort | join(" ")')', not the file's '${file_groups//$'\n'/ }'"
-[ "$(claim '[.aud] | flatten | sort | join(" ")')" = "${mcp_hopin_audiences//$'\n'/ }" ] ||
-  fail "the token's aud is '$(claim '.aud | tojson')', not exactly ${mcp_hopin_audiences//$'\n'/ }"
-[ "$(claim '.exp - .iat')" = "$lifespan" ] || fail "the token lives $(claim '.exp - .iat') s, not the realm's $lifespan s"
-[ "$(claim '.scope | split(" ") | sort | join(" ")')" = "$(expected_scope mcp-hopin)" ] ||
-  fail "the token's scope is '$(claim .scope)', not the scopes of the client's defaults and mcp-hopin that go into a token: $(expected_scope mcp-hopin)"
-[ "$(claim .azp)" = "$client" ] || fail "the token's azp is not $client"
-[ "$(claim .agent_name)" = "$agent_name" ] || fail "the token's agent_name is not $agent_name"
-[ "$(claim .agent_owner)" = "$stand_in_id" ] || fail "the token's agent_owner is not the stand-in's id"
-[ "$(claim .preferred_username)" = "service-account-$client" ] || fail "the token's preferred_username is not its username"
-[ "$(claim 'has("realm_access") or has("resource_access")')" = false ] || fail "the token carries a realm or client role"
+# R1, R3: with each optional scope of the file the token's rights are exactly the file's list, its audiences exactly that
+# scope's, its life the realm's.
+for scope in "${optional_scopes[@]}"; do
+  scope_audience_line="$(audience_words "$scope")"
+  agent_token --data scope="$scope"
+  [ "$token_status" = 200 ] || fail "the client-credentials grant with scope=$scope answered $token_status"
+  [ "$(jq 'has("refresh_token")' <<<"$token_body")" = false ] || fail "the token response with scope=$scope carries a refresh token"
+  agent_access_token="$(access_token)"
+  header="$(jwt_part 1 "$agent_access_token")"
+  claims="$(jwt_part 2 "$agent_access_token")"
+  claim() { jq --raw-output "$1" <<<"$claims"; }
+  [ "$(jq --raw-output .typ <<<"$header")" = at+jwt ] || fail "the token's header typ is not at+jwt"
+  [ "$(claim '.groups | sort | join(" ")')" = "${file_groups//$'\n'/ }" ] ||
+    fail "the token's groups are '$(claim '.groups | sort | join(" ")')', not the file's '${file_groups//$'\n'/ }'"
+  [ "$(claim '[.aud] | flatten | sort | join(" ")')" = "$scope_audience_line" ] ||
+    fail "the token's aud with scope=$scope is '$(claim '.aud | tojson')', not exactly $scope_audience_line"
+  [ "$(claim '.exp - .iat')" = "$lifespan" ] || fail "the token lives $(claim '.exp - .iat') s, not the realm's $lifespan s"
+  [ "$(claim '.scope | split(" ") | sort | join(" ")')" = "$(expected_scope "$scope")" ] ||
+    fail "the token's scope is '$(claim .scope)', not the scopes of the client's defaults and $scope that go into a token: $(expected_scope "$scope")"
+  [ "$(claim .azp)" = "$client" ] || fail "the token's azp is not $client"
+  [ "$(claim .agent_name)" = "$agent_name" ] || fail "the token's agent_name is not $agent_name"
+  [ "$(claim .agent_owner)" = "$stand_in_id" ] || fail "the token's agent_owner is not the stand-in's id"
+  [ "$(claim .preferred_username)" = "service-account-$client" ] || fail "the token's preferred_username is not its username"
+  [ "$(claim 'has("realm_access") or has("resource_access")')" = false ] || fail "the token carries a realm or client role"
+  echo "R1, R3: with scope=$scope aud exactly $scope_audience_line, groups '${file_groups//$'\n'/ }', no refresh token, $lifespan s, at+jwt, azp, agent_name, agent_owner, preferred_username"
+done
 role_mappings="$(admin GET "$realm/users/$account_id/role-mappings")"
 [ "$(jq --arg default "default-roles-$realm" '(.clientMappings // {} | length) == 0 and
   ([.realmMappings[]?.name] - [$default] | length) == 0' <<<"$role_mappings")" = true ] ||
@@ -213,44 +225,33 @@ password_grant_status="$(curl --silent --output "$scratch/answer" --write-out '%
   --data-urlencode "username=$stand_in" --data-urlencode "password@$password_file" "$token_endpoint")"
 [ "$password_grant_status" = 400 ] && [ "$(jq --raw-output .error "$scratch/answer")" = unauthorized_client ] ||
   fail "a password grant through $client answered $password_grant_status, not 400 unauthorized_client"
-echo "R1, R3: groups '${file_groups//$'\n'/ }', aud exactly ${mcp_hopin_audiences//$'\n'/ }, no refresh token, $lifespan s, at+jwt, azp, agent_name, agent_owner, preferred_username, no role beyond the default"
+echo "R1: no role beyond the default, no refresh-token attribute, no standard, implicit or direct-access flow, no password grant"
 
 agent_token
 [ "$token_status" = 200 ] || fail "the client-credentials grant without scope answered $token_status"
 no_scope_claims="$(jwt_part 2 "$(access_token)")"
 [ "$(jq --compact-output '(.aud // []) | if type == "string" then [.] else . end' <<<"$no_scope_claims")" = '[]' ] ||
-  fail "a token without scope=mcp-hopin carries the audience $(jq --compact-output '.aud' <<<"$no_scope_claims")"
+  fail "a token without scope carries the audience $(jq --compact-output '.aud' <<<"$no_scope_claims")"
 [ "$(jq --raw-output '.scope | split(" ") | sort | join(" ")' <<<"$no_scope_claims")" = "$(expected_scope)" ] ||
-  fail "a token without scope=mcp-hopin carries the scope '$(jq --raw-output .scope <<<"$no_scope_claims")', not '$(expected_scope)'"
-echo "R3: without scope=mcp-hopin the token has no audience and exactly the default scopes that go into a token"
+  fail "a token without scope carries the scope '$(jq --raw-output .scope <<<"$no_scope_claims")', not '$(expected_scope)'"
+echo "R3: without a scope the token has no audience and exactly the default scopes that go into a token"
 
-# A client whose allowlist holds songmaker's group is the one that reaches songmaker: its token for scope=mcp-songmaker
-# carries exactly songmaker's audience beside the file's groups, and no token asked without the scope carries it.
-songmaker_group=/apps/songmaker/mcp
-if grep --quiet --word-regexp --fixed-strings -- "$songmaker_group" <<<"$AGENT_GROUPS"; then
-  mcp_songmaker_audience="$(yq --exit-status '.clientScopes[] | select(.name == "mcp-songmaker") | .protocolMappers[]
-    | select(.name == "mcp-songmaker-audience") | .config."included.custom.audience"' "$REALM_FILE")"
-  [ "$(CLIENT="$client" yq '.clients[] | select(.clientId == strenv(CLIENT)) | .optionalClientScopes | contains(["mcp-songmaker"])' \
-    "$REALM_FILE")" = true ] || fail "$REALM_FILE does not give $client the optional scope mcp-songmaker"
-  agent_token --data scope=mcp-songmaker
-  [ "$token_status" = 200 ] || fail "the client-credentials grant with scope=mcp-songmaker answered $token_status"
-  [ "$(jq 'has("refresh_token")' <<<"$token_body")" = false ] || fail "the songmaker token response carries a refresh token"
-  songmaker_claims="$(jwt_part 2 "$(access_token)")"
-  songmaker_claim() { jq --raw-output "$1" <<<"$songmaker_claims"; }
-  [ "$(songmaker_claim '[.aud] | flatten | sort | join(" ")')" = "$mcp_songmaker_audience" ] ||
-    fail "the songmaker token's aud is '$(songmaker_claim '.aud | tojson')', not exactly $mcp_songmaker_audience"
-  [ "$(songmaker_claim '.groups | sort | join(" ")')" = "${file_groups//$'\n'/ }" ] ||
-    fail "the songmaker token's groups are '$(songmaker_claim '.groups | sort | join(" ")')', not the file's '${file_groups//$'\n'/ }'"
-  [ "$(jq --arg group "$songmaker_group" '.groups | index($group) != null' <<<"$songmaker_claims")" = true ] ||
-    fail "the songmaker token's groups lack $songmaker_group"
-  [ "$(songmaker_claim '.scope | split(" ") | sort | join(" ")')" = "$(expected_scope mcp-songmaker)" ] ||
-    fail "the songmaker token's scope is '$(songmaker_claim .scope)', not the scopes of the client's defaults and mcp-songmaker that go into a token: $(expected_scope mcp-songmaker)"
-  [ "$(songmaker_claim .agent_name)" = "$agent_name" ] || fail "the songmaker token's agent_name is not $agent_name"
-  [ "$(songmaker_claim .agent_owner)" = "$stand_in_id" ] || fail "the songmaker token's agent_owner is not the stand-in's id"
-  [ "$(jq --arg audience "$mcp_songmaker_audience" '[.aud] | flatten | index($audience) == null' <<<"$no_scope_claims")" = true ] ||
-    fail "a token without scope=mcp-songmaker carries songmaker's audience"
-  echo "R1, R3: with scope=mcp-songmaker aud exactly $mcp_songmaker_audience, the file's groups with $songmaker_group, agent_name, agent_owner; without the scope no such audience"
-fi
+# A scope the client does not list is refused, or ignored so that none of its audiences reaches the token.
+for scope in "${unlisted_scopes[@]}"; do
+  agent_token --data scope="$scope"
+  case "$token_status" in
+    4??) outcome="is refused with $token_status" ;;
+    200)
+      unlisted_claims="$(jwt_part 2 "$(access_token)")"
+      for audience in $(file_scope_audiences "$scope"); do
+        [ "$(jq --arg audience "$audience" '[.aud] | flatten | index($audience) == null' <<<"$unlisted_claims")" = true ] ||
+          fail "a token asking for the unlisted scope $scope carries its audience $audience"
+      done
+      outcome="carries none of its audiences" ;;
+    *) fail "a grant asking for the unlisted scope $scope answered $token_status" ;;
+  esac
+  echo "R3: a grant asking for the unlisted scope $scope $outcome"
+done
 
 # R2: the agent's own token is refused at both APIs; a person meets the profile's read-only rule.
 # The account path serves its web console unless a request asks for JSON.
@@ -300,13 +301,13 @@ set_client_enabled() { set_enabled "$realm/clients/$client_uuid" "$1"; }
 set_account_enabled() { set_enabled "$realm/users/$account_id" "$1"; }
 grant_error() { jq --raw-output '.error // ""' <<<"$token_body"; }
 set_client_enabled false
-agent_token --data scope=mcp-hopin
+agent_token
 [ "$token_status" = 401 ] && [ "$(grant_error)" = invalid_client ] ||
   fail "a disabled client got $token_status '$(grant_error)', not 401 invalid_client"
 echo "R4: a disabled client gets 401 invalid_client"
 set_client_enabled true
 set_account_enabled false
-agent_token --data scope=mcp-hopin
+agent_token
 [ "$token_status" = 401 ] || fail "a disabled service account got $token_status, not 401"
 echo "R5: a disabled service account gets 401"
 
@@ -345,6 +346,6 @@ state_after="$(live_state)"
 echo "with both left disabled a config-cli re-run keeps them disabled and keeps every service account's groups, an extra group of the agent's, agent_owner and both groups' members"
 set_client_enabled true
 set_account_enabled true
-agent_token --data scope=mcp-hopin
+agent_token
 [ "$token_status" = 200 ] || fail "after re-enabling, the grant answered $token_status, not 200"
 echo "re-enabled, the grant answers 200"

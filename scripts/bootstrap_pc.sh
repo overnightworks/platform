@@ -47,6 +47,13 @@ if [ ! -f "${MISE_BINARY}" ] || ! has_pinned_checksum "${MISE_BINARY}"; then
   install_pinned_mise
 fi
 
+# A GitHub Actions job names its path file in GITHUB_PATH; the job's later steps then find the pinned mise.
+if [ -n "${GITHUB_PATH:-}" ]; then
+  dirname "${MISE_BINARY}" >>"${GITHUB_PATH}"
+fi
+
+# The tasks of mise.toml call mise by name, and a login that began before this install has no ~/.local/bin on its PATH.
+export PATH="$(dirname "${MISE_BINARY}"):${PATH}"
 cd "${repository_root}"
 # mise reads ufw's output as English ("Status: active", "Default:"), and sudo keeps LC_ALL, so a German ufw reads as inactive.
 export LC_ALL=C

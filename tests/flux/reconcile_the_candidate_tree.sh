@@ -124,6 +124,12 @@ cat >> "$overlay/kustomization.yaml" <<'YAML'
                       - op: add
                         path: /spec/template/spec/nodeSelector
                         value: {nvidia.com/gpu.present: "true"}
+      # The overlay's build drops the root, which a machine that applied the committed sync first already lists in its
+      # inventory; the annotation keeps the pruning of that stale entry from deleting the root and, with it, every layer.
+      - op: add
+        path: /metadata/annotations
+        value:
+          kustomize.toolkit.fluxcd.io/prune: disabled
 YAML
 # The layers outside the part never exist, so nothing waits for them; a layer that depends on one of them is in the part's
 # closure by construction.

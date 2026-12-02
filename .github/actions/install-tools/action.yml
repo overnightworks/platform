@@ -1,0 +1,27 @@
+name: Install the pinned tools
+description: >-
+  Installs the tools mise.lock pins with scripts/bootstrap_pc.sh and puts them on the job's PATH. GitHub now and then answers a
+  release asset with other bytes, mise's checksum check refuses them, and another attempt fetches the asset again; an attempt
+  that fails is named in a warning, and the third failure fails the step.
+inputs:
+  parts:
+    description: The bootstrap parts to run, comma-separated.
+    default: tools
+runs:
+  using: composite
+  steps:
+    - name: Run the bootstrap parts, up to three attempts, and put the tools on the PATH
+      shell: sh
+      env:
+        PARTS: ${{ inputs.parts }}
+      # The loop stays inline: a container job cannot reach the host directory a composite action's own script lives in.
+      # scripts/bootstrap_pc.sh puts mise's directory on the job's PATH.
+      run: |
+        set -eu
+        for attempt in 1 2 3; do
+          if scripts/bootstrap_pc.sh --only "$PARTS"; then
+            exit 0
+          fi
+          echo "::warning::Attempt $attempt of 3 to install the pinned tools ($PARTS) failed"
+        done
+        exit 1
