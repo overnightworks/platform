@@ -3,5 +3,5 @@ agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
 role = "builder"
 base = "60cd7024e1e42845a08a3e9b2732ebe32f8de9dc"
 branch = "claude/issue-1168-live-report-finds-mise-at-boot"
-scope = ["scripts/live_check_report.sh", "tests/keycloak/live_report_pushes_each_result_and_opens_one_item_per_red.sh"]
+scope = ["mise.toml", "scripts/live_check_report.sh", "tests/keycloak/live_report_pushes_each_result_and_opens_one_item_per_red.sh"]
 opened_commit = "4caab52f8b2d4250a792f14ffdb368de9ad2d11a"
