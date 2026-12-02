@@ -1,0 +1,7 @@
+claim_id = "d8f27bd330f9493bada6bd847500c0da"
+agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
+role = "builder"
+base = "4782570cd97ab831f32c786a0afb724b24b3e76b"
+branch = "claude/issue-1059-cloudflare-token-not-read-only"
+scope = ["docs/runbooks/plan-the-cloudflare-zone.md", "mise.toml", "src/opentofu/cloudflare/main.tf"]
+opened_commit = "6e84312a2b18cdde1b2a6cbd31d6be7fdaaaf734"
