@@ -1,0 +1,7 @@
+claim_id = "80894cb7004a4c9ba14242fead64e670"
+agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
+role = "builder"
+base = "4782570cd97ab831f32c786a0afb724b24b3e76b"
+branch = "claude/issue-1164-hal-leftover-entries-leave"
+scope = ["mise.toml"]
+opened_commit = "61bd351668e265dc71605bddf68048239c08edac"
