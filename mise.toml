@@ -181,32 +181,6 @@ state = "running"
 enabled = true
 on_change = "restart"
 
-# hal's leftovers on the PC: its account with the home that holds only skeleton files, its cron.deny line, its copies of
-# unit files, and what the hand install of cloudflared left beyond the package. `userdel` removes the private group
-# `agent` with the user, since USERGROUPS_ENAB is yes and no other user has it, so no group entry follows: mise's
-# `groupdel` would run after the group is gone and stop the bootstrap. The two packages, msmtp and cloudflared, leave by
-# the operator's `apt-get purge` in the same paste, since mise removes no apt package; the purge leaves
-# /usr/local/etc/cloudflared empty, so it needs no `recursive`.
-[bootstrap.users.agent]
-state = "absent"
-remove_home = true
-
-[bootstrap.files."/etc/cron.deny"]
-state = "absent"
-
-[bootstrap.files."/etc/apt/sources.list.d/cloudflared.list"]
-state = "absent"
-
-[bootstrap.files."/usr/share/keyrings/cloudflare-main.gpg"]
-state = "absent"
-
-[bootstrap.directories."/var/backups/home-setup"]
-state = "absent"
-recursive = true
-
-[bootstrap.directories."/usr/local/etc/cloudflared"]
-state = "absent"
-
 # The disk's bounds run in the operator's own user manager, with no sudo: Docuum keeps Docker's images within 100 GB, a
 # weekly clean empties uv's cache, a daily tmpfiles clean deletes Codex sessions after 30 days and a daily gtrash
 # prune deletes Trash entries whose .trashinfo date is older than 30 days. mise writes each unit
