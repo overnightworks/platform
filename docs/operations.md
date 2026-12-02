@@ -320,7 +320,8 @@ the mail's text lists the rows still red under `firing:` and those that turned g
 does for every other alert. (OPS-23)
 
 The PC's user manager runs the nightly report: the timer `dev.mise.live-check-nightly` starts the service
-`dev.mise.live-check`, which runs `mise run live:report nightly` in `~/git/platform`, every day at 01:30 UTC (02:30 CET,
+`dev.mise.live-check`, which runs `mise run live:report nightly` in `~/git/platform` with its own `PATH` (mise's directory first, then
+`/etc/environment`'s, as a run at boot starts before the user manager has one), every day at 01:30 UTC (02:30 CET,
 03:30 CEST, before `litellm-expire` at 04:00 UTC); `persistent` runs a night the PC missed at its next boot or resume. A
 PC that is off or asleep reports nothing, since Gatus, Prometheus and Alertmanager run on it. Before it takes the report
 lock, `nightly` waits up to 20 minutes, polling every 30 seconds, for the Deployment `keycloak/keycloak` to be Available

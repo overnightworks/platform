@@ -133,6 +133,10 @@ push_result() {
 # that may remain makes the cause platform's, except the person's session at the app itself, which a failed start or
 # sign-out leaves by its own nature. A step at the app's second host sits on the app's side like the same step at the first,
 # once its label is taken off.
+# no_result_text <app>: what the report says for a check that ended without a result line.
+no_result_text() {
+  echo "$1 ended with exit $check_status and no result line${last_output_line:+, last output: $last_output_line}"
+}
 item_body() {
   local app="$1" step="before the sign-in started" cause="the cause sits at platform; the app's head forwards it with one hop" others side_step second_label
   others="${may_remain#may remain: }"
@@ -147,7 +151,7 @@ item_body() {
     esac
   fi
   echo "Date: $(date -u +%F)"
-  echo "Result: ${result_line:-live:check: $app ended with exit $check_status and no result line${last_output_line:+, last output: $last_output_line}}${may_remain:+; $may_remain}"
+  echo "Result: ${result_line:-live:check: $(no_result_text "$app")}${may_remain:+; $may_remain}"
   echo "Step: $step"
   echo "Cause: $cause"
   echo "Reproduce: mise run live:check $app"
@@ -184,7 +188,7 @@ run_check() {
   result_line="$(grep -E "^live:check: $1 (green|red|skipped|refused)( |\$)" <<<"$output" | tail -n 1 || true)"
   last_output_line="$(tail -n 1 <<<"$output")"
   may_remain="$(grep -E '^live:check: may remain: ' <<<"$output" | tail -n 1 | sed 's/^live:check: //' || true)"
-  echo "live:report: ${result_line:-$1 ended with exit $check_status and no result line${last_output_line:+, last output: $last_output_line}}"
+  echo "live:report: ${result_line:-$(no_result_text "$1")}"
 }
 # report_red <app>: the push of false, whose error holds the codes and the names that may remain, then the item.
 report_red() {
