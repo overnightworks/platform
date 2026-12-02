@@ -256,7 +256,7 @@ the remedy: wait for the apply, or remove the membership the file does not decla
 failed sign-ins, enables it with no required action in one write (config-cli's first create adds the realm's default action,
 which this write clears), sets a random hex password through kcadm on stdin and signs in without a browser through the
 app's start route, Keycloak's form (the password on curl's stdin, a URL that carries a code in a curl option file), the
-callback and the account route, which must answer 200; an app whose client declares a `backchannel.logout.url` is then
+callback and the account route, which must answer 200; in the sign-in tier, an app whose client declares a `backchannel.logout.url` is then
 sent one POST to `https://<its base host>/auth/backchannel-logout` from outside the cluster, with no cookie, which must
 answer the status of Traefik's refusal (`backchannel-refusal=`; a 2xx is red); an app whose client redirects to a second host (the origins of its
 `redirectUris`, at most two, each checked against the rows of `scripts/live_check_apps.sh` before the first write) is then
@@ -268,7 +268,7 @@ argument, environment or output holds it, and no output holds a cookie, a code o
 
 On every exit it can trap (success, error, TERM, INT) one EXIT trap signs out at every app whose cookie jar exists (the
 app's own sign-out route with its `Origin`, read back by its account route answering 401; skat too, through its own
-`POST /logout`), signs in at the base host a second time of an app that declares a `backchannel.logout.url`, in a jar of its
+`POST /logout`), signs in at the base host a second time of an app that declares a `backchannel.logout.url` (sign-in tier only; the journeys tier runs neither this nor the refusal probe), in a jar of its
 own (`again-start`, `again-login-page`, `again-sign-in-form`, `again-callback`, `again-account`), ends the person's Keycloak
 sessions and reads the app's account route back as 401 (`realm-logout=ended`, `account-after-realm-logout=401`; the step
 `realm-logout` or `account-after-realm-logout` when it fails), which only Keycloak's back-channel call into the app can
@@ -286,7 +286,8 @@ when green, 1 when red and 3 when skipped, which is the app's Deployment not bei
 the load gate's timeout or the app's exit 3 (OPS-25), after the cleanup and with no other write. A run whose lock another run holds reads and writes nothing, prints the result `refused` and exits 4; a red
 result line ends with `step=<step>` while the sign-in was under way (`start`, `login-page`, `sign-in-form`, `callback`,
 `account`, or `sign-out` once it passed; at a second host, with its label before it, `start`, `sso`, `callback`, `account` or
-`sign-out`), and the names that may remain survive a failed first cleanup. (OPS-20)
+`sign-out`; for the back-channel proof `backchannel-refusal`, `again-<step>` of the second sign-in, `realm-logout` and
+`account-after-realm-logout`; a step of the cleanup never replaces one already named), and the names that may remain survive a failed first cleanup. (OPS-20)
 
 A realm apply during a run disables the person, so that run is red and a rerun is green. A rollout of the app during a
 run may end its session, so that run is red too, while presentator's session lives in its

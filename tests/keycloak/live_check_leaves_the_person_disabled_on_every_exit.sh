@@ -109,6 +109,18 @@ kept_secret public-back-channel-answers
 left_clean public-back-channel-answers
 echo "hopin: a public back-channel route that answers 2xx is red naming backchannel-refusal, and the person is disabled"
 
+realm_without_back_channel="$work_directory/realm-without-back-channel.yaml"
+yq 'del(.clients[] | select(.clientId == "hopin") | .attributes["backchannel.logout.url"])' "$realm_file" >"$realm_without_back_channel"
+prepare_case no-back-channel-declared
+run_command no-back-channel-declared REALM_FILE="$realm_without_back_channel"
+expect_result no-back-channel-declared 0 green
+kept_secret no-back-channel-declared
+left_clean no-back-channel-declared
+no_event 'curl: public back-channel' || refuse "no-back-channel-declared: the edge refusal was probed"
+! grep -qE 'backchannel-refusal|again-|realm-logout' "$output_file" || refuse "no-back-channel-declared: the result line holds a back-channel code"
+[ "$(grep -c 'curl: sign-in form' "$state/log")" = 1 ] || refuse "no-back-channel-declared: the form was posted more than once"
+echo "hopin: an app whose client declares no back-channel logout runs neither the edge refusal nor the realm-logout pass"
+
 # ---------------------------------------------------------------------------- each exit that is not a success (hopin)
 prepare_case term-during-sign-in
 run_command term-during-sign-in FAKE_TERM_AT=login-page
@@ -178,6 +190,7 @@ prepare_case hopin-sign-out-fails
 run_command hopin-sign-out-fails FAKE_LOGOUT_STATUS=502
 [ "$status" = 1 ] || refuse "hopin-sign-out-fails: exit $status, not 1"
 grep -q "may remain: .*the person's hopin session" "$output_file" || refuse "hopin-sign-out-fails: the output names no hopin session"
+grep -qE '^live:check: hopin red .* step=sign-out$' "$output_file" || refuse "hopin-sign-out-fails: the result line does not end with step=sign-out"
 kept_secret hopin-sign-out-fails
 left_clean hopin-sign-out-fails
 echo "a hopin sign-out that answers 502 is named, and the credential is still deleted and the person disabled"

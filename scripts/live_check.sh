@@ -2,7 +2,9 @@
 # shellcheck disable=SC2154 # person_id and unreadable are set by keycloak_kcadm.sh.
 # The command behind `mise run live:check <app> [--tier journeys --checkout <dir>]`: signs the one test person of
 # realm.yaml in to the app, at every host of its client's redirect URIs, through the app's own page on the live stack, the
-# way a browser does, and leaves the person disabled; the journeys tier (live_check_journeys.sh) also runs the app's live journeys in the middle. Exit 0 is green,
+# way a browser does, and leaves the person disabled; for an app whose client declares a backchannel.logout.url the sign-in
+# tier also proves the edge refuses the back-channel route and, in the cleanup, that a realm logout ends a second
+# sign-in's session at the app; the journeys tier (live_check_journeys.sh) also runs the app's live journeys in the middle. Exit 0 is green,
 # 1 red (a failed sign-in, an unreadable stack, a refusal, or a step of the cleanup that may have left something), 3
 # skipped (the app's Deployment is not Available, or for the journeys tier the load gate's timeout or the app's exit 3),
 # 4 refused (another run holds the lock; nothing was read or written). Output is the app, the result and HTTP codes or
@@ -10,7 +12,7 @@
 #
 # The password is made per run, lives in this process's memory and reaches Keycloak and the sign-in form on stdin only.
 # On every exit the command can trap (success, error, TERM, INT) one EXIT trap signs out at every app whose cookie jar
-# exists, ends the person's Keycloak sessions, reads a second host's session back, deletes its password credentials,
+# exists, proves the realm logout reaches the app (sign-in tier), ends the person's Keycloak sessions, reads a second host's session back, deletes its password credentials,
 # disables it and reads each back; a step that fails does not stop the next, and the run names what may remain. A run
 # that was killed untrapped leaves the person enabled: the next run, for any app, finds that first and runs the same cleanup.
 { set +x; } 2>/dev/null
@@ -32,8 +34,9 @@ call_seconds=20
 
 cleaning=false
 healing=false
-# True once the run signed in at an app that declares a back-channel logout: the cleanup then proves, after the app's own
-# sign-out, that a realm logout ends a second sign-in's session there.
+# True once the sign-in tier signed in at an app that declares a back-channel logout and the public edge refused its route:
+# the cleanup then proves, after the app's own sign-out, that a realm logout ends a second sign-in's session there. The
+# journeys tier never sets it.
 back_channel_is_proven_after_the_sign_out=false
 holds_lock=false
 person_touched=false
@@ -41,7 +44,9 @@ skipped=false
 refused=false
 # The step of the sign-in under way, named on a red result line when it did not finish: start, login-page,
 # sign-in-form, callback, account or sign-out; at a second host, one of start, sso, callback, account or sign-out with
-# the host's label before it. A red without one failed at Keycloak or the stack.
+# the host's label before it; of the sign-in tier's back-channel proof, backchannel-refusal, again-<step> of the second
+# sign-in, realm-logout or account-after-realm-logout. A step of the cleanup never replaces one already named. A red
+# without one failed at Keycloak or the stack.
 sign_in_step=""
 leftovers=()
 # The sign-in files of kcadm that could not be removed when kcadm signed in again; every pass of the cleanup retries them.
@@ -335,8 +340,15 @@ sign_out_of_app() {
 # sessions ended as the cleanup ends them, and the account route answering 401, which only Keycloak's back-channel call into
 # the app can have caused. The jar's name is removed with the others in delete_cookie_jar.
 prove_realm_logout_reaches_app() {
-  local code_prefix="$1" cookie_jar="$cookie_jar.realm-logout" account_status
+  local code_prefix="$1" earlier_step="$sign_in_step" outcome=0
   [ -z "$code_prefix" ] && [ "$back_channel_is_proven_after_the_sign_out" = true ] || return 0
+  sign_in_again_and_end_the_sessions "$code_prefix" || outcome=1
+  [ -z "$earlier_step" ] || sign_in_step="$earlier_step"
+  return "$outcome"
+}
+# sign_in_again_and_end_the_sessions <code prefix>: the pass itself; its steps name a failure only when no earlier step does.
+sign_in_again_and_end_the_sessions() {
+  local code_prefix="$1" cookie_jar="$cookie_jar.realm-logout" account_status
   sign_in_through_form "again-" || return 1
   end_keycloak_sessions || {
     name_failed_step "$code_prefix" realm-logout
