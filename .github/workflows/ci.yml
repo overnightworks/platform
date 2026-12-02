@@ -1254,6 +1254,9 @@ jobs:
       - name: Run the dotfiles step and bootstrap:hook again and assert that they change nothing
         run: tests/bootstrap/hook_second_run_changes_nothing.sh
 
+      - name: Check that NVIDIA's source installs the toolkit whose runtime daemon.json names, and a second run changes nothing
+        run: tests/nvidia-toolkit/source_installs_the_toolkit_whose_runtime_daemon_json_names.sh
+
       - name: Check that the packages part installs Docker's engine, both CLI plugins and the docker group, and a second run changes nothing
         run: tests/docker/packages_part_installs_the_engine_both_plugins_and_the_docker_group.sh
 
