@@ -1,0 +1,7 @@
+claim_id = "02fe7838ebab42f981d7a0ae3da17bb6"
+agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
+role = "builder"
+base = "e91f7769a667559b699d458321ac885032b0b430"
+branch = "claude/issue-1172-live-check-expects-the-edge-refusal"
+scope = ["scripts/live_check.sh", "tests/keycloak/live_check_fakes.sh", "tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh"]
+opened_commit = "b4f9f5903f6acf9473182fa5845eecc6168118f3"
