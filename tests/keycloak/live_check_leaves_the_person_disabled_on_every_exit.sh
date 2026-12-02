@@ -10,7 +10,7 @@
 # person, live groups that differ from the file, a missing or unknown app, a held lock and a Deployment that is not
 # Available are refused or skipped with no write; that a client whose hosts and rows in scripts/live_check_apps.sh disagree is
 # refused before any call; that an app with a second host signs in at both; that the public back-channel route must be
-# refused and a realm logout must end a second sign-in's session, each red naming its step otherwise;
+# refused by Cloudflare's block and a realm logout must end a second sign-in's session, each red naming its step otherwise;
 # and that what an untrapped earlier run left, a jar of any app included, is cleaned up first.
 # Usage: mise exec -- tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh
 set -euo pipefail
@@ -56,7 +56,7 @@ checked_app=hopin
 # after Keycloak's logout.
 prepare_case one-host-line
 run_command one-host-line
-grep -qxF 'live:check: hopin green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 backchannel-refusal=418 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=200 realm-logout=ended account-after-realm-logout=401)' "$output_file" ||
+grep -qxF 'live:check: hopin green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 backchannel-refusal=403 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=200 realm-logout=ended account-after-realm-logout=401)' "$output_file" ||
   refuse "one-host-line: the result line changed"
 no_event 'second-host' || refuse "one-host-line: a second host was reached"
 echo "hopin: an app with one host prints its result line with the back-channel codes and reaches no second host"
@@ -64,7 +64,7 @@ echo "hopin: an app with one host prints its result line with the back-channel c
 checked_app=presentator
 prepare_case two-hosts-line
 run_command two-hosts-line
-grep -qxF 'live:check: presentator green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 presentator-talk-start=303 presentator-talk-sso=302 presentator-talk-callback=303 presentator-talk-account=404 backchannel-refusal=418 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=200 realm-logout=ended account-after-realm-logout=401 presentator-talk-account-after=401)' "$output_file" ||
+grep -qxF 'live:check: presentator green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 presentator-talk-start=303 presentator-talk-sso=302 presentator-talk-callback=303 presentator-talk-account=404 backchannel-refusal=403 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=200 realm-logout=ended account-after-realm-logout=401 presentator-talk-account-after=401)' "$output_file" ||
   refuse "two-hosts-line: the result line holds not both hosts' codes"
 kept_secret two-hosts-line
 left_clean two-hosts-line
@@ -100,14 +100,23 @@ kept_secret realm-logout-not-delivered
 [ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "realm-logout-not-delivered: the person is enabled or holds a credential"
 echo "hopin: a realm logout that leaves the app's session standing is red naming account-after-realm-logout, and the person is disabled"
 
-prepare_case public-back-channel-answers
-run_command public-back-channel-answers FAKE_EDGE_STATUS=204
-expect_result public-back-channel-answers 1 red
-grep -qE '^live:check: hopin red .*backchannel-refusal=204 .*\) step=backchannel-refusal$' "$output_file" ||
-  refuse "public-back-channel-answers: the result line names not the refusal and its step"
-kept_secret public-back-channel-answers
-left_clean public-back-channel-answers
-echo "hopin: a public back-channel route that answers 2xx is red naming backchannel-refusal, and the person is disabled"
+# A public route that is not Cloudflare's block is red naming its step: a 2xx, a 403 the edge did not give (no ray header),
+# and Traefik's 418, which means the request passed the edge and the zone's deny rule is gone.
+public_back_channel_case() {
+  local case_name="$1" expected_code="$2"
+  shift 2
+  prepare_case "$case_name"
+  run_command "$case_name" "$@"
+  expect_result "$case_name" 1 red
+  grep -qE "^live:check: hopin red .*backchannel-refusal=$expected_code .*\\) step=backchannel-refusal\$" "$output_file" ||
+    refuse "$case_name: the result line names not the refusal and its step"
+  kept_secret "$case_name"
+  left_clean "$case_name"
+}
+public_back_channel_case public-back-channel-answers 204 FAKE_EDGE_STATUS=204
+public_back_channel_case public-back-channel-without-ray 403 FAKE_EDGE_RAY=none
+public_back_channel_case public-back-channel-reaches-traefik 418 FAKE_EDGE_STATUS=418
+echo "hopin: a public back-channel route that is not Cloudflare's 403 with its ray header (a 2xx, a 403 without the ray, Traefik's 418) is red naming backchannel-refusal, and the person is disabled"
 
 realm_without_back_channel="$work_directory/realm-without-back-channel.yaml"
 yq 'del(.clients[] | select(.clientId == "hopin") | .attributes["backchannel.logout.url"])' "$realm_file" >"$realm_without_back_channel"
