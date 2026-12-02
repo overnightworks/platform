@@ -32,14 +32,37 @@ GITHUB_META_URL = "https://api.github.com/meta"
 # The release of logline whose standard.json names the event pattern and the person and denied fields that logs:count refuses.
 LOGLINE_TAG = "v1.16.0"
 
-# Docker's engine and its two CLI plugins come from Ubuntu's archive, as on the PC, so the host has one trust root
-# and one update path. The packages create the docker group and start Docker, which bootstrap:docker-group and the
+# NVIDIA's container toolkit gives k3s's containerd and Docker's `nvidia` runtime their binary. Ubuntu's archive carries
+# no such package, so its apt source is the one beside the archive: mise pins the key by fingerprint and writes it inline
+# into the source, so apt trusts it for this repository only. The repository is flat, so `suites` is a path. The driver
+# stays Ubuntu's, chosen by the machine's card, not by this file.
+[bootstrap.apt.sources.nvidia-container-toolkit]
+uris = "https://nvidia.github.io/libnvidia-container/stable/deb/amd64"
+suites = "/"
+key = "https://nvidia.github.io/libnvidia-container/gpgkey"
+fingerprint = "C95B 321B 61E8 8C18 09C4 F759 DDCA E044 F796 ECB0"
+
+# NVIDIA's install guide has the operator write the same repository by hand, with a keyring of its own. apt refuses one
+# repository under two `Signed-By` values, so both files leave before mise's source is written: `pre-packages` runs
+# them ahead of `apt-get update`. A `--only packages` run without `files` on a machine that still has them fails at
+# that update, so the runbooks name `--only files,packages`.
+[bootstrap.files."/etc/apt/sources.list.d/nvidia-container-toolkit.list"]
+state = "absent"
+phase = "pre-packages"
+
+[bootstrap.files."/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg"]
+state = "absent"
+phase = "pre-packages"
+
+# Docker's engine and its two CLI plugins come from Ubuntu's archive, as on the PC, so Docker has Ubuntu's trust root
+# and update path. The packages create the docker group and start Docker, which bootstrap:docker-group and the
 # docker service below build on. Docker's own apt source is not used; its conflicting docker-ce would replace the
 # engine and stop every container.
 [bootstrap.packages]
 "apt:docker.io" = "latest"
 "apt:docker-buildx" = "latest"
 "apt:docker-compose-v2" = "latest"
+"apt:nvidia-container-toolkit" = "latest"
 
 # mise creates no missing parent of a file, and k3s's own directory exists only once k3s has run.
 [bootstrap.directories."/etc/rancher/k3s"]
@@ -800,7 +823,7 @@ run = '''
 set -euo pipefail
 fail() { echo "bootstrap:docker-group: $1" >&2; exit 1; }
 
-members="$(getent group docker)" || fail "the group docker does not exist; run scripts/bootstrap_pc.sh --only packages first"
+members="$(getent group docker)" || fail "the group docker does not exist; run scripts/bootstrap_pc.sh --only files,packages first"
 if ! tr ',' '\n' <<<"${members##*:}" | grep -qxF "$USER"; then
   sudo usermod --append --groups docker "$USER"
   echo "bootstrap:docker-group: $USER added to docker"
