@@ -1,5 +1,5 @@
 claim_id = "8c4398342dfb417e8ccd44dcfee3ad4d"
-agent = "Claude d5b7c7be-9506-4c60-846a-667bd879a931"
+agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
 role = "builder"
 base = "1cfc750d5d44fc513ef9494cc4c771d8bd00709e"
 branch = "claude/issue-1117-board-runs-without-a-public-route"
