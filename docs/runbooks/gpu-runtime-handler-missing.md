@@ -20,5 +20,10 @@ Rollback: none needed.
 
 ## Escalate
 
-The check still fails after the restart: the operator checks that the NVIDIA container toolkit is on the host. No
-shipped command checks it.
+The check still fails after the restart:
+
+1. An agent: `mise bootstrap packages status`. It names `nvidia-container-toolkit` as installed or missing. If it is
+   missing, the operator runs `scripts/bootstrap_pc.sh --only files,packages` (never `--only packages` alone: a
+   hand-written NVIDIA source that is still present breaks `apt-get update`), then the Fix's restart.
+2. The toolkit is installed, but `nvidia-smi` prints no card: the driver is missing or not loaded. The operator runs
+   `sudo ubuntu-drivers install` and reboots; the bootstrap does not install the driver.

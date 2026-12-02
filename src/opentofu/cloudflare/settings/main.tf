@@ -39,3 +39,11 @@ resource "cloudflare_zone_setting" "nel" {
     enabled = false
   }
 }
+
+# Browser Cache TTL at "Respect Existing Headers" (0): the origin's own Cache-Control reaches the browser, where
+# Cloudflare's default of four hours rewrites it on every cached extension.
+resource "cloudflare_zone_setting" "browser_cache_ttl" {
+  zone_id    = var.zone_id
+  setting_id = "browser_cache_ttl"
+  value      = 0
+}

@@ -2,8 +2,9 @@
 
 Symptom: the Cloudflare root's lookups and imports must be read on the live zone, or the token's rights measured, or the
 zone's first write, its adoption, is due.
-Impact: nothing for a plan, which writes nothing to Cloudflare. The apply is the zone's first write and runs in the
-order of [the adoption](../cloudflare-zone.md#the-first-write-the-adoption).
+Impact: nothing for a plan; the root declares the zone's records, rulesets and settings and a plan writes nothing to
+Cloudflare. The apply is the zone's first write and runs in the order of
+[the adoption](../cloudflare-zone.md#the-first-write-the-adoption).
 
 ## Check
 

@@ -31,7 +31,7 @@ settings and the zone's lookups, and `src/legal`, which validates the legal page
 
 ## 2. Building Block View
 
-The host parts (`host/`) hold k3s's config, Docker's engine from Ubuntu's archive with its `daemon.json`, the pod-log bounds, journald's retention, the inotify limits, a copy of containerd's container profile that an exit check ends, the tmpfiles rule that ages out Codex's session files
+The host parts (`host/`) hold k3s's config, Docker's engine from Ubuntu's archive with its `daemon.json`, NVIDIA's container toolkit from NVIDIA's apt source, the pod-log bounds, journald's retention, the inotify limits, a copy of containerd's container profile that an exit check ends, the tmpfiles rule that ages out Codex's session files
 and the global git hook that runs quality. Flux's three controllers (source, kustomize, notification; no Helm controller) apply one Kustomization per
 layer, listed in `clusters/pc/`. Each layer is a directory of manifests under `infrastructure/` or `apps/`. A base is
 a directory a layer includes and that is no layer: `infrastructure/postgres`, `infrastructure/redis`,
@@ -131,6 +131,8 @@ Facts of today's boundaries, each held by a manifest or a cell:
   (`infrastructure/admission/image-vendors.yaml`). Kyverno's `app-attestations` admits an app ref only with the
   attestation quality's release workflow signed for that repository's main branch. A Pod's create and image change
   meet both; workload objects meet the form rule.
+- The bootstrap declares one apt source beside Ubuntu's archive: NVIDIA's container toolkit, whose key `mise.toml` pins
+  by fingerprint and apt trusts for that repository only.
 - Secrets live in `platform-secrets`, decrypted by Flux with the age key in the Secret `sops-age`; this tree holds
   none, and the tunnel's token and credential are one Secret.
 - The ServiceAccount `bridge` of `speech-runtime-bridge` reads the two speech Deployments and scales only the CPU
