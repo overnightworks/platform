@@ -38,9 +38,11 @@ Reader: whoever changes `src/opentofu/cloudflare`.
   in one phase fail the plan. The import keeps none of the zone's own rules, so a plan that shows a rule removed or a
   ruleset changed is a stop until the rule is written into the root or removed on purpose. The imported ids are the
   output `ruleset_ids_to_import`.
-- **Settings.** HSTS (the `security_header` setting) with subdomains and preload, and Network Error Logging off. They
-  are the resources of the module `settings/`, both always imported, because `tofu test` cannot plan a resource an
-  import block names.
+- **Settings.** HSTS (the `security_header` setting) with subdomains and preload, Network Error Logging off, and
+  Browser Cache TTL at Respect Existing Headers, so an origin's own `Cache-Control` reaches the browser. They are the
+  resources of the module `settings/`, because `tofu test` cannot plan a resource an import block names; HSTS and
+  Network Error Logging are imported, Browser Cache TTL is created in a later plan, which writes the zone's existing
+  setting in place.
 
 Outside the root stay Always Use HTTPS, the SSL mode and the MX and TXT records; the root neither reads nor changes
 them.
