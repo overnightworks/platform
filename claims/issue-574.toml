@@ -3,6 +3,6 @@ agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
 role = "builder"
 base = "4782570cd97ab831f32c786a0afb724b24b3e76b"
 branch = "claude/issue-574-zone-respects-origin-cache-control"
-scope = ["docs/cloudflare-zone.md", "src/opentofu/cloudflare/settings.tf", "src/opentofu/cloudflare/settings/main.tf", "src/opentofu/cloudflare/tests"]
+scope = ["docs/cloudflare-zone.md", "docs/runbooks/plan-the-cloudflare-zone.md", "src/opentofu/cloudflare/settings.tf", "src/opentofu/cloudflare/settings/main.tf", "src/opentofu/cloudflare/tests"]
 opened_commit = "c0a68322028f885f62c00a46116ee2b395aee9ce"
 whole_reason = "One zone setting: its resource, its test and its document line move together."
