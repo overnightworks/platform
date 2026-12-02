@@ -1,8 +1,0 @@
-claim_id = "888327d210474b0dbae5f857a5eb63d3"
-agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
-role = "builder"
-base = "4782570cd97ab831f32c786a0afb724b24b3e76b"
-branch = "claude/issue-1163-live-check-proves-the-back-channel"
-scope = ["docs/operations.md", "mise.toml", "scripts/live_check.sh", "scripts/live_check_journeys.sh", "tests/keycloak/live_check_fakes.sh", "tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh"]
-opened_commit = "421509fb8e36e64db2f08514bfdf15c38ef8f532"
-whole_reason = "One added pass of the live check: its script, its budget, its fakes and its two descriptions move together."
