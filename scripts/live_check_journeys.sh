@@ -14,11 +14,12 @@ journey_environment=(HOME="${HOME:?}" PATH=/usr/bin:/bin LANG="${LANG:-C.UTF-8}"
 # drive_kill_seconds.
 drive_stop_seconds=30
 drive_kill_seconds=10
-# What one pass of the cleanup spends: its calls of call_seconds (16 at most: kcadm's file lost, one credential, the
-# read-back of a second host), the last listing of each of the two waits of the drive's stop, which starts when the wait's seconds have passed, and those
+# What one pass of the cleanup spends: its calls of call_seconds (24 at most: kcadm's file lost, one credential, the
+# read-back of a second host, and the realm-logout pass: its five calls of the sign-in, the logout and its read of the
+# sessions, and the account route), the last listing of each of the two waits of the drive's stop, which starts when the wait's seconds have passed, and those
 # seconds. Every tier runs it, so mise.toml's timeout -k for the sign-in tier and the nightly unit's stop delay follow
 # cleanup_seconds.
-cleanup_calls=16
+cleanup_calls=24
 drive_reads=2
 cleanup_seconds=$(((cleanup_calls + drive_reads) * call_seconds + drive_stop_seconds + drive_kill_seconds))
 # probe-run bounds a run by CAP + K (its own rule). K is the cleanup's seconds; CAP is what remains.
