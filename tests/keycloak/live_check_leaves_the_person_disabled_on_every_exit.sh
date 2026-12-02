@@ -9,7 +9,8 @@
 # that a failing sign-out or credential delete does not stop the steps after it and is named; that an undeclared
 # person, live groups that differ from the file, a missing or unknown app, a held lock and a Deployment that is not
 # Available are refused or skipped with no write; that a client whose hosts and rows in scripts/live_check_apps.sh disagree is
-# refused before any call; that an app with a second host signs in at both and one with one host prints its line as before;
+# refused before any call; that an app with a second host signs in at both; that the public back-channel route must be
+# refused and a realm logout must end a second sign-in's session, each red naming its step otherwise;
 # and that what an untrapped earlier run left, a jar of any app included, is cleaned up first.
 # Usage: mise exec -- tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh
 set -euo pipefail
@@ -55,28 +56,70 @@ checked_app=hopin
 # after Keycloak's logout.
 prepare_case one-host-line
 run_command one-host-line
-grep -qxF 'live:check: hopin green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 sign-out=200 account-after=401)' "$output_file" ||
+grep -qxF 'live:check: hopin green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 backchannel-refusal=418 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=200 realm-logout=ended account-after-realm-logout=401)' "$output_file" ||
   refuse "one-host-line: the result line changed"
 no_event 'second-host' || refuse "one-host-line: a second host was reached"
-echo "hopin: an app with one host prints its result line byte for byte as before and reaches no second host"
+echo "hopin: an app with one host prints its result line with the back-channel codes and reaches no second host"
 
 checked_app=presentator
 prepare_case two-hosts-line
 run_command two-hosts-line
-grep -qxF 'live:check: presentator green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 presentator-talk-start=303 presentator-talk-sso=302 presentator-talk-callback=303 presentator-talk-account=404 sign-out=200 account-after=401 presentator-talk-account-after=401)' "$output_file" ||
+grep -qxF 'live:check: presentator green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 presentator-talk-start=303 presentator-talk-sso=302 presentator-talk-callback=303 presentator-talk-account=404 backchannel-refusal=418 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=200 realm-logout=ended account-after-realm-logout=401 presentator-talk-account-after=401)' "$output_file" ||
   refuse "two-hosts-line: the result line holds not both hosts' codes"
 kept_secret two-hosts-line
 left_clean two-hosts-line
 in_order two-hosts-line 'curl: second-host start' 'curl: single sign-on' 'curl: second-host account keycloak=live' 'curl: logout' 'keycloak-logout' \
   'curl: second-host account keycloak=ended file=absent'
-[ "$(grep -c 'curl: sign-in form' "$state/log")" = 1 ] || refuse "two-hosts-line: the form was not posted exactly once"
+[ "$(grep -c 'curl: sign-in form' "$state/log")" = 2 ] || refuse "two-hosts-line: the form was not posted once for the sign-in and once for the realm-logout pass"
 prepare_case two-hosts-backchannel-fails
-run_command two-hosts-backchannel-fails FAKE_BACKCHANNEL=fails
+run_command two-hosts-backchannel-fails FAKE_BACKCHANNEL=fails-second-host
 [ "$status" = 1 ] || refuse "two-hosts-backchannel-fails: exit $status, not 1"
 grep -qE '^live:check: presentator red .*presentator-talk-account-after=404\) step=presentator-talk-sign-out$' "$output_file" ||
   refuse "two-hosts-backchannel-fails: the result line holds not the talk read-back and its step"
 checked_app=hopin
-echo "presentator: the sign-in tier signs in at both hosts with one password post and reads the second back after Keycloak's logout, and a back-channel that leaves the talk session standing is red"
+echo "presentator: the sign-in tier signs in at both hosts with one password post (the realm-logout pass posts a second) and reads the second back after Keycloak's logout, and a back-channel that leaves the talk session standing is red"
+
+# An app whose client declares a back-channel logout: the public host refuses the route, and a second sign-in's session ends
+# with Keycloak's realm logout, read back after the app's own sign-out.
+prepare_case realm-logout-proof
+run_command realm-logout-proof
+expect_result realm-logout-proof 0 green
+kept_secret realm-logout-proof
+left_clean realm-logout-proof
+in_order realm-logout-proof 'curl: public back-channel' 'curl: logout' 'keycloak-logout'
+sed -n '/^curl: logout$/,/^kubectl: keycloak-logout$/p' "$state/log" | grep -q 'curl: sign-in form' ||
+  refuse "realm-logout-proof: no second sign-in between the app's sign-out and Keycloak's logout"
+echo "hopin: the public back-channel route is refused, and after the app's own sign-out a second sign-in ends with the realm logout and reads signed out"
+
+prepare_case realm-logout-not-delivered
+run_command realm-logout-not-delivered FAKE_BACKCHANNEL=fails
+expect_result realm-logout-not-delivered 1 red
+grep -qE '^live:check: hopin red .*account-after-realm-logout=200\) step=account-after-realm-logout$' "$output_file" ||
+  refuse "realm-logout-not-delivered: the result line names not the account read-back and its step"
+kept_secret realm-logout-not-delivered
+[ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "realm-logout-not-delivered: the person is enabled or holds a credential"
+echo "hopin: a realm logout that leaves the app's session standing is red naming account-after-realm-logout, and the person is disabled"
+
+prepare_case public-back-channel-answers
+run_command public-back-channel-answers FAKE_EDGE_STATUS=204
+expect_result public-back-channel-answers 1 red
+grep -qE '^live:check: hopin red .*backchannel-refusal=204 .*\) step=backchannel-refusal$' "$output_file" ||
+  refuse "public-back-channel-answers: the result line names not the refusal and its step"
+kept_secret public-back-channel-answers
+left_clean public-back-channel-answers
+echo "hopin: a public back-channel route that answers 2xx is red naming backchannel-refusal, and the person is disabled"
+
+realm_without_back_channel="$work_directory/realm-without-back-channel.yaml"
+yq 'del(.clients[] | select(.clientId == "hopin") | .attributes["backchannel.logout.url"])' "$realm_file" >"$realm_without_back_channel"
+prepare_case no-back-channel-declared
+run_command no-back-channel-declared REALM_FILE="$realm_without_back_channel"
+expect_result no-back-channel-declared 0 green
+kept_secret no-back-channel-declared
+left_clean no-back-channel-declared
+no_event 'curl: public back-channel' || refuse "no-back-channel-declared: the edge refusal was probed"
+! grep -qE 'backchannel-refusal|again-|realm-logout' "$output_file" || refuse "no-back-channel-declared: the result line holds a back-channel code"
+[ "$(grep -c 'curl: sign-in form' "$state/log")" = 1 ] || refuse "no-back-channel-declared: the form was posted more than once"
+echo "hopin: an app whose client declares no back-channel logout runs neither the edge refusal nor the realm-logout pass"
 
 # ---------------------------------------------------------------------------- each exit that is not a success (hopin)
 prepare_case term-during-sign-in
@@ -147,6 +190,7 @@ prepare_case hopin-sign-out-fails
 run_command hopin-sign-out-fails FAKE_LOGOUT_STATUS=502
 [ "$status" = 1 ] || refuse "hopin-sign-out-fails: exit $status, not 1"
 grep -q "may remain: .*the person's hopin session" "$output_file" || refuse "hopin-sign-out-fails: the output names no hopin session"
+grep -qE '^live:check: hopin red .* step=sign-out$' "$output_file" || refuse "hopin-sign-out-fails: the result line does not end with step=sign-out"
 kept_secret hopin-sign-out-fails
 left_clean hopin-sign-out-fails
 echo "a hopin sign-out that answers 502 is named, and the credential is still deleted and the person disabled"
