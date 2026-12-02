@@ -307,6 +307,15 @@ grep -q "^Result: .*may remain: the person's hopin session" "$state/body-skat" &
 kept_clean may-remain
 echo "a may remain reaches the push, the item and its platform cause, though every step of the sign-in passed"
 
+prepare_case no-result-line
+script hopin "127||mise: command not found" "127||mise: command not found"
+run_report no-result-line sign-in hopin
+expect_status no-result-line 0
+grep -q 'hopin ended with exit 127 and no result line, last output: mise: command not found' "$output_file" || refuse "no-result-line: the report names not the last output line"
+grep -q '^Result: .*exit 127 and no result line, last output: mise: command not found' "$state/body-hopin" || refuse "no-result-line: the item names not the last output line"
+kept_clean no-result-line
+echo "a check that ends without a result line names its last output line in the report and the item"
+
 prepare_case an-open-item
 script hopin "$(red_attempt hopin)" "$(red_attempt hopin)"
 echo "live:check hopin red after a rerun" >>"$state/items-hopin"

@@ -258,7 +258,9 @@ unit = "trash-prune"
 # and 01:30 UTC is 02:30 CET and 03:30 CEST, outside the DST hour and before litellm-expire's 04:00 UTC. working_directory
 # names the checkout the runbook and the apply name, which mise's `{{ config_root }}` would replace by the checkout the apply
 # runs from. The start limit ends a stuck run well before the next night; the stop delay lets a run's cleanup, which
-# live:check bounds at 400 seconds after a TERM, finish.
+# live:check bounds at 400 seconds after a TERM, finish. The unit sets its own PATH, mise's directory first and then
+# /etc/environment's, because a run at boot starts before the desktop session gives the user manager a PATH with
+# ~/.local/bin; mise does not expand `~` in `environment`, so the path names systemd's home specifier %h.
 [bootstrap.linux.systemd.units.live-check]
 description = "Sign in to every app and report each result to Gatus"
 type = "oneshot"
@@ -266,6 +268,7 @@ exec_start = "~/.local/bin/mise run live:report nightly"
 working_directory = "~/git/platform"
 timeout_start_sec = "6h"
 timeout_stop_sec = "410"
+environment = { PATH = "%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin" }
 start = false
 wanted_by = []
 
