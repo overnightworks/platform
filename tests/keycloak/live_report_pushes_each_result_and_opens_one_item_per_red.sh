@@ -6,6 +6,7 @@
 # success=true once and opens no item; that a red then green pushes true once and opens none; that a red twice pushes
 # false with the codes and opens one item at the app, naming the step (a step at presentator's second host included,
 # which sits on the app's side) and whose side the cause is on, unless one is open; that a skipped twice pushes nothing; that the command's lock (exit 4) is waited for and never pushed red; that
+# a check that ends without a result line reports its exit code and last output line in the report and the item; that
 # the report's own lock serializes with a bound; that an offline platform pushes and opens nothing, also when it goes
 # offline between the steps; that a failed push or item does not hide the other and fails the run; that `nightly` waits for
 # the Deployment keycloak to be Available up to its bound, runs the sign-in for every app as `sign-in` does and does
@@ -306,6 +307,15 @@ grep -q "^Result: .*may remain: the person's hopin session" "$state/body-skat" &
   refuse "may-remain: the item holds not the names or names the app as the cause"
 kept_clean may-remain
 echo "a may remain reaches the push, the item and its platform cause, though every step of the sign-in passed"
+
+prepare_case no-result-line
+script hopin "127||mise: command not found" "127||mise: command not found"
+run_report no-result-line sign-in hopin
+expect_status no-result-line 0
+grep -q 'hopin ended with exit 127 and no result line, last output: mise: command not found' "$output_file" || refuse "no-result-line: the report names not the last output line"
+grep -q '^Result: .*exit 127 and no result line, last output: mise: command not found' "$state/body-hopin" || refuse "no-result-line: the item names not the last output line"
+kept_clean no-result-line
+echo "a check that ends without a result line names its last output line in the report and the item"
 
 prepare_case an-open-item
 script hopin "$(red_attempt hopin)" "$(red_attempt hopin)"

@@ -317,7 +317,9 @@ through a loopback forward to the Service `gatus` (the one `gatus:open` uses), t
 token of the Secret `gatus-push` on curl's stdin only; the item is opened with the operator's `gh` login on the PC and
 does not depend on the push. A failed push or item prints its name and, for gh, its exit code, never the body, and makes
 the report exit 1. Every kubectl and gh call except the forward is cut after 20 seconds. A TERM ends the report with 143
-and pushes no red, opens no item and leaves no forward for the apps not finished. (OPS-22)
+and pushes no red, opens no item and leaves no forward for the apps not finished. A check that ends without a result line is
+reported, in the report line and in the item's Result line, as `<app> ended with exit <n> and no result line, last output: <last line>`,
+with the check's own exit code and its last output line, which is left out when the check printed nothing. (OPS-22)
 
 Each app of the table has a Gatus row of the group `live-check`, named `<app> sign-in`, which takes a push with the token
 (a wrong token answers 401, an unknown row 404) and shows its first result after its first push. `LiveCheckRed` fires for a
@@ -328,7 +330,8 @@ the mail's text lists the rows still red under `firing:` and those that turned g
 does for every other alert. (OPS-23)
 
 The PC's user manager runs the nightly report: the timer `dev.mise.live-check-nightly` starts the service
-`dev.mise.live-check`, which runs `mise run live:report nightly` in `~/git/platform`, every day at 01:30 UTC (02:30 CET,
+`dev.mise.live-check`, which runs `mise run live:report nightly` in `~/git/platform` with its own `PATH` (mise's directory first, then
+`/etc/environment`'s, as a run at boot starts before the user manager has one), every day at 01:30 UTC (02:30 CET,
 03:30 CEST, before `litellm-expire` at 04:00 UTC); `persistent` runs a night the PC missed at its next boot or resume. A
 PC that is off or asleep reports nothing, since Gatus, Prometheus and Alertmanager run on it. Before it takes the report
 lock, `nightly` waits up to 20 minutes, polling every 30 seconds, for the Deployment `keycloak/keycloak` to be Available
