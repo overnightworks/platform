@@ -43,9 +43,11 @@ same_set "$(configured_keys .tracing.otlp "$ingress_values")" '["enabled"]' ||
   fail "$ingress_values configures the tracing exporter beyond enabled, so its spans may leave the pod (PD-13)"
 # The render is what runs: no flag or variable may point the exporter away from the pod's loopback.
 rendered_traefik() {
-  yq "select(.kind == \"Deployment\" and .metadata.name == \"traefik\") | .spec.template.spec.containers[0] | $1" \
+  yq "select(.kind == \"Deployment\" and .metadata.name == \"traefik\") | .spec.template.spec.containers[] | select(.name == \"traefik\") | $1" \
     infrastructure/traefik/rendered.yaml
 }
+[ "$(rendered_traefik .name)" = traefik ] ||
+  fail "the rendered ingress has no Deployment traefik with a container traefik, so its PD-13 limits would check nothing"
 [ -z "$(rendered_traefik '(.args // [])[] | select(test("^--tracing\\.otlp\\."))')" ] ||
   fail "the rendered ingress sets a tracing.otlp flag beyond --tracing.otlp=true, so its spans may leave the pod (PD-13)"
 [ -z "$(rendered_traefik '(.env // [])[].name | select(test("^OTEL_"))')" ] ||
@@ -241,7 +243,7 @@ wait_for_line traefik traefik "with the sent trace id" 'has("DownstreamStatus") 
 assert_line_fields "$allowed_ingress_fields" "$path_marker"
 assert_status_and_duration
 # The Kubernetes Ingress provider names a router <entrypoint>-<namespace>-<ingress>-<host>@kubernetes.
-router_in_namespace='(.RouterName | endswith("@kubernetes") and contains("-" + $namespace + "-"))'
+router_in_namespace='(.RouterName // "" | endswith("@kubernetes") and contains("-" + $namespace + "-"))'
 # line_shape: the key names and the route of the line in line, never a value of personal data.
 line_shape() { jq --raw-output '"keys: \(keys | join(" ")), RouterName: \(.RouterName // "none")"' <<<"$line"; }
 jq --exit-status --arg address "$client_address" --arg field "$address_field" '.[$field] == $address' <<<"$line" >/dev/null ||
