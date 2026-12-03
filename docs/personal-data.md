@@ -58,10 +58,10 @@ calling pod's address), `RequestMethod`, `RouterName`, `ServiceName`, both statu
 `trace_id` and `span_id`, with no header, path or query. Pod logs and Loki above bound it. (PD-14)
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
-LiteLLM writes one JSON line on its standard output only for a request it refuses or a provider fails, at
+LiteLLM writes JSON error lines on its standard output only for a request it refuses or a provider fails, at
 `LITELLM_LOG=ERROR` with message logging off, and none for a call that succeeds; when the request carries a W3C
-`traceparent`, that line holds the `traceparent`'s trace id as `trace_id`, and the line gains no content, key, fingerprint or
-end-user value of the call. Pod logs and Loki above bound it. (PD-15)
+`traceparent`, those lines hold the `traceparent`'s trace id as `trace_id`, and they gain no content, key, fingerprint
+or end-user value of the call. Pod logs and Loki above bound it. (PD-15)
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
 agent-egress, a Traefik on 443 that admits only LiteLLM, passes TLS only for the SNIs of `egress-allowed.yml` and sends

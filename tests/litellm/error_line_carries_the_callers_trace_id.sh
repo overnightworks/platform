@@ -64,5 +64,6 @@ echo "the traceparent adds the field trace_id to the error line and no other"
 
 [ -z "$(json_lines_with "$succeeded_trace")" ] || fail "the call that succeeded left a line with its trace id"
 echo "the call that succeeded left no line"
-litellm_log | grep -qF -- "$marker" && fail "a line of LiteLLM's log holds the prompt marker"
+final_log="$(litellm_log)"
+grep -qF -- "$marker" <<<"$final_log" && fail "a line of LiteLLM's log holds the prompt marker"
 echo "no line of LiteLLM's log holds the prompt of the calls"
