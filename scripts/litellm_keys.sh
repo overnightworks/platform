@@ -612,10 +612,10 @@ admin_command() {
   fi
 }
 
-# LiteLLM's reset job runs every ten minutes or so, so the task reads again every 30 seconds for 12 minutes.
-reset_poll_seconds=30 reset_polls=24
-# The port-forward outlives the waits, whose last read comes 12 minutes after the connection, with room for the reads.
-reset_forward_limit=20m
+# LiteLLM's reset job runs every minute or so (litellm-config.yaml), so the task reads again every 10 seconds for 4 minutes.
+reset_poll_seconds=10 reset_polls=24
+# The port-forward outlives the waits, whose last read comes 4 minutes after the connection, with room for the reads.
+reset_forward_limit=8m
 
 # reset_agent_command <agent>: asks LiteLLM to reset the agent's own budget now, by its reset time alone, so that the job
 # zeroes the spend of the customer rows on it and moves the budget's next reset to the first of the next month; reads the

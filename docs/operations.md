@@ -211,8 +211,8 @@ the budget by `/customer/new` or by `/customer/update` of `budget_id` alone, so 
 row made by hand is adopted: its amount stays and only a wrong period is corrected. A new member of `/agents` rides the
 person budget until the next run, and a departed agent's budget stays. `mise run litellm:reset-agent <agent>` zeroes one
 agent's spend of the period: it prints the spend, sends `POST /budget/update` with the budget's id and `budget_reset_at`
-now and nothing else, so LiteLLM's reset job (about every ten minutes) zeroes the spend of the rows on that budget and
-moves the next reset to the first of the next month, and it reads the row every 30 seconds for 12 minutes until the
+now and nothing else, so LiteLLM's reset job (about every minute) zeroes the spend of the rows on that budget and
+moves the next reset to the first of the next month, and it reads the row every 10 seconds for 4 minutes until the
 budget's reset has moved, which shows the job ran, and prints the spend it read then: an agent answered again since the
 job has some. Nothing is written past LiteLLM, nothing restarts, and no other row changes; a name that is no member of
 `/agents`, an agent without a budget or one whose row is not on it is refused with nothing written. Each reset allows

@@ -110,6 +110,9 @@ litellm_settings:
   disable_add_user_agent_to_request_tags: true
 
 general_settings:
+  # The budget reset job runs every 60 to 65 seconds; its default is about ten minutes.
+  proxy_budget_rescheduler_min_time: 60
+  proxy_budget_rescheduler_max_time: 65
   enforce_user_param: true
   disable_spend_logs: false
   # A failure's spend log row: LiteLLM writes none while this is true.
