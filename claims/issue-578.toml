@@ -1,8 +1,0 @@
-claim_id = "1124237c27ba48d2b27f9eb172dfa48d"
-agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
-role = "builder"
-base = "ad481a9cb5375661ca431f5f02bf22b6817b99ef"
-branch = "claude/issue-578-speech-runs-under-its-own-name-speech"
-scope = [".github/workflows/ci.yml", "apps/hopin/hopin.yaml", "apps/presentator/web.yaml", "apps/speech", "apps/speech-runtime", "clusters/pc/apps.yaml", "docs/ARCHITECTURE.md", "docs/app.md", "docs/operations.md", "docs/personal-data.md", "infrastructure/gatus", "infrastructure/namespaces/namespaces.yaml", "scripts/gpu_use.sh", "tests"]
-opened_commit = "89403e2f715452e166e199f65d9cd1d2183eee1d"
-whole_reason = "A rename: every object, path and caller that names the app moves together, or a caller loses the Service."
