@@ -41,6 +41,15 @@ same_set "$(configured_keys .accessLog.fields.headers.names "$ingress_values")" 
   fail "$ingress_values keeps headers other than $ingress_header"
 same_set "$(configured_keys .tracing.otlp "$ingress_values")" '["enabled"]' ||
   fail "$ingress_values configures the tracing exporter beyond enabled, so its spans may leave the pod (PD-13)"
+# The render is what runs: no flag or variable may point the exporter away from the pod's loopback.
+rendered_traefik() {
+  yq "select(.kind == \"Deployment\" and .metadata.name == \"traefik\") | .spec.template.spec.containers[0] | $1" \
+    infrastructure/traefik/rendered.yaml
+}
+[ -z "$(rendered_traefik '(.args // [])[] | select(test("^--tracing\\.otlp\\."))')" ] ||
+  fail "the rendered ingress sets a tracing.otlp flag beyond --tracing.otlp=true, so its spans may leave the pod (PD-13)"
+[ -z "$(rendered_traefik '(.env // [])[].name | select(test("^OTEL_"))')" ] ||
+  fail "the rendered ingress sets an OTEL_ variable, so its spans may leave the pod (PD-13)"
 same_set "$(configured_keys .accessLog.fields.names "$front_static")" "$front_names" ||
   fail "$front_static keeps access line fields other than those PD-14 names"
 [ "$(yq '.accessLog.fields.headers.names // {} | length' "$front_static")" = 0 ] ||
@@ -231,9 +240,12 @@ wait_for_line traefik traefik "with the sent trace id" 'has("DownstreamStatus") 
   --arg trace_id "$trace_id"
 assert_line_fields "$allowed_ingress_fields" "$path_marker"
 assert_status_and_duration
-jq --exit-status --arg address "$client_address" --arg field "$address_field" --arg namespace "$TRACE_NAMESPACE" \
-  '.[$field] == $address and (.RouterName | startswith($namespace + "-"))' <<<"$line" >/dev/null ||
-  fail "the ingress line lacks the sent address as $address_field or the route of the backend"
+# line_shape: the key names and the route of the line in line, never a value of personal data.
+line_shape() { jq --raw-output '"keys: \(keys | join(" ")), RouterName: \(.RouterName // "none")"' <<<"$line"; }
+jq --exit-status --arg address "$client_address" --arg field "$address_field" '.[$field] == $address' <<<"$line" >/dev/null ||
+  fail "the ingress line lacks the sent address as $address_field; $(line_shape)"
+jq --exit-status --arg namespace "$TRACE_NAMESPACE" '.RouterName | startswith($namespace + "-")' <<<"$line" >/dev/null ||
+  fail "the ingress line names no route of the backend's namespace; $(line_shape)"
 assert_absent "$log" "$query_marker" "$header_marker" "$forwarded_address"
 backend_traceparent "$query_marker"
 [[ $received == 00-"$trace_id"-*-00 ]] || fail "the backend got a traceparent that does not keep the sent trace id and its flag 00"
