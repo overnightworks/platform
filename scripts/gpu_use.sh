@@ -8,7 +8,7 @@
 # acestep-worker and waits until its pod is gone, runs the GPU image and waits until it is Ready, which takes minutes,
 # since it loads its models first, then stops the small image. Each wait is for the Deployment's ready replicas, so no
 # progress deadline ends it. The small image runs at two pods so that a rollout or a drain leaves the other to serve;
-# the GPU image stays at one, since the card is one. The Service speech-runtime reaches whichever one is Ready, and no
+# the GPU image stays at one, since the card is one. The Service speech reaches whichever one is Ready, and no
 # step leaves it without one while the next is not Ready. `free` runs only while speech holds the card (acestep-worker
 # at 0, the GPU image at 1). It stops a stale timer, arms the user timer gpu-use-return to run `gpu_use.sh return` after
 # the bound, then runs the voice half `songs` runs (the small image at two pods Ready, the GPU image at 0 and gone) and
@@ -26,9 +26,9 @@ fail() { echo "gpu:use: $1" >&2; exit 1; }
 
 songs_namespace=songmaker
 songs_worker=acestep-worker
-speech_namespace=speech-runtime
-speech_small=speech-runtime
-speech_gpu=speech-runtime-gpu
+speech_namespace=speech
+speech_small=speech
+speech_gpu=speech-gpu
 speech_small_replicas=2
 return_unit=gpu-use-return
 return_minutes=60

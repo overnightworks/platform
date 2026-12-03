@@ -14,7 +14,7 @@ terraform {
 
 variable "api_token_file" {
   type        = string
-  description = "The file holding the read-only API token, which the command names and never reads."
+  description = "The file holding the Cloudflare API token, which the command names and never reads."
 }
 
 variable "tunnel_lines_file" {

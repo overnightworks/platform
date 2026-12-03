@@ -1,5 +1,5 @@
 #!/bin/sh
-# The script of both Jobs of a speech GPU release, in k8up's sh, which holds the one image and its kubectl. speech-runtime-gpu
+# The script of both Jobs of a speech GPU release, in k8up's sh, which holds the one image and its kubectl. speech-gpu
 # rolls with Recreate on the one card, so while speech holds the card (the GPU image at one pod, the small image at none) the
 # roll leaves the Service without a Ready pod for the pull and the start. Mode `up`, the Job bridge, raises the small image to
 # one pod and waits until it is Ready before the GPU image rolls; mode `settle`, the Job settle, waits until the new GPU pod
@@ -12,8 +12,8 @@ set -eu
 
 mode="${1:?usage: speech_bridge.sh <up|settle>}"
 gpu_image="${GPU_IMAGE:?the release's GPU image, from the pod's annotation gpu-image}"
-small=deployment/speech-runtime
-gpu=deployment/speech-runtime-gpu
+small=deployment/speech
+gpu=deployment/speech-gpu
 bridge=job/bridge
 decisions=3
 # One round of settle's wait: after it the GPU image's count is read again.
@@ -64,7 +64,7 @@ read_unmet() {
 refused_again() {
   refused=$((refused + 1))
   [ "$refused" -lt "$decisions" ] ||
-    fail "the small image's count moved under $decisions scales; look at 'mise run gpu:use' and the Deployment speech-runtime, then delete the Job"
+    fail "the small image's count moved under $decisions scales; look at 'mise run gpu:use' and the Deployment speech, then delete the Job"
   say "the small image's count moved, deciding again"
 }
 
@@ -89,7 +89,7 @@ up() {
   done
   say "waiting until the small image has $small_count Ready pods"
   kubectl wait "$small" --for=jsonpath='{.status.readyReplicas}'="$small_count" --timeout="${ready_seconds}s" ||
-    fail "the small image is not Ready within ${ready_seconds} seconds; look at the pods of speech-runtime and their events, then delete the Job bridge"
+    fail "the small image is not Ready within ${ready_seconds} seconds; look at the pods of speech and their events, then delete the Job bridge"
   say "the small image has $small_count Ready pods"
 }
 

@@ -1,8 +1,10 @@
 # Runbook: remove a host part
 
-Symptom: the pod-log parts, the inotify limits, the journal's retention or the disk units leave the PC.
+Symptom: the pod-log parts, the inotify limits, the journal's retention, the disk units or the copy of containerd's
+AppArmor profile leave the PC.
 Impact: without the pod-log parts nothing deletes pod logs after the 30 days the apps' privacy texts promise.
-Deleted logs stay deleted.
+Deleted logs stay deleted. Without the copy, a k3s whose containerd lacks the stacked-peer rules on a kernel from 7.0.0-41
+leaves every Postgres unable to signal its own processes; the copy leaves only once the exit check names it.
 
 ## Check
 
@@ -40,6 +42,19 @@ The disk units:
 10. An agent, pull request: every disk unit, the Trash's included, gets `state = "absent"`.
 11. An agent: `scripts/bootstrap_pc.sh --only dotfiles,linux-systemd-units`. `~/.config/user-tmpfiles.d/disk.conf`
    and `~/.local/share/docuum/state.yml` stay, inert without the units.
+
+The copy of containerd's AppArmor profile, once `tests/apparmor/containerd_template_lacks_the_stacked_peer_rules_while_the_copy_is_declared.sh`
+is red, which happens in the pull request that moves `K3S_VERSION` to a k3s whose containerd holds the two rules:
+
+12. An agent, pull request: `K3S_VERSION` and `K3S_INSTALLER_SHA256` move to that k3s, and `/etc/apparmor.d/cri-containerd.apparmor.d`
+    gets `state = "absent"`.
+13. The operator: `mise run bootstrap:k3s`, so that k3s runs the fixed containerd before the copy goes. A containerd
+    without the rules on a kernel from 7.0.0-41 loads its own unfixed profile once none is loaded.
+14. The operator: `scripts/bootstrap_pc.sh --only files,services`. The file goes; its profile stays loaded until the
+    next reboot, since a reload never unloads a profile whose file is gone.
+15. The operator: reboot the PC. containerd then loads its own profile, and every Postgres is Ready under it.
+16. An agent, pull request: the file's entry, the service `apparmor`'s entry, `host/apparmor`, `tests/apparmor`, their two
+    steps in `ci.yml` go.
 
 Rollback: [install the PC](install-the-pc.md), steps 9 and 10.
 

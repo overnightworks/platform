@@ -87,3 +87,9 @@ set_enabled() { put_changed "$1" '.enabled = $enabled' --argjson enabled "$2"; }
 sorted_list() { tr ' ' '\n' | grep . | LC_ALL=C sort; }
 # file_groups_of <username>: the groups REALM_FILE gives the user, sorted, one per line.
 file_groups_of() { USER="$1" yq '.users[] | select(.username == strenv(USER)) | .groups[]' "$REALM_FILE" | sorted_list; }
+# file_scope_audiences <scope>: the audiences REALM_FILE's mappers of the client scope add, sorted, one per line.
+file_scope_audiences() {
+  SCOPE="$1" yq '.clientScopes[] | select(.name == strenv(SCOPE)) | .protocolMappers[]
+    | select(.protocolMapper == "oidc-audience-mapper") | .config."included.custom.audience" // .config."included.client.audience"' \
+    "$REALM_FILE" | sorted_list
+}

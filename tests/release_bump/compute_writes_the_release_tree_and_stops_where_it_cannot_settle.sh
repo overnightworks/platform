@@ -117,7 +117,7 @@ speech_main_version="$(yq '.images[0].newTag' "${checkout}/${speech_component}")
 speech_release 2026.11.30.1
 registry_add "${speech_image}" 2026.11.30.1
 registry_add "${speech_image}" "2026.11.30.1${APP_IMAGE_VARIANT_SUFFIX}"
-compute speech-runtime "${output}"
+compute speech "${output}"
 expect_status 0 "bump ${speech_main_version} -> 2026.11.30.1"
 grep -qF "https://github.com/overnightworks/speech/releases/tag/v2026.11.30.1" "${output}/body" || fail "the body does not link the release of the image's repository"
 patched "${work}/speech"
@@ -129,15 +129,15 @@ for index in 0 1; do
   [ "$(yq ".images[${index}].digest" "${work}/speech/${speech_component}")" = "$(digest_of "${speech_image}" "2026.11.30.1${variant}")" ] || fail "image ${index} holds another digest than the registry's for its tag"
 done
 git -C "${work}/speech" diff --name-only | grep -qvx "${speech_component}" && fail "the bump of an app without legal pages changes more than its Component"
-compute speech-runtime "${output}" "${speech_main_version}"
-expect_status 0 "speech-runtime: current ${speech_main_version}"
+compute speech "${output}" "${speech_main_version}"
+expect_status 0 "speech: current ${speech_main_version}"
 [ "$(cat "${output}/outcome")" = current ] || fail "the release the variants' Component runs is not a no-op"
 echo "a Component of two variants of one repository moves both images together"
 
 # A release whose variant image is missing waits and moves neither entry.
 speech_release 2026.12.01.1
 registry_add "${speech_image}" 2026.12.01.1
-compute speech-runtime "${output}"
+compute speech "${output}"
 expect_status 0 "is not in the registry yet"
 [ "$(cat "${output}/outcome")" = waiting ] && [ ! -e "${output}/patch" ] || fail "a release without its variant image did not wait"
 echo "a release without its variant image waits"
@@ -151,14 +151,14 @@ change_speech_main() { # <label> <field of the second image> <value>
   git -C "${work}/mutant-$1" push --quiet --force origin HEAD:main
 }
 change_speech_main other-suffix newTag "${speech_main_version}-other"
-compute speech-runtime "${output}"
+compute speech "${output}"
 expect_status 1 "are at more than one version"
 [ ! -e "${output}/patch" ] || fail "a Component with a tag suffix that is no variant was bumped"
 change_speech_main other-repository newName ghcr.io/overnightworks/other
-compute speech-runtime "${output}"
+compute speech "${output}"
 expect_status 1 "belong to more than one repository"
 change_speech_main foreign-owner newName ghcr.io/someone/speech
-compute speech-runtime "${output}"
+compute speech "${output}"
 expect_status 1 "is no ghcr.io/overnightworks/<repository>"
 echo "a Component of two repositories, a name outside the owner and a suffix that is no variant are refused"
 

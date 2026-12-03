@@ -1,5 +1,5 @@
-# Proves docs/cloudflare-zone.md: the root declares the zone's HSTS and NEL settings. They are the resources of a module,
-# since tofu test cannot plan a resource an import block names.
+# Proves docs/cloudflare-zone.md: the root declares the zone's HSTS, NEL and Browser Cache TTL settings. They are the resources of
+# a module, since tofu test cannot plan a resource an import block names.
 mock_provider "cloudflare" {}
 
 variables {
@@ -44,5 +44,23 @@ run "network_error_logging_is_off" {
   assert {
     condition     = cloudflare_zone_setting.nel.value.enabled == false
     error_message = "Network Error Logging is on."
+  }
+}
+
+run "browser_cache_ttl_respects_the_origins_headers" {
+  command = plan
+
+  module {
+    source = "./settings"
+  }
+
+  assert {
+    condition     = cloudflare_zone_setting.browser_cache_ttl.zone_id == var.zone_id && cloudflare_zone_setting.browser_cache_ttl.setting_id == "browser_cache_ttl"
+    error_message = "Browser Cache TTL is not the zone's browser_cache_ttl setting."
+  }
+
+  assert {
+    condition     = cloudflare_zone_setting.browser_cache_ttl.value == 0
+    error_message = "Browser Cache TTL rewrites the origin's Cache-Control instead of respecting it."
   }
 }

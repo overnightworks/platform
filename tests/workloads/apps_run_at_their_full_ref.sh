@@ -51,15 +51,15 @@ for manifest in $APP_MANIFESTS; do
       kubectl --namespace "$namespace" create --dry-run=server -f - ||
       fail "the Pod template of the Deployment $deployment is refused by $namespace's admission"
     echo "the Deployment $deployment has no pod and its Pod template passes server-side dry-run in $namespace"
-    # A Deployment is judged by the NetworkPolicy of its own name, but speech's GPU image shares speech-runtime's, which
+    # A Deployment is judged by the NetworkPolicy of its own name, but speech's GPU image shares speech's, which
     # must select the GPU Pod template's labels.
     # The Deployment's reach, read from the applied policy: each rule as its sources and ports, sorted; a rule's source
     # is a namespace and a pod's first label value, or an address block with its exceptions.
     policy_name="$name"
     expected_policy_types="Egress,Ingress"
     case "$deployment" in
-      speech-runtime/speech-runtime-gpu)
-        policy_name=speech-runtime
+      speech/speech-gpu)
+        policy_name=speech
         expected_policy_types=Ingress
         expected_ingress="gatus|hopin|presentator/ -> 8080/TCP"
         expected_egress="" ;;

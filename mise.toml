@@ -32,14 +32,37 @@ GITHUB_META_URL = "https://api.github.com/meta"
 # The release of logline whose standard.json names the event pattern and the person and denied fields that logs:count refuses.
 LOGLINE_TAG = "v1.16.0"
 
-# Docker's engine and its two CLI plugins come from Ubuntu's archive, as on the PC, so the host has one trust root
-# and one update path. The packages create the docker group and start Docker, which bootstrap:docker-group and the
+# NVIDIA's container toolkit gives k3s's containerd and Docker's `nvidia` runtime their binary. Ubuntu's archive carries
+# no such package, so its apt source is the one beside the archive: mise pins the key by fingerprint and writes it inline
+# into the source, so apt trusts it for this repository only. The repository is flat, so `suites` is a path. The driver
+# stays Ubuntu's, chosen by the machine's card, not by this file.
+[bootstrap.apt.sources.nvidia-container-toolkit]
+uris = "https://nvidia.github.io/libnvidia-container/stable/deb/amd64"
+suites = "/"
+key = "https://nvidia.github.io/libnvidia-container/gpgkey"
+fingerprint = "C95B 321B 61E8 8C18 09C4 F759 DDCA E044 F796 ECB0"
+
+# NVIDIA's install guide has the operator write the same repository by hand, with a keyring of its own. apt refuses one
+# repository under two `Signed-By` values, so both files leave before mise's source is written: `pre-packages` runs
+# them ahead of `apt-get update`. A `--only packages` run without `files` on a machine that still has them fails at
+# that update, so the runbooks name `--only files,packages`.
+[bootstrap.files."/etc/apt/sources.list.d/nvidia-container-toolkit.list"]
+state = "absent"
+phase = "pre-packages"
+
+[bootstrap.files."/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg"]
+state = "absent"
+phase = "pre-packages"
+
+# Docker's engine and its two CLI plugins come from Ubuntu's archive, as on the PC, so Docker has Ubuntu's trust root
+# and update path. The packages create the docker group and start Docker, which bootstrap:docker-group and the
 # docker service below build on. Docker's own apt source is not used; its conflicting docker-ce would replace the
 # engine and stop every container.
 [bootstrap.packages]
 "apt:docker.io" = "latest"
 "apt:docker-buildx" = "latest"
 "apt:docker-compose-v2" = "latest"
+"apt:nvidia-container-toolkit" = "latest"
 
 # mise creates no missing parent of a file, and k3s's own directory exists only once k3s has run.
 [bootstrap.directories."/etc/rancher/k3s"]
@@ -124,6 +147,24 @@ state = "running"
 enabled = false
 on_change = "restart"
 
+# A bridge: containerd's container profile with two rules that Ubuntu's kernel 7.0.0-41 and later need, which
+# k3s's containerd lacks until a k3s release carries containerd v2.3.8. The file's header says why and what ends it; the
+# exit check in tests/apparmor turns red then, and docs/runbooks/remove-a-host-part.md names the removal. The unit
+# apparmor.service loads every profile in /etc/apparmor.d at each boot before k3s starts, and containerd loads its own
+# profile only when none of that name is loaded, so this copy stays. `systemctl reload apparmor` re-parses every profile
+# there and replaces a loaded one in place, a running container included; enabled stays true as on a stock Ubuntu.
+[bootstrap.files."/etc/apparmor.d/cri-containerd.apparmor.d"]
+source = "host/apparmor/cri-containerd.apparmor.d"
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["apparmor"]
+
+[bootstrap.services.apparmor]
+state = "running"
+enabled = true
+on_change = "reload"
+
 # Docker's daemon.json: the journald log driver puts container logs under the journal's bound, the build cache bound
 # keeps the disk bound every docker build is held to, and the nvidia runtime serves songmaker's GPU test stack, which
 # starts the container with `runtime: nvidia`. mise compares bytes, so a changed byte restarts Docker, which stops
@@ -139,32 +180,6 @@ notify = ["docker"]
 state = "running"
 enabled = true
 on_change = "restart"
-
-# hal's leftovers on the PC: its account with the home that holds only skeleton files, its cron.deny line, its copies of
-# unit files, and what the hand install of cloudflared left beyond the package. `userdel` removes the private group
-# `agent` with the user, since USERGROUPS_ENAB is yes and no other user has it, so no group entry follows: mise's
-# `groupdel` would run after the group is gone and stop the bootstrap. The two packages, msmtp and cloudflared, leave by
-# the operator's `apt-get purge` in the same paste, since mise removes no apt package; the purge leaves
-# /usr/local/etc/cloudflared empty, so it needs no `recursive`.
-[bootstrap.users.agent]
-state = "absent"
-remove_home = true
-
-[bootstrap.files."/etc/cron.deny"]
-state = "absent"
-
-[bootstrap.files."/etc/apt/sources.list.d/cloudflared.list"]
-state = "absent"
-
-[bootstrap.files."/usr/share/keyrings/cloudflare-main.gpg"]
-state = "absent"
-
-[bootstrap.directories."/var/backups/home-setup"]
-state = "absent"
-recursive = true
-
-[bootstrap.directories."/usr/local/etc/cloudflared"]
-state = "absent"
 
 # The disk's bounds run in the operator's own user manager, with no sudo: Docuum keeps Docker's images within 100 GB, a
 # weekly clean empties uv's cache, a daily tmpfiles clean deletes Codex sessions after 30 days and a daily gtrash
@@ -243,14 +258,17 @@ unit = "trash-prune"
 # and 01:30 UTC is 02:30 CET and 03:30 CEST, outside the DST hour and before litellm-expire's 04:00 UTC. working_directory
 # names the checkout the runbook and the apply name, which mise's `{{ config_root }}` would replace by the checkout the apply
 # runs from. The start limit ends a stuck run well before the next night; the stop delay lets a run's cleanup, which
-# live:check bounds at 400 seconds after a TERM, finish.
+# live:check bounds at 560 seconds after a TERM, finish. The unit sets its own PATH, mise's directory first and then
+# /etc/environment's, because a run at boot starts before the desktop session gives the user manager a PATH with
+# ~/.local/bin; mise does not expand `~` in `environment`, so the path names systemd's home specifier %h.
 [bootstrap.linux.systemd.units.live-check]
 description = "Sign in to every app and report each result to Gatus"
 type = "oneshot"
 exec_start = "~/.local/bin/mise run live:report nightly"
 working_directory = "~/git/platform"
 timeout_start_sec = "6h"
-timeout_stop_sec = "410"
+timeout_stop_sec = "570"
+environment = { PATH = "%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin" }
 start = false
 wanted_by = []
 
@@ -580,7 +598,7 @@ esac
 
 # The one owner of the Cloudflare token's path: the command, the writer and the count check name the file through it.
 [tasks."cloudflare:token-file"]
-description = "Print the file that holds the read-only Cloudflare API token"
+description = "Print the file that holds the Cloudflare API token"
 hide = true
 quiet = true
 run = 'echo "${XDG_CONFIG_HOME:-$HOME/.config}/platform/cloudflare/token"'
@@ -782,7 +800,7 @@ run = '''
 set -euo pipefail
 fail() { echo "bootstrap:docker-group: $1" >&2; exit 1; }
 
-members="$(getent group docker)" || fail "the group docker does not exist; run scripts/bootstrap_pc.sh --only packages first"
+members="$(getent group docker)" || fail "the group docker does not exist; run scripts/bootstrap_pc.sh --only files,packages first"
 if ! tr ',' '\n' <<<"${members##*:}" | grep -qxF "$USER"; then
   sudo usermod --append --groups docker "$USER"
   echo "bootstrap:docker-group: $USER added to docker"
@@ -936,6 +954,9 @@ else
   echo "bootstrap:secrets: Secret $deploy_key_secret created, host keys verified against $GITHUB_META_URL"
 fi
 
+# On a machine whose Flux has just been applied, the root has not yet created the source it reads from Git.
+kubectl --namespace flux-system wait "gitrepository/$source_name" --for=create --timeout=3m >/dev/null ||
+  fail "GitRepository $source_name not created by the root within 3 minutes; run this task again once the root applies it"
 # source-controller retries a failed source after a pause that doubles up to 15 minutes, so the task requests each try.
 if ! source_ready_within 60; then
   public_key="$(read_object Secret "$deploy_key_secret" '{.data.identity\.pub}' | base64 --decode)"
@@ -1409,7 +1430,7 @@ quiet = true
 run = "scripts/litellm_keys.sh admin"
 
 [tasks."litellm:reset-agent"]
-description = "Zero one agent's LiteLLM spend of the month through the reset of its own budget, and wait up to 12 minutes for LiteLLM's reset job"
+description = "Zero one agent's LiteLLM spend of the month through the reset of its own budget, and wait up to 4 minutes for LiteLLM's reset job"
 quiet = true
 run = "scripts/litellm_keys.sh reset-agent"
 
@@ -1627,13 +1648,15 @@ say "$client's agent_owner is $username; $username is in ${groups[*]}; $owners_g
 '''
 
 # The live check of an app where a person signs in, on the operator's PC against the public names; never from CI. The
-# sign-in tier's cap -k covers the cleanup: at most 16 calls of 20 seconds each, the two listings of the journeys drive's
-# processes and their stop, 400 seconds (cleanup_seconds in scripts/live_check_journeys.sh), which the first live run
+# sign-in tier's cap -k covers the cleanup: at most 24 calls of 20 seconds each, the two listings of the journeys drive's
+# processes and their stop, 560 seconds (cleanup_seconds in scripts/live_check_journeys.sh), which the first live run
 # measures. A cleanup pass meets at most one cookie jar, of hopin, skat, presentator or songmaker, since a run makes its
 # own only after a heal that deleted every leftover. The journeys tier has no timeout of its own: it calls probe-run, whose
-# load wait and cap bound it (scripts/live_check_journeys.sh names K, that cleanup, and CAP).
+# load wait and cap bound it (scripts/live_check_journeys.sh names K, that cleanup, and CAP). The cleanup's calls include the
+# realm-logout pass of a back-channel app (eight); the 900 seconds bound the run before it, whose calls are at most a
+# dozen (the sign-in, a second host's, the edge's refusal) and a heal's, and stay far inside the nightly unit's start limit.
 [tasks."live:check"]
-description = "Runs on the operator's PC against the public names, never from CI: signs the one test person of realm.yaml in to <app> through its own page, then signs it out and disables it again; prints the app, green, red or skipped (exit 0, 1, 3) and codes only. With --tier journeys it also runs the app's live:journeys task of --checkout, a checkout the command only reads, in a session of its own, handing it the origin and a storage-state file of the run's own cookies and keeping its output out of the command's; the load gate's timeout and the task's exit 3 are skipped (docs/operations.md OPS-25)"
+description = "Runs on the operator's PC against the public names, never from CI: signs the one test person of realm.yaml in to <app> through its own page, then signs it out and disables it again; in the sign-in tier, for an app whose client declares a backchannel.logout.url, it also proves that the public host refuses /auth/backchannel-logout and that a realm logout ends a second sign-in's session in the app; prints the app, green, red or skipped (exit 0, 1, 3) and codes only. With --tier journeys it also runs the app's live:journeys task of --checkout, a checkout the command only reads, in a session of its own, handing it the origin and a storage-state file of the run's own cookies and keeping its output out of the command's; the load gate's timeout and the task's exit 3 are skipped (docs/operations.md OPS-25)"
 usage = '''
 arg "[app]" help="The app to check: one of the apps in the table in scripts/live_check_apps.sh"
 flag "--tier <tier>" help="sign-in (the default) or journeys" default="sign-in"
@@ -1644,7 +1667,7 @@ run = '''
 if [ "${usage_tier:-sign-in}" = journeys ]; then
   exec scripts/live_check.sh "${usage_app:-}" "$usage_tier" "${usage_checkout:-}"
 fi
-exec timeout -k 400 900 scripts/live_check.sh "${usage_app:-}" "${usage_tier:-sign-in}" "${usage_checkout:-}"
+exec timeout -k 560 900 scripts/live_check.sh "${usage_app:-}" "${usage_tier:-sign-in}" "${usage_checkout:-}"
 '''
 
 # The report of the sign-in check, on the operator's PC, never from CI: it waits for the report's lock up to 60 minutes

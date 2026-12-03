@@ -58,20 +58,20 @@ alerts are `NoOnlineAceStepWorker`, silent while the Deployment `acestep-worker`
 `SongmakerJobFailure` and `SongmakerBackgroundLoopUnhealthy`. (OPS-7)
 
 The card has one user at a time because the PC holds one: `mise run gpu:use speech` stops `acestep-worker`, runs the
-Deployment `speech-runtime-gpu` and waits until it is Ready, which takes minutes while it loads its models, then
-stops the small `speech-runtime`; `mise run gpu:use songs` runs the small `speech-runtime` at two pods and waits until both are Ready,
-stops `speech-runtime-gpu` and waits until its pod is gone, then runs `acestep-worker` and waits until it is Ready.
-The Service `speech-runtime` reaches whichever speech Deployment is Ready, so its callers' URL stays, yet the GPU
+Deployment `speech-gpu` and waits until it is Ready, which takes minutes while it loads its models, then
+stops the small `speech`; `mise run gpu:use songs` runs the small `speech` at two pods and waits until both are Ready,
+stops `speech-gpu` and waits until its pod is gone, then runs `acestep-worker` and waits until it is Ready.
+The Service `speech` reaches whichever speech Deployment is Ready, so its callers' URL stays, yet the GPU
 image offers other voices and a different hearing model than the small one, so a caller that names a voice follows the
 switch. The two small pods let a rollout or a drain leave one serving; the GPU image runs at one, since the card is one.
 Git names no replica count for these three Deployments, so Flux keeps the choice, and a Deployment applied afresh runs
 one small pod until the first `gpu:use songs` or the first GPU release.
 
-A speech GPU release keeps speech answering while speech holds the card. `speech-runtime-gpu` rolls with `Recreate`, since
+A speech GPU release keeps speech answering while speech holds the card. `speech-gpu` rolls with `Recreate`, since
 the one card admits no second pod, so a roll would leave the Service without a Ready pod for the pull and the start
-(37 minutes and up to 10 more). The layer `speech-runtime-bridge` holds the Job `bridge`, which `speech-runtime` waits for:
+(37 minutes and up to 10 more). The layer `speech-bridge` holds the Job `bridge`, which `speech` waits for:
 with the GPU image at one pod and not yet at the release's image, it raises the small image from none to one pod and waits
-until it is Ready, so the old GPU pod stops only after that. The Job `settle` of `speech-runtime` waits until the new GPU
+until it is Ready, so the old GPU pod stops only after that. The Job `settle` of `speech` waits until the new GPU
 pod is Ready and lowers the small image to none again, the count `gpu:use speech` leaves. Both Jobs carry the release's GPU
 ref, so a new release re-runs them, and their scales name the count they expect, so a count that `gpu:use` set meanwhile
 is kept: with the GPU image at none (songmaker holds the card, or it is free) they change nothing, and the next
@@ -82,11 +82,11 @@ live hearing sessions close and reconnect. The head lands no GPU release inside 
 scales the small image to none without a precondition, which would stop the bridge before the roll.
 
 A `bridge` that fails (a small pod that does not turn Ready within 11 minutes, or a count that moved under three scales)
-leaves `speech-runtime-bridge` not Ready and `speech-runtime` applying nothing, so the old GPU pod keeps serving and the
+leaves `speech-bridge` not Ready and `speech` applying nothing, so the old GPU pod keeps serving and the
 small image stays raised; it mails `KustomizationNotReady` after 15 minutes. Read the Job's log and the small pod's events,
 fix the cause, then delete the Job `bridge`, which Flux creates again at its next reconcile; or revert the release. Until
-then no change of `speech-runtime` applies. A `settle` whose wait passes its deadline (3300 seconds) leaves
-`speech-runtime` not Ready with the small pod still serving, and mails `KustomizationNotReady` and `DeploymentUnavailable`
+then no change of `speech` applies. A `settle` whose wait passes its deadline (3300 seconds) leaves
+`speech` not Ready with the small pod still serving, and mails `KustomizationNotReady` and `DeploymentUnavailable`
 for the GPU image: read the GPU pod's events (disk, card, pull); once it is Ready, delete the Job `settle`, whose run
 lowers the small image, or run `gpu:use songs`, after which a run changes nothing. A `settle` whose `kubectl wait` is
 refused (Forbidden, or an API server it cannot reach) fails at once and leaves the small image up: read the Job's log,
@@ -98,11 +98,11 @@ new GPU image (about 12.6 GB) beside the old, and the allocatable memory less re
 2 GiB; otherwise the release waits.
 
 `mise run gpu:use free` frees the card for a measurement window and gives it back by itself. It runs only while speech
-holds the card (`acestep-worker` at 0, `speech-runtime-gpu` at 1) and refuses otherwise without a scale call. It
+holds the card (`acestep-worker` at 0, `speech-gpu` at 1) and refuses otherwise without a scale call. It
 arms the user timer `gpu-use-return` for 60 minutes (a still armed one is stopped first, and an arm that fails refuses
-before any scale), runs the small `speech-runtime` at two pods until both are Ready and stops `speech-runtime-gpu`,
+before any scale), runs the small `speech` at two pods until both are Ready and stops `speech-gpu`,
 leaving `acestep-worker` at 0. When the timer fires it runs the script's `return`, which runs `speech` only while
-`acestep-worker` and `speech-runtime-gpu` both stand at 0, so it never takes the card from songmaker and never
+`acestep-worker` and `speech-gpu` both stand at 0, so it never takes the card from songmaker and never
 restarts a voice already restored; otherwise it says that nothing returned. `mise run gpu:use speech` ends the window
 at once. The timer fires within a minute after its time; its journal is `journalctl --user -u gpu-use-return`, a
 failed return shows in `systemctl --user --failed`, and a reboot or a killed user manager loses the timer, after which the voice
@@ -211,8 +211,8 @@ the budget by `/customer/new` or by `/customer/update` of `budget_id` alone, so 
 row made by hand is adopted: its amount stays and only a wrong period is corrected. A new member of `/agents` rides the
 person budget until the next run, and a departed agent's budget stays. `mise run litellm:reset-agent <agent>` zeroes one
 agent's spend of the period: it prints the spend, sends `POST /budget/update` with the budget's id and `budget_reset_at`
-now and nothing else, so LiteLLM's reset job (about every ten minutes) zeroes the spend of the rows on that budget and
-moves the next reset to the first of the next month, and it reads the row every 30 seconds for 12 minutes until the
+now and nothing else, so LiteLLM's reset job (about every minute) zeroes the spend of the rows on that budget and
+moves the next reset to the first of the next month, and it reads the row every 10 seconds for 4 minutes until the
 budget's reset has moved, which shows the job ran, and prints the spend it read then: an agent answered again since the
 job has some. Nothing is written past LiteLLM, nothing restarts, and no other row changes; a name that is no member of
 `/agents`, an agent without a budget or one whose row is not on it is refused with nothing written. Each reset allows
@@ -256,7 +256,10 @@ the remedy: wait for the apply, or remove the membership the file does not decla
 failed sign-ins, enables it with no required action in one write (config-cli's first create adds the realm's default action,
 which this write clears), sets a random hex password through kcadm on stdin and signs in without a browser through the
 app's start route, Keycloak's form (the password on curl's stdin, a URL that carries a code in a curl option file), the
-callback and the account route, which must answer 200; an app whose client redirects to a second host (the origins of its
+callback and the account route, which must answer 200; in the sign-in tier, an app whose client declares a `backchannel.logout.url` is then
+sent one POST to `https://<its base host>/auth/backchannel-logout` from outside the cluster, with no cookie, which must
+answer Cloudflare's block at the edge (403 with a cf-ray header, as `docs/cloudflare-zone.md`'s edge probe describes);
+any other answer is red with step=`backchannel-refusal`; an app whose client redirects to a second host (the origins of its
 `redirectUris`, at most two, each checked against the rows of `scripts/live_check_apps.sh` before the first write) is then
 signed in at that host too, through Keycloak's single sign-on with the jar's cookies and no second form: the host's start
 route, Keycloak's 302 to the host's own callback, the callback, and the host's own session check, whose row's code proves
@@ -266,7 +269,11 @@ argument, environment or output holds it, and no output holds a cookie, a code o
 
 On every exit it can trap (success, error, TERM, INT) one EXIT trap signs out at every app whose cookie jar exists (the
 app's own sign-out route with its `Origin`, read back by its account route answering 401; skat too, through its own
-`POST /logout`), ends the person's Keycloak sessions, reads the session check of a second host back as 401 (its session
+`POST /logout`), signs in at the base host a second time of an app that declares a `backchannel.logout.url` (sign-in tier only; the journeys tier runs neither this nor the refusal probe), in a jar of its
+own (`again-start`, `again-login-page`, `again-sign-in-form`, `again-callback`, `again-account`), ends the person's Keycloak
+sessions and reads the app's account route back as 401 (`realm-logout=ended`, `account-after-realm-logout=401`; the step
+`realm-logout` or `account-after-realm-logout` when it fails), which only Keycloak's back-channel call into the app can
+cause, ends the person's Keycloak sessions again, reads the session check of a second host back as 401 (its session
 ends through the back-channel of that call; a host that does not answer 401 is `step=<label>-sign-out` when no step is set
 and `may remain` names the person's `<label>` session), deletes every
 password credential, disables the person, reads each back, deletes the cookie jar and removes kcadm's sign-in file
@@ -280,7 +287,8 @@ when green, 1 when red and 3 when skipped, which is the app's Deployment not bei
 the load gate's timeout or the app's exit 3 (OPS-25), after the cleanup and with no other write. A run whose lock another run holds reads and writes nothing, prints the result `refused` and exits 4; a red
 result line ends with `step=<step>` while the sign-in was under way (`start`, `login-page`, `sign-in-form`, `callback`,
 `account`, or `sign-out` once it passed; at a second host, with its label before it, `start`, `sso`, `callback`, `account` or
-`sign-out`), and the names that may remain survive a failed first cleanup. (OPS-20)
+`sign-out`; for the back-channel proof `backchannel-refusal`, `again-<step>` of the second sign-in, `realm-logout` and
+`account-after-realm-logout`; a step of the cleanup never replaces one already named), and the names that may remain survive a failed first cleanup. (OPS-20)
 
 A realm apply during a run disables the person, so that run is red and a rerun is green. A rollout of the app during a
 run may end its session, so that run is red too, while presentator's session lives in its
@@ -309,7 +317,9 @@ through a loopback forward to the Service `gatus` (the one `gatus:open` uses), t
 token of the Secret `gatus-push` on curl's stdin only; the item is opened with the operator's `gh` login on the PC and
 does not depend on the push. A failed push or item prints its name and, for gh, its exit code, never the body, and makes
 the report exit 1. Every kubectl and gh call except the forward is cut after 20 seconds. A TERM ends the report with 143
-and pushes no red, opens no item and leaves no forward for the apps not finished. (OPS-22)
+and pushes no red, opens no item and leaves no forward for the apps not finished. A check that ends without a result line is
+reported, in the report line and in the item's Result line, as `<app> ended with exit <n> and no result line, last output: <last line>`,
+with the check's own exit code and its last output line, which is left out when the check printed nothing. (OPS-22)
 
 Each app of the table has a Gatus row of the group `live-check`, named `<app> sign-in`, which takes a push with the token
 (a wrong token answers 401, an unknown row 404) and shows its first result after its first push. `LiveCheckRed` fires for a
@@ -320,7 +330,8 @@ the mail's text lists the rows still red under `firing:` and those that turned g
 does for every other alert. (OPS-23)
 
 The PC's user manager runs the nightly report: the timer `dev.mise.live-check-nightly` starts the service
-`dev.mise.live-check`, which runs `mise run live:report nightly` in `~/git/platform`, every day at 01:30 UTC (02:30 CET,
+`dev.mise.live-check`, which runs `mise run live:report nightly` in `~/git/platform` with its own `PATH` (mise's directory first, then
+`/etc/environment`'s, as a run at boot starts before the user manager has one), every day at 01:30 UTC (02:30 CET,
 03:30 CEST, before `litellm-expire` at 04:00 UTC); `persistent` runs a night the PC missed at its next boot or resume. A
 PC that is off or asleep reports nothing, since Gatus, Prometheus and Alertmanager run on it. Before it takes the report
 lock, `nightly` waits up to 20 minutes, polling every 30 seconds, for the Deployment `keycloak/keycloak` to be Available
@@ -346,8 +357,8 @@ with `step=checkout`, exit 1 and no write, a directory that is not the top of a 
 table's `app_repository`, and one whose mise, under the drive's environment, lists no task `live:journeys`; an unknown
 tier, a checkout with the sign-in tier and the journeys tier without one print the usage. The sign-in, the drive and the
 trapped cleanup are the live check's drive under probe-run, since nothing is built or installed: the command calls itself
-once as `probe-run -k 400 1430 scripts/live_check.sh <app> journeys <checkout> inside-gate`, so probe-run's own load wait
-is the only wait and comes before the lock, the heal and the first write; K is the cleanup's 400 seconds (16 calls of
+once as `probe-run -k 560 1270 scripts/live_check.sh <app> journeys <checkout> inside-gate`, so probe-run's own load wait
+is the only wait and comes before the lock, the heal and the first write; K is the cleanup's 560 seconds (24 calls of
 20 seconds, two listings of the drive's processes of 20 seconds and the drive's stop of 40), CAP is 1830 − K. The fourth
 argument is an aid for cooperative callers. Inside, after the lock, the heal deletes a leftover `storage-state-<app>.json`
 and signs out a jar whose marker `handed-over-<app>` remains as below; then comes OPS-19's sign-in. The jar is rewritten to the

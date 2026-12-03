@@ -38,9 +38,11 @@ Reader: whoever changes `src/opentofu/cloudflare`.
   in one phase fail the plan. The import keeps none of the zone's own rules, so a plan that shows a rule removed or a
   ruleset changed is a stop until the rule is written into the root or removed on purpose. The imported ids are the
   output `ruleset_ids_to_import`.
-- **Settings.** HSTS (the `security_header` setting) with subdomains and preload, and Network Error Logging off. They
-  are the resources of the module `settings/`, both always imported, because `tofu test` cannot plan a resource an
-  import block names.
+- **Settings.** HSTS (the `security_header` setting) with subdomains and preload, Network Error Logging off, and
+  Browser Cache TTL at Respect Existing Headers, so an origin's own `Cache-Control` reaches the browser. They are the
+  resources of the module `settings/`, because `tofu test` cannot plan a resource an import block names; HSTS and
+  Network Error Logging are imported, Browser Cache TTL is created in a later plan, which writes the zone's existing
+  setting in place.
 
 Outside the root stay Always Use HTTPS, the SSL mode and the MX and TXT records; the root neither reads nor changes
 them.
@@ -130,13 +132,13 @@ until it is deleted in the dashboard.
 
 ## Who runs it
 
-Only the operator, in his terminal: `scripts/apply_opentofu.sh cloudflare`, the command that also plans the GitHub
-settings, with the guarantees of [GH-3 to GH-6](github-settings.md). Its state, kept plan, data directory and lock
-live outside the checkout under `platform/opentofu/` and are separate from the GitHub root's. CI has no token and no
-network to Cloudflare; `mise run cloudflare:test` checks the root's format, lock and validity, its lookups, records,
-rulesets, import maps and settings under a mocked provider, the token's path with a fake tofu, the plan guard against
-synthetic plans and the edge probe against a fake edge. The mocks cannot run an import: which names a plan adopts is read
-from the import maps, and the plan is where the imports run.
+An agent of platform's head, or the operator, in a terminal: `scripts/apply_opentofu.sh cloudflare`, the command that
+also plans the GitHub settings, with the guarantees of [GH-3 to GH-6](github-settings.md). Its state, kept plan, data
+directory and lock live outside the checkout under `platform/opentofu/` and are separate from the GitHub root's. CI has
+no token and no network to Cloudflare; `mise run cloudflare:test` checks the root's format, lock and validity, its
+lookups, records, rulesets, import maps and settings under a mocked provider, the token's path with a fake tofu, the
+plan guard against synthetic plans and the edge probe against a fake edge. The mocks cannot run an import: which names
+a plan adopts is read from the import maps, and the plan is where the imports run.
 `--apply` also refuses an uncommitted change to the host file, which the root reads, and to the guard's script.
 
 ## The token
