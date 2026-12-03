@@ -129,14 +129,14 @@ push_result() {
 }
 
 # --------------------------------------------------------------------------------------------------------- the item
-# item_body <app>: the date, the result line, the step, whose side the cause is on and the command to reproduce. A name
-# that may remain makes the cause platform's, except the person's session at the app itself, which a failed start or
-# sign-out leaves by its own nature. A step at the app's second host sits on the app's side like the same step at the first,
-# once its label is taken off.
 # no_result_text <app>: what the report says for a check that ended without a result line.
 no_result_text() {
   echo "$1 ended with exit $check_status and no result line${last_output_line:+, last output: $last_output_line}"
 }
+# item_body <app>: the date, the result line, the step, whose side the cause is on and the command to reproduce. A name
+# that may remain makes the cause platform's, except the person's session at the app itself, which a failed start or
+# sign-out leaves by its own nature. A step at the app's second host sits on the app's side like the same step at the first,
+# once its label is taken off.
 item_body() {
   local app="$1" step="before the sign-in started" cause="the cause sits at platform; the app's head forwards it with one hop" others side_step second_label
   others="${may_remain#may remain: }"
