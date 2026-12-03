@@ -226,6 +226,8 @@ spec:
         - --ping=true
         - --metrics.prometheus=true
         - --metrics.prometheus.entrypoint=metrics
+        - --tracing.sampleRate=0
+        - --tracing.otlp=true
         - --providers.kubernetesingress
         - --providers.kubernetesingress.allowEmptyServices=true
         - --providers.kubernetesingress.ingressendpoint.publishedservice=traefik/traefik
@@ -242,7 +244,22 @@ spec:
         - --entryPoints.web.http.aliasHeadersStrategy=delete
         - --entryPoints.web.forwardedHeaders.trustedIPs=10.42.0.0/16
         - --entryPoints.websecure.http.tls=true
+        - --log.format=json
         - --log.level=INFO
+        - --accesslog=true
+        - --accesslog.format=json
+        - --accesslog.addinternals
+        - --accesslog.fields.defaultmode=drop
+        - --accesslog.fields.names.DownstreamStatus=keep
+        - --accesslog.fields.names.Duration=keep
+        - --accesslog.fields.names.RequestMethod=keep
+        - --accesslog.fields.names.RouterName=keep
+        - --accesslog.fields.names.ServiceName=keep
+        - --accesslog.fields.names.StartUTC=keep
+        - --accesslog.fields.names.span_id=keep
+        - --accesslog.fields.names.trace_id=keep
+        - --accesslog.fields.headers.defaultmode=drop
+        - --accesslog.fields.headers.names.Cf-Connecting-Ip=keep
         env:
         - name: POD_NAME
           valueFrom:

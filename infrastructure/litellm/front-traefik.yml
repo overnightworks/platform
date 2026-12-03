@@ -2,14 +2,22 @@
 # nothing else LiteLLM registers is reachable. One entrypoint on :4000 with the hardening of hal's edge entrypoint:
 # alias headers deleted, paths sanitized and every encoded path character refused. The api, ping and metrics blocks
 # stay absent. The four routes stand in front-route.yml. The front reads no secret file; app keys pass through its
-# memory only. Its access log writes one JSON line per request to standard output with an allowlist of fields: no
-# header and no path, whose query a request could fill; the router names the route.
+# memory only. Its access log writes one JSON line per request to standard output with an allowlist of fields: the
+# time, method, router and service, the statuses and durations, the caller's address, and trace_id and span_id; no
+# header and no path, whose query a request could fill; the router names the route. Tracing runs at sampleRate 0 only
+# to give each request a trace id, the caller's traceparent's or a new one, which the front forwards to LiteLLM; a
+# caller's sampled traceparent makes the exporter try localhost:4318, where nothing listens, so no span leaves the pod.
 global:
   checkNewVersion: false
   sendAnonymousUsage: false
 
 log:
   level: INFO
+  format: json
+
+tracing:
+  sampleRate: 0
+  otlp: {}
 
 accessLog:
   format: json
@@ -25,6 +33,8 @@ accessLog:
       OriginStatus: keep
       Duration: keep
       OriginDuration: keep
+      trace_id: keep
+      span_id: keep
     headers:
       defaultMode: drop
 

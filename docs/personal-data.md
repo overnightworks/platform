@@ -53,6 +53,11 @@ The front, a Traefik on port 4000, admits only the namespaces `hopin`, `personas
 `GET /v1/model/info` without a query string. (PD-5)
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
+The front's access line, one JSON line per request on the pod's standard output, holds `StartUTC`, `ClientHost` (the
+calling pod's address), `RequestMethod`, `RouterName`, `ServiceName`, both statuses and durations, and the caller's
+`trace_id` and `span_id`, with no header, path or query. Pod logs and Loki above bound it. (PD-14)
+The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
+
 agent-egress, a Traefik on 443 that admits only LiteLLM, passes TLS only for the SNIs of `egress-allowed.yml` and sends
 only to cluster DNS, so nothing the copy of hal's data holds leaves the cluster. (PD-6)
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
@@ -90,6 +95,19 @@ whose message holds the method, the path without the query and the status (`%m %
 request carries the caller's trace id at `mdc.traceId`, adopted from its `traceparent` header or made by Keycloak. The
 access line holds no query string, since `%R` omits it, and no duration. (PD-10)
 The promise: [keycloak](../infrastructure/legal/sections/keycloak/datenschutz.html#anmeldung).
+
+## The ingress's access line (`infrastructure/traefik/`)
+
+Traefik, the ingress, writes its general log and one access line per request as JSON to the pod log, so Pod logs and
+Loki above bound them. The access line holds `StartUTC`, `RequestMethod`, `RouterName`, `ServiceName`,
+`DownstreamStatus`, `Duration`, `trace_id`, `span_id` and the client's address as `request_Cf-Connecting-Ip`, the header
+Cloudflare sets and the only one kept. It holds no path, no query, no `X-Forwarded-For` chain and no other header, and
+no `sub`, which only the app's own line carries. It shares its `trace_id` with the app's line for the same request: the
+caller's `traceparent` adopted, or one Traefik made. The routers Traefik answers itself, the kubelet's probes and
+Prometheus's scrape leave lines too, the probes without an address. Tracing samples no request of its own and exports
+nothing: a span that a client's sampled `traceparent` starts stays in the pod's memory until the exporter's queue drops
+it, and no span leaves the pod. (PD-13)
+The promise: [allgemein](../infrastructure/legal/sections/allgemein/datenschutz.html#server-protokolle).
 
 ## The read-only role (`infrastructure/postgres/scripts/reader_role.sh`)
 

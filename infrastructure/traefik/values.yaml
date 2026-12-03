@@ -63,6 +63,43 @@ providers:
             loadBalancer:
               servers:
                 - url: http://keycloak.keycloak.svc:8080
+log:
+  # JSON, so that the pod's general lines and its access lines parse alike.
+  format: json
+accessLog:
+  enabled: true
+  format: json
+  # The routers Traefik answers itself (backchannel-logout-refused, auth-root) leave a line too, as do the kubelet's
+  # ping probes and Prometheus's scrape: a few lines a minute.
+  addInternals: true
+  fields:
+    # An allowlist: the line holds no path, no query, no X-Forwarded-For chain and no header but the client's address.
+    # trace_id and span_id are the tracer's own fields and fall under the default too. The line adds level, msg and
+    # time itself.
+    defaultMode: drop
+    names:
+      StartUTC: keep
+      RequestMethod: keep
+      RouterName: keep
+      ServiceName: keep
+      DownstreamStatus: keep
+      Duration: keep
+      trace_id: keep
+      span_id: keep
+    headers:
+      defaultMode: drop
+      names:
+        # Cloudflare sets it to the client's address; the line writes it as the one field request_Cf-Connecting-Ip.
+        Cf-Connecting-Ip: keep
+tracing:
+  # No request is sampled on its own; the tracer gives each request a trace id, the caller's traceparent's or a new one,
+  # and forwards its own traceparent to the backend, so the backend's line shares the id. A client whose traceparent
+  # carries the sampled flag gets its request recorded, and the batch exporter tries localhost:4318, where nothing
+  # listens: the spans wait in memory and are dropped once its queue of 2048 is full, none leaves the pod, and the
+  # errors are written at debug level.
+  sampleRate: 0
+  otlp:
+    enabled: true
 ports:
   # Only web is on the Service: traffic reaches Traefik over plain HTTP from inside the cluster.
   web:
