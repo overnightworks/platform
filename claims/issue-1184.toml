@@ -3,6 +3,6 @@ agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
 role = "builder"
 base = "9e5344dbeb4cb828069565067b2f4ad858bbf33e"
 branch = "claude/issue-1184-litellm-reset-every-minute"
-scope = ["docs/operations.md", "docs/runbooks/change-ai-keys-and-budgets.md", "infrastructure/litellm/litellm-config.yaml", "scripts/litellm_keys.sh"]
+scope = [".github/workflows/ci.yml", "docs/operations.md", "docs/runbooks/change-ai-keys-and-budgets.md", "infrastructure/litellm/litellm-config.yaml", "mise.toml", "scripts/litellm_keys.sh", "tests/litellm/agent_budgets_follow_the_group_keep_spend_and_reset_by_budget.sh"]
 opened_commit = "130cc719bf7a3dcae0177d713bce5c3bc91adeac"
 whole_reason = "One setting, its one waiting command and the two documents that name the period."
