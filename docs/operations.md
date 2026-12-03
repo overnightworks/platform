@@ -258,7 +258,8 @@ which this write clears), sets a random hex password through kcadm on stdin and 
 app's start route, Keycloak's form (the password on curl's stdin, a URL that carries a code in a curl option file), the
 callback and the account route, which must answer 200; in the sign-in tier, an app whose client declares a `backchannel.logout.url` is then
 sent one POST to `https://<its base host>/auth/backchannel-logout` from outside the cluster, with no cookie, which must
-answer the status of Traefik's refusal (`backchannel-refusal=`; a 2xx is red); an app whose client redirects to a second host (the origins of its
+answer Cloudflare's block at the edge (403 with a cf-ray header, as `docs/cloudflare-zone.md`'s edge probe describes);
+any other answer is red with step=`backchannel-refusal`; an app whose client redirects to a second host (the origins of its
 `redirectUris`, at most two, each checked against the rows of `scripts/live_check_apps.sh` before the first write) is then
 signed in at that host too, through Keycloak's single sign-on with the jar's cookies and no second form: the host's start
 route, Keycloak's 302 to the host's own callback, the callback, and the host's own session check, whose row's code proves
