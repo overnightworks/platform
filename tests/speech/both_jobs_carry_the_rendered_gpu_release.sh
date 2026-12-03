@@ -11,7 +11,7 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repository_root/tests/failure.sh"
 cd "$repository_root"
 
-runtime_layer="$(kubectl kustomize apps/speech)"
+speech_layer="$(kubectl kustomize apps/speech)"
 bridge_layer="$(kubectl kustomize apps/speech/bridge)"
 script_file=apps/speech/bridge/scripts/speech_bridge.sh
 
@@ -19,8 +19,8 @@ script_file=apps/speech/bridge/scripts/speech_bridge.sh
 image_of() {
   NAME="$2" yq 'select(.kind == "Deployment" and .metadata.name == strenv(NAME)) | .spec.template.spec.containers[0].image' <<<"$1"
 }
-gpu_image="$(image_of "$runtime_layer" speech-gpu)"
-cpu_image="$(image_of "$runtime_layer" speech)"
+gpu_image="$(image_of "$speech_layer" speech-gpu)"
+cpu_image="$(image_of "$speech_layer" speech)"
 [ -n "$gpu_image" ] && [ -n "$cpu_image" ] || fail "the layer speech renders no image for a Deployment"
 app_repository="${gpu_image%%:*}"
 [ "${cpu_image%%:*}" = "$app_repository" ] || fail "the two Deployments run images of two repositories"
@@ -44,10 +44,10 @@ judge() {
   echo "the Job $2 of $3 carries the GPU image $gpu_image, runs no image of the app and mounts $script_map, rendered from $script_file"
 }
 judge "$bridge_layer" bridge speech-bridge
-judge "$runtime_layer" settle speech
+judge "$speech_layer" settle speech
 
 # objects <layer render>: kind, namespace and name of each object, sorted.
 objects() { yq --no-doc '.kind + " " + (.metadata.namespace // "") + " " + .metadata.name' <<<"$1" | LC_ALL=C sort; }
-shared="$(LC_ALL=C comm -12 <(objects "$bridge_layer") <(objects "$runtime_layer"))"
+shared="$(LC_ALL=C comm -12 <(objects "$bridge_layer") <(objects "$speech_layer"))"
 [ -z "$shared" ] || fail "the layers speech-bridge and speech both render: ${shared//$'\n'/, }"
 echo "the layers speech-bridge and speech render no object in common"
