@@ -39,6 +39,8 @@ same_set "$(configured_keys .accessLog.fields.names "$ingress_values")" "$ingres
   fail "$ingress_values keeps access line fields other than those PD-13 names"
 same_set "$(configured_keys .accessLog.fields.headers.names "$ingress_values")" "[\"$ingress_header\"]" ||
   fail "$ingress_values keeps headers other than $ingress_header"
+same_set "$(configured_keys .tracing.otlp "$ingress_values")" '["enabled"]' ||
+  fail "$ingress_values configures the tracing exporter beyond enabled, so its spans may leave the pod (PD-13)"
 same_set "$(configured_keys .accessLog.fields.names "$front_static")" "$front_names" ||
   fail "$front_static keeps access line fields other than those PD-14 names"
 [ "$(yq '.accessLog.fields.headers.names // {} | length' "$front_static")" = 0 ] ||
