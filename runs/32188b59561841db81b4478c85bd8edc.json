@@ -138,6 +138,11 @@
         "sample": "taken",
         "recut": false
       }
+    },
+    {
+      "run": "08c0d5d044b24c0481a7e5a92cf985a7",
+      "start_tip": "55ecc7a5ac4b165ce5268f3429bc3a698d56c472",
+      "follows": true
     }
   ]
 }
