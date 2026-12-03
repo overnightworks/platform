@@ -1,13 +1,13 @@
-# speech-runtime's GPU image: the same service with Qwen3-TTS on vLLM-Omni and Whisper large-v3 on the card, both baked
+# speech's GPU image: the same service with Qwen3-TTS on vLLM-Omni and Whisper large-v3 on the card, both baked
 # into the image and loaded at start, so it is Ready only once both are. It takes the Service and the caller table of
-# speech-runtime.yaml and holds the card, which `mise run gpu:use speech` gives it by stopping songmaker's worker and
+# speech.yaml and holds the card, which `mise run gpu:use speech` gives it by stopping songmaker's worker and
 # stopping the small pod; `gpu:use songs` takes it back. No replica count stands here: Flux keeps what gpu:use sets.
 # The image sets its own device, voices, caches and hearing model, so only the file and the address are named here.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: speech-runtime-gpu
-  namespace: speech-runtime
+  name: speech-gpu
+  namespace: speech
 spec:
   # The pull of the image took 37 minutes at its first release and the start by its startupProbe takes up to 10, so the
   # default deadline of 600 s reports a roll Failed that is still pulling.
@@ -16,14 +16,14 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app.kubernetes.io/name: speech-runtime-gpu
+      app.kubernetes.io/name: speech-gpu
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: speech-runtime-gpu
-        app.kubernetes.io/part-of: speech-runtime
+        app.kubernetes.io/name: speech-gpu
+        app.kubernetes.io/part-of: speech
     spec:
-      # The one card allows no second pod, so the drain bounds the gap: at most 120 s, as in speech-runtime.yaml.
+      # The one card allows no second pod, so the drain bounds the gap: at most 120 s, as in speech.yaml.
       terminationGracePeriodSeconds: 130
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -36,14 +36,14 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: speech-runtime
+        - name: speech
           image: speech-gpu
           ports:
             - name: http
               containerPort: 8080
           env:
             - name: SPEECH_CONFIG_FILE
-              value: /etc/speech-runtime/speech.toml
+              value: /etc/speech/speech.toml
             - name: SPEECH_HOST
               value: 0.0.0.0
             - name: SPEECH_LIVE_SILENCE_SECONDS
@@ -81,7 +81,7 @@ spec:
               drop: [ALL]
           volumeMounts:
             - name: caller-table
-              mountPath: /etc/speech-runtime
+              mountPath: /etc/speech
             # Starlette spools an upload above 1 MiB here, one at a time, up to 25 MiB, so it is memory-backed, and the
             # Qwen worker keeps its compile caches here too, which the limit below is sized for.
             - name: tmp
@@ -92,7 +92,7 @@ spec:
       volumes:
         - name: caller-table
           configMap:
-            name: speech-runtime
+            name: speech
         - name: tmp
           emptyDir:
             medium: Memory

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Usage: CANDIDATE_REVISION=<sha> CANDIDATE_BRANCH=<branch> CANDIDATE_SOURCE_URL=<url> PLATFORM_SECRETS_SOURCE_URL=<url> RUNNER_TEMP=<dir> \
-#   tests/speech_runtime/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh
+#   tests/speech/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh
 # Run after the candidate was reconciled and served by tests/flux/serve_the_candidate_commit.sh, and last of its part. k3d
 # has no card, so the cell commits a stand-in: the GPU Deployment without its runtime class and card, with the
-# environment and memory of the small image, read from speech-runtime.yaml as it stood at speech's previous CPU release.
+# environment and memory of the small image, read from speech.yaml as it stood at speech's previous CPU release.
 # It then sets the card to speech (the stand-in at one pod, the small image at none) and commits a GPU release, the
 # stand-in's ref moved to speech's current CPU release. The cell proves the order from timestamps: the small pod turns
 # Ready before the old GPU pod is killed, and the new GPU pod turns Ready before the small pod is killed; a sample of the
-# Service's endpoints each second never shows none from the small pod's Ready to the end. Then, with the layer speech-runtime suspended, it commits a second
+# Service's endpoints each second never shows none from the small pod's Ready to the end. Then, with the layer speech suspended, it commits a second
 # release, waits until the new Job bridge raised the small image, runs the Job settle of the first release under a name of its
 # own, which finds the newer release pending and leaves the small image up, and resumes the layer: the Job settle of the
 # second release lowers it. Each Job is a new object each time. Every wait ends within the time of one phase, so that a stall fails the cell
@@ -20,16 +20,16 @@ served="$RUNNER_TEMP/candidate-source/repository.git"
 tree="$RUNNER_TEMP/speech-release"
 samples="$RUNNER_TEMP/speech-endpoint-samples"
 small_ready_pods="$RUNNER_TEMP/speech-small-ready-pods"
-namespace=speech-runtime
-small=speech-runtime
-gpu=speech-runtime-gpu
+namespace=speech
+small=speech
+gpu=speech-gpu
 # The longest a phase may wait: a pull and a start take about a minute on the runner, and the part's limit stands about
 # fourteen minutes after this cell's start.
 phase_seconds=300
-layer=speech-runtime
-bridge_layer=speech-runtime-bridge
-gpu_manifest="$tree/apps/speech-runtime/speech-runtime-gpu.yaml"
-release_component="$tree/apps/speech-runtime/release/kustomization.yaml"
+layer=speech
+bridge_layer=speech-bridge
+gpu_manifest="$tree/apps/speech/speech-gpu.yaml"
+release_component="$tree/apps/speech/release/kustomization.yaml"
 
 git worktree add --quiet --detach "$tree" "$CANDIDATE_REVISION"
 sampler_pid=""
@@ -58,12 +58,15 @@ trap cleanup EXIT
 # release_of <placeholder>: "<tag> <digest>" of the entry of the release Component in the tree.
 release_of() { NAME="$1" yq '.images[] | select(.name == strenv(NAME)) | .newTag + " " + .digest' "$release_component"; }
 
-# previous_cpu_release: "<tag> <digest> <commit>" of the newest CPU release that the history of apps/speech-runtime removed and
+# The history before the move of apps/speech-runtime to apps/speech stands under the old path, so both paths are read.
+history_paths=(apps/speech apps/speech-runtime)
+
+# previous_cpu_release: "<tag> <digest> <commit>" of the newest CPU release that the history of apps/speech removed and
 # the release no longer holds, whether it stood in an image line or in the release Component, and the commit that removed it.
 previous_cpu_release() {
   local current_digest
   current_digest="${1#* }"
-  git -C "$tree" log -p -U0 --format=commit:%H "$CANDIDATE_REVISION" -- apps/speech-runtime |
+  git -C "$tree" log -p -U0 --format=commit:%H "$CANDIDATE_REVISION" -- "${history_paths[@]}" |
     awk '/^commit:/ { commit = substr($0, 8) }
          /^-[[:space:]]+image: ghcr.io\/overnightworks\/speech:/ { split($3, ref, "[:@]"); print ref[2], ref[3] ":" ref[4], commit }
          /^-[[:space:]]+newTag: /{tag=$3} /^-[[:space:]]+digest: sha256:/{print tag, $3, commit}' |
@@ -72,13 +75,17 @@ previous_cpu_release() {
 
 # stand_in <commit>: the GPU Deployment as a CPU Deployment of the small image's environment and memory, both read from the
 # manifest of the small image in the parent of the commit that removed the release it runs, so that each release runs with its
-# own Deployment's environment and k3d, which has no card, runs it.
+# own Deployment's environment and k3d, which has no card, runs it. The environment names the config file by the path of the
+# GPU Deployment's own mount, which the stand-in keeps, so that variable comes from the GPU Deployment.
 stand_in() {
   local previous_manifest
-  previous_manifest="$(git -C "$tree" show "$1^:apps/speech-runtime/speech-runtime.yaml")"
+  SPEECH_CONFIG_FILE="$(yq '.spec.template.spec.containers[0].env[] | select(.name == "SPEECH_CONFIG_FILE") | .value' "$gpu_manifest")"
+  export SPEECH_CONFIG_FILE
+  previous_manifest="$(git -C "$tree" show "$1^:apps/speech/speech.yaml" 2>/dev/null ||
+    git -C "$tree" show "$1^:apps/speech-runtime/speech-runtime.yaml")"
   yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env' <<<"$previous_manifest" >"$RUNNER_TEMP/stand-in-env.yaml"
   yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].resources' <<<"$previous_manifest" >"$RUNNER_TEMP/stand-in-resources.yaml"
-  yq --inplace '.spec.template.spec |= (del(.runtimeClassName) | .containers[0].env = load(strenv(STAND_IN_ENV)) | .containers[0].resources = load(strenv(STAND_IN_RESOURCES)))' \
+  yq --inplace '.spec.template.spec |= (del(.runtimeClassName) | .containers[0].env = load(strenv(STAND_IN_ENV)) | (.containers[0].env[] | select(.name == "SPEECH_CONFIG_FILE") | .value) = strenv(SPEECH_CONFIG_FILE) | .containers[0].resources = load(strenv(STAND_IN_RESOURCES)))' \
     "$gpu_manifest"
 }
 export STAND_IN_ENV="$RUNNER_TEMP/stand-in-env.yaml" STAND_IN_RESOURCES="$RUNNER_TEMP/stand-in-resources.yaml"
@@ -137,7 +144,7 @@ sample_endpoints() {
 }
 
 previous="$(previous_cpu_release "$(release_of speech-cpu)")"
-[ -n "$previous" ] || fail "the history of apps/speech-runtime holds no CPU release other than the current one"
+[ -n "$previous" ] || fail "the history of apps/speech holds no CPU release other than the current one"
 read -r previous_tag previous_digest previous_removal <<<"$previous"
 read -r current_tag current_digest <<<"$(release_of speech-cpu)"
 echo "the stand-in starts at the previous CPU release $previous_tag and the GPU release moves it to $current_tag"
@@ -145,7 +152,7 @@ echo "the stand-in starts at the previous CPU release $previous_tag and the GPU 
 # The stand-in at the previous release, with the card given to speech: it at one pod, the small image at none.
 stand_in "$previous_removal"
 move_gpu_ref "$previous_tag" "$previous_digest"
-# The overlay that serves the stand-in drops the count patch of the layer speech-runtime and points the source at the new
+# The overlay that serves the stand-in drops the count patch of the layer speech and points the source at the new
 # commit in one apply. A layer whose spec changed reconciles at once at the revision it holds, which would give the old GPU
 # Deployment, with its card and runtime class, the count of one and keep the layer waiting on a pod that k3d cannot create.
 # The layer stands still until the source holds the stand-in.
@@ -205,11 +212,11 @@ gaps="$(awk -v since="$small_ready" '$1 >= since && $2 == 0' "$samples")"
 [ -z "$gaps" ] || fail "the Service had no ready endpoint at: ${gaps//$'\n'/; }"
 echo "the Service had a ready endpoint in each of $(awk -v since="$small_ready" '$1 >= since' "$samples" | wc -l) samples from the small pod's Ready to the end"
 
-# Two releases within one roll: the layer speech-runtime stands still while the Job bridge of the second runs.
+# Two releases within one roll: the layer speech stands still while the Job bridge of the second runs.
 # The first release's Job settle runs under a name of its own, since a Job that kubectl created or applied under the name
 # settle would carry a field manager that Flux cleans from the object it then replaces, and that fails on the deleted Job.
 settle_of_release="$RUNNER_TEMP/settle-of-the-first-release.yaml"
-kubectl kustomize "$tree/apps/speech-runtime" |
+kubectl kustomize "$tree/apps/speech" |
   yq 'select(.kind == "Job" and .metadata.name == "settle") | .metadata.name = "settle-of-the-first-release" | del(.metadata.annotations)' >"$settle_of_release"
 bridge_before="$(uid_of job bridge)"
 flux suspend kustomization "$layer"

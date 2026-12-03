@@ -111,7 +111,7 @@ spec:
             # The speech service's Service and the Keycloak scope its token carries: with both set, hearing lets an agent
             # hear its sponsor and speaking lets an agent with an account of its own speak in a call.
             - name: HOPIN_SPEECH__ORIGIN
-              value: http://speech-runtime.speech-runtime.svc.cluster.local:8080
+              value: http://speech.speech.svc.cluster.local:8080
             - name: HOPIN_SPEECH__HEARING
               value: "true"
             - name: HOPIN_SPEECH__SPEAKING

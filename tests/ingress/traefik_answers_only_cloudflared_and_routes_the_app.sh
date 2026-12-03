@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/personal-data.md PD-8: who reaches Traefik, the apps behind it and speech-runtime.
+# Proves docs/personal-data.md PD-8: who reaches Traefik, the apps behind it and speech.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -77,7 +77,7 @@ routed_app_answers_only_traefik() {
 routed_app_answers_only_traefik "$ROUTED_APP_MANIFEST"
 routed_app_answers_only_traefik "$ROUTED_APP_2_MANIFEST"
 
-# speech-runtime's NetworkPolicy admits its callers' namespaces on the Service's port, and no other.
+# speech's NetworkPolicy admits its callers' namespaces on the Service's port, and no other.
 speech_port="$(kubectl -n "$SPEECH_NAMESPACE" get service "$SPEECH_SERVICE" -o jsonpath='{.spec.ports[0].port}')"
 speech_callers="$(kubectl -n "$SPEECH_NAMESPACE" get networkpolicy "$SPEECH_SERVICE" \
   -o jsonpath='{.spec.ingress[*].from[*].namespaceSelector.matchExpressions[*].values[*]}')"

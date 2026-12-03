@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Drive apps/speech-runtime/bridge/scripts/speech_bridge.sh, the script of both Jobs of a speech GPU release, against a fake kubectl
+# Drive apps/speech/bridge/scripts/speech_bridge.sh, the script of both Jobs of a speech GPU release, against a fake kubectl
 # that holds the objects the script reads, for the outcomes the cluster cannot arrange. Mode `up` raises the small image
 # to one pod and waits until it is Ready only while speech holds the card (the GPU image at one pod and not yet at the
 # release's image), leaves a count above zero alone, and changes nothing without a GPU Deployment, with the GPU image at
@@ -8,13 +8,13 @@
 # image stands off one pod (also while it waits), was created after the Job bridge, a newer release is pending in the Job
 # bridge, or `gpu:use` moved the small image off one pod; a missing Job bridge fails it. A scale carries the count it
 # expects, a refusal reads the counts again and decides once more, three refusals fail, and no call scales the GPU image.
-# Usage: MISE_DISABLE_TOOLS=kubectl KUBECONFIG=/nonexistent mise exec -- tests/speech_runtime/bridge_raises_the_cpu_voice_only_while_speech_holds_the_card.sh
+# Usage: MISE_DISABLE_TOOLS=kubectl KUBECONFIG=/nonexistent mise exec -- tests/speech/bridge_raises_the_cpu_voice_only_while_speech_holds_the_card.sh
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../failure.sh
 source "$repository_root/tests/failure.sh"
-bridge_script="$repository_root/apps/speech-runtime/bridge/scripts/speech_bridge.sh"
+bridge_script="$repository_root/apps/speech/bridge/scripts/speech_bridge.sh"
 work_directory="$(mktemp -d)"
 trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
@@ -115,16 +115,16 @@ set_field() { printf '%s' "$3" >"$state/$1/$2"; }
 # old image, was created before the Job bridge, whose release is the one of the Job asked for.
 cluster() {
   rm -rf "$state"
-  mkdir -p "$state/speech-runtime" "$state/speech-runtime-gpu" "$state/bridge"
-  set_field speech-runtime .spec.replicas "$1"
-  set_field speech-runtime .status.readyReplicas "$1"
-  set_field speech-runtime-gpu .spec.replicas "$2"
-  set_field speech-runtime-gpu .spec.template.spec.containers[0].image "$old_image"
-  set_field speech-runtime-gpu .metadata.creationTimestamp 2026-11-01T10:00:00Z
-  set_field speech-runtime-gpu .metadata.generation 3
-  set_field speech-runtime-gpu .status.observedGeneration 3
-  set_field speech-runtime-gpu .status.updatedReplicas 1
-  set_field speech-runtime-gpu .status.readyReplicas 1
+  mkdir -p "$state/speech" "$state/speech-gpu" "$state/bridge"
+  set_field speech .spec.replicas "$1"
+  set_field speech .status.readyReplicas "$1"
+  set_field speech-gpu .spec.replicas "$2"
+  set_field speech-gpu .spec.template.spec.containers[0].image "$old_image"
+  set_field speech-gpu .metadata.creationTimestamp 2026-11-01T10:00:00Z
+  set_field speech-gpu .metadata.generation 3
+  set_field speech-gpu .status.observedGeneration 3
+  set_field speech-gpu .status.updatedReplicas 1
+  set_field speech-gpu .status.readyReplicas 1
   set_field bridge .spec.template.metadata.annotations.gpu-image "$release_image"
   set_field bridge .metadata.creationTimestamp 2026-11-24T10:00:00Z
 }
@@ -169,14 +169,14 @@ expect_status() {
   else
     [ "$status" -ne 0 ] || fail "$1 ended 0: $output"
   fi
-  if grep '^scale' "$calls" | grep -q 'speech-runtime-gpu'; then fail "$1 scaled the GPU image: $(changing_calls | tr '\n' ';')"; fi
+  if grep '^scale' "$calls" | grep -q 'speech-gpu'; then fail "$1 scaled the GPU image: $(changing_calls | tr '\n' ';')"; fi
   if grep -q '^scale' "$calls" && grep '^scale' "$calls" | grep -qv -e '--current-replicas='; then fail "$1 made a scale without its expected count"; fi
 }
 
 # expect_replicas <description> <small replicas>
 expect_replicas() {
-  [ "$(cat "$state/speech-runtime/.spec.replicas")" = "$2" ] ||
-    fail "$1: the small image stands at $(cat "$state/speech-runtime/.spec.replicas"), not $2"
+  [ "$(cat "$state/speech/.spec.replicas")" = "$2" ] ||
+    fail "$1: the small image stands at $(cat "$state/speech/.spec.replicas"), not $2"
 }
 
 # expect_says <description> <text>
@@ -184,12 +184,12 @@ expect_says() { [[ "$output" == *"$2"* ]] || fail "$1 did not say '$2': $output"
 
 # up: speech holds the card, so the small image rises from none to one and the script waits until it is Ready.
 cluster 0 1
-happens wait_effects "speech-runtime|.status.readyReplicas|1"
+happens wait_effects "speech|.status.readyReplicas|1"
 run_bridge up
 expect_status "up with speech holding the card" 0
 expect_calls "up with speech holding the card" \
-  "scale deployment/speech-runtime --current-replicas=0 --replicas=1" \
-  "wait deployment/speech-runtime --for=jsonpath={.status.readyReplicas}=1 --timeout=600s"
+  "scale deployment/speech --current-replicas=0 --replicas=1" \
+  "wait deployment/speech --for=jsonpath={.status.readyReplicas}=1 --timeout=600s"
 expect_replicas "up with speech holding the card" 1
 
 # up: the card is songmaker's or free, so nothing changes and it says so.
@@ -204,7 +204,7 @@ done
 
 # up: the first apply holds no GPU Deployment.
 cluster 0 1
-rm -r "$state/speech-runtime-gpu"
+rm -r "$state/speech-gpu"
 run_bridge up
 expect_status "up on a first apply" 0
 expect_calls "up on a first apply"
@@ -213,7 +213,7 @@ expect_says "up on a first apply" "first apply"
 
 # up: the GPU Deployment already runs the release's image, as when the Job is made again by a changed script.
 cluster 0 1
-set_field speech-runtime-gpu .spec.template.spec.containers[0].image "$release_image"
+set_field speech-gpu .spec.template.spec.containers[0].image "$release_image"
 run_bridge up
 expect_status "up at the release's image" 0
 expect_calls "up at the release's image"
@@ -224,30 +224,30 @@ expect_says "up at the release's image" "already runs"
 cluster 1 1
 run_bridge up
 expect_status "up with the small image at one pod" 0
-expect_calls "up with the small image at one pod" "wait deployment/speech-runtime --for=jsonpath={.status.readyReplicas}=1"
+expect_calls "up with the small image at one pod" "wait deployment/speech --for=jsonpath={.status.readyReplicas}=1"
 
 # up: the wait is for the count the small image stands at.
 cluster 2 1
 run_bridge up
 expect_status "up with the small image at two pods" 0
-expect_calls "up with the small image at two pods" "wait deployment/speech-runtime --for=jsonpath={.status.readyReplicas}=2"
+expect_calls "up with the small image at two pods" "wait deployment/speech --for=jsonpath={.status.readyReplicas}=2"
 
 # up: a pod that never turns Ready fails the Job.
 cluster 0 1
 run_bridge up
 expect_status "up with a small pod that stays not Ready" failed
-expect_calls "up with a small pod that stays not Ready" "scale" "wait deployment/speech-runtime"
+expect_calls "up with a small pod that stays not Ready" "scale" "wait deployment/speech"
 
 # up: `gpu:use` set the small image to two between the read and the scale, so the scale is refused, the counts are read
 # again and the script only waits for the two pods.
 cluster 0 1
-happens scale_effects "speech-runtime|.spec.replicas|2"
-happens wait_effects "speech-runtime|.status.readyReplicas|2"
+happens scale_effects "speech|.spec.replicas|2"
+happens wait_effects "speech|.status.readyReplicas|2"
 run_bridge up
 expect_status "up after a refused scale" 0
 expect_calls "up after a refused scale" \
-  "scale deployment/speech-runtime --current-replicas=0 --replicas=1" \
-  "wait deployment/speech-runtime --for=jsonpath={.status.readyReplicas}=2"
+  "scale deployment/speech --current-replicas=0 --replicas=1" \
+  "wait deployment/speech --for=jsonpath={.status.readyReplicas}=2"
 expect_replicas "up after a refused scale" 2
 
 # up: three refusals fail the Job.
@@ -261,30 +261,30 @@ if grep -q '^wait' "$calls"; then fail "up refused three times went on to wait";
 # settle, the usual roll: the GPU Deployment gets the release's image, observes its generation, runs one updated pod,
 # which turns Ready, and only then the small image goes from one to none.
 cluster 1 1
-set_field speech-runtime-gpu .status.updatedReplicas 0
+set_field speech-gpu .status.updatedReplicas 0
 happens wait_effects \
-  "speech-runtime-gpu|.spec.template.spec.containers[0].image|$release_image;speech-runtime-gpu|.metadata.generation|4" \
-  "speech-runtime-gpu|.status.observedGeneration|4" \
-  "speech-runtime-gpu|.status.updatedReplicas|1;speech-runtime-gpu|.status.readyReplicas|0" \
-  "speech-runtime-gpu|.status.readyReplicas|1"
+  "speech-gpu|.spec.template.spec.containers[0].image|$release_image;speech-gpu|.metadata.generation|4" \
+  "speech-gpu|.status.observedGeneration|4" \
+  "speech-gpu|.status.updatedReplicas|1;speech-gpu|.status.readyReplicas|0" \
+  "speech-gpu|.status.readyReplicas|1"
 run_bridge settle
 expect_status "settle after a roll" 0
 expect_calls "settle after a roll" \
-  "wait deployment/speech-runtime-gpu --for=jsonpath={.spec.template.spec.containers[0].image}=$release_image" \
-  "wait deployment/speech-runtime-gpu --for=jsonpath={.status.observedGeneration}=4" \
-  "wait deployment/speech-runtime-gpu --for=jsonpath={.status.updatedReplicas}=1" \
-  "wait deployment/speech-runtime-gpu --for=jsonpath={.status.readyReplicas}=1" \
-  "scale deployment/speech-runtime --current-replicas=1 --replicas=0"
+  "wait deployment/speech-gpu --for=jsonpath={.spec.template.spec.containers[0].image}=$release_image" \
+  "wait deployment/speech-gpu --for=jsonpath={.status.observedGeneration}=4" \
+  "wait deployment/speech-gpu --for=jsonpath={.status.updatedReplicas}=1" \
+  "wait deployment/speech-gpu --for=jsonpath={.status.readyReplicas}=1" \
+  "scale deployment/speech --current-replicas=1 --replicas=0"
 expect_replicas "settle after a roll" 0
 longest_wait="$(changing_calls | sed -n 's/^wait .*--timeout=\([0-9]*\)s.*/\1/p' | sort -n | tail -1)"
 { [ -n "$longest_wait" ] && [ "$longest_wait" -le 60 ]; } || fail "a wait of settle runs ${longest_wait:-without a timeout}, longer than one round of 60 seconds"
 
 # settle: the Deployment is already at the release's image and Ready, so it does not wait.
 cluster 1 1
-set_field speech-runtime-gpu .spec.template.spec.containers[0].image "$release_image"
+set_field speech-gpu .spec.template.spec.containers[0].image "$release_image"
 run_bridge settle
 expect_status "settle at a Ready release" 0
-expect_calls "settle at a Ready release" "scale deployment/speech-runtime --current-replicas=1 --replicas=0"
+expect_calls "settle at a Ready release" "scale deployment/speech --current-replicas=1 --replicas=0"
 expect_replicas "settle at a Ready release" 0
 
 # settle: the card is songmaker's or free, so nothing is settled, whatever the small image runs.
@@ -298,7 +298,7 @@ done
 
 # settle: the GPU Deployment was created after the Job bridge, as on a first apply, so the counts stay at their default.
 cluster 1 1
-set_field speech-runtime-gpu .metadata.creationTimestamp 2026-11-24T10:00:30Z
+set_field speech-gpu .metadata.creationTimestamp 2026-11-24T10:00:30Z
 run_bridge settle
 expect_status "settle on a first apply" 0
 expect_calls "settle on a first apply"
@@ -307,20 +307,20 @@ expect_says "settle on a first apply" "first apply"
 
 # settle: `gpu:use songs` took the GPU image to none while it waited, so the wait ends and the counts are decided again.
 cluster 1 1
-happens wait_effects "speech-runtime-gpu|.spec.replicas|0;speech-runtime|.spec.replicas|2"
+happens wait_effects "speech-gpu|.spec.replicas|0;speech|.spec.replicas|2"
 run_bridge settle
 expect_status "settle while gpu:use gives the card away" 0
-expect_calls "settle while gpu:use gives the card away" "wait deployment/speech-runtime-gpu"
+expect_calls "settle while gpu:use gives the card away" "wait deployment/speech-gpu"
 expect_replicas "settle while gpu:use gives the card away" 2
 
 # settle: `gpu:use songs` and then `gpu:use speech` moved the GPU image off one pod and back to one before the next decision,
 # so it decides again from the counts, finds the roll done and lowers the small image.
 cluster 1 1
-happens read_effects "" "speech-runtime-gpu|.spec.replicas|0" \
-  "speech-runtime-gpu|.spec.replicas|1;speech-runtime-gpu|.spec.template.spec.containers[0].image|$release_image"
+happens read_effects "" "speech-gpu|.spec.replicas|0" \
+  "speech-gpu|.spec.replicas|1;speech-gpu|.spec.template.spec.containers[0].image|$release_image"
 run_bridge settle
 expect_status "settle while gpu:use takes the card away and gives it back" 0
-expect_calls "settle while gpu:use takes the card away and gives it back" "scale deployment/speech-runtime --current-replicas=1 --replicas=0"
+expect_calls "settle while gpu:use takes the card away and gives it back" "scale deployment/speech --current-replicas=1 --replicas=0"
 expect_replicas "settle while gpu:use takes the card away and gives it back" 0
 expect_says "settle while gpu:use takes the card away and gives it back" "moved while waiting"
 
@@ -329,13 +329,13 @@ cluster 1 1
 printf 'Error from server (Forbidden): deployments.apps is forbidden\n' >"$state/refuse_waits"
 run_bridge settle
 expect_status "settle with a refused wait" failed
-expect_calls "settle with a refused wait" "wait deployment/speech-runtime-gpu"
+expect_calls "settle with a refused wait" "wait deployment/speech-gpu"
 expect_says "settle with a refused wait" "Forbidden"
 expect_replicas "settle with a refused wait" 1
 
 # settle: a newer release is pending in the Job bridge, whose settle lowers the small image, so this one leaves it up.
 cluster 1 1
-set_field speech-runtime-gpu .spec.template.spec.containers[0].image "$release_image"
+set_field speech-gpu .spec.template.spec.containers[0].image "$release_image"
 set_field bridge .spec.template.metadata.annotations.gpu-image "$newer_image"
 run_bridge settle
 expect_status "settle with a newer release pending" 0
@@ -345,7 +345,7 @@ expect_says "settle with a newer release pending" "pending"
 
 # settle: the Job bridge is gone, which it cannot judge the order by.
 cluster 1 1
-set_field speech-runtime-gpu .spec.template.spec.containers[0].image "$release_image"
+set_field speech-gpu .spec.template.spec.containers[0].image "$release_image"
 rm -r "$state/bridge"
 run_bridge settle
 expect_status "settle without the Job bridge" failed
@@ -354,7 +354,7 @@ expect_replicas "settle without the Job bridge" 1
 
 # settle: `gpu:use` set the small image to two, so it is left alone.
 cluster 2 1
-set_field speech-runtime-gpu .spec.template.spec.containers[0].image "$release_image"
+set_field speech-gpu .spec.template.spec.containers[0].image "$release_image"
 run_bridge settle
 expect_status "settle with the small image set by gpu:use" 0
 expect_calls "settle with the small image set by gpu:use"
@@ -364,23 +364,23 @@ expect_says "settle with the small image set by gpu:use" "gpu:use"
 # settle: `gpu:use` set the small image to two between the read and the scale, so the scale is refused, the count is read
 # again and the script leaves it.
 cluster 1 1
-set_field speech-runtime-gpu .spec.template.spec.containers[0].image "$release_image"
-happens scale_effects "speech-runtime|.spec.replicas|2"
+set_field speech-gpu .spec.template.spec.containers[0].image "$release_image"
+happens scale_effects "speech|.spec.replicas|2"
 run_bridge settle
 expect_status "settle after a refused scale" 0
-expect_calls "settle after a refused scale" "scale deployment/speech-runtime --current-replicas=1 --replicas=0"
+expect_calls "settle after a refused scale" "scale deployment/speech --current-replicas=1 --replicas=0"
 expect_replicas "settle after a refused scale" 2
 
 # settle: a refusal and then a count that holds still lowers it, and three refusals fail.
 cluster 1 1
-set_field speech-runtime-gpu .spec.template.spec.containers[0].image "$release_image"
+set_field speech-gpu .spec.template.spec.containers[0].image "$release_image"
 refuse_scales 1
 run_bridge settle
 expect_status "settle after a refusal and a held count" 0
 [ "$(grep -c '^scale' "$calls")" -eq 2 ] || fail "settle after a refusal made $(grep -c '^scale' "$calls") scales, not two"
 expect_replicas "settle after a refusal and a held count" 0
 cluster 1 1
-set_field speech-runtime-gpu .spec.template.spec.containers[0].image "$release_image"
+set_field speech-gpu .spec.template.spec.containers[0].image "$release_image"
 refuse_scales 3
 run_bridge settle
 expect_status "settle refused three times" failed

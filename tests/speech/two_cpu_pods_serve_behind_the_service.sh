@@ -3,16 +3,16 @@
 # endpoints and each answer the readiness probe's own check, and a rollout restart leaves the Service at least one Ready
 # endpoint from its start to its end. The cell sets the count itself, since k3d has no card for `gpu:use` to wait on,
 # and puts the Deployment back as it found it.
-# Usage: mise exec -- tests/speech_runtime/two_cpu_pods_serve_behind_the_service.sh
+# Usage: mise exec -- tests/speech/two_cpu_pods_serve_behind_the_service.sh
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../failure.sh
 source "$repository_root/tests/failure.sh"
 
-namespace=speech-runtime
-deployment=speech-runtime
-service=speech-runtime
+namespace=speech
+deployment=speech
+service=speech
 pods_wanted=2
 
 found_replicas="$(kubectl --namespace "$namespace" get "deployment/$deployment" -o jsonpath='{.spec.replicas}')"

@@ -1,17 +1,17 @@
-# speech-runtime, pulled from its private package through the Secret ghcr-pull from platform-secrets. It needs no Secret
+# speech, pulled from its private package through the Secret ghcr-pull from platform-secrets. It needs no Secret
 # of its own: the caller table is plain configuration and the issuer's key set is public. The voices and the hearing
 # model are baked into the image and only read, so it needs no egress apart from that key set. This pod runs on the CPU,
-# as the service holds one synthesis and one decode at a time. The GPU image's Deployment, speech-runtime-gpu, stands
+# as the service holds one synthesis and one decode at a time. The GPU image's Deployment, speech-gpu, stands
 # beside it and the Service below reaches whichever one runs; neither Deployment names a replica count, since the
 # operator gives the card to speech or to songmaker with `mise run gpu:use`, and Flux keeps what that sets: `songs`
 # runs this one at two pods, so a rollout or a drain leaves a Ready pod serving, and `speech` at none, except during a GPU
-# release's roll, when the Job bridge raises it to one pod and the Job settle lowers it again (apps/speech-runtime/bridge).
+# release's roll, when the Job bridge raises it to one pod and the Job settle lowers it again (apps/speech/bridge).
 # Until the first `gpu:use songs` or the first GPU release an applied Deployment runs one pod.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: speech-runtime
-  namespace: speech-runtime
+  name: speech
+  namespace: speech
 spec:
   # A new pod turns Ready before the old one stops, and the old one drains its sessions and streams on SIGTERM.
   strategy:
@@ -21,12 +21,12 @@ spec:
       maxUnavailable: 0
   selector:
     matchLabels:
-      app.kubernetes.io/name: speech-runtime
+      app.kubernetes.io/name: speech
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: speech-runtime
-        app.kubernetes.io/part-of: speech-runtime
+        app.kubernetes.io/name: speech
+        app.kubernetes.io/part-of: speech
     spec:
       # The drain takes at most 30 s, the hearing's final wait of 60 s and five closes of 5 s, after the 5 s preStop
       # that lets the Service stop routing here first: 120 s, and the grace leaves 10 s above it.
@@ -41,14 +41,14 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: speech-runtime
+        - name: speech
           image: speech-cpu
           ports:
             - name: http
               containerPort: 8080
           env:
             - name: SPEECH_CONFIG_FILE
-              value: /etc/speech-runtime/speech.toml
+              value: /etc/speech/speech.toml
             - name: SPEECH_HOST
               value: 0.0.0.0
             - name: SPEECH_LIVE_SILENCE_SECONDS
@@ -82,14 +82,14 @@ spec:
               drop: [ALL]
           volumeMounts:
             - name: caller-table
-              mountPath: /etc/speech-runtime
+              mountPath: /etc/speech
             # Starlette spools an upload above 1 MiB here, one at a time, up to 25 MiB.
             - name: tmp
               mountPath: /tmp
       volumes:
         - name: caller-table
           configMap:
-            name: speech-runtime
+            name: speech
         - name: tmp
           emptyDir:
             medium: Memory
@@ -98,12 +98,12 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: speech-runtime
-  namespace: speech-runtime
+  name: speech
+  namespace: speech
 spec:
   type: ClusterIP
   selector:
-    app.kubernetes.io/part-of: speech-runtime
+    app.kubernetes.io/part-of: speech
   ports:
     - name: http
       port: 8080
@@ -113,12 +113,12 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: speech-runtime
-  namespace: speech-runtime
+  name: speech
+  namespace: speech
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/part-of: speech-runtime
+      app.kubernetes.io/part-of: speech
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -137,8 +137,8 @@ spec:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: speech-runtime
-  namespace: speech-runtime
+  name: speech
+  namespace: speech
 data:
   speech.toml: |
     [identity]

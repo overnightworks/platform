@@ -63,7 +63,7 @@ registry_add "${hopin_image}" 2026.11.24.1
 dry_run
 [ "${job_status}" -eq 0 ] || fail "a run with a new release is red: $(cat "${job_log}")"
 expect_summary hopin bump
-expect_summary speech-runtime current
+expect_summary speech current
 [ "$(kept_bumps)" = hopin ] || fail "the job kept the output of '$(kept_bumps | tr '\n' ' ')', not of hopin"
 [ "$(cat "${job_directory}/artifacts/"*/hopin/outcome)" = bump ] && [ -s "$(echo "${job_directory}/artifacts/"*/hopin/patch)" ] || fail "the kept output of hopin holds no patch"
 [ "$(calls "${work}/docker-calls" '^docker login')" -eq 1 ] || fail "the job did not log in once"
@@ -88,8 +88,8 @@ dry_run
 [ "${job_status}" -eq 0 ] || fail "a refusal made the run red: $(cat "${job_log}")"
 grep -q '^::warning.*hopin' "${job_log}" || fail "the refusal of hopin is no warning: $(cat "${job_log}")"
 expect_summary hopin refused
-expect_summary speech-runtime bump
-[ "$(kept_bumps)" = speech-runtime ] || fail "the job kept the output of '$(kept_bumps | tr '\n' ' ')', not of speech-runtime"
+expect_summary speech bump
+[ "$(kept_bumps)" = speech ] || fail "the job kept the output of '$(kept_bumps | tr '\n' ' ')', not of speech"
 echo "a refusal is a warning with the run green, and the other apps still report"
 
 # A failure of one app leaves the others reporting and their bumps kept, and then makes the run red.
@@ -100,8 +100,8 @@ dry_run
 [ "${job_status}" -ne 0 ] || fail "a failed app left the run green: $(cat "${job_log}")"
 grep -q '^::error.*hopin' "${job_log}" || fail "the failure of hopin is no error: $(cat "${job_log}")"
 expect_summary hopin failed
-expect_summary speech-runtime bump
-[ "$(kept_bumps)" = speech-runtime ] || fail "the job kept the output of '$(kept_bumps | tr '\n' ' ')', not of speech-runtime"
+expect_summary speech bump
+[ "$(kept_bumps)" = speech ] || fail "the job kept the output of '$(kept_bumps | tr '\n' ' ')', not of speech"
 echo "a failure of one app leaves the others reporting, keeps their bumps and makes the run red"
 
 # The failure line of an app holds pipes, which leave its row of the summary table at two cells.

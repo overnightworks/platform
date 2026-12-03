@@ -44,7 +44,7 @@ flowchart TB
     subgraph edge[Edge]
       tunnel[cloudflared] --> traefik[Traefik web]
     end
-    traefik --> apps[apps: hopin, skat, songmaker, presentator; personas has no port]; apps --> speech[speech-runtime]
+    traefik --> apps[apps: hopin, skat, songmaker, presentator; personas has no port]; apps --> speech[speech]
     traefik --> keycloak[Keycloak]
     traefik --> legal[legal pages]
     apps --> front[litellm-front] --> litellm[LiteLLM] --> egress[agent-egress]
@@ -64,8 +64,8 @@ NetworkPolicies.
   provider holds Keycloak's routers; hopin, skat, songmaker, presentator and the legal pages route by Ingress.
 - Identity: `infrastructure/keycloak`, the realm `hallucinai` and master, applied by the Job `config-cli`.
 - AI: `infrastructure/litellm`, three parts: the gateway with keys and budgets in its Postgres, its front, and
-  `agent-egress`, the one path to the providers. `apps/speech-runtime` runs a CPU Deployment and a GPU one behind one
-  Service, and its layer `speech-runtime-bridge` holds the Job that raises the CPU Deployment before a GPU release rolls;
+  `agent-egress`, the one path to the providers. `apps/speech` runs a CPU Deployment and a GPU one behind one
+  Service, and its layer `speech-bridge` holds the Job that raises the CPU Deployment before a GPU release rolls;
   `infrastructure/nvidia` offers the node's one card.
 - Data: `infrastructure/storage` (local-path, class Retain), `infrastructure/postgres`, `infrastructure/redis`,
   `infrastructure/objectstore` (Garage, S3 for apps).
@@ -73,7 +73,7 @@ NetworkPolicies.
 - Observability: `infrastructure/prometheus` (with Alertmanager), `infrastructure/loki`, `infrastructure/alloy`,
   `infrastructure/grafana`, `infrastructure/gatus`.
 - Admission: `infrastructure/admission` (form rule, the vendor list) and `infrastructure/app-attestations` (Kyverno).
-- Apps: `apps/hopin`, `apps/personas`, `apps/presentator`, `apps/skat`, `apps/songmaker`, `apps/speech-runtime`; hopin, presentator,
+- Apps: `apps/hopin`, `apps/personas`, `apps/presentator`, `apps/skat`, `apps/songmaker`, `apps/speech`; hopin, presentator,
   skat and songmaker each have a `pull` layer that puts their release's images on the node first.
 - Legal pages: `infrastructure/legal`; `infrastructure/design` is the one copy of the design kit.
 - `infrastructure/namespaces`: the Namespaces that receive Secrets.
@@ -135,7 +135,7 @@ Facts of today's boundaries, each held by a manifest or a cell:
   by fingerprint and apt trusts for that repository only.
 - Secrets live in `platform-secrets`, decrypted by Flux with the age key in the Secret `sops-age`; this tree holds
   none, and the tunnel's token and credential are one Secret.
-- The ServiceAccount `bridge` of `speech-runtime-bridge` reads the two speech Deployments and scales only the CPU
+- The ServiceAccount `bridge` of `speech-bridge` reads the two speech Deployments and scales only the CPU
   one; no right reaches the GPU Deployment's scale, so no Job can start or stop the card's user.
 - The release App's private key lives only in the environment `release-bump` of platform, which only a job on main
   reads (`docs/github-settings.md`, GH-8).

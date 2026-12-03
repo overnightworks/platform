@@ -122,16 +122,16 @@ jobs:
         run: tests/workloads/inventory_ids_decode_colons_and_scopes.sh
 
       - name: Check that both speech pods mount /tmp, where an upload is spooled, as a memory-backed emptyDir
-        run: mise exec -- tests/speech_runtime/upload_spool_is_memory_backed_in_both_speech_pods.sh
+        run: mise exec -- tests/speech/upload_spool_is_memory_backed_in_both_speech_pods.sh
 
       - name: Check that the bridge of a speech GPU release raises the small image and waits for it Ready only while speech holds the card, lowers it only once the GPU pod runs the release and no newer release is pending, keeps a count that gpu:use set, decides again after a refused scale and fails after the third, and never scales the GPU image
-        run: mise exec -- tests/speech_runtime/bridge_raises_the_cpu_voice_only_while_speech_holds_the_card.sh
+        run: mise exec -- tests/speech/bridge_raises_the_cpu_voice_only_while_speech_holds_the_card.sh
 
-      - name: Check that the Jobs bridge and settle carry the GPU image that speech-runtime-gpu renders, run no image of the app, mount a ConfigMap of their own layer rendered from the one script, and that the two layers render no object in common
-        run: mise exec -- tests/speech_runtime/both_jobs_carry_the_rendered_gpu_release.sh
+      - name: Check that the Jobs bridge and settle carry the GPU image that speech-gpu renders, run no image of the app, mount a ConfigMap of their own layer rendered from the one script, and that the two layers render no object in common
+        run: mise exec -- tests/speech/both_jobs_carry_the_rendered_gpu_release.sh
 
-      - name: Check that the Role bridge grants on a scale only get and update, only of the Deployment speech-runtime and never of speech-runtime-gpu
-        run: mise exec -- tests/speech_runtime/the_bridge_role_scales_only_the_cpu_deployment.sh
+      - name: Check that the Role bridge grants on a scale only get and update, only of the Deployment speech and never of speech-gpu
+        run: mise exec -- tests/speech/the_bridge_role_scales_only_the_cpu_deployment.sh
 
       - name: Check that cutover:load and cutover:check name each difference, print no value, exit 1 or 2 and make only the listed calls
         run: mise exec -- tests/cutover/load_and_check_name_each_difference_and_print_no_value.sh
@@ -504,10 +504,10 @@ jobs:
           STICKY_NAMESPACE: sticky-cookie-proof
         run: tests/ingress/a_second_request_with_the_cookie_reaches_the_same_pod.sh
 
-      - name: Assert that Traefik answers only cloudflared's and Gatus's pods and routes hopin and skat, and that speech-runtime answers only its callers' pods
+      - name: Assert that Traefik answers only cloudflared's and Gatus's pods and routes hopin and skat, and that speech answers only its callers' pods
         if: matrix.part == 'access'
         env:
-          # A client Pod's namespace that is neither Traefik's nor the tunnel's nor speech-runtime's callers', and the
+          # A client Pod's namespace that is neither Traefik's nor the tunnel's nor speech's callers', and the
           # host its Ingress routes.
           OTHER_NAMESPACE: ingress-client
           ROUTED_HOST: routed.invalid
@@ -527,9 +527,9 @@ jobs:
           ROUTED_APP_2_SIGN_IN_BUDGET: "40"
           FIRST_CLIENT_ADDRESS: 192.0.2.1
           SECOND_CLIENT_ADDRESS: 192.0.2.2
-          # speech-runtime's Namespace and Service, and one namespace its NetworkPolicy admits.
-          SPEECH_NAMESPACE: speech-runtime
-          SPEECH_SERVICE: speech-runtime
+          # speech's Namespace and Service, and one namespace its NetworkPolicy admits.
+          SPEECH_NAMESPACE: speech
+          SPEECH_SERVICE: speech
           SPEECH_CALLER_NAMESPACE: hopin
         run: tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh
 
@@ -995,17 +995,17 @@ jobs:
 
       - name: Assert that speech's CPU image runs two Ready pods behind its Service, each answering its readiness check, and that a rollout restart keeps a Ready endpoint
         if: matrix.part == 'presentator-2'
-        run: tests/speech_runtime/two_cpu_pods_serve_behind_the_service.sh
+        run: tests/speech/two_cpu_pods_serve_behind_the_service.sh
 
       # Last of its part: the cell leaves presentator on a release that may not start, so no step after it reads presentator.
       - name: Assert that a release with a changed reference replaces the pull layer's Job, that the app's layer creates its new pods only after the new Job completed and that they find the image already present
         if: matrix.part == 'presentator-2'
         run: tests/workloads/a_changed_release_replaces_its_pull_job_and_the_app_waits_for_it.sh presentator
 
-      # Last of its part: the cell leaves the layer speech-runtime on a stand-in release.
+      # Last of its part: the cell leaves the layer speech on a stand-in release.
       - name: Assert that a GPU release keeps a Ready speech pod from the Job bridge to the Job settle, that two releases within one roll leave the small image up until the second release's GPU pod is Ready, and that each Job is a new object
         if: matrix.part == 'speech'
-        run: tests/speech_runtime/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh
+        run: tests/speech/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh
 
       - name: Assert that presentator's Namespace enforces nothing and warns and audits at restricted, and that no Pod template of a layer runs as 61001 or 61002
         if: matrix.part == 'apps'
@@ -1084,8 +1084,8 @@ jobs:
         env:
           # The service the cell stops and restores, by its Namespace, Deployment and Gatus endpoint, and a namespace for
           # the Pod that must get no answer.
-          STOPPED_NAMESPACE: speech-runtime
-          STOPPED_DEPLOYMENT: speech-runtime
+          STOPPED_NAMESPACE: speech
+          STOPPED_DEPLOYMENT: speech
           STOPPED_ENDPOINT: speech
           # The endpoint that asks cloudflared's readiness.
           TUNNEL_ENDPOINT: tunnel
