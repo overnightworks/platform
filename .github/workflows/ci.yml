@@ -533,6 +533,18 @@ jobs:
           SPEECH_CALLER_NAMESPACE: hopin
         run: tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh
 
+      # The throwaway backend runs PROBE_IMAGE, which belongs to no layer, so access gains none.
+      - name: Assert that a request through the ingress or the LiteLLM front leaves one JSON access line with the caller's trace id, or a new one the backend shares with the flag 00, and no path, query or other header than the client address, that sampled traceparents leave the ingress Ready and without a warning, and that every line of both pods' logs is JSON
+        if: matrix.part == 'access'
+        env:
+          # The throwaway namespace of the backend, LiteLLM's namespace, one namespace its front admits and the app
+          # the ingress routes.
+          TRACE_NAMESPACE: trace-join-proof
+          LITELLM_NAMESPACE: litellm
+          FRONT_CALLER_NAMESPACE: hopin
+          ROUTED_APP_MANIFEST: apps/hopin/hopin.yaml
+        run: tests/traefik/access_lines_carry_the_callers_trace_id_and_no_path_or_query.sh
+
       - name: Assert that each app runs at its full app ref after platform-secrets, pulled through its pull Secret
         if: matrix.part == 'core'
         run: tests/workloads/apps_run_at_their_full_ref.sh
