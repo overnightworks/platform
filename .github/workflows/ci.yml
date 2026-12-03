@@ -842,6 +842,13 @@ jobs:
           THIRD_SNI: third.invalid
         run: tests/litellm/front_key_check_routing_and_provider_egress.sh
 
+      - name: Assert that LiteLLM's error line for a call that carries a traceparent holds its trace id and no other new field, nothing of the prompt, and that a call that succeeds leaves no line
+        if: matrix.part == 'litellm'
+        env:
+          LITELLM_NAMESPACE: litellm
+          APP_NAMESPACE: hopin
+        run: tests/litellm/error_line_carries_the_callers_trace_id.sh
+
       - name: Assert that Alertmanager runs on a finished file, is found by Prometheus, refuses bad values, makes at most one send per flush of a fired alert, answers only its readers and Prometheus drops a Flux Pod that is not running
         if: matrix.part == 'observability'
         env:
