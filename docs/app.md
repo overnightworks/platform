@@ -96,7 +96,7 @@ Provided for an app's database: the app's role, named like its namespace, which 
   open branch's or the branch conflicts with main. A release that needs other settings (a changed legal page set, a
   new variable) stays an ordinary lane. The command bumps a Component whose images come from one repository of the
   owner, named by `newName` or `name`, and moves each image to the new version with the variant suffix its tag
-  carries (speech-runtime's two images of one repository, the second tagged `<version>-gpu`); a Component of images
+  carries (speech's two images of one repository, the second tagged `<version>-gpu`); a Component of images
   from two repositories stays an ordinary lane.
 - **Pod shape.** Each pod passes Pod Security `restricted` in its namespace and admission's image policy; presentator's
   build worker passes `baseline`, and only its init container's `NET_ADMIN` exceeds it (#589).

@@ -75,7 +75,7 @@ bump() {
   sed -i '/^\[hopin.datenschutz\]/,/^$/ s/^sha256 = .*/sha256 = "0000000000000000000000000000000000000000000000000000000000000000"/' infrastructure/legal/app-texts.toml
   echo '<p>new</p>' >>infrastructure/legal/built/datenschutz.html
 }
-# What a release bump of speech-runtime changes: both images of its Component, to one version, each with its variant.
+# What a release bump of speech changes: both images of its Component, to one version, each with its variant.
 move_speech_image() { set_speech_image "${speech_component}" "$1" "$2"; } # <index> <version>
 bump_speech() { move_speech_image 0 "${newest}"; move_speech_image 1 "${newest}"; }
 bump_one_speech_image() { move_speech_image 0 "${newest}"; }
@@ -118,7 +118,7 @@ open_pull_request bump
 expect_green "an allowed bump" "the bump of hopin is in scope" pull_request release/hopin "${repository}"
 
 open_pull_request bump_speech
-expect_green "a bump of two variants of one repository" "the bump of speech-runtime is in scope" pull_request release/speech-runtime "${repository}"
+expect_green "a bump of two variants of one repository" "the bump of speech is in scope" pull_request release/speech "${repository}"
 
 expect_red "a bump that adds a script" "scripts/added.sh is outside what a bump changes" bump_and add_a_script
 expect_red "a bump that edits a script" "scripts/release_bump_compute.sh is outside what a bump changes" bump_and edit_a_script

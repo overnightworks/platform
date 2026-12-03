@@ -108,15 +108,15 @@ app_release() {
   git -C "${app_repository}" add --all
   release_commit "${app_repository}" hopin "${version}"
 }
-# The app speech-runtime runs the images of the repository speech, which holds no legal pages; speech_release <version>
-# tags v<version> in it.
+# The app speech holds no legal pages in its repository, which carries the images; speech_release <version> tags
+# v<version> in it.
 speech_repository="${work}/app-speech"
 git init --quiet --bare "${work}/remote/overnightworks/speech"
 git init --quiet --initial-branch=main "${speech_repository}"
 speech_release() { release_commit "${speech_repository}" speech "$1"; }
 
 # Platform's main holds the real tree of what a bump reads and writes: the legal layer and its builder, hopin's
-# Component, whose shape the fixture keeps and whose release it replaces, the Component of speech-runtime (two images of
+# Component, whose shape the fixture keeps and whose release it replaces, the Component of speech (two images of
 # one repository under placeholder names, the second a variant of the first) and the bump's own scripts.
 git init --quiet --bare --initial-branch=main "${work}/remote/overnightworks/platform"
 seed="${work}/seed"
@@ -128,7 +128,7 @@ mkdir "${seed}"
 # than every release they bump to, whatever release the shipped Component names.
 fixture_main_release=2026.11.22.1
 yq -i ".images[0].newTag = \"${fixture_main_release}\"" "${seed}/apps/hopin/release/kustomization.yaml"
-speech_component=apps/speech-runtime/release/kustomization.yaml
+speech_component=apps/speech/release/kustomization.yaml
 mkdir -p "${seed}/${speech_component%/*}"
 cat >"${seed}/${speech_component}" <<'FIXTURE'
 apiVersion: kustomize.config.k8s.io/v1alpha1

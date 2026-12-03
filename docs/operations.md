@@ -58,20 +58,20 @@ alerts are `NoOnlineAceStepWorker`, silent while the Deployment `acestep-worker`
 `SongmakerJobFailure` and `SongmakerBackgroundLoopUnhealthy`. (OPS-7)
 
 The card has one user at a time because the PC holds one: `mise run gpu:use speech` stops `acestep-worker`, runs the
-Deployment `speech-runtime-gpu` and waits until it is Ready, which takes minutes while it loads its models, then
-stops the small `speech-runtime`; `mise run gpu:use songs` runs the small `speech-runtime` at two pods and waits until both are Ready,
-stops `speech-runtime-gpu` and waits until its pod is gone, then runs `acestep-worker` and waits until it is Ready.
-The Service `speech-runtime` reaches whichever speech Deployment is Ready, so its callers' URL stays, yet the GPU
+Deployment `speech-gpu` and waits until it is Ready, which takes minutes while it loads its models, then
+stops the small `speech`; `mise run gpu:use songs` runs the small `speech` at two pods and waits until both are Ready,
+stops `speech-gpu` and waits until its pod is gone, then runs `acestep-worker` and waits until it is Ready.
+The Service `speech` reaches whichever speech Deployment is Ready, so its callers' URL stays, yet the GPU
 image offers other voices and a different hearing model than the small one, so a caller that names a voice follows the
 switch. The two small pods let a rollout or a drain leave one serving; the GPU image runs at one, since the card is one.
 Git names no replica count for these three Deployments, so Flux keeps the choice, and a Deployment applied afresh runs
 one small pod until the first `gpu:use songs` or the first GPU release.
 
-A speech GPU release keeps speech answering while speech holds the card. `speech-runtime-gpu` rolls with `Recreate`, since
+A speech GPU release keeps speech answering while speech holds the card. `speech-gpu` rolls with `Recreate`, since
 the one card admits no second pod, so a roll would leave the Service without a Ready pod for the pull and the start
-(37 minutes and up to 10 more). The layer `speech-runtime-bridge` holds the Job `bridge`, which `speech-runtime` waits for:
+(37 minutes and up to 10 more). The layer `speech-bridge` holds the Job `bridge`, which `speech` waits for:
 with the GPU image at one pod and not yet at the release's image, it raises the small image from none to one pod and waits
-until it is Ready, so the old GPU pod stops only after that. The Job `settle` of `speech-runtime` waits until the new GPU
+until it is Ready, so the old GPU pod stops only after that. The Job `settle` of `speech` waits until the new GPU
 pod is Ready and lowers the small image to none again, the count `gpu:use speech` leaves. Both Jobs carry the release's GPU
 ref, so a new release re-runs them, and their scales name the count they expect, so a count that `gpu:use` set meanwhile
 is kept: with the GPU image at none (songmaker holds the card, or it is free) they change nothing, and the next
@@ -82,11 +82,11 @@ live hearing sessions close and reconnect. The head lands no GPU release inside 
 scales the small image to none without a precondition, which would stop the bridge before the roll.
 
 A `bridge` that fails (a small pod that does not turn Ready within 11 minutes, or a count that moved under three scales)
-leaves `speech-runtime-bridge` not Ready and `speech-runtime` applying nothing, so the old GPU pod keeps serving and the
+leaves `speech-bridge` not Ready and `speech` applying nothing, so the old GPU pod keeps serving and the
 small image stays raised; it mails `KustomizationNotReady` after 15 minutes. Read the Job's log and the small pod's events,
 fix the cause, then delete the Job `bridge`, which Flux creates again at its next reconcile; or revert the release. Until
-then no change of `speech-runtime` applies. A `settle` whose wait passes its deadline (3300 seconds) leaves
-`speech-runtime` not Ready with the small pod still serving, and mails `KustomizationNotReady` and `DeploymentUnavailable`
+then no change of `speech` applies. A `settle` whose wait passes its deadline (3300 seconds) leaves
+`speech` not Ready with the small pod still serving, and mails `KustomizationNotReady` and `DeploymentUnavailable`
 for the GPU image: read the GPU pod's events (disk, card, pull); once it is Ready, delete the Job `settle`, whose run
 lowers the small image, or run `gpu:use songs`, after which a run changes nothing. A `settle` whose `kubectl wait` is
 refused (Forbidden, or an API server it cannot reach) fails at once and leaves the small image up: read the Job's log,
@@ -98,11 +98,11 @@ new GPU image (about 12.6 GB) beside the old, and the allocatable memory less re
 2 GiB; otherwise the release waits.
 
 `mise run gpu:use free` frees the card for a measurement window and gives it back by itself. It runs only while speech
-holds the card (`acestep-worker` at 0, `speech-runtime-gpu` at 1) and refuses otherwise without a scale call. It
+holds the card (`acestep-worker` at 0, `speech-gpu` at 1) and refuses otherwise without a scale call. It
 arms the user timer `gpu-use-return` for 60 minutes (a still armed one is stopped first, and an arm that fails refuses
-before any scale), runs the small `speech-runtime` at two pods until both are Ready and stops `speech-runtime-gpu`,
+before any scale), runs the small `speech` at two pods until both are Ready and stops `speech-gpu`,
 leaving `acestep-worker` at 0. When the timer fires it runs the script's `return`, which runs `speech` only while
-`acestep-worker` and `speech-runtime-gpu` both stand at 0, so it never takes the card from songmaker and never
+`acestep-worker` and `speech-gpu` both stand at 0, so it never takes the card from songmaker and never
 restarts a voice already restored; otherwise it says that nothing returned. `mise run gpu:use speech` ends the window
 at once. The timer fires within a minute after its time; its journal is `journalctl --user -u gpu-use-return`, a
 failed return shows in `systemctl --user --failed`, and a reboot or a killed user manager loses the timer, after which the voice

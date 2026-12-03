@@ -105,7 +105,7 @@ spec:
             - name: PRESENTATOR_AGENT__GATEWAY__KEY_FILE
               value: /run/secrets/litellm_key
             - name: PRESENTATOR_SPEECH_SERVICE
-              value: http://speech-runtime.speech-runtime.svc.cluster.local:8080
+              value: http://speech.speech.svc.cluster.local:8080
             - name: PRESENTATOR_BUILD_RUNNER
               value: worker
             # The Service of the build workers, one of whose pods takes each step; the web starts without them.

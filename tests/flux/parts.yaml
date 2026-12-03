@@ -3,7 +3,7 @@
 # checks of the whole tree. The parts are the legs of the cluster job's matrix, and every run executes every one of them.
 core: {layers: all}
 # The realm and its route; skat is the caller whose namespace and Service Keycloak's policies are probed against.
-access: {layers: [keycloak, skat, litellm, traefik, hopin, speech-runtime]}
+access: {layers: [keycloak, skat, litellm, traefik, hopin, speech]}
 # The cookie cell runs Traefik and legal's image; apps holds both layers but takes about 797 s, access and observability-2 lack
 # legal. The two promtool steps need no cluster and ride along.
 ingress: {layers: [traefik, legal]}
@@ -12,9 +12,9 @@ litellm: {layers: [litellm, keycloak]}
 # P9c's cells alone: the step takes about 11 minutes, which with the others would pass the part's 17-minute limit.
 litellm-2: {layers: [litellm, keycloak]}
 # Prometheus scrapes songmaker's web and Gatus, and reads litellm's CronJob; Grafana's cell reads a Loki stream, which only alloy ships.
-observability: {layers: [prometheus, grafana, loki, alloy, gatus, speech-runtime, songmaker, litellm]}
+observability: {layers: [prometheus, grafana, loki, alloy, gatus, speech, songmaker, litellm]}
 # Gatus probes every endpoint of its configuration.
-observability-2: {layers: [gatus, traefik, hopin, skat, keycloak, speech-runtime, loki, prometheus, grafana, litellm, songmaker]}
+observability-2: {layers: [gatus, traefik, hopin, skat, keycloak, speech, loki, prometheus, grafana, litellm, songmaker]}
 apps: {layers: [presentator, songmaker, keycloak, hopin, skat, legal, traefik, tunnel, loki, alloy]}
 # The Postgres cells loop over every namespace whose layer includes the Postgres base, the reader's among them.
 load-1: {layers: [hopin, keycloak, litellm, personas, presentator, skat, songmaker, nvidia, traefik]}
@@ -42,11 +42,11 @@ backup-5: {layers: [backup, songmaker]}
 # The test agents' cells drive Keycloak.
 presentator: {layers: [presentator, keycloak]}
 # The attestation probe patches a live presentator Pod, and speech's cell of the two small pods needs the speech layer.
-presentator-2: {layers: [presentator, speech-runtime]}
+presentator-2: {layers: [presentator, speech]}
 # A speech GPU release rolls a stand-in for the GPU Deployment, and its Jobs' and Role's cells stand beside it; the GPU
 # release cell takes about four minutes and each of its phases fails within 300 s, inside the part's 17-minute limit; its
 # layer's two images start about five times.
-speech: {layers: [speech-runtime]}
+speech: {layers: [speech]}
 # The object store's cell drives Garage and its Job from client Pods in each app's Namespace, which holds no layer here;
 # it reads each app's directory for the web's env contract and credentials projection and for the other workloads, and
 # litellm's manifest for the client image.

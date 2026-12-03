@@ -13,11 +13,11 @@ metadata:
 rules:
   - apiGroups: [apps]
     resources: [deployments]
-    resourceNames: [speech-runtime, speech-runtime-gpu]
+    resourceNames: [speech, speech-gpu]
     verbs: [get, list, watch]
   - apiGroups: [apps]
     resources: [deployments/scale]
-    resourceNames: [speech-runtime]
+    resourceNames: [speech]
     verbs: [get, update]
   - apiGroups: [batch]
     resources: [jobs]
@@ -40,9 +40,9 @@ subjects:
 # pod through the card's Recreate roll (speech_bridge.sh, mode up). It runs once per change of its template: the annotation
 # gpu-image holds the release's GPU ref, so a new release re-creates it, and a Job's template is immutable, so Flux deletes
 # and creates it. No ttlSecondsAfterFinished: a Job gone after its run would make Flux create it at every interval. The pod
-# carries no label part-of speech-runtime, so neither the Service nor its NetworkPolicy selects it. It runs no app image,
+# carries no label part-of speech, so neither the Service nor its NetworkPolicy selects it. It runs no app image,
 # so it needs no pull layer. A pod that never turns Ready fails the Job at its deadline, below the layer's timeout, and
-# speech-runtime then applies nothing: the old GPU pod keeps serving. The wait is READY_SECONDS below: the CPU image's pull
+# speech then applies nothing: the old GPU pod keeps serving. The wait is READY_SECONDS below: the CPU image's pull
 # (12 s on CI's runner, from the part speech's pull report) and its start (30 s of the readiness probe's delay and the models' load) with
 # ten minutes' margin, which also covers the pull at the PC's rate of about 6 MB/s for its 1 GB. activeDeadlineSeconds
 # stands two minutes above it, for the pod's own start and the scale, and is the one other value to change with it.
