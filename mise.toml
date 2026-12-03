@@ -595,7 +595,7 @@ esac
 
 # The one owner of the Cloudflare token's path: the command, the writer and the count check name the file through it.
 [tasks."cloudflare:token-file"]
-description = "Print the file that holds the read-only Cloudflare API token"
+description = "Print the file that holds the Cloudflare API token"
 hide = true
 quiet = true
 run = 'echo "${XDG_CONFIG_HOME:-$HOME/.config}/platform/cloudflare/token"'
