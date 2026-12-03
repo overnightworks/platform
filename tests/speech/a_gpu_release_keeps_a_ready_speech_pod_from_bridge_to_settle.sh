@@ -75,14 +75,17 @@ previous_cpu_release() {
 
 # stand_in <commit>: the GPU Deployment as a CPU Deployment of the small image's environment and memory, both read from the
 # manifest of the small image in the parent of the commit that removed the release it runs, so that each release runs with its
-# own Deployment's environment and k3d, which has no card, runs it.
+# own Deployment's environment and k3d, which has no card, runs it. The environment names the config file by the path of the
+# GPU Deployment's own mount, which the stand-in keeps, so that variable comes from the GPU Deployment.
 stand_in() {
   local previous_manifest
+  SPEECH_CONFIG_FILE="$(yq '.spec.template.spec.containers[0].env[] | select(.name == "SPEECH_CONFIG_FILE") | .value' "$gpu_manifest")"
+  export SPEECH_CONFIG_FILE
   previous_manifest="$(git -C "$tree" show "$1^:apps/speech/speech.yaml" 2>/dev/null ||
     git -C "$tree" show "$1^:apps/speech-runtime/speech-runtime.yaml")"
   yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env' <<<"$previous_manifest" >"$RUNNER_TEMP/stand-in-env.yaml"
   yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].resources' <<<"$previous_manifest" >"$RUNNER_TEMP/stand-in-resources.yaml"
-  yq --inplace '.spec.template.spec |= (del(.runtimeClassName) | .containers[0].env = load(strenv(STAND_IN_ENV)) | .containers[0].resources = load(strenv(STAND_IN_RESOURCES)))' \
+  yq --inplace '.spec.template.spec |= (del(.runtimeClassName) | .containers[0].env = load(strenv(STAND_IN_ENV)) | (.containers[0].env[] | select(.name == "SPEECH_CONFIG_FILE") | .value) = strenv(SPEECH_CONFIG_FILE) | .containers[0].resources = load(strenv(STAND_IN_RESOURCES)))' \
     "$gpu_manifest"
 }
 export STAND_IN_ENV="$RUNNER_TEMP/stand-in-env.yaml" STAND_IN_RESOURCES="$RUNNER_TEMP/stand-in-resources.yaml"
