@@ -109,7 +109,8 @@ litellm_settings:
   # No request tag comes from the user agent, so a conforming request writes no daily tag row.
   disable_add_user_agent_to_request_tags: true
   # An error line of a refused or failed call carries the trace id of the caller's `traceparent` and so joins the
-  # caller's own line; a call that succeeds writes no line, and an error line gains only that id.
+  # caller's own line; a call that succeeds writes no line, and an error line holds that id in place of a generated
+  # one and gains no other field.
   request_correlation_in_logs: true
 
 general_settings:

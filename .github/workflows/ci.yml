@@ -842,7 +842,7 @@ jobs:
           THIRD_SNI: third.invalid
         run: tests/litellm/front_key_check_routing_and_provider_egress.sh
 
-      - name: Assert that LiteLLM's error line for a call that carries a traceparent holds its trace id and no other new field, nothing of the prompt, and that a call that succeeds leaves no line
+      - name: Assert that LiteLLM's error line for a call that carries a traceparent holds its trace id and no new field, nothing of the prompt, and that a call that succeeds leaves no line
         if: matrix.part == 'litellm'
         env:
           LITELLM_NAMESPACE: litellm

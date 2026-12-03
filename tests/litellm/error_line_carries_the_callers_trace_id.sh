@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Proves docs/personal-data.md PD-15: through the front, a call that carries a W3C traceparent and that a provider fails
 # leaves one or more JSON error lines on LiteLLM's standard output that hold the traceparent's trace id as `trace_id`,
-# no field beyond the trace id that the same failure leaves without a traceparent, and nothing of the prompt; a call
-# that succeeds leaves no line. Prints names and outcomes, never a log line.
+# no field beyond those the same failure leaves without a traceparent, and nothing of the prompt; a call that
+# succeeds leaves no line. A line without a traceparent holds a generated trace id, never the traceparent's. Prints names and outcomes, never a log line.
 # Needs LITELLM_NAMESPACE, APP_NAMESPACE (a namespace the front admits), CLIENT_IMAGE, CLIENT_POD and RUNNER_TEMP.
 set -euo pipefail
 # shellcheck source=../failure.sh
@@ -17,10 +17,11 @@ failed_trace="$(openssl rand -hex 16)"
 litellm_log() { kubectl --namespace "$namespace" logs deployment/litellm; }
 # json_lines_with <text>: the lines of LiteLLM's log that hold the text.
 json_lines_with() { litellm_log | grep -F -- "$1" || true; }
-# field_names <lines>: the sorted, unique field names of the JSON lines.
+# field_names <lines>: the sorted, unique field names of the JSON lines, without trace_id (every line holds one).
 field_names() {
   local line
-  while IFS= read -r line; do yq --input-format json '. | keys | .[]' <<<"$line"; done <<<"$1" | sort --unique
+  while IFS= read -r line; do yq --input-format json '. | keys | .[]' <<<"$line"; done <<<"$1" |
+    grep -vx trace_id | sort --unique
 }
 # call_through_front <trace id or empty> <mock or empty>: one completion with the app key from the app namespace.
 call_through_front() {
@@ -47,7 +48,7 @@ while IFS= read -r line; do
 done <<<"$traced_lines"
 echo "the failed call's trace id stands as trace_id in $line_count JSON ERROR line(s) of LiteLLM"
 
-# The same failure without a traceparent shows which fields the line has anyway.
+# The same failure without a traceparent shows which fields the line has anyway, and that its trace id is generated.
 known_lines=$(litellm_log | wc -l)
 call_through_front "" ""
 [ "$status" = 401 ] || fail "a completion with the dummy provider key got $status, not the provider's refusal"
@@ -57,10 +58,14 @@ control_arrived() {
   [ -n "$control_lines" ]
 }
 until_true 60 "LiteLLM's log holds an error line of the call without a traceparent" control_arrived
+while IFS= read -r line; do
+  [ "$(TRACE="$failed_trace" yq --input-format json '.trace_id != strenv(TRACE)' <<<"$line")" = true ] ||
+    fail "an error line of the call without a traceparent holds the failed call's trace id"
+done <<<"$control_lines"
 extra_fields="$(comm -23 <(field_names "$traced_lines") <(field_names "$control_lines") | paste --serial --delimiters=,)"
-[ "$extra_fields" = trace_id ] ||
-  fail "the lines of the call with a traceparent hold the fields [$extra_fields] beyond the call without one, not trace_id"
-echo "the traceparent adds the field trace_id to the error line and no other"
+[ -z "$extra_fields" ] ||
+  fail "the lines of the call with a traceparent hold the fields [$extra_fields] beyond the call without one"
+echo "the traceparent sets the trace id of the error line and adds no other field"
 
 [ -z "$(json_lines_with "$succeeded_trace")" ] || fail "the call that succeeded left a line with its trace id"
 echo "the call that succeeded left no line"
