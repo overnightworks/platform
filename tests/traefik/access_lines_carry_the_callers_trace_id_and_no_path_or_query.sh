@@ -240,11 +240,13 @@ wait_for_line traefik traefik "with the sent trace id" 'has("DownstreamStatus") 
   --arg trace_id "$trace_id"
 assert_line_fields "$allowed_ingress_fields" "$path_marker"
 assert_status_and_duration
+# The Kubernetes Ingress provider names a router <entrypoint>-<namespace>-<ingress>-<host>@kubernetes.
+router_in_namespace='(.RouterName | endswith("@kubernetes") and contains("-" + $namespace + "-"))'
 # line_shape: the key names and the route of the line in line, never a value of personal data.
 line_shape() { jq --raw-output '"keys: \(keys | join(" ")), RouterName: \(.RouterName // "none")"' <<<"$line"; }
 jq --exit-status --arg address "$client_address" --arg field "$address_field" '.[$field] == $address' <<<"$line" >/dev/null ||
   fail "the ingress line lacks the sent address as $address_field; $(line_shape)"
-jq --exit-status --arg namespace "$TRACE_NAMESPACE" '.RouterName | startswith($namespace + "-")' <<<"$line" >/dev/null ||
+jq --exit-status --arg namespace "$TRACE_NAMESPACE" "$router_in_namespace" <<<"$line" >/dev/null ||
   fail "the ingress line names no route of the backend's namespace; $(line_shape)"
 assert_absent "$log" "$query_marker" "$header_marker" "$forwarded_address"
 backend_traceparent "$query_marker"
@@ -262,7 +264,7 @@ since="$(date --utc +%Y-%m-%dT%H:%M:%S)"
 send "$TUNNEL_NAMESPACE" "$app_host" "$ingress_origin$app_health_path"
 [ "$status" = 200 ] || fail "$app_host answered $status through the ingress"
 wait_for_line traefik traefik "for the request to $app_host" \
-  'has("DownstreamStatus") and (.RouterName | startswith($namespace + "-")) and .StartUTC >= $since' \
+  "has(\"DownstreamStatus\") and $router_in_namespace and .StartUTC >= \$since" \
   --arg namespace "$app_namespace" --arg since "$since"
 jq --exit-status 'has("trace_id") and (has($field) | not)' --arg field "$address_field" <<<"$line" >/dev/null ||
   fail "the line of a request with no traceparent and no Cf-Connecting-Ip holds no trace id, or holds an address"
