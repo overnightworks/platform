@@ -526,16 +526,20 @@ sign_in_at_second_host() {
 [ -z "$second_origin" ] || sign_in_at_second_host
 
 # The public host refuses the back-channel route of every app that declares one: Keycloak calls it on the app's Service and
-# never through the edge. The refusal is the status of Traefik's router backchannel-logout-refused, which
-# tests/traefik/backchannel_logout_is_refused_at_the_edge.sh proves; the request carries no cookie.
-edge_refusal_status=418
+# never through the edge. The zone's deny rule answers first, with Cloudflare's block (403 and a cf-ray header, which
+# scripts/cloudflare_edge_probe.sh owns as the judgement of a denied path); Traefik's 418 from the router
+# backchannel-logout-refused is the refusal inside the cluster, behind the edge, and on the public name means the rule is
+# gone. The request carries no cookie, and only the header's presence is read, never its value.
 the_edge_refuses_the_back_channel() {
-  local status
+  local reply status ray_header=without
   sign_in_step=backchannel-refusal
-  status="$(curl --silent --show-error --max-time "$call_seconds" --output /dev/null --write-out '%{http_code}' \
-    --data logout_token=malformed --config <(curl_url "$origin/auth/backchannel-logout"))" || status=none
+  reply="$(curl --silent --show-error --max-time "$call_seconds" --output /dev/null --write-out '%{http_code} %header{cf-ray}' \
+    --data logout_token=malformed --config <(curl_url "$origin/auth/backchannel-logout"))" || reply=none
+  status="${reply%% *}"
+  [ "$reply" = "$status " ] || [ "$reply" = "$status" ] || ray_header=with
   codes+=("backchannel-refusal=$status")
-  [ "$status" = "$edge_refusal_status" ] || fail "the public $origin/auth/backchannel-logout answered $status, not $edge_refusal_status"
+  { [ "$status" = 403 ] && [ "$ray_header" = with ]; } ||
+    fail "the public $origin/auth/backchannel-logout answered $status $ray_header a cf-ray header, not Cloudflare's 403 with one"
   sign_in_step=""
 }
 if [ "$tier" = journeys ]; then

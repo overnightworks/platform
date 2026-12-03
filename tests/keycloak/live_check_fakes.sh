@@ -169,7 +169,7 @@ FAKE
 # FAKE_LOGOUT_ENDS_SESSION is set and never when FAKE_LOGOUT_KEEPS_SESSION is (the app clears its cookie only);
 # FAKE_JAR_GARBAGE=true adds a jar line of the app's host that no cookie format reads at every host's callback and =second-host at the
 # second host's only; FAKE_TRANSPORT_FAILS=start makes the request to an app's start fail the way curl's
-# timeout does (exit 28); FAKE_EDGE_STATUS sets the answer of the public back-channel route (418, the edge's refusal); FAKE_SECOND_HOST sets what a second host does wrong: start-502 and transport-fails at its start,
+# timeout does (exit 28); FAKE_EDGE_STATUS sets the answer of the public back-channel route (403, Cloudflare's block) and FAKE_EDGE_RAY=none leaves its cf-ray header out; FAKE_SECOND_HOST sets what a second host does wrong: start-502 and transport-fails at its start,
 # login-page (Keycloak asks for the form again), foreign-callback (Keycloak returns to another address) and refused-session
 # (its callback answers 303 and starts no session); FAKE_SECOND_HOST_CODE sets the code its session check answers a signed-in
 # session; FAKE_TERM_AT=login-page sends TERM to the command's own process, through the timeout that runs
@@ -197,7 +197,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-code="" redirect="" body=""
+code="" redirect="" body="" ray=""
 # jar_has_session: the jar holds the app's session cookie for the host of the request.
 jar_has_session() {
   [ -s "$cookie_file" ] && awk -F'\t' -v host="#HttpOnly_${app_origin#*//}" -v value="$FAKE_COOKIE_VALUE" '$1 == host && $7 == value { found = 1 } END { exit !found }' "$cookie_file"
@@ -268,10 +268,10 @@ if [ "$app_matched" = true ]; then
         mv "$jar.rest" "$jar"
       fi ;;
     "$app_origin/auth/backchannel-logout")
-      # The edge's router answers before any app; FAKE_EDGE_STATUS sets another answer.
+      # The zone's deny rule answers before any app, with a ray header; FAKE_EDGE_STATUS and FAKE_EDGE_RAY set another answer.
       log_event "curl: public back-channel"
       [ -z "$cookie_file" ] || violate "curl: the public back-channel request carried a cookie jar"
-      code="${FAKE_EDGE_STATUS:-418}" ;;
+      code="${FAKE_EDGE_STATUS:-403}" ray="${FAKE_EDGE_RAY:-fake-ray}" ;;
     "$app_origin$app_decoy") code=200 ;;
     *) echo "fake curl: unexpected request" >&2; exit 1 ;;
   esac
@@ -306,6 +306,7 @@ else
   esac
 fi
 format="${format//'%{http_code}'/$code}"
+format="${format//'%header{cf-ray}'/${ray/#none/}}"
 printf '%s%s' "$body" "${format//'%{redirect_url}'/$redirect}"
 FAKE
 # The gate and the process listing. probe-run runs the command it wraps (its arguments after -k K CAP) and passes a TERM on
