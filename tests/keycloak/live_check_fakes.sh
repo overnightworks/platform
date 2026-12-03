@@ -81,7 +81,7 @@ FAKE
 # FAKE_FAIL=remove-first-config fails every removal of the first config file that is removed;
 # FAKE_DEPLOYMENT=unavailable makes the app's Deployment, named by FAKE_DEPLOYMENT_REF, not Available; kcadm's sign-in prints
 # its notice on stderr. Keycloak's logout of the person reaches every app's back-channel, which ends their sessions, unless
-# FAKE_BACKCHANNEL=fails.
+# FAKE_BACKCHANNEL=fails (every app's) or fails-second-host (the sessions at an app's own host end, the second hosts' stay).
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -152,7 +152,11 @@ case "$call" in
     log_event "kubectl: credential-deleted" ;;
   "create users/person-id/logout "*)
     rm -f "$FAKE_STATE/keycloak-session"
-    [ "${FAKE_BACKCHANNEL:-}" = fails ] || rm -f "$FAKE_STATE"/session-*
+    case "${FAKE_BACKCHANNEL:-}" in
+      fails) ;;
+      fails-second-host) while read -r host_name host_app _; do [ "$host_name" != "$host_app" ] || rm -f "$FAKE_STATE/session-$host_name"; done <"$FAKE_APPS" ;;
+      *) rm -f "$FAKE_STATE"/session-* ;;
+    esac
     log_event "kubectl: keycloak-logout" ;;
   *) echo "fake kubectl: unexpected $call" >&2; exit 1 ;;
 esac
@@ -165,7 +169,7 @@ FAKE
 # FAKE_LOGOUT_ENDS_SESSION is set and never when FAKE_LOGOUT_KEEPS_SESSION is (the app clears its cookie only);
 # FAKE_JAR_GARBAGE=true adds a jar line of the app's host that no cookie format reads at every host's callback and =second-host at the
 # second host's only; FAKE_TRANSPORT_FAILS=start makes the request to an app's start fail the way curl's
-# timeout does (exit 28); FAKE_SECOND_HOST sets what a second host does wrong: start-502 and transport-fails at its start,
+# timeout does (exit 28); FAKE_EDGE_STATUS sets the answer of the public back-channel route (418, the edge's refusal); FAKE_SECOND_HOST sets what a second host does wrong: start-502 and transport-fails at its start,
 # login-page (Keycloak asks for the form again), foreign-callback (Keycloak returns to another address) and refused-session
 # (its callback answers 303 and starts no session); FAKE_SECOND_HOST_CODE sets the code its session check answers a signed-in
 # session; FAKE_TERM_AT=login-page sends TERM to the command's own process, through the timeout that runs
@@ -263,6 +267,11 @@ if [ "$app_matched" = true ]; then
         awk -F'\t' -v http_only="#HttpOnly_${app_origin#*//}" -v host="${app_origin#*//}" '$1 != http_only && $1 != host' "$jar" >"$jar.rest"
         mv "$jar.rest" "$jar"
       fi ;;
+    "$app_origin/auth/backchannel-logout")
+      # The edge's router answers before any app; FAKE_EDGE_STATUS sets another answer.
+      log_event "curl: public back-channel"
+      [ -z "$cookie_file" ] || violate "curl: the public back-channel request carried a cookie jar"
+      code="${FAKE_EDGE_STATUS:-418}" ;;
     "$app_origin$app_decoy") code=200 ;;
     *) echo "fake curl: unexpected request" >&2; exit 1 ;;
   esac
