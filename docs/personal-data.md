@@ -104,7 +104,9 @@ Loki above bound them. The access line holds `StartUTC`, `RequestMethod`, `Route
 Cloudflare sets and the only one kept. It holds no path, no query, no `X-Forwarded-For` chain and no other header, and
 no `sub`, which only the app's own line carries. It shares its `trace_id` with the app's line for the same request: the
 caller's `traceparent` adopted, or one Traefik made. The routers Traefik answers itself, the kubelet's probes and
-Prometheus's scrape leave lines too, the probes without an address. Tracing samples nothing and exports nothing. (PD-13)
+Prometheus's scrape leave lines too, the probes without an address. Tracing samples no request of its own and exports
+nothing: a span that a client's sampled `traceparent` starts stays in the pod's memory until the exporter's queue drops
+it, and no span leaves the pod. (PD-13)
 The promise: [allgemein](../infrastructure/legal/sections/allgemein/datenschutz.html#server-protokolle).
 
 ## The read-only role (`infrastructure/postgres/scripts/reader_role.sh`)

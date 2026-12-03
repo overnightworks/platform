@@ -92,10 +92,11 @@ accessLog:
         # Cloudflare sets it to the client's address; the line writes it as the one field request_Cf-Connecting-Ip.
         Cf-Connecting-Ip: keep
 tracing:
-  # No trace is sampled or exported; the tracer only gives each request a trace id, the caller's traceparent's or a new one,
+  # No request is sampled on its own; the tracer gives each request a trace id, the caller's traceparent's or a new one,
   # and forwards its own traceparent to the backend, so the backend's line shares the id. A client whose traceparent
-  # carries the sampled flag makes the batch exporter try localhost:4318, where nothing listens, and drop spans once its
-  # queue of 2048 is full; its errors are written at debug level.
+  # carries the sampled flag gets its request recorded, and the batch exporter tries localhost:4318, where nothing
+  # listens: the spans wait in memory and are dropped once its queue of 2048 is full, none leaves the pod, and the
+  # errors are written at debug level.
   sampleRate: 0
   otlp:
     enabled: true
