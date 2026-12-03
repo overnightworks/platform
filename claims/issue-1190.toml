@@ -1,8 +1,0 @@
-claim_id = "c752681d5c0247a3aa37aa02a989605d"
-agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
-role = "builder"
-base = "806f56b1a558a610921f42819a97f32846038434"
-branch = "claude/issue-1190-traefik-s-ingress-and-the-litellm-front"
-scope = [".github/workflows/ci.yml", "docs/personal-data.md", "infrastructure/litellm/front-traefik.yml", "infrastructure/traefik/rendered.yaml", "infrastructure/traefik/values.yaml", "quality/baseline.toml", "tests/flux/parts.yaml", "tests/traefik/access_lines_carry_the_callers_trace_id_and_no_path_or_query.sh"]
-opened_commit = "4175d9c1866f46648508934b1648771b1a5e2ee7"
-whole_reason = "One edge setting proven by its own cluster cell: the two Traefik configs, the generated render, the personal-data note and the cell's CI wiring change together."
