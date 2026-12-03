@@ -1430,7 +1430,7 @@ quiet = true
 run = "scripts/litellm_keys.sh admin"
 
 [tasks."litellm:reset-agent"]
-description = "Zero one agent's LiteLLM spend of the month through the reset of its own budget, and wait up to 12 minutes for LiteLLM's reset job"
+description = "Zero one agent's LiteLLM spend of the month through the reset of its own budget, and wait up to 4 minutes for LiteLLM's reset job"
 quiet = true
 run = "scripts/litellm_keys.sh reset-agent"
 

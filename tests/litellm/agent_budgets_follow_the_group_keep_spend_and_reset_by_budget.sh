@@ -8,7 +8,7 @@
 # run writes nothing; a table without a number agent_budget, or a person among the members of /agents, is refused before
 # any write; the reset task sends one POST
 # /budget/update holding budget_id and budget_reset_at and nothing else, prints the agent's spend before and after,
-# which is above 0 when a call came between the job and the read, waits at least 30 seconds between reads for at most 12
+# which is above 0 when a call came between the job and the read, waits at least 10 seconds between reads for at most 4
 # minutes in all, leaves another agent's row as it was, and ends 1 without a write for a name that is no member of
 # /agents or an agent whose budget or link is missing, and ends 1 naming what it wrote when the reset job does not run.
 # Usage: mise exec -- tests/litellm/agent_budgets_follow_the_group_keep_spend_and_reset_by_budget.sh
@@ -218,7 +218,7 @@ grep -q 'a member of /agents is no service account$' <<<"$output" && [ -z "$writ
   fail "person member: not refused before a write: $output $writes"
 echo "a person among the members of /agents ends litellm:keys with nothing written"
 
-# The reset task: the budget and the reset time alone, spend before and after, waits of 30 seconds or more within 12
+# The reset task: the budget and the reset time alone, spend before and after, waits of 10 seconds or more within 4
 # minutes, another agent's row untouched.
 seed reset
 put_budget agent-leonardo "$agent_budget" "$period"
@@ -235,8 +235,8 @@ grep -q 'agent-leonardo spend 31.5' <<<"$output" && grep -q 'agent-leonardo spen
 [ "$(customer_field 0 .budget_id)" = agent-leonardo ] && [ "$(budget_field agent-leonardo .max_budget)" = "$agent_budget" ] ||
   fail "reset: the link or the amount changed"
 grep -q "$next_reset" <<<"$output" || fail "reset: the output does not name the budget's next reset: $output"
-[ "$(wc -l <"$FAKE_STATE/sleeps")" -gt 0 ] && ! awk '$1 < 30 { bad = 1 } END { exit !bad }' "$FAKE_STATE/sleeps" ||
-  fail "reset: it read again after less than 30 seconds: $(tr '\n' ' ' <"$FAKE_STATE/sleeps")"
+[ "$(wc -l <"$FAKE_STATE/sleeps")" -gt 0 ] && ! awk '$1 < 10 { bad = 1 } END { exit !bad }' "$FAKE_STATE/sleeps" ||
+  fail "reset: it read again after less than 10 seconds: $(tr '\n' ' ' <"$FAKE_STATE/sleeps")"
 echo "the reset task sends budget_id and budget_reset_at alone, prints the spend before and after and leaves another agent's row as it was"
 
 # The task prints the spend it reads once the reset has moved. An agent answered again between the job and that read has
@@ -254,20 +254,20 @@ for reset_case in called-after-job,customer,2 job-before-the-budget-reply,budget
 done
 echo "the task prints the spend it read once the reset moved: after a call between the job and the read, and after a job before the budget's reply"
 
-# A job that never runs ends the task after 12 minutes of waits, naming the write it sent.
+# A job that never runs ends the task after 4 minutes of waits, naming the write it sent.
 seed no-job
 put_budget agent-leonardo "$agent_budget" "$period"
 put_customer 0 31.5 agent-leonardo
 FAKE_JOB_TICKS=never run_task 1 litellm:reset-agent agent-leonardo
-[ "$(awk '{ total += $1 } END { print total }' "$FAKE_STATE/sleeps")" = 720 ] ||
-  fail "no job: the waits do not add up to 12 minutes: $(tr '\n' ' ' <"$FAKE_STATE/sleeps")"
-grep -q '12 minutes' <<<"$output" && grep -q 'written or possibly written: reset of budget agent-leonardo' <<<"$output" ||
-  fail "no job: the failure does not name the 12 minutes and the write: $output"
+[ "$(awk '{ total += $1 } END { print total }' "$FAKE_STATE/sleeps")" = 240 ] ||
+  fail "no job: the waits do not add up to 4 minutes: $(tr '\n' ' ' <"$FAKE_STATE/sleeps")"
+grep -q '4 minutes' <<<"$output" && grep -q 'written or possibly written: reset of budget agent-leonardo' <<<"$output" ||
+  fail "no job: the failure does not name the 4 minutes and the write: $output"
 [ "$(customer_field 0 .spend)" = 31.5 ] || fail "no job: the task changed the spend itself"
 forward_seconds="$(awk '{ print ($1 ~ /m$/ ? $1 * 60 : $1 + 0) }' "$FAKE_STATE/forward_limits")"
 [ "$forward_seconds" -gt "$(awk '{ total += $1 } END { print total }' "$FAKE_STATE/sleeps")" ] ||
   fail "no job: the port-forward ends before the waits do: $(tr '\n' ' ' <"$FAKE_STATE/forward_limits")"
-echo "a reset job that does not run ends the task after 12 minutes, naming the write it sent, and the task never writes spend itself"
+echo "a reset job that does not run ends the task after 4 minutes, naming the write it sent, and the task never writes spend itself"
 
 # A name that is no member of /agents, no name, an agent without a budget and one whose row is not on it are refused with nothing written.
 seed refused
