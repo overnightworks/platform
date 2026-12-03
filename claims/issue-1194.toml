@@ -1,7 +1,0 @@
-claim_id = "b30a0698b4cc4aa6beab64fdb99f150e"
-agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
-role = "builder"
-base = "806f56b1a558a610921f42819a97f32846038434"
-branch = "claude/issue-1194-renovate-dashboard-no-aco-block"
-scope = [".github/renovate.json5"]
-opened_commit = "13a6e276a8a434171ef04b7d0971adf918369a28"
