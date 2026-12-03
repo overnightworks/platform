@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves docs/personal-data.md PD-13 and PD-14: a request through the ingress or the LiteLLM front leaves one JSON access
 # line that holds the caller's trace id, or a new one the backend shares, and no path, query, header beyond the
-# ingress's client address or field beyond the allowlist of the Traefik's static configuration; sampled traceparents
+# ingress's client address or field beyond the allowlists PD-13 and PD-14 name; sampled traceparents
 # leave the ingress Ready and without a warning; every line of both pods' logs is JSON. Prints names and outcomes,
 # never a log line. Needs TRACE_NAMESPACE (the throwaway namespace of the backend), TUNNEL_NAMESPACE, UNROUTED_HOST,
 # LITELLM_NAMESPACE, FRONT_CALLER_NAMESPACE (a namespace the front admits), ROUTED_APP_MANIFEST (the app the ingress
@@ -23,14 +23,26 @@ cleanup() {
 }
 trap 'cleanup' EXIT
 
-# The fields a line may hold: the static configuration's kept names, its kept headers as request_<name>, and the three
-# fields the logger adds to every line.
-allowed_ingress_fields="$(yq --output-format json --indent 0 \
-  '[(.accessLog.fields.names | keys | .[]), (.accessLog.fields.headers.names | keys | .[] | "request_" + .),
-    "level", "msg", "time"]' "$ingress_values")"
-allowed_front_fields="$(yq --output-format json --indent 0 \
-  '[(.accessLog.fields.names | keys | .[]), "level", "msg", "time"]' "$front_static")"
-address_field="$(yq '.accessLog.fields.headers.names | keys | .[0] | "request_" + .' "$ingress_values")"
+# The fields PD-13 and PD-14 name, and the one header the ingress keeps, as the allowlists the lines may hold; the
+# static configurations must keep exactly these names, so a widened configuration fails here and does not widen the cell.
+# The logger adds level, msg and time to every line.
+logger_fields='["level","msg","time"]'
+ingress_names='["StartUTC","RequestMethod","RouterName","ServiceName","DownstreamStatus","Duration","trace_id","span_id"]'
+ingress_header=Cf-Connecting-Ip
+front_names='["StartUTC","ClientHost","RequestMethod","RouterName","ServiceName","DownstreamStatus","OriginStatus","Duration","OriginDuration","trace_id","span_id"]'
+allowed_ingress_fields="$(jq --compact-output --arg header "request_$ingress_header" '. + [$header] + '"$logger_fields" <<<"$ingress_names")"
+allowed_front_fields="$(jq --compact-output '. + '"$logger_fields" <<<"$front_names")"
+address_field="request_$ingress_header"
+configured_keys() { yq --output-format json --indent 0 "$1 | keys | sort" "$2"; }
+same_set() { [ "$(jq --compact-output 'sort' <<<"$1")" = "$(jq --compact-output 'sort' <<<"$2")" ]; }
+same_set "$(configured_keys .accessLog.fields.names "$ingress_values")" "$ingress_names" ||
+  fail "$ingress_values keeps access line fields other than those PD-13 names"
+same_set "$(configured_keys .accessLog.fields.headers.names "$ingress_values")" "[\"$ingress_header\"]" ||
+  fail "$ingress_values keeps headers other than $ingress_header"
+same_set "$(configured_keys .accessLog.fields.names "$front_static")" "$front_names" ||
+  fail "$front_static keeps access line fields other than those PD-14 names"
+[ "$(yq '.accessLog.fields.headers.names // {} | length' "$front_static")" = 0 ] ||
+  fail "$front_static keeps a header in its access line"
 refused_router=backchannel-logout-refused
 [ "$(yq ".providers.file.content.http.routers | has(\"$refused_router\")" "$ingress_values")" = true ] ||
   fail "$ingress_values declares no router $refused_router"
