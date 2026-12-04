@@ -3,5 +3,6 @@ agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
 role = "builder"
 base = "605a55b35e1899cf5f7efc52aff96c6dedcad610"
 branch = "claude/issue-1207-a-ci-cell-proves-litellm-s-page-loads-si"
-scope = [".github/workflows/ci.yml", "tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh"]
+scope = [".github/workflows/ci.yml", "tests/litellm/keys_table_drives_budgets_and_the_app_key.sh", "tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh", "tests/litellm/port_forward_admin.sh"]
 opened_commit = "20d01f01adb47175686919ebd6e1ef60dd406e31"
+whole_reason = "One cell, the port-forward helper it shares with the keys-table cell, that cell switched to the helper, and the CI step."
