@@ -88,6 +88,7 @@ jobs:
           mise exec -- tests/flux/every_layer_is_in_a_part.sh
           mise exec -- tests/flux/every_layer_is_in_a_part_names_each_breach.sh
           mise exec -- tests/flux/every_cell_is_claimed_by_its_part.sh
+          mise exec -- tests/flux/every_cell_is_claimed_by_its_part_names_each_breach.sh
           mise exec -- tests/flux/loki_readers_run_with_alloy.sh
 
       - name: Load the values the platform-secrets stand-in and its cells read
