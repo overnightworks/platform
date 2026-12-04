@@ -50,6 +50,7 @@ for manifest in $APP_MANIFESTS; do
   if [ -n "$app_secret" ]; then
     app_files="$(secret_files "$app_secret" "$app_namespace")"
     case "$app_namespace" in
+      board) app_keys="oidc_client_secret session_secret" ;;
       skat) app_keys="oidc_client_secret session_secret operator_account_id" ;;
       songmaker) app_keys="oidc_client_secret session_secret songmaker_internal_token litellm_key songmaker_monitoring_token" ;;
       presentator) app_keys="presentator_secret_key oidc_client_secret litellm_key" ;;
