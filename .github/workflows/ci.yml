@@ -386,7 +386,7 @@ jobs:
         if: matrix.part == 'ingress'
         run: tests/grafana/grafana_renders_with_update_checks_analytics_plugin_preinstall_and_its_own_alerting_off.sh
 
-      - name: Check that the Postgres policy admits its own namespace and the runner's egress reaches among the platform's pods only DNS, Postgres and the LiteLLM front
+      - name: Check that the Postgres policy admits its own namespace and the runner's egress reaches among the platform's pods only DNS, Postgres and the LiteLLM front, and the backup prune keeps 4 weekly and 3 monthly copies
         if: matrix.part == 'ingress'
         run: tests/postgres/postgres_admits_its_namespace_and_the_runner_sends_to_it_alone_of_the_stores.sh
 
