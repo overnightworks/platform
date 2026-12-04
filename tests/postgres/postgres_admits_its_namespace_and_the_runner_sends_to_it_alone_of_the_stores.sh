@@ -19,7 +19,7 @@ ingress_sources="$(yq --no-doc -o=json -I=0 'select(.kind == "NetworkPolicy" and
   fail "the Postgres policy admits '$ingress_sources', not exactly the pods of its own namespace in one rule"
 echo "the Postgres policy admits the pods of its own namespace and no other source"
 
-# Each rule's destinations as namespace/pod label values, or ipBlock-with-except; a rule without `to` shows as null.
+# Each rule's destinations as namespace/pod label values, or ipBlock-with-except; a rule without `to` shows as an empty list.
 destination='if has("ipBlock") then (if (.ipBlock.except // []) | length > 0 then "ipBlock-with-except" else "ipBlock-without-except" end) else (.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] // "-") + "/" + ((.podSelector.matchLabels // {}) | to_entries | .[0].value // "-") end'
 destinations="$(yq --no-doc -o=json -I=0 "select(.kind == \"NetworkPolicy\" and .metadata.name == \"personas\") | .spec.egress | map(.to | map($destination))" "$rendered")"
 [ "$destinations" = '[["kube-system/kube-dns"],["-/postgres"],["litellm/litellm-front"],["ipBlock-with-except"]]' ] ||
