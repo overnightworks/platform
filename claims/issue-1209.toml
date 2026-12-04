@@ -1,0 +1,8 @@
+claim_id = "f9ccd3501f054494890a373e9f4ea7ee"
+agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
+role = "builder"
+base = "4ef10e5f2bda734d73e8a5cb2e712927f610432e"
+branch = "claude/issue-1209-litellm-cells-share-one-helper"
+scope = ["tests/litellm"]
+opened_commit = "9c378a4f7393fc35cdfc5ddacb9883e04fc80f7f"
+whole_reason = "One shared test helper replaces its copies across the LiteLLM cells; the cells only source it."
