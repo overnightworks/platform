@@ -402,11 +402,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Fail on purpose to show cluster red
-        if: matrix.part == 'board'
-        shell: bash
-        run: exit 1
-
       - name: Install the pinned tools
         uses: $/.github/actions/install-tools
 
