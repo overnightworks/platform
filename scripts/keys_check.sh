@@ -90,10 +90,12 @@ verify_cloudflare_token() {
       verdict unchecked "Cloudflare answered HTTP $http_code"
       return ;;
   esac
-  judgement="$(yq -p json -oy '.success, .result.status, (.result.expires_on // "none")' <<<"$body" 2>/dev/null)" || judgement=
+  judgement="$(yq -p json -oy '.success, (.result.status // ""), (.result.expires_on // "none")' <<<"$body" 2>/dev/null)" || judgement=
   { read -r success && read -r status && read -r expires_on; } <<<"$judgement" || success=
   if [ "$success" != true ]; then
     verdict unchecked "Cloudflare's answer holds no verdict"
+  elif [ -z "$status" ]; then
+    verdict unchecked "Cloudflare's answer holds no token status"
   elif [ "$status" != active ]; then
     verdict red "Cloudflare reports the token as $status"
   elif [ "$expires_on" = none ]; then
@@ -123,7 +125,11 @@ open_step() {
   title="$(row_field "$name" step_title)"
   state="$(board_item_state "$board_repository" "$title" "$read_timeout_seconds")" || lookup_status=$?
   if [ "$lookup_status" != 0 ]; then
-    echo "keys:check: $name step failed: the lookup of its item at $board_repository failed (lookup exit $lookup_status)" >&2
+    echo "keys:check: $name step failed: the lookup of its item at $board_repository failed (gh exit $lookup_status)" >&2
+    return 1
+  fi
+  if [ "$state" = unreadable ]; then
+    echo "keys:check: $name step failed: gh's listing of $board_repository is no JSON" >&2
     return 1
   fi
   if [ "$state" = open ]; then

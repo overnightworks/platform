@@ -158,7 +158,7 @@ item_body() {
   echo "Cause: $cause"
   echo "Reproduce: mise run live:check $app"
 }
-# open_item <app>: one item at the app's repository unless one of the title is open; returns 1 when gh fails or its answer is no JSON.
+# open_item <app>: one item at the app's repository unless one of the title is open; returns 1 when gh fails.
 open_item() {
   local app="$1" title="live:check $1 red after a rerun" gh_status=0 state url
   if platform_is_offline; then
@@ -166,7 +166,7 @@ open_item() {
     return 0
   fi
   state="$(board_item_state "$(app_repository "$app")" "$title" "$read_timeout_seconds")" || {
-    echo "live:report: $app item failed (lookup exit $?)" >&2
+    echo "live:report: $app item failed (gh exit $?)" >&2
     return 1
   }
   if [ "$state" = open ]; then
