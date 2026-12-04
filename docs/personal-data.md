@@ -89,11 +89,11 @@ The promise: [speech](../infrastructure/legal/sections/speech/datenschutz.html#s
 The runner keeps every line its agents read, verbatim with the speaker's name and the time of its first read, in the
 Postgres of the namespace `personas` (database and user `personas`, the table `kept_entries`), through the `[memory]`
 table of `personas.toml`. `keep_days = 30` is stated there so that a new default of a release does not change it: the
-runner removes an entry 30 days after its time once his history no longer holds it, once at its start and then every
+runner removes an entry 30 days after its time once the agent's history no longer holds it, once at its start and then every
 `sweep_minutes` (60 unless set). The Postgres admits only the namespace's own pods, and the runner sends to it alone of
 the platform's stores. The weekly backup of the component above copies the table, and until a later release drops it the
 unwritten `lines` table, into the repository `personas` on the
-rest server, so a line the runner removed stays in a backup until the prune drops that snapshot: 4 weekly and 3 monthly
+rest server, so an entry the runner removed stays in a backup until the prune drops that snapshot: 4 weekly and 3 monthly
 copies, up to about three months. (PD-9)
 The promise: none yet; the privacy text for the runner is written at the pre-launch check.
 
