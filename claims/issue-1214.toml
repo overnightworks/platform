@@ -1,8 +1,0 @@
-claim_id = "f53368bdd47a4a8cb030e63b20b98272"
-agent = "Claude 99179a67-3c3b-47e5-882e-f9352eafc24d"
-role = "builder"
-base = "68d67a9e7be93edc2c954298983f199325eb26bb"
-branch = "claude/issue-1214-keys-check-verifies-the-cloudflare-token"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/cloudflare-zone.md", "docs/operations.md", "mise.toml", "scripts/board_item.sh", "scripts/keys_check.sh", "scripts/keys_check.yaml", "scripts/live_check_report.sh", "tests/keycloak/live_report_pushes_each_result_and_opens_one_item_per_red.sh", "tests/keys"]
-opened_commit = "41bd245309cce4707e94d0a617e0d66efc8050fe"
-whole_reason = "One check script, its table, its task, the cells of its matrix and the title lookup it shares with live:check form one end-to-end slice."
