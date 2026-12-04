@@ -29,16 +29,15 @@ set_env() {
       '[{"op": "replace", "path": "/spec/template/spec/containers/0/env", "value": (strenv(ENV) | from_json)}]')" >/dev/null
   kubectl --namespace "$namespace" rollout status deployment/litellm --timeout=5m
 }
-discard() { "$@" >/dev/null; }
 # Removes what the cell made on every exit: the key, the session's key and the budget, then the port-forward the
 # deletions need, the environment, the Secret and the table, and last resumes the Kustomization, which restores what Flux
 # owns.
 cleanup() {
   local cell_status=$?
   if [ -n "$local_port" ]; then
-    [ -z "$app_key" ] || attempt discard admin /key/delete "$(KEY="$app_key" yq --null-input --output-format json --indent 0 '{"keys": [strenv(KEY)]}')"
-    [ -z "$session_key" ] || attempt discard admin /key/delete "$(KEY="$session_key" yq --null-input --output-format json --indent 0 '{"keys": [strenv(KEY)]}')"
-    [ -z "$budget_made" ] || attempt discard admin /budget/delete "$(ID="$budget_made" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
+    [ -z "$app_key" ] || attempt admin /key/delete "$(KEY="$app_key" yq --null-input --output-format json --indent 0 '{"keys": [strenv(KEY)]}')"
+    [ -z "$session_key" ] || attempt admin /key/delete "$(KEY="$session_key" yq --null-input --output-format json --indent 0 '{"keys": [strenv(KEY)]}')"
+    [ -z "$budget_made" ] || attempt admin /budget/delete "$(ID="$budget_made" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
   fi
   [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
   [ -z "$env_original" ] || attempt set_env "$env_original"

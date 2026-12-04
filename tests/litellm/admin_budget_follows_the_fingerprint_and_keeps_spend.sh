@@ -14,35 +14,25 @@ set -euo pipefail
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$KEYCLOAK_NAMESPACE"
 litellm_namespace="$LITELLM_NAMESPACE"
+# Before Keycloak's helper, whose admin call stays the cell's admin.
+# shellcheck source=port_forward_admin.sh
+source "$(dirname "${BASH_SOURCE[0]}")/port_forward_admin.sh"
 # shellcheck source=../keycloak/admin_api.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../keycloak/admin_api.sh"
 # shellcheck source=end_user_call.sh
 source "$(dirname "${BASH_SOURCE[0]}")/end_user_call.sh"
 admin_group=/services/litellm/admin
 admin_budget=litellm-admin
-person_budget_id="" person_budget_made=false litellm_port="" litellm_forward=""
+person_budget_id="" person_budget_made=false local_port="" forward=""
 user_ids=() fingerprints=() forbidden=()
 
-# litellm <path> [<JSON body>]: the master key's call to LiteLLM, which prints the reply; the key goes through curl's stdin.
-litellm() {
-  local body=()
-  [ -z "${2-}" ] || body=(--data "$2")
-  printf 'header = "Authorization: Bearer %s"\n' "$master_key" |
-    curl --silent --show-error --fail-with-body --max-time 30 --config - \
-      --header 'Content-Type: application/json' "${body[@]}" "http://127.0.0.1:$litellm_port$1"
-}
-# attempt <command>...: a cleanup step; one that fails is named and fails the cell after the rest ran.
-attempt() {
-  "$@" >/dev/null || {
-    echo "::error::the cleanup step '$1 ${2-}' failed"
-    deletion_failures=$((deletion_failures + 1))
-  }
-}
+# litellm <path> [<JSON body>]: the master key's call to LiteLLM.
+litellm() { api "$master_key" "$@"; }
 # Removes what the cell made on every exit: the customers, the admin budget, the person budget when the cell made it, the
 # key and the people, then ends the forwards.
 cleanup() {
   local cell_status=$? user_id
-  if [ -n "$litellm_port" ]; then
+  if [ -n "$local_port" ]; then
     [ "${#fingerprints[@]}" = 0 ] || attempt litellm /customer/delete "$(FINGERPRINTS="${fingerprints[*]}" \
       yq --null-input --output-format json --indent 0 '{"user_ids": (strenv(FINGERPRINTS) | split(" "))}')"
     attempt litellm /key/delete '{"key_aliases": ["admin-cell"]}'
@@ -51,7 +41,7 @@ cleanup() {
       attempt litellm /budget/delete "$(ID="$person_budget_id" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
   fi
   for user_id in "${user_ids[@]}"; do attempt admin DELETE "$realm/users/$user_id"; done
-  [ -z "$litellm_forward" ] || kill "$litellm_forward" 2>/dev/null || true
+  [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
   kill "$forward_pid" 2>/dev/null || true
   rm -f -- "$admin_secret_file"
   end_deletions "$cell_status"
@@ -62,17 +52,10 @@ trap 'exit 143' TERM
 
 kubectl --namespace "$namespace" wait job/config-cli --for=condition=Complete --timeout=5m
 kubectl --namespace "$litellm_namespace" rollout status deployment/litellm --timeout=5m
-master_key="$(kubectl --namespace "$litellm_namespace" get secret litellm -o jsonpath='{.data.master_key}' | base64 --decode)"
+open_port_forward litellm-admin-port-forward.log "$litellm_namespace"
 forbidden+=("$master_key")
-service_port="$(kubectl --namespace "$litellm_namespace" get service litellm -o jsonpath='{.spec.ports[0].port}')"
-litellm_log="$RUNNER_TEMP/litellm-admin-port-forward.log"
-kubectl --namespace "$litellm_namespace" port-forward service/litellm ":$service_port" >"$litellm_log" 2>&1 &
-litellm_forward=$!
-for _ in $(seq 30); do grep -q '^Forwarding from 127.0.0.1:' "$litellm_log" && break; sleep 1; done
-litellm_port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$litellm_log" | head -n 1)"
-[ -n "$litellm_port" ] || fail "kubectl port-forward to the Service litellm did not start"
 # shellcheck disable=SC2034 # the sourced call helpers read it
-gateway_port="$litellm_port"
+gateway_port="$local_port"
 # LiteLLM migrates when it starts, so the budget list answers once it has.
 for _ in $(seq 60); do litellm /budget/list >/dev/null 2>&1 && break; sleep 2; done
 
