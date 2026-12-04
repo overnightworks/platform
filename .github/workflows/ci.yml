@@ -318,22 +318,25 @@ jobs:
 
   # The one job the gate reads under the name cluster, which a leg's matrix value in its name would change. It runs
   # whatever the legs did and is red unless every leg the scope started succeeded, so a failed leg or a failed scope
-  # cannot read as a skipped job, and a run whose scope selects core alone is green when that leg is.
-  cluster:
+  # cannot read as a skipped job, and a run whose scope selects core alone is green when that leg is. The legs keep the
+  # id cluster, under which the baseline holds the job limit.
+  cluster-result:
+    name: cluster
     if: always()
-    needs: cluster-part
+    needs: cluster
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Fail unless every leg of the parts this run executes succeeded
         env:
-          LEGS_RESULT: ${{ needs.cluster-part.result }}
+          LEGS_RESULT: ${{ needs.cluster.result }}
         run: |
           echo "the legs of cluster ended: $LEGS_RESULT"
           [ "$LEGS_RESULT" = success ]
 
-  cluster-part:
+  cluster:
+    name: cluster-part (${{ matrix.part }})
     needs: scope
     strategy:
       fail-fast: false
@@ -1526,7 +1529,7 @@ jobs:
   # A failed full run has no pull request to show it, so it comments on the standing item where the platform head reads it.
   report-failed-full-run:
     if: failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    needs: [checks, scope, cluster, bootstrap, opentofu, images, keycloak-hold, release-bump-scope, quality]
+    needs: [checks, scope, cluster-result, bootstrap, opentofu, images, keycloak-hold, release-bump-scope, quality]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1541,7 +1544,7 @@ jobs:
 
   quality:
     if: always()
-    needs: [checks, cluster, bootstrap, opentofu, images, keycloak-hold, release-bump-scope]
+    needs: [checks, cluster-result, bootstrap, opentofu, images, keycloak-hold, release-bump-scope]
     permissions:
       contents: read
       actions: read

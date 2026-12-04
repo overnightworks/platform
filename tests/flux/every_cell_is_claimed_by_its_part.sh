@@ -5,7 +5,7 @@
 set -euo pipefail
 export PARTS_FILE="${PARTS_FILE:-$(dirname "${BASH_SOURCE[0]}")/parts.yaml}"
 workflow="${WORKFLOW_FILE:-.github/workflows/ci.yml}"
-leg='.jobs.cluster-part'
+leg='.jobs.cluster'
 
 breaches=0
 checked=0

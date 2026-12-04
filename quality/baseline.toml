@@ -3,7 +3,7 @@
 [clones]
 
 [job_minutes.".github/workflows/ci.yml"]
-cluster-part = 17
+cluster = 17
 
 [test_twins]
 "src/legal/tests/test_section.py" = { twins = 1 }

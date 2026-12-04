@@ -5,7 +5,7 @@ set -euo pipefail
 here="$(dirname "${BASH_SOURCE[0]}")"
 workflow_file="${WORKFLOW_FILE:-.github/workflows/ci.yml}"
 reader=grafana_answers_both_data_sources_without_state_and_only_gatus_reaches_it.sh
-part="$(READER="$reader" yq '.jobs.cluster-part.steps[] | select(.run == "*" + strenv(READER)) | .if' "$workflow_file" | sed -n "s/^matrix.part == '\(.*\)'$/\1/p")"
+part="$(READER="$reader" yq '.jobs.cluster.steps[] | select(.run == "*" + strenv(READER)) | .if' "$workflow_file" | sed -n "s/^matrix.part == '\(.*\)'$/\1/p")"
 [ -n "$part" ] || {
   echo "::error::no step of $workflow_file runs $reader under one part"
   exit 1
