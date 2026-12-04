@@ -7,7 +7,7 @@
 - `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `mise run bootstrap:hook`.
 - `mise run github:test` and `cloudflare:test`: check `src/opentofu`'s roots; tools only.
 - `mise run legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
-- `mise run check:secrets-expiry`, `keys:check`: Secrets and keys near their end; the PC.
+- `mise run check:secrets-expiry`, `keys:check`: Secrets and keys that end within 30 days or that their issuer refuses; the PC.
 - The operator's: `mise run secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
   (sudo) and `keycloak:admin` (his console sign-in).
 - An agent runs `mise run bootstrap:secrets` once the age key file is in place, `litellm:admin <username>` only for

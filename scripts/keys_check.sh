@@ -123,7 +123,7 @@ open_step() {
   title="$(row_field "$name" step_title)"
   state="$(board_item_state "$board_repository" "$title" "$read_timeout_seconds")" || lookup_status=$?
   if [ "$lookup_status" != 0 ]; then
-    echo "keys:check: $name step failed: the lookup of its item at $board_repository failed (gh exit $lookup_status)" >&2
+    echo "keys:check: $name step failed: the lookup of its item at $board_repository failed (lookup exit $lookup_status)" >&2
     return 1
   fi
   if [ "$state" = open ]; then
