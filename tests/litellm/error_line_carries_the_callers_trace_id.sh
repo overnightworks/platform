@@ -10,6 +10,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=gateway_session.sh
 source "$(dirname "${BASH_SOURCE[0]}")/gateway_session.sh"
 
+# The cell's calls name an end user of their own, whose spend log rows show that LiteLLM has written the cell's end user
+# row, which the exit trap deletes, before the next cell counts the customers.
+end_user="litellm-cells-$(openssl rand -hex 4)"
 marker="prompt-$(openssl rand -hex 8)"
 traceparent_of() { printf '00-%s-%s-01' "$1" "$(openssl rand -hex 8)"; }
 succeeded_trace="$(openssl rand -hex 16)"
@@ -22,6 +25,12 @@ field_names() {
   local line
   while IFS= read -r line; do yq --input-format json '. | keys | .[]' <<<"$line"; done <<<"$1" |
     grep -vx trace_id | sort --unique
+}
+# spend_rows_of_end_user: how many spend log rows the end user has; LiteLLM writes them, and the end user's row, in batches.
+spend_rows_of_end_user() {
+  curl --silent --show-error --fail-with-body --max-time 30 --header "Authorization: Bearer $master_key" \
+    "http://127.0.0.1:$local_port/spend/logs" |
+    USER_ID="$end_user" yq --input-format json '[.[] | select(.end_user == strenv(USER_ID))] | length'
 }
 # call_through_front <trace id or empty> <mock or empty>: one completion with the app key from the app namespace.
 call_through_front() {
@@ -72,3 +81,7 @@ echo "the call that succeeded left no line"
 final_log="$(litellm_log)"
 grep -qF -- "$marker" <<<"$final_log" && fail "a line of LiteLLM's log holds the prompt marker"
 echo "no line of LiteLLM's log holds the prompt of the calls"
+
+calls_logged() { [ "$(spend_rows_of_end_user)" -ge 3 ]; }
+until_true 120 "LiteLLM's spend log holds a row for each of the cell's three calls" calls_logged
+echo "LiteLLM has written the rows of the cell's calls, so the cleanup leaves no end user row behind"
