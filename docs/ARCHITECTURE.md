@@ -73,8 +73,8 @@ NetworkPolicies.
 - Observability: `infrastructure/prometheus` (with Alertmanager), `infrastructure/loki`, `infrastructure/alloy`,
   `infrastructure/grafana`, `infrastructure/gatus`.
 - Admission: `infrastructure/admission` (form rule, the vendor list) and `infrastructure/app-attestations` (Kyverno).
-- Apps: `apps/hopin`, `apps/personas`, `apps/presentator`, `apps/skat`, `apps/songmaker`, `apps/speech`; hopin, presentator,
-  skat and songmaker each have a `pull` layer that puts their release's images on the node first.
+- Apps: `apps/board`, `apps/hopin`, `apps/personas`, `apps/presentator`, `apps/skat`, `apps/songmaker`, `apps/speech`;
+  board, hopin, presentator, skat and songmaker each have a `pull` layer that puts their release's images on the node first.
 - Legal pages: `infrastructure/legal`; `infrastructure/design` is the one copy of the design kit.
 - `infrastructure/namespaces`: the Namespaces that receive Secrets.
 
@@ -127,6 +127,9 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - Postgres and Redis admit only their own namespace, and Garage admits only the web pods of presentator and songmaker
   and songmaker's backup pod, restore test and the loader of `db:load-dump`; Keycloak admits Traefik and its own namespace; backup repositories admit only a
   namespace's own user. The build worker's NetworkPolicy lets it send nothing.
+- Board's NetworkPolicy lets Traefik's pods reach it and it send only to cluster DNS, its Postgres and TCP 443 outside the
+  private, shared-address, loopback and link-local ranges, so no pod, node service or address of the PC's network is a
+  target; its Pod mounts no service-account token and no Secret but its Postgres' password.
 - The API server admits an image only as a vendor repository at a sha256 digest or a full app ref
   (`infrastructure/admission/image-vendors.yaml`). Kyverno's `app-attestations` admits an app ref only with the
   attestation quality's release workflow signed for that repository's main branch. A Pod's create and image change
