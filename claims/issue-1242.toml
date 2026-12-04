@@ -1,7 +1,0 @@
-claim_id = "96892b70c7f34aeba2b045dc88606bd4"
-agent = "Claude 99179a67-3c3b-47e5-882e-f9352eafc24d"
-role = "builder"
-base = "6b17ab75ac2c188126bfc1583e25d1e87150e381"
-branch = "claude/issue-1242-the-litellm-admin-budget-cell-ignores-ot"
-scope = ["tests/litellm/admin_budget_follows_the_fingerprint_and_keeps_spend.sh"]
-opened_commit = "e6b8d0fce6071edbdb34f0dc09a92700df54c7b4"
