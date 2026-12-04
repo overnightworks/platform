@@ -123,6 +123,7 @@ session_key="$(jwt_claim "$token" key)"
 [ -n "$session_key" ] && [ "$session_key" != null ] || fail "the session token holds no key"
 echo "::add-mask::$session_key"
 session_expires="$(admin "/key/info?key=$session_key" | yq --input-format json '.info.expires')"
+[ -n "$session_expires" ] && [ "$session_expires" != null ] || fail "the page's session key records no expiry"
 echo "the page's session key expires at $session_expires; its token at $(date --utc --date "@$(jwt_claim "$token" exp)" +%FT%TZ)"
 echo "a wrong password is refused with 401 and the Secret's username and password sign in"
 
