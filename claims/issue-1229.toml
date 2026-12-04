@@ -1,8 +1,0 @@
-claim_id = "8c0c15e36c7a4a71ac6623a167919b6f"
-agent = "Claude 99179a67-3c3b-47e5-882e-f9352eafc24d"
-role = "builder"
-base = "e8b48b1fff5e2fbd74843c0f8ee37649ecd0baa1"
-branch = "claude/issue-1229-board-runs-release-2026-12-04-1"
-scope = ["apps/board", "docs/app.md", "tests/board/board_reaches_only_its_postgres_and_public_443_and_holds_no_token.sh", "tests/secrets/encrypt_secrets_to_a_throwaway_age_key.sh"]
-opened_commit = "d446acfcf5fc6fafeeb89731139e362ba72660fc"
-whole_reason = "The pin, the settings and the Secret board it requires, the cell that asserted board holds no Secret but postgres, CI's dummy keys and docs/app.md's line on board's Secrets change together, or board fails to start or CI turns red; release-bump-scope admits only a pin on release/*, so this runs on an issue branch."
