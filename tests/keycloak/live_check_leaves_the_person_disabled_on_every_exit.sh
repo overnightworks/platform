@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Spec: OPS-18, OPS-19, OPS-20, OPS-21.
 # Drive `mise run live:check <app>` against a fake kubectl, whose kcadm answers from a small model of the realm's test
 # person, and a fake curl, which models each app's sign-in routes and Keycloak's login form, for what the live stack
 # cannot arrange: that the per-run password stands in no argument, no output, no child's environment and no file of the

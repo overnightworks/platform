@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/personal-data.md PD-11, on the proof layer's Postgres through the real mise run db:read: that the role
+# Spec: PD-11, on the proof layer's Postgres through the real mise run db:read: that the role
 # reader is refused each write, object, switch to read-write, sequence step, program and shell escape the cell lists,
 # with the data unchanged and no file made; that a statement past the session's statement_timeout is cancelled; that a
 # schema and table made later are readable; that a drifted role makes the next read refuse before its SQL and names the

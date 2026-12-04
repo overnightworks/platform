@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
+# Spec: OPS-30: the value stays out of a trace and out of a child's environment.
 # Drive scripts/keys_check.sh under bash -x, under SHELLOPTS=xtrace and under SHELLOPTS=allexport with a planted key_value
 # in its environment, for a red and an ok key: no trace line is printed and no child holds the value in its environment, as
 # the script reads the value after switching tracing and allexport off and dropping an inherited key_value.
 # Usage: tests/keys/inherited_xtrace_or_allexport_leaves_the_value_out_of_traces_and_children.sh
-# Proves docs/operations.md OPS-27: the value stays out of a trace and out of a child's environment.
 # shellcheck source=world.sh
 source "$(dirname "${BASH_SOURCE[0]}")/world.sh"
 

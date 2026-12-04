@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/personal-data.md PD-15: through the front, a call that carries a W3C traceparent and that a provider fails
+# Spec: PD-15: through the front, a call that carries a W3C traceparent and that a provider fails
 # leaves one or more JSON error lines on LiteLLM's standard output that hold the traceparent's trace id as `trace_id`,
 # no field beyond those the same failure leaves without a traceparent, and nothing of the prompt; a call that
 # succeeds leaves no line. A line without a traceparent holds a generated trace id, never the traceparent's. Prints names and outcomes, never a log line.

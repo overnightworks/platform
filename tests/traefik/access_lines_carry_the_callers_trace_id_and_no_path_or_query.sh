@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/personal-data.md PD-13 and PD-14: a request through the ingress or the LiteLLM front leaves one JSON access
+# Spec: PD-13, PD-14: a request through the ingress or the LiteLLM front leaves one JSON access
 # line that holds the caller's trace id, or a new one the backend shares, and no path, query, header beyond the
 # ingress's client address or field beyond the allowlists PD-13 and PD-14 name; sampled traceparents
 # leave the ingress Ready and without a warning; every line of both pods' logs is JSON. Prints names and outcomes,

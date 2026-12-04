@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
+# Spec: OPS-39: a failing board.
 # Drive scripts/keys_check.sh against a red key whose board cannot be read (gh fails or prints no JSON), whose aco ends
 # with an error or answers that its step tool refused: the exit is 1, the error names the step of the key, and the run
 # ends without a second write.
 # Usage: tests/keys/failing_gh_or_aco_exits_1_naming_the_step.sh
-# Proves docs/operations.md OPS-27: a failing board.
 # shellcheck source=world.sh
 source "$(dirname "${BASH_SOURCE[0]}")/world.sh"
 

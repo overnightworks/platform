@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/operations.md OPS-24: the unit that runs `live:report nightly` and the timer that starts it, read from
+# Spec: OPS-24: the unit that runs `live:report nightly` and the timer that starts it, read from
 # mise.toml, so no value chosen there is restated here: the timer's calendar parses and names the UTC zone, the timer starts
 # that one service, the kill delay of live:check's own `timeout -k` covers the cleanup's seconds, the service's stop delay
 # exceeds it, and its start limit stays below the timer's period, so a run ends before the next night starts.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves the path of docs/operations.md OPS-17: with the gateway's front stopped, Gatus' probe fails, AiGatewayProbeFailing
+# Spec: OPS-17, the path: with the gateway's front stopped, Gatus' probe fails, AiGatewayProbeFailing
 # goes pending and, after its `for`, fires; Alertmanager lists it as active for the receiver mail and makes the send,
 # which fails at a smarthost that cannot be looked up. With the front back the alert clears in Prometheus and in
 # Alertmanager. The resolved mail is sent only after a firing mail succeeded, so it is the PC's synthetic alert's proof.

@@ -409,6 +409,14 @@ jobs:
         if: matrix.part == 'ingress'
         run: tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh
 
+      - name: Check that Grafana's rendered settings switch off update checks, analytics, plugin preinstall and its own alerting
+        if: matrix.part == 'ingress'
+        run: tests/grafana/grafana_renders_with_update_checks_analytics_plugin_preinstall_and_its_own_alerting_off.sh
+
+      - name: Check that the Postgres policy admits its own namespace and the runner's egress reaches among the platform's pods only DNS, Postgres and the LiteLLM front, and the backup prune keeps 4 weekly and 3 monthly copies
+        if: matrix.part == 'ingress'
+        run: tests/postgres/postgres_admits_its_namespace_and_the_runner_sends_to_it_alone_of_the_stores.sh
+
       - name: Route Docker Hub pulls through the mirror
         run: |
           # Google's public pull-through cache of Docker Hub needs no credential: the runner's Docker daemon and the
@@ -1266,6 +1274,9 @@ jobs:
       - name: Check that the committed tmpfiles line deletes an old Codex session and keeps a Claude session
         run: tests/disk/tmpfiles_line_deletes_old_codex_sessions_and_keeps_claude_sessions.sh
 
+      - name: Check that no unit cleans Docker's volumes or its build cache and the tmpfiles line names no Docker path
+        run: tests/disk/disk_units_never_clean_docker_volumes_or_the_build_cache.sh
+
       - name: Check that the Trash unit's gtrash deletes an entry trashed 31 days ago and keeps a directory trashed yesterday and an entry without a .trashinfo
         run: tests/disk/gtrash_prune_deletes_old_trash_entries_and_keeps_the_rest.sh
 
@@ -1343,6 +1354,9 @@ jobs:
 
       - name: Check the GitHub settings root against its lock and mocked tests
         run: mise run github:test
+
+      - name: Check that the OpenTofu command refuses a plan with a delete and applies only from a clean origin/main
+        run: tests/opentofu/plan_with_a_delete_is_refused.sh
 
       - name: Check the Cloudflare root against its lock and mocked tests and that its token reaches no argument, environment or trace
         run: mise run cloudflare:test
@@ -1479,7 +1493,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/gate.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@4a710ae22fe86de793fd3b528f010b5edc76f403 # v0.33.0
     with:
       coverage-artifact: coverage
     secrets:

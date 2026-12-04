@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
+# Spec: OPS-35: one step item per red key.
 # Drive scripts/keys_check.sh against a red key twice: the first run opens the step, the second reads the board, finds
 # the item of the row's title open and writes nothing; an open item of that title that holds no step stops the write
 # too, while open items of other titles do not.
 # Usage: tests/keys/open_item_of_the_title_stops_every_write_and_a_second_red_run_opens_nothing.sh
-# Proves docs/operations.md OPS-27: one step item per red key.
 # shellcheck source=world.sh
 source "$(dirname "${BASH_SOURCE[0]}")/world.sh"
 

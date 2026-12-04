@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/personal-data.md PD-11: that in each namespace of POSTGRES_NAMESPACES mise run db:read passes reader_role.sh's
+# Spec: PD-11: that in each namespace of POSTGRES_NAMESPACES mise run db:read passes reader_role.sh's
 # check of the declared role, that the role holds the connection limit the ConfigMap postgres-roles declares, and that
 # it counts the first key table as the app's role, the owner, does. Needs POSTGRES_NAMESPACES, which the cluster job
 # sets, and each Postgres Ready with its app's migration run; the cluster job holds personas' Deployment at 0 replicas,

@@ -5,7 +5,7 @@ core: {layers: all}
 # The realm and its route; skat is the caller whose namespace and Service Keycloak's policies are probed against.
 access: {layers: [keycloak, skat, litellm, traefik, hopin, speech]}
 # The cookie cell runs Traefik and legal's image; apps holds both layers but takes about 797 s, access and observability-2 lack
-# legal. The two promtool steps need no cluster and ride along.
+# legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride along.
 ingress: {layers: [traefik, legal]}
 agents: {layers: [keycloak]}
 litellm: {layers: [litellm, keycloak]}

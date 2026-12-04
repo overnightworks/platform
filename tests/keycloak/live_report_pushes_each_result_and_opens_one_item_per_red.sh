@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/operations.md OPS-22: drives scripts/live_check_report.sh against fakes of mise (which scripts the exits
+# Spec: OPS-22: drives scripts/live_check_report.sh against fakes of mise (which scripts the exits
 # and result lines of `live:check` per attempt), kubectl (the Secret, the forward line, the `tunnel` Kustomization's
 # suspend), curl (which records each push and checks the token it reads on stdin) and gh (which keeps the open items
 # per app repository and searches them by title), for what the live stack cannot arrange: that a green pushes

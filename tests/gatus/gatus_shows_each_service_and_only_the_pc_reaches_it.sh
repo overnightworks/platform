@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/operations.md OPS-2, OPS-3 and the push of the live check's rows (OPS-23).
+# Spec: OPS-2, OPS-3, OPS-23 (the push of the live check's rows).
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"

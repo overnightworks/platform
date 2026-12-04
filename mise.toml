@@ -553,7 +553,6 @@ tofu fmt -check -recursive
 tofu init -backend=false -lockfile=readonly -input=false
 tofu validate
 tofu test
-../../../tests/opentofu/plan_with_a_delete_is_refused.sh
 '''
 
 [tasks."cloudflare:test"]

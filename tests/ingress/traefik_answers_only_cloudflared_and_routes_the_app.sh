@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/personal-data.md PD-8: who reaches Traefik, the apps behind it and speech.
+# Spec: PD-8: who reaches Traefik, the apps behind it and speech.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"

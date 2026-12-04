@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/personal-data.md PD-12: mise run logs:count, run as on the PC against this cluster, prints only counts,
+# Spec: PD-12: mise run logs:count, run as on the PC against this cluster, prints only counts,
 # number statistics and code values of one named event from a writer Pod's lines in Loki, buckets a value that is no
 # code under `other`, refuses a person or denied field by name in every option, a field of more than 20 values, a bad
 # name, time or injection-shaped value, answers zero counts for no match and names the step when Loki cannot be reached;

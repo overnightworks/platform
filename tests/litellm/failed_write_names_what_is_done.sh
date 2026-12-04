@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Spec: OPS-14, OPS-16.
 # Drive `mise run litellm:keys` and `mise run litellm:key` against a fake kubectl and a fake curl, for the outcomes the
 # cluster cannot arrange: a write that fails midway stops the rest, names what was made, which one failed and what was
 # not made, and prints no reply body, a lost answer included; a failed key registration names the step and the status;
@@ -13,7 +14,6 @@
 # the same holds for `mise run litellm:cache-probe`, which reads the spend log without a key filter and counts the rows
 # of its key by the hash itself.
 # Usage: mise exec -- tests/litellm/failed_write_names_what_is_done.sh
-# Proves docs/operations.md OPS-14, OPS-16.
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
