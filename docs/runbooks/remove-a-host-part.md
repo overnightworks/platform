@@ -54,7 +54,7 @@ is red, which happens in the pull request that moves `K3S_VERSION` to a k3s whos
     next reboot, since a reload never unloads a profile whose file is gone.
 15. The operator: reboot the PC. containerd then loads its own profile, and every Postgres is Ready under it.
 16. An agent, pull request: the file's entry, the service `apparmor`'s entry, `host/apparmor`, `tests/apparmor`, their two
-    steps in `ci.yml` go.
+    steps in `ci.yml` and their two globs in `tests/flux/parts.yaml` go.
 
 Rollback: [install the PC](install-the-pc.md), steps 9 and 10.
 
