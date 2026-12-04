@@ -156,6 +156,9 @@ naming only its path, and gives tofu only that path as `-var=api_token_file=…`
 The command keeps the caller's environment from tofu, and no argument, environment variable or trace of a run holds
 the value.
 
+`mise run keys:check` asks Cloudflare whether the token is active and opens a step with this renewal when it is
+not (docs/operations.md, OPS-27).
+
 `mise run cloudflare:token-absent` counts the lines that hold the token file's value in the kept plan (read
 decompressed), every file of the root's data directory and the state if one exists, prints only the count and fails
 unless it is 0. It fails naming the path when the token file, the kept plan or the data directory is missing, since a

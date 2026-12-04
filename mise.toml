@@ -470,6 +470,11 @@ description = "Check that no Secret on the PC carries an expires-on annotation w
 env = { KUBECONFIG = "/etc/rancher/k3s/k3s.yaml" }
 run = "scripts/check_secrets_expiry.sh"
 
+[tasks."keys:check"]
+description = "Check each key of scripts/keys_check.yaml at its issuer, print only names and outcomes, and open one step on platform's board for each red key"
+quiet = true
+run = "scripts/keys_check.sh"
+
 [tasks.disk]
 description = "Show what fills the disk of the home directory and warn from 85 % use"
 # Only root reads /var/lib/docker, so what lies outside $HOME is df's used space less $HOME, and Docker's own count is
