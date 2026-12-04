@@ -19,6 +19,8 @@ export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 source "$(dirname "${BASH_SOURCE[0]}")/live_check_apps.sh"
 # shellcheck source=loopback_forward.sh
 source "$(dirname "${BASH_SOURCE[0]}")/loopback_forward.sh"
+# shellcheck source=board_item.sh
+source "$(dirname "${BASH_SOURCE[0]}")/board_item.sh"
 
 lock_wait_seconds="${LIVE_REPORT_LOCK_WAIT_SECONDS:-3600}"
 # Every kubectl and gh call, except the forward which loopback_forward.sh bounds, ends within read_timeout_seconds, so
@@ -158,16 +160,16 @@ item_body() {
 }
 # open_item <app>: one item at the app's repository unless one of the title is open; returns 1 when gh fails.
 open_item() {
-  local app="$1" title="live:check $1 red after a rerun" titles gh_status=0 url
+  local app="$1" title="live:check $1 red after a rerun" gh_status=0 state url
   if platform_is_offline; then
     echo "live:report: $app skipped reason=offline"
     return 0
   fi
-  titles="$(timeout --foreground "$read_timeout_seconds" gh issue list --repo "$(app_repository "$app")" --state open --search "in:title \"$title\"" --json title)" || {
+  state="$(board_item_state "$(app_repository "$app")" "$title" "$read_timeout_seconds")" || {
     echo "live:report: $app item failed (gh exit $?)" >&2
     return 1
   }
-  if yq -p json -r '.[].title' <<<"$titles" | grep -qxF -- "$title"; then
+  if [ "$state" = open ]; then
     echo "live:report: $app item exists"
     return 0
   fi

@@ -1,0 +1,15 @@
+# The keys that an issuer outside the cluster made or that lie on the PC, one row each; scripts/keys_check.sh checks
+# every row. A row holds no value and no host: `verify` names one of the script's kinds, which fixes the issuer's host.
+# name: the key's name in the output. path_task: the mise task that prints the file holding the key's value.
+# used_for: what the key is for. step_title and step: the title of the item and the line of the step that renew the key;
+# paste: the one command that renews it; expected: what the operator sees when it worked.
+keys:
+  - name: cloudflare-zone-token
+    path_task: cloudflare:token-file
+    issuer: Cloudflare
+    verify: cloudflare-token
+    used_for: Plans and applies the Cloudflare zone, its rules and the tunnel's read through the OpenTofu root cloudflare.
+    step_title: Renew the Cloudflare zone token
+    step: Create a Cloudflare API token with the documented rights and paste it
+    paste: cd ~/git/platform && mise run cloudflare:token
+    expected: The command prints the token file's path and mise run keys:check reports the token ok.

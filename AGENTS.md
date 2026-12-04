@@ -7,7 +7,7 @@
 - `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `mise run bootstrap:hook`.
 - `mise run github:test` and `cloudflare:test`: check `src/opentofu`'s roots; tools only.
 - `mise run legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
-- `mise run check:secrets-expiry`: names Secrets expiring within 30 days; needs the PC's k3s.
+- `mise run check:secrets-expiry`, `keys:check`: Secrets and keys ending within 30 days or refused; the PC.
 - The operator's: `mise run secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
   (sudo) and `keycloak:admin` (his console sign-in).
 - An agent runs `mise run bootstrap:secrets` once the age key file is in place, `litellm:admin <username>` only for
@@ -33,7 +33,7 @@
 
 ## Owners
 
-- A GitHub setting `src/opentofu/github` holds changes only through that root and `scripts/apply_opentofu.sh github`, never by hand.
+- A GitHub setting `src/opentofu/github` holds changes only through that root and `scripts/apply_opentofu.sh github`.
 - `infrastructure/admission/image-vendors.yaml` is the one vendor list, which `images` and the admission layer read;
   platform's head owns it. An entry changes only when a vendor is added or removed, with its first or last ref, in a
   pull request; its review checks the vendor's page and that the repository is no app of ours.

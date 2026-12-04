@@ -1,7 +1,7 @@
 # Operations
 
-Reader: the operator, and a lane that touches a Secret's expiry, an alert, a check, a page, Grafana, a scrape job, the
-PC's disk, the AI budgets or the live check.
+Reader: the operator, and a lane that touches a Secret's expiry, a key's check, an alert, a check, a page, Grafana, a
+scrape job, the PC's disk, the AI budgets or the live check.
 
 ## Expiring Secrets
 
@@ -11,6 +11,29 @@ Ruled by the operator.
   names, by namespace, name and date, every Secret whose annotation `platform.hallucinai.de/expires-on: YYYY-MM-DD` lies
   within 30 days or in the past, and each whose value is no such date, and fails on any or when the listing fails; it
   passes with no annotated Secret.
+
+## The key check (`scripts/keys_check.sh`)
+
+Decided by the head: OPS-27.
+
+- OPS-27: `mise run keys:check` runs as the operator's user on the PC, without a model, and checks each key of
+  `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC. A row holds the key's
+  name, the mise task that prints the file holding it, its issuer, its verify kind, what it is for, and the title and line
+  of its step with the one paste that renews it; the kind fixes the issuer's host in the script, so no row names one. The
+  value travels from its file through a shell variable to curl's standard input and nowhere else: no argument,
+  environment variable, file, step, output or trace holds it. Each key prints its name and one outcome:
+
+  - `ok`: the issuer accepts the key and it is not within 30 days of the end date the issuer names; a key whose issuer
+    names none is ok while active. Cloudflare's token verify gives `status` and `expires_on`; no date is typed by hand.
+  - `red`, with its reason: the issuer refuses the key or reports it as not active, its end date is within 30 days, or its
+    file is missing, empty, unreadable or holds a character no token holds. The run opens one step item on
+    `overnightworks/platform` through aco's `step` tool, whose title, step line and paste the row fixes and whose purpose
+    names the reason, unless an item of that title is open, with or without its step; then it writes nothing, so a repeated run
+    opens no second item. The step appears in the operator's inbox. The exit is 0.
+  - `not checked`, with its reason: the issuer did not answer within 20 seconds, answered any HTTP status but 200, 401 or
+    403, or answered no verdict, or the task that names the key's file failed. The run opens no step and exits 1.
+
+  A failed lookup of the board or a refusal of aco's `step` tool also exits 1, naming the key's step.
 
 ## The status page (`infrastructure/gatus/`)
 
