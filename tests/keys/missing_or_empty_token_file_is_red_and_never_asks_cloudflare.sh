@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-30: a red key's step.
+# Spec: OPS-33, OPS-34: a red key's step.
 # Drive scripts/keys_check.sh with a token file that is missing, empty, blank or holds a character no token holds: the
 # key is red naming the file, one step is opened, Cloudflare is not asked, and the exit is 0.
 # Usage: tests/keys/missing_or_empty_token_file_is_red_and_never_asks_cloudflare.sh

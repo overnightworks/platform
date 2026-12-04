@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-33: one step item per red key.
+# Spec: OPS-35: one step item per red key.
 # Drive scripts/keys_check.sh against a red key twice: the first run opens the step, the second reads the board, finds
 # the item of the row's title open and writes nothing; an open item of that title that holds no step stops the write
 # too, while open items of other titles do not.

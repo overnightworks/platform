@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-31: not checked.
+# Spec: OPS-37, OPS-38: not checked.
 # Drive scripts/keys_check.sh against a Cloudflare that does not answer (curl fails, or runs past the read bound), answers
 # HTTP 5xx or 429, answers a body that is no verdict or names no token status, or the task that names the token's file
 # fails: the key is "not checked", the exit is 1, and neither the board is read nor a step written.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-30: a red key's step.
+# Spec: OPS-33, OPS-34, OPS-36: a red key's step.
 # Drive scripts/keys_check.sh against Cloudflare's answers for an expired, a disabled and a refused token (HTTP 401 and
 # 403): each is red with one step opened on the board, and the exit is 0.
 # Usage: tests/keys/expired_disabled_or_refused_token_is_red_and_opens_its_step.sh

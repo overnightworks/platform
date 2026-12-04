@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-28: the value stays out of a trace and out of a child's environment.
+# Spec: OPS-30: the value stays out of a trace and out of a child's environment.
 # Drive scripts/keys_check.sh under bash -x, under SHELLOPTS=xtrace and under SHELLOPTS=allexport with a planted key_value
 # in its environment, for a red and an ok key: no trace line is printed and no child holds the value in its environment, as
 # the script reads the value after switching tracing and allexport off and dropping an inherited key_value.

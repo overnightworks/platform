@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-32: a failing board.
+# Spec: OPS-39: a failing board.
 # Drive scripts/keys_check.sh against a red key whose board cannot be read (gh fails or prints no JSON), whose aco ends
 # with an error or answers that its step tool refused: the exit is 1, the error names the step of the key, and the run
 # ends without a second write.

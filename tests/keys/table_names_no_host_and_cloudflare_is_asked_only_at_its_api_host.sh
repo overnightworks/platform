@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-27: a row names a verify kind, never a host.
+# Spec: OPS-27, OPS-28, OPS-29: a row names a verify kind, never a host.
 # Drive scripts/keys_check.sh over the real table: the table names no host, the value goes only to curl's stdin, and the
 # one request curl makes is a TLS-only request to Cloudflare's API host.
 # Usage: tests/keys/table_names_no_host_and_cloudflare_is_asked_only_at_its_api_host.sh
