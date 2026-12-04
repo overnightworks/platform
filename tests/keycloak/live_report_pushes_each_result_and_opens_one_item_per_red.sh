@@ -523,7 +523,9 @@ for failing_call in list create; do
   FAKE_GH_FAILS="$failing_call" run_report "gh-$failing_call-fails" sign-in hopin
   expect_status "gh-$failing_call-fails" 1
   grep -q 'success=false' "$state/pushes" || refuse "gh-$failing_call-fails: the red push is gone"
-  grep -q 'hopin item failed (gh exit 7)' "$output_file" || refuse "gh-$failing_call-fails: the output names not the failure"
+  failed_step=lookup
+  [ "$failing_call" = create ] && failed_step=gh
+  grep -q "hopin item failed ($failed_step exit 7)" "$output_file" || refuse "gh-$failing_call-fails: the output names not the failure"
   ! grep -q '^gh: create' "$state/log" || [ "$failing_call" = create ] || refuse "gh-$failing_call-fails: a create followed a failed lookup"
   ! grep -qE '^(Date|Cause|Reproduce|Step):' "$output_file" || refuse "gh-$failing_call-fails: the output holds the body"
   kept_clean "gh-$failing_call-fails"
@@ -657,7 +659,7 @@ extra_environment=(LIVE_REPORT_READ_TIMEOUT_SECONDS=1)
 FAKE_GH_FAILS=hang-list run_report gh-hangs sign-in hopin
 extra_environment=()
 expect_status gh-hangs 1
-grep -q 'hopin item failed (gh exit 124)' "$output_file" || refuse "gh-hangs: the hung lookup was not cut after its bound"
+grep -q 'hopin item failed (lookup exit 124)' "$output_file" || refuse "gh-hangs: the hung lookup was not cut after its bound"
 grep -q 'success=false' "$state/pushes" || refuse "gh-hangs: the red push is gone"
 kept_clean gh-hangs
 echo "a gh call that hangs is cut by its bound and fails the item, not the night"
