@@ -28,9 +28,11 @@ set_table() {
     --patch "$(TABLE="$1" yq --null-input --output-format json --indent 0 '{"data": {"keys.yaml": strenv(TABLE)}}')" >/dev/null
 }
 # start_port_forward <namespace> <log file> <service port>: starts the port-forward to the Service litellm and sets
-# forward and local_port once it listens; fails with the log when it ends or does not listen within 30 seconds.
+# forward and local_port once it listens; fails with the log when it ends or does not listen within 30 seconds. The
+# forward ends by itself after 30 minutes, longer than the longest cluster part and the key count step on the PC, so a
+# killed run that no trap could end leaves no forward on the PC's k3s.
 start_port_forward() {
-  kubectl --namespace "$1" port-forward service/litellm ":$3" >"$2" 2>&1 &
+  timeout 30m kubectl --namespace "$1" port-forward service/litellm ":$3" >"$2" 2>&1 &
   forward=$!
   local_port=""
   for _ in $(seq 30); do
