@@ -25,43 +25,24 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=end_user_call.sh
 source "$(dirname "${BASH_SOURCE[0]}")/end_user_call.sh"
+# shellcheck source=port_forward_admin.sh
+source "$(dirname "${BASH_SOURCE[0]}")/port_forward_admin.sh"
 # The tasks fall back to the PC's kubeconfig, so the job's cluster is named for them.
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$LITELLM_NAMESPACE"
 app_namespace="$APP_NAMESPACE"
 aliases=(hopin presentator songmaker agent-cell)
 forward="" local_port="" master_key=""
-# admin <path> [<JSON body>]: the master key's call to LiteLLM, which prints the reply; the key goes through curl's stdin.
-admin() {
-  local body=()
-  [ -z "${2-}" ] || body=(--data "$2")
-  printf 'header = "Authorization: Bearer %s"\n' "$master_key" |
-    curl --silent --show-error --fail-with-body --max-time 30 --config - \
-      --header 'Content-Type: application/json' "${body[@]}" "http://127.0.0.1:$local_port$1"
-}
-# attempt <command>...: a cleanup step; one that fails is named and fails the cell after the rest ran.
-attempt() {
-  "$@" || {
-    echo "::error::the cleanup step '$1 ${2-}' failed"
-    deletion_failures=$((deletion_failures + 1))
-  }
-}
 clear_secret_key() {
   kubectl --namespace "$app_namespace" patch secret "$app_namespace" --type merge --patch '{"data":{"litellm_key":null}}' >/dev/null
-}
-# admin_discard <path> [<JSON body>]: admin without its reply.
-admin_discard() { admin "$@" >/dev/null; }
-set_table() {
-  kubectl --namespace "$namespace" patch configmap litellm-keys --type merge \
-    --patch "$(TABLE="$1" yq --null-input --output-format json --indent 0 '{"data": {"keys.yaml": strenv(TABLE)}}')" >/dev/null
 }
 # delete_agent_rows: deletes every customer row, which the cell expects to be its own, and then the agents' budgets.
 delete_agent_rows() {
   local customers agent_budget_id
   customers="$(admin /customer/list | yq --input-format json --output-format json --indent 0 '{"user_ids": [.[].user_id]}')"
-  [ "$customers" = '{"user_ids":[]}' ] || admin_discard /customer/delete "$customers"
+  [ "$customers" = '{"user_ids":[]}' ] || admin /customer/delete "$customers" >/dev/null
   for agent_budget_id in "${agents[@]}"; do
-    admin_discard /budget/delete "$(ID="$agent_budget_id" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
+    admin /budget/delete "$(ID="$agent_budget_id" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')" >/dev/null
   done
 }
 # Removes what the cell added on every exit: its keys, the agents' rows and budgets, the person budget, the Secret's key
@@ -74,9 +55,9 @@ cleanup() {
   if [ -n "$local_port" ]; then
     attempt delete_agent_rows
     for alias in "${aliases[@]}"; do
-      attempt admin_discard /key/delete "$(ALIAS="$alias" yq --null-input --output-format json --indent 0 '{"key_aliases": [strenv(ALIAS)]}')"
+      attempt admin /key/delete "$(ALIAS="$alias" yq --null-input --output-format json --indent 0 '{"key_aliases": [strenv(ALIAS)]}')"
     done
-    attempt admin_discard /budget/delete "$(ID="$budget_id" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
+    attempt admin /budget/delete "$(ID="$budget_id" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
   fi
   [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
   attempt clear_secret_key
@@ -108,15 +89,8 @@ budget_id="$(kubectl --namespace "$namespace" get configmap "$config_map" -o jso
 front_port="$(kubectl --namespace "$namespace" get service litellm-front -o jsonpath='{.spec.ports[0].port}')"
 front_url="http://litellm-front.$namespace.svc.cluster.local:$front_port"
 
-master_key="$(kubectl --namespace "$namespace" get secret litellm -o jsonpath='{.data.master_key}' | base64 --decode)"
 forbidden=()
-litellm_port="$(kubectl --namespace "$namespace" get service litellm -o jsonpath='{.spec.ports[0].port}')"
-forward_log="$RUNNER_TEMP/litellm-keys-port-forward.log"
-kubectl --namespace "$namespace" port-forward service/litellm ":$litellm_port" >"$forward_log" 2>&1 &
-forward=$!
-for _ in $(seq 30); do grep -q '^Forwarding from 127.0.0.1:' "$forward_log" && break; sleep 1; done
-local_port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$forward_log" | head -n 1)"
-[ -n "$local_port" ] || fail "kubectl port-forward to the Service litellm did not start"
+open_port_forward litellm-keys-port-forward.log
 # shellcheck disable=SC2034 # the sourced call helpers read it
 gateway_port="$local_port"
 flux suspend kustomization litellm
@@ -348,13 +322,13 @@ echo "no output of any run holds a key's value, the master key or a value's sha2
 # minutes, so the second agent's row is compared before it makes a successful call.
 stuck="${agents[0]}" other="${agents[1]}"
 stuck_fingerprint="$(customer_on "$stuck" user_id)" other_fingerprint="$(customer_on "$other" user_id)"
-admin_discard /customer/delete "$(FP="$stuck_fingerprint $other_fingerprint" yq --null-input --output-format json --indent 0 '{"user_ids": (strenv(FP) | split(" "))}')"
+admin /customer/delete "$(FP="$stuck_fingerprint $other_fingerprint" yq --null-input --output-format json --indent 0 '{"user_ids": (strenv(FP) | split(" "))}')" >/dev/null
 over=$((${agent_budget%.*} + 1)) between=$((${person_budget%.*} + 1))
 [ "$between" -lt "${agent_budget%.*}" ] || fail "the table's person budget $person_budget leaves no spend below the agent budget $agent_budget"
 for agent_row in "$stuck:$stuck_fingerprint:$over" "$other:$other_fingerprint:$between"; do
   IFS=: read -r agent fingerprint spend <<<"$agent_row"
-  admin_discard /customer/new "$(AGENT="$agent" FP="$fingerprint" SPEND="$spend" yq --null-input --output-format json --indent 0 \
-    '{"user_id": strenv(FP), "budget_id": strenv(AGENT), "spend": (strenv(SPEND) | to_number)}')"
+  admin /customer/new "$(AGENT="$agent" FP="$fingerprint" SPEND="$spend" yq --null-input --output-format json --indent 0 \
+    '{"user_id": strenv(FP), "budget_id": strenv(AGENT), "spend": (strenv(SPEND) | to_number)}')" >/dev/null
 done
 model="$(admin /v1/models | yq --input-format json '[.data[].id | select(test("^text/"))] | .[0]')"
 app_key="$(admin /key/generate "$(MODEL="$model" yq --null-input --output-format json --indent 0 \

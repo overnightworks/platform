@@ -12,6 +12,8 @@ usage="usage: $0 <namespace>: reads LiteLLM's master key from the Secret litellm
 }
 namespace="$1"
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+# shellcheck source=port_forward_admin.sh
+source "$(dirname "${BASH_SOURCE[0]}")/port_forward_admin.sh"
 # LiteLLM's constant UI_SESSION_TOKEN_TEAM_ID, the team_id of the dashboard's session tokens, which /key/list omits.
 ui_session_team_id=litellm-dashboard
 # A kubectl call ends past the deadline, a connection attempt past 10 s, a statement past 60 s and a lock wait past
@@ -48,17 +50,7 @@ port="$(bounded "reading the Service litellm in $namespace" kubectl --namespace 
   -o jsonpath='{.spec.ports[0].port}')" ||
   fail "the Service litellm in $namespace cannot be read"
 
-: >"$scratch/forward.log"
-timeout 10m kubectl --namespace "$namespace" port-forward service/litellm ":$port" >"$scratch/forward.log" 2>&1 &
-forward=$!
-local_port=""
-for _ in $(seq 30); do
-  local_port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$scratch/forward.log" | head -n 1)"
-  [ -z "$local_port" ] || break
-  kill -0 "$forward" 2>/dev/null || fail "kubectl port-forward to the Service litellm ended: $(cat "$scratch/forward.log")"
-  sleep 1
-done
-[ -n "$local_port" ] || fail "kubectl port-forward to the Service litellm did not start within 30 seconds"
+start_port_forward "$namespace" "$scratch/forward.log" "$port"
 
 # The key goes to curl on stdin, never into an argument another process could read.
 escaped_key="${master_key//\\/\\\\}"
