@@ -8,9 +8,11 @@
 #   not checked  the issuer did not answer or answered nothing the check can judge; no step, and the run exits 1.
 # Exit 0 when every key is ok or red with its item open; 1 when a key is not checked or an item could not be written.
 # Output is names and outcomes, never a value. A value travels from its file through a shell variable to curl's standard
-# input only, so no argument, environment variable, file, step or trace holds it, and tracing ends before it is read.
-{ set +x; } 2>/dev/null
+# input only, so no argument, environment variable, file, step or trace holds it: tracing and allexport, which an
+# environment may switch on, end before it is read, and a key_value the environment holds is dropped.
+{ set +xa; } 2>/dev/null
 set -euo pipefail
+unset key_value
 export LC_ALL=C
 
 script_directory="$(dirname "${BASH_SOURCE[0]}")"

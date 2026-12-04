@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Drive scripts/keys_check.sh under bash -x, and under SHELLOPTS=xtrace, for a red and an ok key: no trace line is printed,
-# so the value, which the script reads after switching tracing off, is in none.
+# Drive scripts/keys_check.sh under bash -x, under SHELLOPTS=xtrace and under SHELLOPTS=allexport with a planted key_value
+# in its environment, for a red and an ok key: no trace line is printed and no child holds the value in its environment, as
+# the script reads the value after switching tracing and allexport off and dropping an inherited key_value.
 # Usage: tests/keys/inherited_xtrace_prints_nothing_of_the_value.sh
 # Proves docs/operations.md OPS-27: the value stays out of a trace.
 # shellcheck source=world.sh
@@ -21,4 +22,9 @@ for outcome in ok red; do
   echo "SHELLOPTS=xtrace, $outcome"
   expect_exit 0
   ! grep -q '^+' <<<"$run_errors" || fail "SHELLOPTS=xtrace, $outcome: the errors hold a trace line: $run_errors"
+  extra_environment=(SHELLOPTS=allexport key_value=planted-by-the-environment)
+  run_keys_check
+  extra_environment=()
+  echo "SHELLOPTS=allexport and key_value, $outcome"
+  expect_exit 0
 done
