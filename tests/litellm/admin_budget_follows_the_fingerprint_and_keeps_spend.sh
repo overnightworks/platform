@@ -123,7 +123,8 @@ run_task service-account 1 service-account-agent-mozart
 grep -q 'nothing changed$' <<<"$output" || fail "a service account was not refused with nothing changed: $output"
 budget_ids="$(litellm /budget/list | yq --input-format json '.[].budget_id')"
 ! grep -qxF "$admin_budget" <<<"$budget_ids" || fail "a refused run wrote the budget $admin_budget"
-added_customers="$(customer_ids | grep -vxF -f <(printf '%s\n' "$customers_before") || true)"
+customers_after="$(customer_ids)"
+added_customers="$(grep -vxF -f <(printf '%s\n' "$customers_before") <<<"$customers_after" || true)"
 [ -z "$added_customers" ] || fail "a refused run wrote customer rows: $added_customers"
 echo "an unknown name and a service account are refused with nothing changed, no budget and no customer row written"
 
