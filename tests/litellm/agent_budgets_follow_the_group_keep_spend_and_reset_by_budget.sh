@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Spec: OPS-26.
 # Drive `mise run litellm:keys` and `mise run litellm:reset-agent` against a fake kubectl, kcadm and curl, for what a
 # cluster cannot arrange cheaply: --plan lists, for each member of the realm group /agents, a budget named by the
 # agent's client id with the table's agent_budget and period and the link of its customer row, and writes nothing; a run
@@ -12,7 +13,6 @@
 # minutes in all, leaves another agent's row as it was, and ends 1 without a write for a name that is no member of
 # /agents or an agent whose budget or link is missing, and ends 1 naming what it wrote when the reset job does not run.
 # Usage: mise exec -- tests/litellm/agent_budgets_follow_the_group_keep_spend_and_reset_by_budget.sh
-# Proves docs/operations.md OPS-26.
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

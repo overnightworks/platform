@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/personal-data.md PD-8: what the whole cluster exposes beside Traefik.
+# Spec: PD-8: what the whole cluster exposes beside Traefik.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"

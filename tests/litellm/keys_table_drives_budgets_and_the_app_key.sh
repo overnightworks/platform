@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Spec: OPS-13, OPS-14, OPS-16, OPS-26.
 # In k3d: the table in the ConfigMap litellm-keys drives LiteLLM's person budget, one budget per member of the realm
 # group /agents and the app keys through `mise run litellm:keys` and `mise run litellm:key`: --plan lists the differences, exits 2 and changes no row; a row
 # without a key is named and the run ends 1; the numbers reach a key the command did not make and a second run changes
@@ -17,7 +18,6 @@
 # amount and its row, and the budget's next reset is the first of the next month.
 # The Kustomizations litellm and platform-secrets are suspended meanwhile, so that neither restores the table or the
 # Secret hopin, and resumed on every exit.
-# Proves docs/operations.md OPS-13, OPS-14, OPS-16, OPS-26.
 set -euo pipefail
 # No value of this cell reaches a trace.
 { set +x; } 2>/dev/null

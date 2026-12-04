@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Spec: PD-10.
 # access_line_carries_the_callers_trace_id_and_no_query.sh: a request to Keycloak with a traceparent header and a query
 # string leaves an access-log line whose method, path and status are in its message and whose mdc.traceId is the
 # caller's trace id, and no line of Keycloak's log holds the query. Prints names and outcomes, never a log line.

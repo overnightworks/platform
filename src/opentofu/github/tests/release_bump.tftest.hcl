@@ -1,5 +1,5 @@
+# Spec: GH-8.
 # tofu test cannot run import blocks, so the run plans only the environment and its one policy.
-# Proves docs/github-settings.md GH-8.
 mock_provider "github" {}
 
 run "the_environment_admits_only_the_branch_main_under_custom_policies" {

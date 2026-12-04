@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Spec: OPS-15.
 # In k3d: `mise run litellm:admin <username>` puts a named person's customer row, under the fingerprint agent-runtime's
 # recipe makes of the realm's public issuer and the person's id, on the admin budget with no limit and adds the person to
 # /services/litellm/admin. A name no person carries and a service account's name are refused with nothing changed, no
@@ -6,7 +7,6 @@
 # with its spend and alias unchanged; an admin budget with a finite limit is corrected to no limit and to its monthly
 # period while another admin's row stays as it was; a second run prints unchanged; a call past the person budget is
 # refused by the person limit for the ordinary person and passes for the admin; and no output holds a person's id, a fingerprint or a key.
-# Proves docs/operations.md OPS-15.
 set -euo pipefail
 # No value of this cell reaches a trace.
 { set +x; } 2>/dev/null

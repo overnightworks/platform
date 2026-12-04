@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
+# Spec: GH-3, GH-4, GH-5, GH-6.
 # Drive scripts/apply_opentofu.sh for each root against a fake mise, tofu and gh on plans that delete, replace, forget
 # or change nothing: a delete or replacement fails naming its address and applies nothing, a forget passes, and each
 # root keeps its own state file and cache directory. For the Cloudflare root it also drives the plan guard through the
 # script: a first plan that is more than the imports and the content of www is refused and applies nothing, one that is
 # not passes, and an update of a ruleset is refused unless --allow-ruleset-update names it, a delete never passing.
 # Usage: tests/opentofu/plan_with_a_delete_is_refused.sh
-# Proves docs/github-settings.md GH-5, GH-6.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"

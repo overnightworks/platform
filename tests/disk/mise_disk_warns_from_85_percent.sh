@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves docs/operations.md OPS-8.
+# Spec: OPS-8.
 set -eo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
