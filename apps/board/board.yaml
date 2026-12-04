@@ -1,0 +1,179 @@
+# board, pulled from its private package through the Secret ghcr-pull and started from the files of the Secret postgres,
+# on the Postgres of this namespace. The init container migrates the database to the image's head, which `board serve`
+# demands at start; its first run may find Postgres not ready yet, and the init container's backoff heals that. No
+# Ingress routes to it, and its NetworkPolicy lets Traefik's pods reach it and it send only to cluster DNS, its
+# Postgres and the public internet on port 443.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: board
+  namespace: board
+  annotations:
+    # The image's cap of its pool, which its readiness query shares.
+    hallucinai.de/postgres-connections-per-pod: "10"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: board
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: board
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        # The kubelet verifies the image's numeric USER 1001 as non-root, so no runAsUser repeats it.
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: migrate
+          image: ghcr.io/overnightworks/board
+          args: [board, migrate]
+          env:
+            # The URL names no password: the file below is the password's one owner, the namespace's Postgres.
+            - name: BOARD_DATABASE_URL
+              value: postgresql://board@postgres:5432/board
+            - name: BOARD_DATABASE_PASSWORD_FILE
+              value: /run/secrets/postgres/password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: postgres-password
+              mountPath: /run/secrets/postgres
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: board
+          image: ghcr.io/overnightworks/board
+          args: [board, serve]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # The realm names under docs/app.md's scheme, which tests/keycloak/handed_realm_names_are_declared.sh holds to realm.yaml.
+            - name: REALM_CLIENT_ID
+              value: board
+            - name: REALM_LOGIN_GROUP
+              value: /apps/board
+            - name: REALM_ADMIN_GROUP
+              value: /apps/board/admin
+            - name: REALM_MCP_GROUP
+              value: /apps/board/mcp
+            - name: REALM_MCP_SCOPE
+              value: mcp-board
+            - name: REALM_AGENT_GROUP
+              value: /agents
+            - name: REALM_MCP_CLIENT_ID
+              value: agents
+            - name: BOARD_DATABASE_URL
+              value: postgresql://board@postgres:5432/board
+            - name: BOARD_DATABASE_PASSWORD_FILE
+              value: /run/secrets/postgres/password
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: postgres-password
+              mountPath: /run/secrets/postgres
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: postgres-password
+          secret:
+            secretName: postgres
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: board
+  namespace: board
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: board
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Traefik's pods reach board on its port and no other pod does; the kubelet's probe comes from the node, which a
+# NetworkPolicy never blocks. It sends to cluster DNS, its Postgres and TCP 443 outside the node and the private,
+# shared-address, loopback and link-local ranges, so no pod of the cluster, no address of the PC's network and no
+# service of the node is a target; a NetworkPolicy cannot name a host, so every public host on 443 is open to it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: board
+  namespace: board
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: board
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+      ports:
+        - port: http
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+      ports:
+        - port: 443
+          protocol: TCP
