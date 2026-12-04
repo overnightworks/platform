@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# The command behind `mise run keys:check`: verifies every key of scripts/keys_check.yaml at its issuer, prints each key's
+# name and outcome, and opens one step item on platform's board for each red key through aco's `step` tool.
+#   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names.
+#   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, or the file
+#                holding the key is missing, empty or unreadable. The step item is opened unless an item of its title is
+#                open, with or without its step; then nothing is written.
+#   not checked  the issuer did not answer or answered nothing the check can judge; no step, and the run exits 1.
+# Exit 0 when every key is ok or red with its item open; 1 when a key is not checked or an item could not be written.
+# Output is names and outcomes, never a value. A value travels from its file through a shell variable to curl's standard
+# input only, so no argument, environment variable, file, step or trace holds it, and tracing ends before it is read.
+{ set +x; } 2>/dev/null
+set -euo pipefail
+export LC_ALL=C
+
+script_directory="$(dirname "${BASH_SOURCE[0]}")"
+# shellcheck source=board_item.sh
+source "$script_directory/board_item.sh"
+
+table="$script_directory/keys_check.yaml"
+board_repository=overnightworks/platform
+read_timeout_seconds="${KEYS_CHECK_READ_TIMEOUT_SECONDS:-20}"
+warning_days=30
+# The issuers' hosts: a row picks a verify kind and never a host, so no row sends a value anywhere else.
+cloudflare_verify_url=https://api.cloudflare.com/client/v4/user/tokens/verify
+
+# row_field <name> <field>: the field of the table's row of that name, which must hold a value.
+row_field() {
+  local value
+  value="$(ROW_NAME="$1" yq -r ".keys[] | select(.name == strenv(ROW_NAME)) | .$2 // \"\"" "$table")"
+  [ -n "$value" ] || {
+    echo "keys:check: the row $1 of $table holds no $2" >&2
+    exit 1
+  }
+  echo "$value"
+}
+
+# The verdict of one key: outcome is ok, red or unchecked; reason says why, without a value.
+outcome=
+reason=
+verdict() {
+  outcome="$1"
+  reason="${2:-}"
+}
+
+# read_value <name>: sets key_value to the first line of the file the row's path task prints, without surrounding blanks;
+# a verdict of red, and a failure, when the file is missing, empty, unreadable or holds a character outside a token's.
+read_value() {
+  local path
+  path="$(mise run "$(row_field "$1" path_task)")"
+  key_value=
+  { IFS= read -r key_value <"$path"; } 2>/dev/null || true
+  key_value="${key_value#"${key_value%%[![:space:]]*}"}"
+  key_value="${key_value%"${key_value##*[![:space:]]}"}"
+  if [ -z "$key_value" ]; then
+    verdict red "the file $path is missing, empty or unreadable"
+  elif [[ ! $key_value =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then
+    key_value=
+    verdict red "the file $path holds a character outside a token's"
+  else
+    return 0
+  fi
+  return 1
+}
+
+# verify_cloudflare_token: asks Cloudflare's token verify with key_value and judges the answer.
+verify_cloudflare_token() {
+  local answer http_code body judgement success status expires_on expires_epoch
+  answer="$(printf 'header = "Authorization: Bearer %s"\n' "$key_value" |
+    timeout --foreground "$read_timeout_seconds" curl --silent --proto '=https' --tlsv1.2 --config - \
+      --write-out $'\n%{http_code}' "$cloudflare_verify_url" 2>/dev/null)" || {
+    verdict unchecked "Cloudflare did not answer"
+    return
+  }
+  http_code="${answer##*$'\n'}"
+  body="${answer%$'\n'*}"
+  case "$http_code" in
+    200) ;;
+    401 | 403)
+      verdict red "Cloudflare refuses the token"
+      return ;;
+    *)
+      verdict unchecked "Cloudflare answered HTTP $http_code"
+      return ;;
+  esac
+  judgement="$(yq -p json -oy '.success, .result.status, (.result.expires_on // "none")' <<<"$body" 2>/dev/null)" || judgement=
+  { read -r success && read -r status && read -r expires_on; } <<<"$judgement" || success=
+  if [ "$success" != true ]; then
+    verdict unchecked "Cloudflare's answer holds no verdict"
+  elif [ "$status" != active ]; then
+    verdict red "Cloudflare reports the token as $status"
+  elif [ "$expires_on" = none ]; then
+    verdict ok
+  elif ! expires_epoch="$(date -u -d "$expires_on" +%s 2>/dev/null)"; then
+    verdict unchecked "Cloudflare's end date is no date"
+  elif [ $((expires_epoch - $(date -u +%s))) -lt $((warning_days * 86400)) ]; then
+    verdict red "the token ends on $(date -u -d "@$expires_epoch" +%F)"
+  else
+    verdict ok
+  fi
+}
+
+# step_request <name> <reason>: the one JSON-RPC line that makes aco's `step` tool open the key's item. The row fixes
+# every field but the purpose, which carries the day's reason.
+step_request() {
+  ROW_NAME="$1" ROW_PURPOSE="${2^}." BOARD_REPOSITORY="$board_repository" yq -o json -I0 '.keys[] | select(.name == strenv(ROW_NAME)) |
+    {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "step", "arguments": {
+      "repository": strenv(BOARD_REPOSITORY), "title": .step_title, "step": .step, "purpose": strenv(ROW_PURPOSE),
+      "paste": .paste, "expected": .expected}}}' "$table"
+}
+
+# open_step <name> <reason>: opens the key's item unless one of its title is open; returns 1 when the board cannot be read
+# or aco refuses, naming the step.
+open_step() {
+  local name="$1" title lookup_status=0 state response error
+  title="$(row_field "$name" step_title)"
+  state="$(board_item_state "$board_repository" "$title" "$read_timeout_seconds")" || lookup_status=$?
+  if [ "$lookup_status" != 0 ]; then
+    echo "keys:check: $name step failed: the lookup of its item at $board_repository failed (gh exit $lookup_status)" >&2
+    return 1
+  fi
+  if [ "$state" = open ]; then
+    echo "keys:check: $name item exists"
+    return 0
+  fi
+  response="$(step_request "$name" "$2" | timeout --foreground "$read_timeout_seconds" aco mcp)" || {
+    echo "keys:check: $name step failed: aco mcp ended with exit $?" >&2
+    return 1
+  }
+  if [ "$(yq -p json -oy '.result.isError' <<<"$response" 2>/dev/null)" != false ]; then
+    error="$(yq -p json -oy '.result.content[0].text // .error.message // "no answer"' <<<"$response" 2>/dev/null | head -n 1)" || error="no answer"
+    echo "keys:check: $name step failed: aco's step tool answered: $error" >&2
+    return 1
+  fi
+  echo "keys:check: $name item opened"
+}
+
+# check_key <name>: one key's verdict, printed, and the step for a red one; returns 1 when the key is not checked or its
+# step could not be written.
+check_key() {
+  local name="$1" kind
+  kind="$(row_field "$name" verify)"
+  outcome=
+  if read_value "$name"; then
+    case "$kind" in
+      cloudflare-token) verify_cloudflare_token ;;
+      *)
+        echo "keys:check: $name names the verify kind $kind, which the script lacks" >&2
+        return 1 ;;
+    esac
+  fi
+  key_value=
+  case "$outcome" in
+    ok)
+      echo "keys:check: $name ok" ;;
+    red)
+      echo "keys:check: $name red: $reason"
+      open_step "$name" "$reason" ;;
+    *)
+      echo "keys:check: $name not checked: $reason"
+      return 1 ;;
+  esac
+}
+
+failed=false
+for key_name in $(yq -r '.keys[].name' "$table"); do
+  check_key "$key_name" || failed=true
+done
+[ "$failed" = false ]
