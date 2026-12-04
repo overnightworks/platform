@@ -2,7 +2,7 @@
 # Drive scripts/keys_check.sh against a Cloudflare that does not answer (curl fails, or runs past the read bound), answers
 # HTTP 5xx or 429, answers a body that is no verdict, or the task that names the token's file fails: the key is "not
 # checked", the exit is 1, and neither the board is read nor a step written.
-# Usage: tests/keys/cloudflare_that_does_not_answer_is_not_checked_and_opens_no_step.sh
+# Usage: tests/keys/a_key_that_cannot_be_judged_is_not_checked_and_opens_no_step.sh
 # Proves docs/operations.md OPS-27: not checked.
 # shellcheck source=world.sh
 source "$(dirname "${BASH_SOURCE[0]}")/world.sh"
