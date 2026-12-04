@@ -5,6 +5,8 @@
 # the model and the person budget from the ConfigMap the Deployment mounts, makes that budget and a key for the model that
 # accepts a mocked answer through a port-forward with the master key, and defines the client Pod helpers and the request
 # body; its exit trap removes what it made, and the sourcing cell sets idle_pod to a Pod it also wants removed.
+# shellcheck source=port_forward_admin.sh
+source "$(dirname "${BASH_SOURCE[0]}")/port_forward_admin.sh"
 namespace="$LITELLM_NAMESPACE"
 for deployment in litellm litellm-front agent-egress; do
   kubectl --namespace "$namespace" rollout status "deployment/$deployment" --timeout=5m
@@ -19,11 +21,7 @@ config="$(kubectl --namespace "$namespace" get configmap "$config_map" -o jsonpa
 model="$(yq '.model_list[0].model_name' <<<"$config")"
 budget="$(yq '.litellm_settings.max_end_user_budget_id' <<<"$config")"
 # The job's dummy master key, through a port-forward, which no NetworkPolicy sees, as the operator reaches LiteLLM.
-master_key="$(kubectl --namespace "$namespace" get secret litellm -o jsonpath='{.data.master_key}' | base64 --decode)"
-echo "::add-mask::$master_key"
-forward_log="$RUNNER_TEMP/litellm-port-forward.log"
-kubectl --namespace "$namespace" port-forward service/litellm ":$litellm_port" > "$forward_log" 2>&1 &
-forward=$!
+forward=""
 app_key="" budget_made="" end_user=litellm-cells
 # Removes on every exit what the cell made in LiteLLM, which the next cell on this cluster expects without budgets: the
 # end user a request created, the key and the budget; best effort, as the cell's own result stands.
@@ -42,13 +40,7 @@ cleanup() {
   kill "$forward" 2>/dev/null || true
 }
 trap cleanup EXIT
-for _ in $(seq 30); do grep -q '^Forwarding from 127.0.0.1:' "$forward_log" && break; sleep 1; done
-local_port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$forward_log" | head -n 1)"
-[ -n "$local_port" ] || fail "kubectl port-forward to the Service litellm did not start"
-admin() {
-  curl --silent --show-error --fail-with-body --max-time 30 --header "Authorization: Bearer $master_key" \
-    --header 'Content-Type: application/json' --data "$2" "http://127.0.0.1:$local_port$1"
-}
+open_port_forward litellm-port-forward.log
 budget_made="$(admin /budget/new \
   "$(BUDGET="$budget" yq --null-input --output-format json '{"budget_id": strenv(BUDGET)}')" |
   yq --input-format json '.budget_id')"

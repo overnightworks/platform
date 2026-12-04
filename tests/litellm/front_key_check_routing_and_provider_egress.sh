@@ -222,9 +222,9 @@ printf '#!/bin/sh\necho "reached the exec with core limit $(ulimit -c)"\n' > "$s
 chmod +x "$stand_in/litellm"
 # The start inherits the highest core limit the Pod may set, so only its own limit makes the stand-in report 0.
 ulimit -S -c "$(ulimit -H -c)"
-# attempt <case> <variable> <value>: the start with every variable good but the one named; prints the case, the
+# attempt_start <case> <variable> <value>: the start with every variable good but the one named; prints the case, the
 # variable, the start's exit and whether its error begins by naming that variable.
-attempt() {
+attempt_start() {
   errors="$(env ANTHROPIC_API_KEY="$good" OPENAI_API_KEY="$good" LITELLM_MASTER_KEY="$good" \
     DATABASE_PASSWORD="$good" "$2=$3" PATH="$stand_in:$PATH" sh -c "$start" 2>&1 > /dev/null)"
   code=$?
@@ -232,12 +232,12 @@ attempt() {
   echo "$1 $2 $code $named"
 }
 for variable in ANTHROPIC_API_KEY OPENAI_API_KEY LITELLM_MASTER_KEY DATABASE_PASSWORD; do
-  attempt empty "$variable" ""
-  attempt newline "$variable" "$good$newline"
-  attempt space "$variable" "fake value"
-  attempt non-ascii "$variable" "$non_ascii"
+  attempt_start empty "$variable" ""
+  attempt_start newline "$variable" "$good$newline"
+  attempt_start space "$variable" "fake value"
+  attempt_start non-ascii "$variable" "$non_ascii"
 done
-attempt url-unsafe DATABASE_PASSWORD "fake/value"
+attempt_start url-unsafe DATABASE_PASSWORD "fake/value"
 [ "$(ulimit -H -c)" != 0 ] && echo "the Pod may dump cores" || echo "the Pod may dump no core"
 echo "good $(env ANTHROPIC_API_KEY="$good" OPENAI_API_KEY="$good" LITELLM_MASTER_KEY="$good" \
   DATABASE_PASSWORD="$good" PATH="$stand_in:$PATH" sh -c "$start" 2> /dev/null)"

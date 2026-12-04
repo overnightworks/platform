@@ -10,8 +10,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=gateway_session.sh
 source "$(dirname "${BASH_SOURCE[0]}")/gateway_session.sh"
 
-# The cell's calls name an end user of their own, whose spend log rows show that LiteLLM has written the cell's end user
-# row, which the exit trap deletes, before the next cell counts the customers.
+# The cell's calls name an end user of their own, whose row the cell awaits and deletes before the next cell counts the
+# customers.
 end_user="litellm-cells-$(openssl rand -hex 4)"
 marker="prompt-$(openssl rand -hex 8)"
 traceparent_of() { printf '00-%s-%s-01' "$1" "$(openssl rand -hex 8)"; }
@@ -84,4 +84,12 @@ echo "no line of LiteLLM's log holds the prompt of the calls"
 
 calls_logged() { [ "$(spend_rows_of_end_user)" -ge 3 ]; }
 until_true 120 "LiteLLM's spend log holds a row for each of the cell's three calls" calls_logged
-echo "LiteLLM has written the rows of the cell's calls, so the cleanup leaves no end user row behind"
+echo "LiteLLM has written the spend rows of the cell's calls"
+
+# LiteLLM writes the end user's row in a batch of its own, which can land after the spend rows, so the row is awaited
+# before it is deleted: a row that appeared after the exit trap's delete would stay for the next cell to count.
+end_user_row_exists() { admin "/customer/info?end_user_id=$end_user" >/dev/null 2>&1; }
+until_true 120 "LiteLLM holds the cell's end user row" end_user_row_exists
+admin /customer/delete "$(USER_ID="$end_user" yq --null-input --output-format json --indent 0 '{"user_ids": [strenv(USER_ID)]}')" >/dev/null
+! end_user_row_exists || fail "the cell's end user row is still there after its deletion"
+echo "LiteLLM wrote the cell's end user row, and the cell deleted it, so no end user row stays behind"
