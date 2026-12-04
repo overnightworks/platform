@@ -27,6 +27,7 @@ printf '%s\n' "$*" >>"$STATE/records/mise.argv"
 env >>"$STATE/records/mise.environment"
 echo "mise $*" >>"$STATE/calls"
 [ "$*" = "run cloudflare:token-file" ] || { echo "fake mise: unexpected $*" >&2; exit 2; }
+[ ! -e "$STATE/mise.fails" ] || { echo "fake mise: the task failed" >&2; exit 1; }
 echo "$TOKEN_FILE"
 FAKE
 cat >"$fake_bin/curl" <<'FAKE'
@@ -116,6 +117,7 @@ cloudflare_does_not_answer() { echo "$1" >"$state/cloudflare.mode"; }
 # days_from_now <n>: the timestamp Cloudflare names for a token that ends n days from now.
 days_from_now() { date -u -d "+$1 days" +%Y-%m-%dT%H:%M:%SZ; }
 board_holds_item() { TITLE="$1" yq -i -p json -o json -I0 '. += [{"title": strenv(TITLE)}]' "$state/open_items.json"; }
+mise_fails() { : >"$state/mise.fails"; }
 forge_fails() { : >"$state/gh.fails"; }
 aco_answers() { echo "$1" >"$state/aco.mode"; }
 # row_value <field>: the field of the table's first row, which the script reads from the same file.

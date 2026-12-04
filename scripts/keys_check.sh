@@ -3,9 +3,10 @@
 # name and outcome, and opens one step item on platform's board for each red key through aco's `step` tool.
 #   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names.
 #   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, or the file
-#                holding the key is missing, empty or unreadable. The step item is opened unless an item of its title is
-#                open, with or without its step; then nothing is written.
-#   not checked  the issuer did not answer or answered nothing the check can judge; no step, and the run exits 1.
+#                holding the key is missing, empty, unreadable or holds a character outside a token's. The step item is
+#                opened unless an item of its title is open, with or without its step; then nothing is written.
+#   not checked  the issuer did not answer or answered nothing the check can judge, or the task that names the key's file
+#                failed; no step, and the run exits 1.
 # Exit 0 when every key is ok or red with its item open; 1 when a key is not checked or an item could not be written.
 # Output is names and outcomes, never a value. A value travels from its file through a shell variable to curl's standard
 # input only, so no argument, environment variable, file, step or trace holds it: tracing and allexport, which an
@@ -46,10 +47,14 @@ verdict() {
 }
 
 # read_value <name>: sets key_value to the first line of the file the row's path task prints, without surrounding blanks;
-# a verdict of red, and a failure, when the file is missing, empty, unreadable or holds a character outside a token's.
+# a verdict of red, and a failure, when the file is missing, empty, unreadable or holds a character outside a token's;
+# a verdict of unchecked, and a failure, when the task that names the file fails.
 read_value() {
   local path
-  path="$(mise run "$(row_field "$1" path_task)")"
+  path="$(mise run "$(row_field "$1" path_task)")" || {
+    verdict unchecked "the task that names its file failed"
+    return 1
+  }
   key_value=
   { IFS= read -r key_value <"$path"; } 2>/dev/null || true
   key_value="${key_value#"${key_value%%[![:space:]]*}"}"

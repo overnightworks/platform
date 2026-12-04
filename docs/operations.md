@@ -28,8 +28,8 @@ environment variable, file, step, output or trace holds it. Each key prints its 
   `overnightworks/platform` through aco's `step` tool, whose title, step line and paste the row fixes and whose purpose
   names the reason, unless an item of that title is open, with or without its step; then it writes nothing, so a repeated run
   opens no second item. The step appears in the operator's inbox. The exit is 0.
-- `not checked`, with its reason: the issuer did not answer within 20 seconds, answered 5xx or 429, or answered no
-  verdict. The run opens no step and exits 1.
+- `not checked`, with its reason: the issuer did not answer within 20 seconds, answered any HTTP status but 200, 401 or
+  403, or answered no verdict, or the task that names the key's file failed. The run opens no step and exits 1.
 
 A failed lookup of the board or a refusal of aco's `step` tool also exits 1, naming the key's step. (OPS-27)
 
