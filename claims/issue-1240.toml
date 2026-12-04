@@ -1,0 +1,8 @@
+claim_id = "4933e69a3b50466282632f0f9fd01689"
+agent = "Claude 99179a67-3c3b-47e5-882e-f9352eafc24d"
+role = "builder"
+base = "2e6fd3520df3a93c0a294e7d9e517f48189802cb"
+branch = "claude/issue-1240-a-pull-request-runs-only-the-cluster-par"
+scope = [".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "tests/flux"]
+opened_commit = "521ef3c30c643cd294b85636ab4f3902c144ea7a"
+whole_reason = "The part list, its selector and its checks, and the workflow that reads them change together, or the cluster matrix selects nothing or everything."
