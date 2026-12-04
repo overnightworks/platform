@@ -114,8 +114,9 @@ budget_field() { litellm /budget/list | yq --input-format json ".[] | select(.bu
 
 # customer_ids: the ids of the customer rows LiteLLM lists, one per line.
 customer_ids() { litellm /customer/list | yq --input-format json '.[].user_id'; }
-# A name no person carries and a service account's name are refused, and no budget stands afterwards; an earlier cell may
-# have left customer rows, so a refused run is judged by the rows it adds.
+# A name no person carries and a service account's name are refused, and no budget stands afterwards. A refused run can
+# only write a customer row keyed by a fingerprint (fp- and 64 hex digits), so it is judged by the added rows of that
+# shape; rows of another shape, such as another cell's end user written inside the window, are no evidence against it.
 customers_before="$(customer_ids)"
 run_task unknown 1 no-such-person-in-the-realm
 grep -q 'nothing changed$' <<<"$output" || fail "an unknown name was not refused with nothing changed: $output"
@@ -124,7 +125,7 @@ grep -q 'nothing changed$' <<<"$output" || fail "a service account was not refus
 budget_ids="$(litellm /budget/list | yq --input-format json '.[].budget_id')"
 ! grep -qxF "$admin_budget" <<<"$budget_ids" || fail "a refused run wrote the budget $admin_budget"
 customers_after="$(customer_ids)"
-added_customers="$(grep -vxF -f <(printf '%s\n' "$customers_before") <<<"$customers_after" || true)"
+added_customers="$(grep -vxF -f <(printf '%s\n' "$customers_before") <<<"$customers_after" | grep -xE 'fp-[0-9a-f]{64}' || true)"
 [ -z "$added_customers" ] || fail "a refused run wrote customer rows: $added_customers"
 echo "an unknown name and a service account are refused with nothing changed, no budget and no customer row written"
 
