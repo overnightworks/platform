@@ -1,10 +1,10 @@
 # GitHub settings
 
-This reference holds ruled sentences.
-
 Reader: whoever changes `src/opentofu/github`, and the fleet's heads and quality, whose gate its rulesets require.
 
 ## What `src/opentofu/github` declares
+
+Ruled by the operator: GH-1 and GH-2; decided by the head: GH-7 and GH-8.
 
 - GH-1: `src/opentofu/github/`: the security and merge settings of the managed fleet repositories and, in the child module
   `organization/`, the organisation's five rulesets (`main: PR only`, `quality / verdict required`, `release tags are
@@ -30,6 +30,8 @@ Reader: whoever changes `src/opentofu/github`, and the fleet's heads and quality
   `destroy = false`. ([the runbook](runbooks/create-or-replace-the-release-app.md))
 
 ## How a change reaches GitHub (`scripts/apply_opentofu.sh github`)
+
+Ruled by the operator.
 
 - GH-3: `scripts/apply_opentofu.sh github` plans the GitHub settings `src/opentofu/github` declares, with the operator's own gh
   login, on any commit and without writing state (exit 0 no change, 2 changes, 1 failure).

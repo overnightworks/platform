@@ -1,11 +1,11 @@
 # Personal data
 
-This reference holds ruled sentences.
-
 Reader: the head who writes or checks a privacy text, and a lane that touches a log, a store, a backup, LiteLLM's pod,
 its front or its egress, or the speech service.
 
 ## Pod logs
+
+Ruled by the operator.
 
 - PD-1: The pod-log parts (`host/pod-logs/`) keep every pod log line at most 30 days, as the apps' privacy texts promise:
   `pod-logs.conf` in `/etc/tmpfiles.d/` deletes each file under `/var/log/pods` 28 days after its creation, with its
@@ -23,6 +23,8 @@ The promise: [allgemein](../infrastructure/legal/sections/allgemein/datenschutz.
 
 ## Loki (`infrastructure/loki/`)
 
+Ruled by the operator.
+
 - PD-2: `limits_config.retention_period` of 28 days with the compactor's retention on is the one rule for Loki's copy of every
   line, which the privacy texts promise gone before 30 days; the compactor runs at start, so a PC that was off deletes
   shortly after its next start.
@@ -32,6 +34,8 @@ The promise: [allgemein](../infrastructure/legal/sections/allgemein/datenschutz.
 [speech](../infrastructure/legal/sections/speech/datenschutz.html#sprachdienst).
 
 ## The backup component (`infrastructure/postgres/backup/`)
+
+Ruled by the operator.
 
 - PD-3: Its Schedule runs a weekly backup (Sunday 03:00, prune keeping 4 weekly and 3 monthly, a monthly `check`) of
   `pg_dump --format=custom` into `backup-repository`, the URL the including layer sets in the ConfigMap `postgres`; a
@@ -43,6 +47,8 @@ The promise: [keycloak](../infrastructure/legal/sections/keycloak/datenschutz.ht
 [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
 ## LiteLLM, its front `litellm-front` and its egress `agent-egress` (`infrastructure/litellm/`)
+
+Ruled by the operator: PD-4, PD-6 and PD-7; decided by the head: PD-5, PD-14 and PD-15.
 
 - PD-4: LiteLLM, one pod with `Recreate` at uid 1000 with a read-only root, reads its master and provider keys from the Secret
   `litellm` and builds `DATABASE_URL` from the Secret `postgres`, both from `platform-secrets`, and does not start unless
@@ -88,12 +94,16 @@ The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html
 
 ## The speech service
 
+Ruled by the operator.
+
 - PD-8: `apps/speech/`: speech's two Deployments (the small image and the GPU image), Service, caller table
   (a ConfigMap) and NetworkPolicy, which admits port 8080 only from the namespaces `hopin`, `presentator` and `gatus`.
 
 The promise: [speech](../infrastructure/legal/sections/speech/datenschutz.html#sprachdienst).
 
 ## The personas runner's memory (`apps/personas/`)
+
+Decided by the head.
 
 The runner keeps its agents' memory in the Postgres of the namespace `personas` (database and user `personas`), through
 the `[memory]` table of `personas.toml`, in these tables:
@@ -123,6 +133,8 @@ The promise: none yet; the privacy text for the runner is written at the pre-lau
 
 ## Keycloak's access line (`infrastructure/keycloak/`)
 
+Decided by the head.
+
 - PD-10: Keycloak writes its log as JSON to the pod log, so Pod logs and Loki above bound it. Each request leaves an access line
   whose message holds the method, the path without the query and the status (`%m %R %s`), and every log line of the
   request carries the caller's trace id at `mdc.traceId`, adopted from its `traceparent` header or made by Keycloak. The
@@ -131,6 +143,8 @@ The promise: none yet; the privacy text for the runner is written at the pre-lau
 The promise: [keycloak](../infrastructure/legal/sections/keycloak/datenschutz.html#anmeldung).
 
 ## The ingress's access line (`infrastructure/traefik/`)
+
+Decided by the head.
 
 - PD-13: Traefik, the ingress, writes its general log and one access line per request as JSON to the pod log, so Pod logs and
   Loki above bound them. The access line holds `StartUTC`, `RequestMethod`, `RouterName`, `ServiceName`,
@@ -146,6 +160,8 @@ The promise: [allgemein](../infrastructure/legal/sections/allgemein/datenschutz.
 
 ## The read-only role (`infrastructure/postgres/scripts/reader_role.sh`)
 
+Decided by the head.
+
 - PD-11: A delegated agent reads an app's Postgres only through `mise run db:read <namespace>`, which runs the SQL on its stdin
   as the role `reader`, declared at every start of the Postgres container with no password and no right but
   `pg_read_all_data`'s, so only `kubectl exec` reaches it. The role reads every table of the database, Keycloak's signing
@@ -157,6 +173,8 @@ The promise: [allgemein](../infrastructure/legal/sections/allgemein/datenschutz.
 The promise: none.
 
 ## The count of log events (`scripts/logs_count.sh`)
+
+Decided by the head.
 
 - PD-12: A delegated agent reads live log events only through `mise run logs:count <namespace> --from <time> --to <time> <event>`,
   which asks Loki's instant query endpoint through the API server's Service proxy, with one fixed GET, for aggregating

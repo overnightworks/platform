@@ -1,11 +1,11 @@
 # Operations
 
-This reference holds ruled sentences.
-
 Reader: the operator, and a lane that touches a Secret's expiry, an alert, a check, a page, Grafana, a scrape job, the
 PC's disk, the AI budgets or the live check.
 
 ## Expiring Secrets
+
+Ruled by the operator.
 
 - OPS-1: `mise run check:secrets-expiry` runs on the PC through k3s's own kubeconfig, without sudo, and reads only metadata: it
   names, by namespace, name and date, every Secret whose annotation `platform.hallucinai.de/expires-on: YYYY-MM-DD` lies
@@ -13,6 +13,8 @@ PC's disk, the AI budgets or the live check.
   passes with no annotated Secret.
 
 ## The status page (`infrastructure/gatus/`)
+
+Ruled by the operator: OPS-2 and OPS-3; decided by the head: OPS-17.
 
 - OPS-2: `mise run gatus:open` forwards `127.0.0.1` at a free local port kubectl chooses to the port of Gatus's Service and
   prints the address of the status page once kubectl listens, none when the forward fails, which exits non-zero; the page
@@ -33,6 +35,8 @@ operator started mails nothing; the red endpoint is the reminder.
 
 ## Grafana
 
+Ruled by the operator.
+
 - OPS-4: `infrastructure/grafana/`: Grafana for Loki and Prometheus, in the Namespace `grafana` the layer owns, which enforces
   Pod Security `restricted`: one pod, its image `docker.io/grafana/grafana` at a digest, and no claim, Secret, Role or
   hook.
@@ -45,6 +49,8 @@ operator started mails nothing; the red endpoint is the reminder.
   stays the one alert channel.
 
 ## Prometheus's scrape jobs (`infrastructure/prometheus/`)
+
+Ruled by the operator.
 
 - OPS-7: The job `flux-controllers` keeps only Pods in phase Running, since a finished Pod keeps a target that reads down, and a
   static job `alertmanager` scrapes Alertmanager, so `TargetDown` covers it. The job `songmaker` scrapes the web's `/metrics`
@@ -109,6 +115,8 @@ stays small until `gpu:use speech`. The timer runs the script at the path it was
 
 ## The PC's disk and its bounds (`host/disk/` and the user units of `mise.toml`)
 
+Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12.
+
 - OPS-8: `mise run disk` runs without sudo and prints what fills the disk of the home directory by size and name (named
   directories of `$HOME`, the rest of `$HOME`, and what lies outside it, which is Docker's `/var/lib/docker` and the
   system, since only root reads that), then Docker's own count when the daemon answers within 2 minutes, else one line
@@ -136,6 +144,8 @@ disk pressure in general. Since the line is the nodefs threshold, an imagefs thr
 is not seen; a change of that file meets this sentence.
 
 ## AI budgets (`scripts/litellm_keys.sh`)
+
+Ruled by the operator: OPS-13 to OPS-15; decided by the head: OPS-16 and OPS-26.
 
 - OPS-13: `keys.yaml` is the table of the person budget, the agent budget and each app's budget, parallel limit and optional
   `prompt_caching`; a person has one budget for all apps together, and an agent has a budget of its own (below), so a
@@ -234,6 +244,8 @@ full run. It sends seven requests per model, after one small calibration request
   completes it.
 
 ## The live check (`scripts/live_check.sh`)
+
+Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25.
 
 `mise run live:check <app>` checks that a person can sign in to the app on the live stack, through one test person that
 `infrastructure/keycloak/realm.yaml` declares disabled, in `/apps/hopin`, `/apps/presentator`, `/apps/skat` and
