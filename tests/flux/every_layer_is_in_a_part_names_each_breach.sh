@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# every_layer_is_in_a_part.sh passes on a tree whose parts name only existing layers, and names a part that names a missing
-# layer and a core that applies less than all layers.
+# every_layer_is_in_a_part.sh passes on a tree whose every layer is in a part and whose globs match tracked files, and names
+# an orphan layer, a part that names a missing layer, a glob that matches no tracked file and a core that applies less
+# than all layers.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -14,12 +15,21 @@ trap 'rm -rf "$scratch"' EXIT
 fresh() { make_fixture "$scratch/$1"; }
 
 fresh whole
-"$check" >/dev/null || fail "the check refuses a tree whose parts name only existing layers"
-echo "the check passes on a tree whose parts name only existing layers"
+"$check" >/dev/null || fail "the check refuses a tree whose every layer is in a part"
+echo "the check passes on a tree whose every layer is in a part"
+
+fresh orphan
+yq --inplace '.single.layers = []' "$PARTS_FILE"
+expect_breach "an orphan layer" "the layer alone of $LAYERS_DIRECTORY is in the closure of no part but core" "$check"
 
 fresh stale
 yq --inplace '.single.layers = ["alone", "retired"]' "$PARTS_FILE"
 expect_breach "a stale name" "the part single of $PARTS_FILE names the layer retired" "$check"
+
+fresh dead_glob
+yq --inplace '.chain.paths += ["moved-cells/*"]' "$PARTS_FILE"
+expect_breach "a glob that matches nothing" \
+  "the glob moved-cells/* of the part chain in $PARTS_FILE matches no tracked file" "$check"
 
 fresh partial_core
 yq --inplace '.core.layers = ["base"]' "$PARTS_FILE"

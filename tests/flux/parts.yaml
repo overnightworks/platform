@@ -1,56 +1,183 @@
 # The layers each part of the cluster job applies, by the name of their Kustomization in clusters/pc: what its cells
 # read, beside which part_closure.sh adds every layer they depend on. The part core applies every layer and runs the
-# checks of the whole tree. The parts are the legs of the cluster job's matrix, and every run executes every one of them.
-core: {layers: all}
+# checks of the whole tree. The parts are the legs of the cluster job's matrix, which parts_for_paths.sh computes: a run
+# of a pull request or a push executes core and the parts a changed path selects, through a layer's directory or a glob
+# of `paths` (a bash pattern, in which * also crosses /), and every part but the nightly-only ones when a path is unknown.
+# `paths` holds the cells and scripts a part reads that no layer of its closure holds; a path that no layer and no glob
+# claims is unknown, so a helper that several cells share, a workflow, mise.toml and a layer's shared base select every part.
+# The paths of core are those that select no other part, since no cell of another part reads them. A part marked
+# nightly_only runs only in a scheduled or dispatched run.
+core:
+  layers: all
+  paths: [tests/generated/*, tests/admission/app_attestations_bind_the_release_checks.sh,
+    tests/admission/image_policies_by_dry_run.sh, tests/flux/committed_source_url_turns_ready.sh,
+    tests/flux/flux_reconciled_the_candidate_and_decrypted_the_dummy.sh,
+    tests/flux/no_binding_names_helm_controller.sh,
+    tests/ingress/the_cluster_exposes_only_traefik_and_trusts_the_pod_network.sh,
+    tests/secrets/github_host_keys_pass_only_githubs_own.sh, tests/secrets/new_key_refuses_unsafe_key_paths.sh,
+    tests/traefik/backchannel_logout_is_refused_at_the_edge.sh, tests/workloads/apps_run_at_their_full_ref.sh,
+    tests/workloads/deployments_run_the_digests_they_name.sh, tests/workloads/layers_depend_on_admission.sh,
+    tests/workloads/pull_layers_finish_before_their_app_rolls.sh, docs/*, "*.md", host/apparmor/*, tests/apparmor/*,
+    tests/bootstrap/*, tests/docker/*, tests/journald/*, tests/nvidia-toolkit/*, tests/live-check/*, tests/gpu/*,
+    tests/keys/*, tests/renovate/*, tests/opentofu/*, tests/images/*, tests/cloudflare/*, tests/cloudflared/*,
+    tests/release_bump/*, tests/fresh-machine/*, scripts/release_bump*, scripts/verify_image_release.sh,
+    .github/workflows/release-bump.yml, .github/workflows/fresh-machine.yml, src/opentofu/*, src/legal/*]
 # The realm and its route; skat is the caller whose namespace and Service Keycloak's policies are probed against.
-access: {layers: [keycloak, skat, litellm, traefik, hopin, speech]}
+access:
+  layers: [keycloak, skat, litellm, traefik, hopin, speech]
+  paths: [tests/cutover/load_refuses_a_real_keycloak_dump_naming_its_platform_objects.sh,
+    tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh,
+    tests/keycloak/access_line_carries_the_callers_trace_id_and_no_query.sh,
+    tests/keycloak/access_tokens_hold_no_profile_or_email_claim.sh, tests/keycloak/agent_client_tokens_and_groups.sh,
+    tests/keycloak/agent_owner_names_what_a_failed_write_left.sh,
+    tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh,
+    tests/keycloak/realm_route_and_policies.sh, tests/litellm/expire_deletes_only_what_is_past_90_days.sh,
+    tests/traefik/access_lines_carry_the_callers_trace_id_and_no_path_or_query.sh, scripts/keycloak_login_form.sh]
 # The cookie cell runs Traefik and legal's image; apps holds both layers but takes about 797 s, access and observability-2 lack
 # legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride along.
-ingress: {layers: [traefik, legal]}
-agents: {layers: [keycloak]}
-litellm: {layers: [litellm, keycloak]}
+ingress:
+  layers: [traefik, legal]
+  paths: [tests/grafana/grafana_renders_with_update_checks_analytics_plugin_preinstall_and_its_own_alerting_off.sh,
+    tests/ingress/a_second_request_with_the_cookie_reaches_the_same_pod.sh,
+    tests/postgres/postgres_admits_its_namespace_and_the_runner_sends_to_it_alone_of_the_stores.sh,
+    tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh,
+    tests/prometheus/rules_pass_promtool_and_their_tests.sh, infrastructure/grafana/rendered.yaml,
+    infrastructure/prometheus/rendered.yaml, infrastructure/prometheus/rules.yaml, apps/personas/*]
+agents:
+  layers: [keycloak]
+  paths: [tests/keycloak/agent_client_tokens_and_groups.sh,
+    tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh]
+litellm:
+  layers: [litellm, keycloak]
+  paths: [tests/keycloak/agent_client_tokens_and_groups.sh,
+    tests/litellm/admin_budget_follows_the_fingerprint_and_keeps_spend.sh,
+    tests/litellm/error_line_carries_the_callers_trace_id.sh,
+    tests/litellm/front_key_check_routing_and_provider_egress.sh,
+    tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh, infrastructure/traefik/values.yaml]
 # P9c's cells alone: the step takes about 11 minutes, which with the others would pass the part's 17-minute limit.
-litellm-2: {layers: [litellm, keycloak]}
+litellm-2:
+  layers: [litellm, keycloak]
+  paths: [tests/litellm/keys_table_drives_budgets_and_the_app_key.sh]
 # Prometheus scrapes songmaker's web and Gatus, and reads litellm's CronJob; Grafana's cell reads a Loki stream, which only alloy ships.
-observability: {layers: [prometheus, grafana, loki, alloy, gatus, speech, songmaker, litellm]}
+observability:
+  layers: [prometheus, grafana, loki, alloy, gatus, speech, songmaker, litellm]
+  paths: [tests/grafana/grafana_answers_both_data_sources_without_state_and_only_gatus_reaches_it.sh,
+    tests/prometheus/alertmanager_mails_by_a_finished_file_and_answers_only_its_readers.sh,
+    tests/prometheus/prometheus_sees_every_layer_and_answers_only_its_readers.sh]
 # Gatus probes every endpoint of its configuration.
-observability-2: {layers: [gatus, traefik, hopin, skat, keycloak, speech, loki, prometheus, grafana, litellm, songmaker]}
-apps: {layers: [presentator, songmaker, keycloak, hopin, skat, legal, traefik, tunnel, loki, alloy]}
+observability-2:
+  layers: [gatus, traefik, hopin, skat, keycloak, speech, loki, prometheus, grafana, litellm, songmaker]
+  paths: [tests/gatus/*]
+apps:
+  layers: [presentator, songmaker, keycloak, hopin, skat, legal, traefik, tunnel, loki, alloy]
+  paths: [tests/alloy/*, tests/loki/*, tests/keycloak/backchannel_reaches_only_its_apps.sh,
+    tests/legal/five_paths_through_traefik.sh, tests/no_network/worker_pod_reaches_only_its_port_and_the_loopback.sh,
+    tests/presentator/namespace_warns_at_restricted_and_no_template_takes_its_uids.sh,
+    tests/presentator/web_answers_only_through_traefik.sh,
+    tests/songmaker/workers_are_ready_at_their_full_ref_and_scoring_reaches_only_its_stores.sh, scripts/logs_count.sh]
 # The Postgres cells loop over every namespace whose layer includes the Postgres base, the reader's among them.
-load-1: {layers: [board, hopin, keycloak, litellm, personas, presentator, skat, songmaker, nvidia, traefik]}
-load-2: {layers: [songmaker, hopin, skat]}
+load-1:
+  layers: [board, hopin, keycloak, litellm, personas, presentator, skat, songmaker, nvidia, traefik]
+  paths: [tests/nvidia/layer_offers_the_class_and_judges_a_restricted_pod.sh,
+    tests/postgres/every_app_role_owns_its_database_and_is_no_superuser.sh,
+    tests/postgres/every_postgres_reads_as_its_declared_reader.sh,
+    tests/postgres/postgres_storage_prune_load_and_egress.sh,
+    tests/songmaker/postgres_is_ready_non_root_and_closed.sh, tests/songmaker/route_reaches_the_web.sh,
+    tests/songmaker/web_serves_closed_and_holds_its_audio.sh]
+load-2:
+  layers: [songmaker, hopin, skat]
+  paths: [tests/redis/app_url_names_the_redis_service_in_its_namespace.sh,
+    tests/redis/instance_runs_non_root_evicts_nothing_forgets_on_restart_and_answers_only_its_namespace.sh]
 # The loader's interrupt cells and the reader's refusal cell run on litellm's Postgres alone, which takes most of a
 # part's time.
-load-3: {layers: [litellm]}
+load-3:
+  layers: [litellm]
+  paths: [tests/postgres/an_app_role_is_refused_programs_server_files_and_untrusted_extensions.sh,
+    tests/postgres/keep_moves_a_bootstrap_owned_database_to_its_app_role.sh,
+    tests/postgres/load_dump_refuses_a_foreign_session_and_suspension_and_survives_interrupts.sh,
+    tests/postgres/reader_refuses_the_listed_writes_and_returns_at_start.sh]
 # The backup cells loop over the backup namespaces whose layer the part applies (tests/backup/backup_namespaces.sh), and
 # Prometheus' rules over their Schedules. The two parts split those namespaces so that each stays within its time; a
 # namespace that no backup part applies fails the check of the checks job. The cell that makes LiteLLM's key runs where
 # litellm is, the Keycloak table check where keycloak is, songmaker's dump cell and personas' cells in the part that
 # applies their layer.
-backup-1: {layers: [backup, prometheus, keycloak, litellm, personas]}
+backup-1:
+  layers: [backup, prometheus, keycloak, litellm, personas]
+  paths: [tests/backup/backup_restores_keeps_repositories_apart_and_prunes_by_the_rule.sh,
+    tests/personas/migrate_through_the_runners_policy_fills_the_key_tables.sh,
+    tests/personas/two_pods_are_ready_and_a_rollout_keeps_both_available.sh,
+    tests/prometheus/backup_alerts_read_every_schedule_and_namespace.sh, scripts/backup_now.sh]
 # backup-2, backup-4 and backup-5 fill songmaker's bucket from a client Pod that the objectstore cell's helper builds from litellm's image.
-backup-2: {layers: [backup, songmaker]}
-backup-3: {layers: [backup, prometheus, board, hopin, presentator, skat, songmaker]}
+backup-2:
+  layers: [backup, songmaker]
+  paths: [tests/backup/bucket_count_cannot_hide_a_key_the_copy_dropped.sh,
+    tests/backup/bucket_role_frees_a_replaced_tree_before_it_writes.sh,
+    tests/backup/room_role_ends_non_zero_on_a_term_and_never_reads_as_a_fit.sh,
+    tests/backup/stager_fit_refuses_a_copy_by_what_it_still_writes_beside_the_eviction_margin.sh,
+    tests/backup/staging_snapshot_holds_the_files_the_bucket_and_the_dump_of_one_run.sh,
+    tests/backup/staging_syncs_fail_whole_when_full_and_free_a_replaced_tree_first.sh,
+    tests/disk/docuum_deletes_the_least_recently_used_unprotected_image.sh, infrastructure/litellm/litellm.yaml]
+backup-3:
+  layers: [backup, prometheus, board, hopin, presentator, skat, songmaker]
+  paths: [tests/backup/backup_restores_keeps_repositories_apart_and_prunes_by_the_rule.sh,
+    tests/backup/songmaker_dump_comes_from_the_pre_backup_pod_and_every_restore_test_reads_it_by_path.sh,
+    tests/prometheus/backup_alerts_read_every_schedule_and_namespace.sh, scripts/backup_now.sh]
 # The Backups of songmaker's bucket that need one run each; the namespace songmaker is held by backup-2 and backup-3 too.
-backup-4: {layers: [backup, songmaker]}
+backup-4:
+  layers: [backup, songmaker]
+  paths: [tests/backup/backup_fetch_writes_songmaker_s_dump_of_its_staging_snapshot.sh,
+    tests/backup/bucket_refuses_what_it_cannot_stage_whole.sh, infrastructure/litellm/litellm.yaml]
 # The seed of songmaker's first copy and the fit that refuses a copy beyond the node's eviction margin patch the PreBackupPod
 # and run backup:now, which takes minutes on its own.
-backup-6: {layers: [backup, songmaker]}
+backup-6:
+  layers: [backup, songmaker]
+  paths: [tests/backup/backup_now_seeds_a_first_copy_larger_than_one_pre_sync.sh,
+    tests/backup/staging_refuses_a_copy_that_would_cross_the_eviction_margin.sh, scripts/backup_now.sh,
+    infrastructure/litellm/litellm.yaml]
 # The load of songmaker's database, claim and bucket restores them after each of several refusals, kills and re-runs, which takes
 # a part's time on its own.
-backup-5: {layers: [backup, songmaker]}
+backup-5:
+  layers: [backup, songmaker]
+  paths: [tests/backup/load_restores_dump_claim_and_bucket_of_one_snapshot.sh, scripts/load_snapshot.*,
+    infrastructure/litellm/litellm.yaml]
 # board runs without a route: its cell probes the egress its NetworkPolicy leaves it, from Pods of its own namespace.
-board: {layers: [board]}
+board:
+  layers: [board]
+  paths: [tests/board/*]
 # The test agents' cells drive Keycloak.
-presentator: {layers: [presentator, keycloak]}
+presentator:
+  layers: [presentator, keycloak]
+  paths: [tests/keycloak/agent_client_tokens_and_groups.sh,
+    tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh,
+    tests/presentator/a_used_worker_pod_is_replaced_by_a_fresh_one.sh,
+    tests/presentator/build_workers_are_two_pods_behind_one_service_with_one_key.sh,
+    tests/presentator/postgres_is_reached_by_the_web_and_never_by_the_sealed_worker.sh,
+    tests/presentator/the_web_serves_from_its_postgres.sh,
+    tests/redis/app_url_names_the_redis_service_in_its_namespace.sh]
 # The attestation probe patches a live presentator Pod, and speech's cell of the two small pods needs the speech layer.
-presentator-2: {layers: [presentator, speech]}
+presentator-2:
+  layers: [presentator, speech]
+  paths: [tests/admission/app_attestations_refuse_by_dry_run.sh, tests/admission/pause_survives_the_root_reconcile.sh,
+    tests/presentator/pods_stay_within_their_levels.sh, tests/speech/two_cpu_pods_serve_behind_the_service.sh,
+    tests/workloads/a_changed_release_replaces_its_pull_job_and_the_app_waits_for_it.sh]
 # A speech GPU release rolls a stand-in for the GPU Deployment, and its Jobs' and Role's cells stand beside it; the GPU
 # release cell takes about four minutes and each of its phases fails within 300 s, inside the part's 17-minute limit; its
 # layer's two images start about five times.
-speech: {layers: [speech]}
+speech:
+  layers: [speech]
+  paths: [tests/speech/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh]
 # The object store's cell drives Garage and its Job from client Pods in each app's Namespace, which holds no layer here;
 # it reads each app's directory for the web's env contract and credentials projection and for the other workloads, and
 # litellm's manifest for the client image.
-objectstore: {layers: [objectstore]}
-ai-gateway-outage: {layers: [litellm, gatus, prometheus]}
+objectstore:
+  layers: [objectstore]
+  paths: [tests/k3s/*, tests/objectstore/bucket_key_reaches_only_its_bucket.sh,
+    tests/pod-logs/kubelet_keeps_reopens_and_never_compresses_logs.sh, tests/postgres/load_dump.sh,
+    tests/secrets/bootstrap_secrets.sh, apps/presentator/*, apps/songmaker/*, infrastructure/litellm/litellm.yaml,
+    scripts/load_snapshot.*, host/pod-logs/*]
+# The cell takes the AI gateway's probe down and waits for the alert to fire and to clear, so the part runs only in the
+# nightly and the dispatched run.
+ai-gateway-outage:
+  layers: [litellm, gatus, prometheus]
+  nightly_only: true
+  paths: [tests/prometheus/ai_gateway_probe_failure_fires_the_alert_to_the_mail_receiver_and_clears.sh]
