@@ -260,8 +260,8 @@ jobs:
       - name: Check that every pull layer mounts each app ref its app renders and every image volume of its Job, and that a missing ref and an unmounted volume fail
         run: mise exec -- tests/workloads/pull_layers_mount_every_app_ref_their_app_runs.sh
 
-      - name: Check that the Deployments of the namespaces of hopin, songmaker, personas, skat, presentator, Keycloak and LiteLLM, a rollout's surge included, plus the backup and the role reader stay within their Postgres' max_connections, and that a raised replica, surge or pool, a missing declaration and a lowered limit are each red
-        run: mise exec -- tests/postgres/connections_stay_within_max_connections.sh apps/hopin apps/songmaker apps/personas apps/skat apps/presentator infrastructure/keycloak infrastructure/litellm
+      - name: Check that the Deployments of the namespaces of hopin, songmaker, personas, skat, board, presentator, Keycloak and LiteLLM, a rollout's surge included, plus the backup and the role reader stay within their Postgres' max_connections, and that a raised replica, surge or pool, a missing declaration and a lowered limit are each red
+        run: mise exec -- tests/postgres/connections_stay_within_max_connections.sh apps/hopin apps/songmaker apps/personas apps/skat apps/board apps/presentator infrastructure/keycloak infrastructure/litellm
 
       - name: Check that server_ready.sh ends 1 with one line naming its bound when no server answers
         run: mise exec -- tests/postgres/server_ready_gives_up_past_its_bound_and_the_hook_runs_no_keep.sh
@@ -920,6 +920,13 @@ jobs:
           CLUSTER_SERVICE: default/kubernetes
           OUTSIDE_TARGET: github.com:443
         run: tests/songmaker/workers_are_ready_at_their_full_ref_and_scoring_reaches_only_its_stores.sh
+
+      - name: Assert that board is Ready at its full ref on its Postgres, that a Pod with its labels reaches its Postgres and neither the node, the API server nor an address outside its egress rule, and that its Pod holds no GitHub token and no service-account token
+        if: matrix.part == 'board'
+        env:
+          BOARD_NAMESPACE: board
+          OUTSIDE_TARGET: github.com:443
+        run: tests/board/board_reaches_only_its_postgres_and_public_443_and_holds_no_token.sh
 
       - name: Assert that Keycloak's container gets 400 for a malformed logout token at each back-channel URL the realm holds and a Pod beside it without its labels gets no answer
         if: matrix.part == 'apps'

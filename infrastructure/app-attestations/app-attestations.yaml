@@ -72,6 +72,15 @@ spec:
   # Each app's attestor: GitHub's issuer, quality's image.yml at the SHA its caller pinned, the app's own repository and
   # its main branch. The subject carries the called workflow, and the extensions carry the calling repository and ref.
   attestors:
+    - name: board
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '^https://github\.com/overnightworks/quality/\.github/workflows/image\.yml@.+$'
+          additionalExtensions:
+            githubWorkflowRepository: overnightworks/board
+            githubWorkflowRef: refs/heads/main
     - name: hopin
       cosign:
         keyless:

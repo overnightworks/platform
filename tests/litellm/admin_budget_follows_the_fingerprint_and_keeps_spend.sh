@@ -112,14 +112,20 @@ new_customer() {
 # budget_field <field>: a field of the admin budget's row.
 budget_field() { litellm /budget/list | yq --input-format json ".[] | select(.budget_id == \"$admin_budget\") | .$1"; }
 
-# A name no person carries and a service account's name are refused, and no budget stands afterwards.
+# customer_ids: the ids of the customer rows LiteLLM lists, one per line.
+customer_ids() { litellm /customer/list | yq --input-format json '.[].user_id'; }
+# A name no person carries and a service account's name are refused, and no budget stands afterwards; an earlier cell may
+# have left customer rows, so a refused run is judged by the rows it adds.
+customers_before="$(customer_ids)"
 run_task unknown 1 no-such-person-in-the-realm
 grep -q 'nothing changed$' <<<"$output" || fail "an unknown name was not refused with nothing changed: $output"
 run_task service-account 1 service-account-agent-mozart
 grep -q 'nothing changed$' <<<"$output" || fail "a service account was not refused with nothing changed: $output"
 budget_ids="$(litellm /budget/list | yq --input-format json '.[].budget_id')"
 ! grep -qxF "$admin_budget" <<<"$budget_ids" || fail "a refused run wrote the budget $admin_budget"
-[ "$(litellm /customer/list | yq --input-format json 'length')" = 0 ] || fail "a refused run wrote a customer row"
+customers_after="$(customer_ids)"
+added_customers="$(grep -vxF -f <(printf '%s\n' "$customers_before") <<<"$customers_after" || true)"
+[ -z "$added_customers" ] || fail "a refused run wrote customer rows: $added_customers"
 echo "an unknown name and a service account are refused with nothing changed, no budget and no customer row written"
 
 # A new admin: the budget has no limit and a monthly period, the row stands under the fingerprint, the person is a member.
