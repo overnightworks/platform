@@ -1,8 +1,0 @@
-claim_id = "2ab27d17bab9433784ff0fca1cca3d42"
-agent = "Claude 99179a67-3c3b-47e5-882e-f9352eafc24d"
-role = "builder"
-base = "7bcc08f7e9ea678ed54bdd0d37d90aa76f8751a7"
-branch = "claude/issue-1238-personas-runs-release-2026-12-04-3"
-scope = ["apps/personas/kustomization.yaml", "apps/personas/personas.toml", "apps/personas/personas.yaml", "docs/personal-data.md"]
-opened_commit = "966c95a412b37922f8702e2341dff12b97d3eb7c"
-whole_reason = "The image pin, its asset URLs and the store lists a new migration may extend change together, or personas starts with mismatched assets or the restore test misses a table."
