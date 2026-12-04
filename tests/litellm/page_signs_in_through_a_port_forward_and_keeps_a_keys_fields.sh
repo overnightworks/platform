@@ -14,33 +14,14 @@ set -euo pipefail
 { set +x; } 2>/dev/null
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+# shellcheck source=port_forward_admin.sh
+source "$(dirname "${BASH_SOURCE[0]}")/port_forward_admin.sh"
 # The tasks fall back to the PC's kubeconfig, so the job's cluster is named for them.
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$LITELLM_NAMESPACE"
 app_alias=presentator
 ui_secret=litellm-ui-cell
-forward="" local_port="" master_key="" session_key="" app_key="" env_original="" table_original="" budget_made=""
-# api <bearer> <path> [<JSON body>]: a call to LiteLLM through the port-forward, which prints the reply; the bearer goes
-# through curl's stdin.
-api() {
-  local body=()
-  [ -z "${3-}" ] || body=(--data "$3")
-  printf 'header = "Authorization: Bearer %s"\n' "$1" |
-    curl --silent --show-error --fail-with-body --max-time 30 --config - \
-      --header 'Content-Type: application/json' "${body[@]}" "http://127.0.0.1:$local_port$2"
-}
-admin() { api "$master_key" "$@"; }
-# attempt <command>...: a cleanup step; one that fails is named and fails the cell after the rest ran.
-attempt() {
-  "$@" || {
-    echo "::error::the cleanup step '$1 ${2-}' failed"
-    deletion_failures=$((deletion_failures + 1))
-  }
-}
-set_table() {
-  kubectl --namespace "$namespace" patch configmap litellm-keys --type merge \
-    --patch "$(TABLE="$1" yq --null-input --output-format json --indent 0 '{"data": {"keys.yaml": strenv(TABLE)}}')" >/dev/null
-}
+forward="" local_port="" session_key="" app_key="" env_original="" table_original="" budget_made=""
 # set_env <JSON list>: the litellm container's environment, replaced whole, and the rollout it causes.
 set_env() {
   kubectl --namespace "$namespace" patch deployment litellm --type json \
@@ -113,15 +94,7 @@ set_env "$(SECRET="$ui_secret" yq --input-format json --output-format json --ind
   [{"name": "UI_USERNAME", "valueFrom": {"secretKeyRef": {"name": strenv(SECRET), "key": "username"}}},
    {"name": "UI_PASSWORD", "valueFrom": {"secretKeyRef": {"name": strenv(SECRET), "key": "password"}}}]' <<<"$env_original")"
 
-master_key="$(kubectl --namespace "$namespace" get secret litellm -o jsonpath='{.data.master_key}' | base64 --decode)"
-echo "::add-mask::$master_key"
-litellm_port="$(kubectl --namespace "$namespace" get service litellm -o jsonpath='{.spec.ports[0].port}')"
-forward_log="$RUNNER_TEMP/litellm-page-port-forward.log"
-kubectl --namespace "$namespace" port-forward service/litellm ":$litellm_port" >"$forward_log" 2>&1 &
-forward=$!
-for _ in $(seq 30); do grep -q '^Forwarding from 127.0.0.1:' "$forward_log" && break; sleep 1; done
-local_port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$forward_log" | head -n 1)"
-[ -n "$local_port" ] || fail "kubectl port-forward to the Service litellm did not start"
+open_port_forward litellm-page-port-forward.log
 for _ in $(seq 60); do admin /budget/list >/dev/null 2>&1 && break; sleep 2; done
 [ "$(admin /budget/list | yq --input-format json 'length')" = 0 ] || fail "the cell expects a LiteLLM without budgets"
 [ "$(admin '/key/list?return_full_object=true&size=100' | yq --input-format json '[.keys[] | select(.key_alias == "'"$app_alias"'")] | length')" = 0 ] ||

@@ -25,36 +25,19 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=end_user_call.sh
 source "$(dirname "${BASH_SOURCE[0]}")/end_user_call.sh"
+# shellcheck source=port_forward_admin.sh
+source "$(dirname "${BASH_SOURCE[0]}")/port_forward_admin.sh"
 # The tasks fall back to the PC's kubeconfig, so the job's cluster is named for them.
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$LITELLM_NAMESPACE"
 app_namespace="$APP_NAMESPACE"
 aliases=(hopin presentator songmaker agent-cell)
 forward="" local_port="" master_key=""
-# admin <path> [<JSON body>]: the master key's call to LiteLLM, which prints the reply; the key goes through curl's stdin.
-admin() {
-  local body=()
-  [ -z "${2-}" ] || body=(--data "$2")
-  printf 'header = "Authorization: Bearer %s"\n' "$master_key" |
-    curl --silent --show-error --fail-with-body --max-time 30 --config - \
-      --header 'Content-Type: application/json' "${body[@]}" "http://127.0.0.1:$local_port$1"
-}
-# attempt <command>...: a cleanup step; one that fails is named and fails the cell after the rest ran.
-attempt() {
-  "$@" || {
-    echo "::error::the cleanup step '$1 ${2-}' failed"
-    deletion_failures=$((deletion_failures + 1))
-  }
-}
 clear_secret_key() {
   kubectl --namespace "$app_namespace" patch secret "$app_namespace" --type merge --patch '{"data":{"litellm_key":null}}' >/dev/null
 }
 # admin_discard <path> [<JSON body>]: admin without its reply.
 admin_discard() { admin "$@" >/dev/null; }
-set_table() {
-  kubectl --namespace "$namespace" patch configmap litellm-keys --type merge \
-    --patch "$(TABLE="$1" yq --null-input --output-format json --indent 0 '{"data": {"keys.yaml": strenv(TABLE)}}')" >/dev/null
-}
 # delete_agent_rows: deletes every customer row, which the cell expects to be its own, and then the agents' budgets.
 delete_agent_rows() {
   local customers agent_budget_id
@@ -108,15 +91,8 @@ budget_id="$(kubectl --namespace "$namespace" get configmap "$config_map" -o jso
 front_port="$(kubectl --namespace "$namespace" get service litellm-front -o jsonpath='{.spec.ports[0].port}')"
 front_url="http://litellm-front.$namespace.svc.cluster.local:$front_port"
 
-master_key="$(kubectl --namespace "$namespace" get secret litellm -o jsonpath='{.data.master_key}' | base64 --decode)"
 forbidden=()
-litellm_port="$(kubectl --namespace "$namespace" get service litellm -o jsonpath='{.spec.ports[0].port}')"
-forward_log="$RUNNER_TEMP/litellm-keys-port-forward.log"
-kubectl --namespace "$namespace" port-forward service/litellm ":$litellm_port" >"$forward_log" 2>&1 &
-forward=$!
-for _ in $(seq 30); do grep -q '^Forwarding from 127.0.0.1:' "$forward_log" && break; sleep 1; done
-local_port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$forward_log" | head -n 1)"
-[ -n "$local_port" ] || fail "kubectl port-forward to the Service litellm did not start"
+open_port_forward litellm-keys-port-forward.log
 # shellcheck disable=SC2034 # the sourced call helpers read it
 gateway_port="$local_port"
 flux suspend kustomization litellm
