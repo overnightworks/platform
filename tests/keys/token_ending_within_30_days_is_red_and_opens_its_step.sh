@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
+# Spec: OPS-30: a red key's step.
 # Drive scripts/keys_check.sh against Cloudflare's answer for an active token that ends within 30 days: the key is red
 # with the end date Cloudflare names, exactly one step is opened on platform's board with the row's title, step line and
 # paste and the end date as its purpose, the exit is 0, and the value is in no field of the step.
 # Usage: tests/keys/token_ending_within_30_days_is_red_and_opens_its_step.sh
-# Proves docs/operations.md OPS-27: a red key's step.
 # shellcheck source=world.sh
 source "$(dirname "${BASH_SOURCE[0]}")/world.sh"
 

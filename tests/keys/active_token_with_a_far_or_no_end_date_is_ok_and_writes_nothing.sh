@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
+# Spec: OPS-29: ok.
 # Drive scripts/keys_check.sh against Cloudflare's answer for an active token, the planted value in the token file: a
 # token with no end date and one ending more than 30 days out are ok, the output holds the key's name and outcome only,
 # the value reaches Cloudflare on curl's stdin, and neither the board is read nor a step written.
 # Usage: tests/keys/active_token_with_a_far_or_no_end_date_is_ok_and_writes_nothing.sh
-# Proves docs/operations.md OPS-27: the outcomes of keys:check.
 # shellcheck source=world.sh
 source "$(dirname "${BASH_SOURCE[0]}")/world.sh"
 

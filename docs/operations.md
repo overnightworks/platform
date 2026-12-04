@@ -14,26 +14,27 @@ Ruled by the operator.
 
 ## The key check (`scripts/keys_check.sh`)
 
-Decided by the head: OPS-27.
+Decided by the head: OPS-27 to OPS-33.
 
 - OPS-27: `mise run keys:check` runs as the operator's user on the PC, without a model, and checks each key of
-  `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC. A row holds the key's
-  name, the mise task that prints the file holding it, its issuer, its verify kind, what it is for, and the title and line
-  of its step with the one paste that renews it; the kind fixes the issuer's host in the script, so no row names one. The
-  value travels from its file through a shell variable to curl's standard input and nowhere else: no argument,
-  environment variable, file, step, output or trace holds it. Each key prints its name and one outcome:
+  `scripts/keys_check.yaml`. A row holds the key's name, file task, issuer, verify kind and renewal step; the kind
+  fixes the issuer's host.
 
-  - `ok`: the issuer accepts the key and it is not within 30 days of the end date the issuer names; a key whose issuer
-    names none is ok while active. Cloudflare's token verify gives `status` and `expires_on`; no date is typed by hand.
-  - `red`, with its reason: the issuer refuses the key or reports it as not active, its end date is within 30 days, or its
-    file is missing, empty, unreadable or holds a character no token holds. The run opens one step item on
-    `overnightworks/platform` through aco's `step` tool, whose title, step line and paste the row fixes and whose purpose
-    names the reason, unless an item of that title is open, with or without its step; then it writes nothing, so a repeated run
-    opens no second item. The step appears in the operator's inbox. The exit is 0.
-  - `not checked`, with its reason: the issuer did not answer within 20 seconds, answered any HTTP status but 200, 401 or
-    403, or answered no verdict, or the task that names the key's file failed. The run opens no step and exits 1.
+- OPS-28: The value travels from its file through a shell variable to curl's standard input and nowhere else: no argument,
+  environment variable, file, step, output or trace holds it. Each key prints its name and one outcome.
 
-  A failed lookup of the board or a refusal of aco's `step` tool also exits 1, naming the key's step.
+- OPS-29: `ok`: the issuer accepts the key and it is not within 30 days of the end date the issuer names; a key whose issuer
+  names none is ok while active.
+
+- OPS-30: `red`, with its reason: the issuer refuses the key or reports it not active, its end date is within 30 days, or
+  its file is missing, empty, unreadable or holds a character no token holds.
+
+- OPS-33: A red key opens one step through aco's `step` tool unless one of that title is open; the run then exits 0.
+
+- OPS-31: `not checked`, with its reason: the issuer did not answer within 20 seconds, answered any HTTP status but 200, 401
+  or 403, or no verdict, or the key's file task failed. The run opens no step and exits 1.
+
+- OPS-32: A failed lookup of the board or a refusal of aco's `step` tool also exits 1, naming the key's step.
 
 ## The status page (`infrastructure/gatus/`)
 
