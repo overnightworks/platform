@@ -29,14 +29,15 @@ images="$(jq --raw-output '.items[0].spec | [.containers[].image, .initContainer
 echo "board is Available with one Ready pod, every container at $images"
 
 # The pod holds no forge credential and no service-account token: it mounts no token, reads no Secret but its Postgres'
-# password file, and its image is pulled by the kubelet with the Secret the Deployment names, which no container sees.
+# password file and its own sign-in secrets, and its image is pulled by the kubelet with the Secret the Deployment
+# names, which no container sees.
 holdings="$(jq --raw-output '.items[0].spec
-  | [(.volumes[] | select(.projected != null or (.secret != null and .secret.secretName != "postgres")) | "volume " + .name),
+  | [(.volumes[] | select(.projected != null or (.secret != null and (.secret.secretName | IN("postgres", "board") | not))) | "volume " + .name),
      ((.containers + .initContainers)[] | (.env // [])[] | select(.valueFrom) | "env " + .name),
      ((.containers + .initContainers)[] | select(.envFrom) | "envFrom " + .name),
      (select(.automountServiceAccountToken != false) | "automountServiceAccountToken")] | .[]' <<<"$pod_json")"
-[ -z "$holdings" ] || fail "board's pod holds a credential beyond its Postgres' password file: $holdings"
-echo "board's pod mounts no service-account token and reads no Secret but its Postgres' password file"
+[ -z "$holdings" ] || fail "board's pod holds a credential beyond its Postgres' password file and its own sign-in secrets: $holdings"
+echo "board's pod mounts no service-account token and reads no Secret but its Postgres' password file and its own sign-in secrets"
 
 # Where a Pod beside the node's own services could reach: the node's address and its kubelet's port, which listens on
 # every interface, and the API server's Service, which sits in the private range. Neither listens on 443, the only port

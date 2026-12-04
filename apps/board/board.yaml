@@ -1,7 +1,7 @@
-# board, pulled from its private package through the Secret ghcr-pull and started from the files of the Secret postgres,
-# on the Postgres of this namespace. The init container migrates the database to the image's head, which `board serve`
-# demands at start; its first run may find Postgres not ready yet, and the init container's backoff heals that. No
-# Ingress routes to it, and its NetworkPolicy lets Traefik's pods reach it and it send only to cluster DNS, its
+# board, pulled from its private package through the Secret ghcr-pull and started from the files of the Secrets board
+# and postgres, on the Postgres of this namespace. The init container migrates the database to the image's head, which
+# `board serve` demands at start; its first run may find Postgres not ready yet, and the init container's backoff heals
+# that. No Ingress routes to it, and its NetworkPolicy lets Traefik's pods reach it and it send only to cluster DNS, its
 # Postgres and the public internet on port 443.
 apiVersion: apps/v1
 kind: Deployment
@@ -80,6 +80,19 @@ spec:
               value: postgresql://board@postgres:5432/board
             - name: BOARD_DATABASE_PASSWORD_FILE
               value: /run/secrets/postgres/password
+            # `board serve` reads the realm's discovery document at its start, so the public issuer must answer then.
+            - name: BOARD_OIDC_ISSUER
+              value: https://auth.hallucinai.de/realms/hallucinai
+            - name: BOARD_OIDC_CLIENT_SECRET_FILE
+              value: /run/secrets/board/oidc_client_secret
+            - name: BOARD_PUBLIC_ORIGIN
+              value: https://board.hallucinai.de
+            - name: BOARD_SESSION_SECRET_FILE
+              value: /run/secrets/board/session_secret
+            # The pod network, where Traefik's pods change address on every restart; the NetworkPolicy below admits
+            # only Traefik's, so no other pod can name a client address in X-Forwarded-For.
+            - name: BOARD_TRUSTED_PROXIES
+              value: 10.42.0.0/16
           readinessProbe:
             httpGet:
               path: /health
@@ -94,12 +107,19 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/board
+              readOnly: true
             - name: postgres-password
               mountPath: /run/secrets/postgres
               readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
+        # Every key of the Secret becomes a file, so a missing one stops board's start naming its setting.
+        - name: secrets
+          secret:
+            secretName: board
         - name: postgres-password
           secret:
             secretName: postgres
