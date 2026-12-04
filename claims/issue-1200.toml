@@ -1,8 +1,0 @@
-claim_id = "2a11917e69bb4b1a9c3275a00b338370"
-agent = "Claude 44957996-9efa-419a-a944-fb92616bc5a7"
-role = "builder"
-base = "fe258ae824d478554be8d3d3884936037298355b"
-branch = "claude/issue-1200-litellm-stamps-trace-id"
-scope = [".github/workflows/ci.yml", "docs/personal-data.md", "infrastructure/litellm/litellm-config.yaml", "quality/baseline.toml", "tests/litellm/error_line_carries_the_callers_trace_id.sh"]
-opened_commit = "9ea8f1ed4fc7e2f2cf3cf7dd5ca7858a840cb37e"
-whole_reason = "One logging setting proven by its own cluster cell: the config line, the personal-data sentence and the cell's CI wiring change together."
