@@ -1,7 +1,0 @@
-claim_id = "2fe349e9c49b47e8ad148dfd466212b9"
-agent = "Claude 99179a67-3c3b-47e5-882e-f9352eafc24d"
-role = "builder"
-base = "021337c3005b31a35cc03b6e84024d52688192ae"
-branch = "claude/issue-1219-pd9-names-every-personas-store"
-scope = ["apps/personas/kustomization.yaml", "docs/personal-data.md"]
-opened_commit = "d5495f655be3d2076eac0e00979cf31acd1c46c0"
