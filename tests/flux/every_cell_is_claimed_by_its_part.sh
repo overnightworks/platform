@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every cell or script that a step of the cluster-part job runs for a part, by `matrix.part == 'name'` or by the test
+# Every cell or script that a step of the cluster job's legs runs for a part, by `matrix.part == 'name'` or by the test
 # agents' list TEST_AGENTS_BY_PART, matches a glob of that part's `paths` in PARTS_FILE, so a changed cell selects the part
 # that runs it. Names each cell that no glob of its part claims and fails after the last.
 set -euo pipefail
