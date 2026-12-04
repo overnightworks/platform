@@ -86,14 +86,28 @@ The promise: [speech](../infrastructure/legal/sections/speech/datenschutz.html#s
 
 ## The personas runner's memory (`apps/personas/`)
 
-The runner keeps every line its agents read, verbatim with the speaker's name and the time of its first read, in the
-Postgres of the namespace `personas` (database and user `personas`, the table `kept_entries`), through the `[memory]`
-table of `personas.toml`. `keep_days = 30` is stated there so that a new default of a release does not change it: the
-runner removes an entry 30 days after its time once the agent's history no longer holds it, once at its start and then every
-`sweep_minutes` (60 unless set). The Postgres admits only the namespace's own pods, and the runner sends to it alone of
-the platform's stores. The weekly backup of the component above copies the table, and until a later release drops it the
-unwritten `lines` table, into the repository `personas` on the
-rest server, so an entry the runner removed stays in a backup until the prune drops that snapshot: 4 weekly and 3 monthly
+The runner keeps its agents' memory in the Postgres of the namespace `personas` (database and user `personas`), through
+the `[memory]` table of `personas.toml`, in these tables:
+
+- `kept_entries`: every line, view revision, call with its result and spoken sentence an agent's history took, and every
+  line no turn was told, verbatim with the speaker's name, its app, place and visit, the time of its first read and, for a
+  line or view, its party records by `people` id. The runner removes an entry 30 days after its time once the agent's
+  history no longer holds it, once at its start and then every `sweep_minutes` (60 unless set); `memory erase` clears it
+  too. `keep_days = 30` is stated in `personas.toml` so that a new default of a release does not change it.
+- `people`: the account (issuer and subject) the party records of an agent's rows name, one row per agent and account.
+  Only `memory erase` clears it; the sweep never does.
+- `lines`: nothing is written or read; its rows were copied into `kept_entries`, and a release before the fold may still
+  write it during a rollout. The sweep and `memory erase` clear it, until a later release drops it.
+- `read_marks`: for each place an agent read, its visit and the highest line number kept of it. A new visit replaces the
+  mark; it stays across `memory erase` and the sweep.
+- Four tables hold an agent's working state: `history_entries` (lines, table states, calls, spoken sentences, skills and
+  tools it loaded), `answered_turns`, `agent_turns` and `agent_owner`. The cut past `history_bytes` and `memory erase` clear
+  `history_entries`; `answered_turns` goes when the entries it told leave or at `memory erase`; `agent_turns` is
+  overwritten by the next write; `agent_owner` is renewed at every takeover and every erase.
+
+The Postgres admits only the namespace's own pods, and the runner sends to it alone of the platform's stores. The weekly
+backup of the component above copies the whole database, so every table above, into the repository `personas` on the
+rest server, so a row the runner removed stays in a backup until the prune drops that snapshot: 4 weekly and 3 monthly
 copies, up to about three months. (PD-9)
 The promise: none yet; the privacy text for the runner is written at the pre-launch check.
 
