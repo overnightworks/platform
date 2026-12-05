@@ -23,6 +23,5 @@ render_layer() {
   fi
   files="$(find "$directory" \( -name '*.yaml' -o -name '*.yml' \) -type f | sort)"
   [ -n "$files" ] || { : >"$output"; return; }
-  # shellcheck disable=SC2086 # one path per line, none with a space
   reason="$(yq eval-all '.' $files 2>&1 >"$output")" || { echo "${reason//$'\n'/ }"; return 1; }
 }

@@ -78,7 +78,6 @@ while IFS= read -r path; do
   [ -n "$path" ] || continue
   known=0
   for index in "${!globs[@]}"; do
-    # shellcheck disable=SC2053 # the glob is the point.
     [[ $path == ${globs[$index]} ]] || continue
     known=1
     [ -n "${nightly_only[${glob_parts[$index]}]:-}" ] || selected["${glob_parts[$index]}"]=1

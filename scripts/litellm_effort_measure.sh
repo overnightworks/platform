@@ -108,9 +108,7 @@ measure_command() {
     done
   done
   for name in "${measured_names[@]}"; do
-    # shellcheck disable=SC2086 # the lists are space-separated numbers
     total="$(printf '%s\n' ${costs[$name]} | awk '{ sum += $1 } END { printf "%.6f", sum }')"
-    # shellcheck disable=SC2086
     echo "litellm:measure: $name: $requests requests, median first token $(median ${first_tokens[$name]}) ms, median cost $(median ${costs[$name]}) USD, total $total USD"
   done
   echo "litellm:measure: the test person $measure_person stays in LiteLLM's customer table; remove it with: mise run litellm:measure --remove"

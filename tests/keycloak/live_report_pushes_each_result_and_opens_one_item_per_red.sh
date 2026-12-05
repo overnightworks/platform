@@ -677,7 +677,6 @@ echo "a read of the Service port that hangs is cut by its bound and fails the pu
 # ------------------------------------------------------------------------------------------------------- usage
 for usage_arguments in "" "journeys" "sign-in nosuchapp" "nightly hopin"; do
   prepare_case "usage-${usage_arguments// /-}"
-  # shellcheck disable=SC2086 # the words are the arguments
   run_report "usage-${usage_arguments// /-}" $usage_arguments
   expect_status "usage-${usage_arguments// /-}" 1
   [ "$(sed -n 1p "$output_file")" = 'usage: mise run live:report sign-in [<app>] | nightly' ] || refuse "usage-$usage_arguments: not the plain usage"

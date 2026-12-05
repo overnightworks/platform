@@ -54,7 +54,6 @@ kubectl --namespace "$namespace" wait job/config-cli --for=condition=Complete --
 kubectl --namespace "$litellm_namespace" rollout status deployment/litellm --timeout=5m
 open_port_forward litellm-admin-port-forward.log "$litellm_namespace"
 forbidden+=("$master_key")
-# shellcheck disable=SC2034 # the sourced call helpers read it
 gateway_port="$local_port"
 # LiteLLM migrates when it starts, so the budget list answers once it has.
 for _ in $(seq 60); do litellm /budget/list >/dev/null 2>&1 && break; sleep 2; done

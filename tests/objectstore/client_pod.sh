@@ -63,7 +63,6 @@ run_client() {
 }
 # client_output <name> <client argument>...: run_client with the app's own key, and what the client printed in client_log
 # instead of the console.
-# shellcheck disable=SC2034 # client_log is this function's result for the cells that source this file.
 client_output() {
   local name="$1"
   client_pod "$name" "$credentials_secret" "${@:2}" >/dev/null

@@ -483,7 +483,6 @@ expect_line '^UNKNOWN D1: '
 new_case usage
 : >"$case_directory/existing"
 for arguments in "--evidence $case_directory/existing" "--bogus" "--evidence" "--evidence --live" "--evidence $case_directory/missing/file" "--live extra"; do
-  # shellcheck disable=SC2086 # the words of a case are its arguments
   run_case $arguments
   expect_status 2
   empty_logs
