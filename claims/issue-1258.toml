@@ -1,0 +1,8 @@
+claim_id = "a9acd2a8b06449a3afffdae4ad9997aa"
+agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
+role = "builder"
+base = "a94361167d985383bc6d0872522db267b96301e1"
+branch = "claude/issue-1258-suppression-markers-go"
+scope = ["infrastructure/postgres/backup/files/bucket/scripts/restore_object.sh", "infrastructure/postgres/backup/scripts/restore_test.sh", "scripts", "tests"]
+opened_commit = "27e376b72d18718b48a1d456f8b17a8b2137ecae"
+whole_reason = "The markers are one kind of line spread over 49 files; each removal is a line, and cutting them by directory would only multiply reviews of the same rule."
