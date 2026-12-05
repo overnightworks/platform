@@ -1,7 +1,0 @@
-claim_id = "13769cc8a3784d838fd2df58d30015e1"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "154dc4e0ba1d003ae9583f4cb073bf490fac54d3"
-branch = "fix/mandatory-jobs-garage-keycloak"
-scope = [".github/workflows/ci.yml", "quality/config.toml"]
-opened_commit = "4d87e04cf01f9f80ea682644f8ea94e45b20ac75"
