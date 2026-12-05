@@ -3,6 +3,6 @@ agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
 role = "builder"
 base = "83714a86a160c8a628fcbf53d37ba33f743a0aed"
 branch = "claude/issue-1210-the-operator-opens-litellm-s-page-on-the"
-scope = ["AGENTS.md", "docs/ARCHITECTURE.md", "docs/operations.md", "docs/personal-data.md", "docs/runbooks/change-ai-keys-and-budgets.md", "infrastructure/litellm/litellm.yaml", "mise.toml", "scripts/litellm_ui.sh", "scripts/loopback_forward.sh", "tests/flux/parts.yaml", "tests/litellm"]
+scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "docs/operations.md", "docs/personal-data.md", "docs/runbooks/change-ai-keys-and-budgets.md", "infrastructure/litellm/litellm.yaml", "mise.toml", "scripts/litellm_keys.sh", "scripts/litellm_ui.sh", "scripts/loopback_forward.sh", "tests/flux/parts.yaml", "tests/litellm"]
 opened_commit = "b709a9c20a9ececc8f0789a754529d2ad7a8fcf8"
 whole_reason = "One task, its env and start check, and the three documents that say how the operator reaches the page."
