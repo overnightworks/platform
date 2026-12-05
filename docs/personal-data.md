@@ -48,7 +48,7 @@ The promise: [keycloak](../infrastructure/legal/sections/keycloak/datenschutz.ht
 
 ## LiteLLM, its front `litellm-front` and its egress `agent-egress` (`infrastructure/litellm/`)
 
-Ruled by the operator: PD-4, PD-6 and PD-7; decided by the head: PD-5, PD-14 and PD-15.
+Ruled by the operator: PD-4, PD-6 and PD-7; decided by the head: PD-5, PD-14, PD-15 and PD-16.
 
 - PD-4: LiteLLM, one pod with `Recreate` at uid 1000 with a read-only root, reads its master and provider keys from the Secret
   `litellm` and builds `DATABASE_URL` from the Secret `postgres`, both from `platform-secrets`, and does not start unless
@@ -57,12 +57,6 @@ Ruled by the operator: PD-4, PD-6 and PD-7; decided by the head: PD-5, PD-14 and
   provider hosts at the fixed ClusterIP of agent-egress's Service, in k3s's default service CIDR.
 
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
-
-LiteLLM's own admin page signs in with `ui_username` and `ui_password` of the same Secret, which the start refuses unless each
-is one printable line, and only `mise run litellm:ui` on the PC reaches it, through a port-forward past the front, the tunnel
-and the NetworkPolicy (OPS-40). It is a reader of the spend logs for the operator: it lists each customer's spend under its
-id, for a person or an agent the `fp-` fingerprint and never a name, and the log rows with model, tokens, cost and key, and
-no prompt or reply, since message logging is off (PD-15).
 
 - PD-5: The front, a Traefik on port 4000, admits only the namespaces `hopin`, `personas`, `presentator`, `songmaker` and
   `gatus` and passes only `POST /v1/chat/completions`, `POST /v1/images/generations`, `GET /v1/models` and
@@ -82,6 +76,11 @@ The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html
   at LiteLLM's own key check (unknown key, budget spent, model not allowed) is written before it reads the `traceparent`
   and holds none. No line gains a content, key, fingerprint or end-user value of the call. Pod logs and Loki above bound
   it.
+
+The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
+
+- PD-16: LiteLLM's own page, reached only through `litellm:ui` (OPS-40), reads the spend logs: each customer's spend under its
+  id, for a person or an agent the `fp-` fingerprint, and rows with model, tokens, cost and key, never a prompt or reply.
 
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
