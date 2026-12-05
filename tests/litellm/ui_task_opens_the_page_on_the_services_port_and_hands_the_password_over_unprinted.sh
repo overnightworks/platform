@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Spec: OPS-40, OPS-41, OPS-42.
 # Drive `mise run litellm:ui` (scripts/litellm_ui.sh) against a fake kubectl, wl-copy and xdg-open, for what the cluster
-# cannot arrange: the task forwards service/litellm to 127.0.0.1 at the Service's own port, opens /ui there and puts the
-# Secret's ui_password on the clipboard, while neither the password nor the master key reaches the output (tracing
-# included) or any argument, and the clipboard is cleared when the run ends; a busy port, a LiteLLM without a Ready pod
-# and a username or password that is empty or longer than one line are refused before any forward starts or anything
-# reaches the clipboard.
+# cannot arrange: the task forwards service/litellm to 127.0.0.1 at the Service's own port for at most one hour, opens /ui
+# there and puts the Secret's ui_password on the clipboard, while the password reaches neither the output (tracing
+# included) nor any argument and the master key is never read, and the clipboard is cleared when the run ends; a busy
+# port, a LiteLLM without a Ready pod and a username or password that is empty or longer than one line are refused before
+# any forward starts or anything reaches the clipboard.
 # Usage: mise exec -- tests/litellm/ui_task_opens_the_page_on_the_services_port_and_hands_the_password_over_unprinted.sh
 set -euo pipefail
 
@@ -21,8 +21,8 @@ trap 'exit 143' TERM
 
 username=ui-fake-name
 password=fake-ui-password-0123456789
-master_key=sk-fake-master-key-0001
 real_sleep="$(command -v sleep)"
+real_timeout="$(command -v timeout)"
 
 # The fake cluster answers what the task reads and starts; every call's arguments are recorded.
 cat >"$fake_bin/kubectl" <<'FAKE'
@@ -40,6 +40,12 @@ case "$*" in
     exec "$FAKE_SLEEP" 3600 ;;
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
 esac
+FAKE
+# timeout records its arguments and runs the real one, so that the limit of the forward is seen.
+cat >"$fake_bin/timeout" <<'FAKE'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE_WORK/timeout-arguments"
+exec "$FAKE_TIMEOUT" "$@"
 FAKE
 cat >"$fake_bin/wl-copy" <<'FAKE'
 #!/usr/bin/env bash
@@ -78,7 +84,7 @@ drive() {
   mkdir "$directory"
   port="${5-$(free_port)}"
   FAKE_WORK="$directory" FAKE_PORT="$port" FAKE_READY="$2" FAKE_USERNAME="$3" FAKE_PASSWORD="$4" FAKE_SLEEP="$real_sleep" \
-    FAKE_MASTER_KEY="$master_key" PATH="$fake_bin:$PATH" KUBECONFIG=/nonexistent MISE_DISABLE_TOOLS=kubectl \
+    FAKE_TIMEOUT="$real_timeout" PATH="$fake_bin:$PATH" KUBECONFIG=/nonexistent MISE_DISABLE_TOOLS=kubectl \
     bash -x "$repository_root/scripts/litellm_ui.sh" >"$directory/output" 2>&1 &
   task_pid=$!
 }
@@ -87,13 +93,12 @@ finish() {
   status=0
   wait "$task_pid" || status=$?
 }
-# keeps_values_out <name>: no password or master key is in the traced output, an argument of a call or the browser's address.
+# keeps_values_out <name>: the password is in no traced output, argument of a call or browser address, and no call asks
+# for the master key.
 keeps_values_out() {
-  local secret
-  for secret in "$password" "$master_key"; do
-    ! grep -rqF -- "$secret" "$directory/output" "$directory/kubectl-arguments" "$directory/opened" 2>/dev/null ||
-      fail "$1: a value reached the output or an argument"
-  done
+  ! grep -rqF -- "$password" "$directory/output" "$directory/kubectl-arguments" "$directory/timeout-arguments" "$directory/opened" 2>/dev/null ||
+    fail "$1: the password reached the output or an argument"
+  ! grep -q -- master_key "$directory/kubectl-arguments" 2>/dev/null || fail "$1: the task asked for the master key"
 }
 # refused <name> <text of the refusal>: the run ended 1 naming the refusal, started no forward and put nothing on the
 # clipboard, keeping the values out.
@@ -112,8 +117,10 @@ drive served yes "$username" "$password"
 until [ -f "$directory/opened" ] || ! kill -0 "$task_pid" 2>/dev/null; do "$real_sleep" 0.1; done
 [ -f "$directory/opened" ] || fail "served: the task ended before it opened the page: $(cat "$directory/output")"
 [ "$(cat "$directory/opened")" = "http://127.0.0.1:$port/ui" ] || fail "served: the browser was sent to $(cat "$directory/opened")"
-grep -q -- "port-forward service/litellm $port:$port " "$directory/kubectl-arguments" ||
-  fail "served: the forward is no $port:$port on the Service: $(cat "$directory/kubectl-arguments")"
+grep -q -- "port-forward service/litellm $port:$port --address 127.0.0.1\$" "$directory/kubectl-arguments" ||
+  fail "served: the forward is no $port:$port on the Service at 127.0.0.1: $(cat "$directory/kubectl-arguments")"
+grep -q -- "^1h kubectl .* port-forward service/litellm " "$directory/timeout-arguments" ||
+  fail "served: the forward does not end after one hour: $(cat "$directory/timeout-arguments")"
 [ "$(cat "$directory/clipboard")" = "$password" ] || fail "served: the clipboard does not hold the password"
 grep -qF -- "$username" "$directory/output" || fail "served: the output does not name the username"
 kill -TERM "$task_pid"
@@ -122,7 +129,7 @@ finish
 [ -s "$directory/clipboard-clears" ] && [ ! -s "$directory/clipboard" ] || fail "served: the clipboard was not cleared"
 echo "served: /ui opens at 127.0.0.1:$port, the password is on the clipboard and leaves it when the task ends"
 keeps_values_out served
-echo "served: no password or master key in the traced output or in any argument"
+echo "served: the password is in no traced output or argument, and the master key is never asked for"
 
 # A busy port.
 busy_port="$(free_port)"
