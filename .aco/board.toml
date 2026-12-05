@@ -1,1 +1,15 @@
 dependency_paths = [".github/workflows/", "src/opentofu/github/main.tf", "src/opentofu/github/.terraform.lock.hcl", "src/opentofu/cloudflare/main.tf", "src/opentofu/cloudflare/.terraform.lock.hcl", "src/legal/pyproject.toml", "src/legal/uv.lock"]
+
+[[audit]]
+name = "tests-and-ownership"
+label = "audit-tests-ownership"
+landings = 50
+days = 7
+run = "Run the atelier audit skill with the tests and ownership lenses."
+
+[[audit]]
+name = "architecture"
+label = "audit-architecture"
+landings = 100
+days = 7
+run = "Run the atelier audit skill with the architecture check goal."
