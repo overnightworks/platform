@@ -24,7 +24,9 @@ trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
 mkdir "$fake_bin"
 token=TOKENVALUE0123456789
-apps=(hopin skat board presentator songmaker)
+# shellcheck source=../../scripts/live_check_apps.sh
+source "$repository_root/scripts/live_check_apps.sh"
+mapfile -t apps < <(app_names)
 
 # What the fakes share: the event log, the violation file and the scan of their own arguments and environment for the token.
 cat >"$work_directory/fake_lib.sh" <<'FAKE'
@@ -608,7 +610,7 @@ echo "an offline that starts during the wait ends it and skips every app"
 
 prepare_case nightly-reports-a-red
 script hopin "$(red_attempt hopin)" "$(red_attempt hopin)"
-for app in skat board presentator songmaker; do script "$app" "$(green_attempt "$app")"; done
+for app in "${apps[@]}"; do [ "$app" = hopin ] || script "$app" "$(green_attempt "$app")"; done
 run_report nightly-reports-a-red nightly
 expect_status nightly-reports-a-red 0
 [ "$(grep -c ' success=false ' "$state/pushes")" = 1 ] && [ "$(grep -c ' success=true ' "$state/pushes")" = $((${#apps[@]} - 1)) ] || refuse "nightly-reports-a-red: not one push of false and one of true per other app"
