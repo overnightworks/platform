@@ -67,8 +67,8 @@ asset_path="$(grep -o '/resources/[a-z0-9]\{5\}/[^"?]*' "$login_page" | head -n 
 echo "the login page of $LOGIN_CLIENT answers 200 and names the asset $asset_path"
 
 # A realm that stores no user profile has Keycloak's built-in default. A throwaway realm, which creating one leaves
-# without a profile component (master is bootstrapped with a relaxed stored one), answers the vendored copy. The admin API writes multivalued: false on an attribute that omits it and leaves out
-# what is null.
+# without a profile component (master is bootstrapped with a relaxed stored one), answers the vendored copy. The admin
+# API writes multivalued: false on an attribute that omits it and leaves out what is null.
 default_profile="$(dirname "$REALM_FILE")/default-user-profile.json"
 profile_form() { jq --sort-keys '(.attributes[] |= (.multivalued //= false)) | del(..|nulls)'; }
 throwaway_realm="default-profile-probe-$(openssl rand -hex 8)"
