@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-26.
+# Spec: OPS-26, OPS-43, OPS-45.
 # Drive `mise run litellm:keys` and `mise run litellm:reset-agent` against a fake kubectl, kcadm and curl, for what a
 # cluster cannot arrange cheaply: --plan lists, for each member of the realm group /agents, a budget named by the
 # agent's client id with the table's agent_budget and period and the link of its customer row, and writes nothing; a run

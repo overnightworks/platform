@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-13, OPS-14, OPS-16, OPS-26.
+# Spec: OPS-13, OPS-14, OPS-16, OPS-26, OPS-43, OPS-45, OPS-47, OPS-51.
 # In k3d: the table in the ConfigMap litellm-keys drives LiteLLM's person budget, one budget per member of the realm
 # group /agents and the app keys through `mise run litellm:keys` and `mise run litellm:key`: --plan lists the differences, exits 2 and changes no row; a row
 # without a key is named and the run ends 1; the table's other fields reach a key the command did not make and a second

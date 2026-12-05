@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-14, OPS-16.
+# Spec: OPS-14, OPS-16, OPS-43, OPS-44, OPS-45, OPS-46, OPS-48, OPS-49, OPS-50, OPS-51, OPS-53, OPS-54.
 # Drive `mise run litellm:keys` and `mise run litellm:key` against a fake kubectl and a fake curl, for the outcomes the
 # cluster cannot arrange: a write that fails midway stops the rest, names what was made, which one failed and what was
 # not made, and prints no reply body, a lost answer included; a failed key registration names the step and the status;
