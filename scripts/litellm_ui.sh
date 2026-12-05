@@ -4,8 +4,9 @@
 # Ready pod, opens /ui in the browser and puts the page's password (key ui_password of the Secret litellm) on the
 # clipboard, where it stays until the forward ends. The forward is the only way to the page, which no route of the front,
 # tunnel or NetworkPolicy passes, and the master key never enters a browser. The username is printed; the password is
-# never printed, put in an argument or a child's environment, and reaches no file but wl-copy's own temporary file, which
-# the clear at the end removes: it goes from kubectl's stdout through a shell variable to wl-copy's stdin.
+# never printed, put in an argument or a child's environment, and reaches no file but wl-copy's own 0600 temporary file,
+# which wl-copy unlinks once opened and whose contents end with the clear at the end: it goes from kubectl's stdout through
+# a shell variable to wl-copy's stdin.
 # Tracing would print every decoded value, so it ends before any is read, without a line of its own.
 { set +x; } 2>/dev/null
 set -euo pipefail
@@ -45,6 +46,7 @@ read_key() {
     -o "jsonpath={.data.$1}")" || fail "reading the Secret litellm failed"
   decode "$data" || fail "the Secret litellm's $1 is no base64"
   value="$decoded"
+  decoded=""
   [[ $value =~ ^[!-~]+$ ]] || fail "the Secret litellm's $1 is not exactly one printable line"
 }
 

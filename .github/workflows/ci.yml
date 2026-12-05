@@ -916,7 +916,7 @@ jobs:
           KEYCLOAK_NAMESPACE: keycloak
         run: tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh
 
-      - name: Assert that LiteLLM's error line for a call that carries a traceparent holds its trace id and no new field, nothing of the prompt, and that a call that succeeds leaves no line
+      - name: Assert that LiteLLM's error line for a call that carries a traceparent holds its trace id and no new field, nothing of the prompt, and that the spend log rows of the calls hold nothing of the prompt, and that a call that succeeds leaves no line
         if: matrix.part == 'litellm'
         env:
           LITELLM_NAMESPACE: litellm

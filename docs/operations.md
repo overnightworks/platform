@@ -251,8 +251,9 @@ full run. It sends seven requests per model, after one small calibration request
 - OPS-41: `litellm:ui` refuses a busy port, a LiteLLM without a Ready pod, and a `ui_username` or `ui_password` of the Secret
   `litellm` that is empty or longer than one line, before any forward starts or the clipboard is touched.
 
-- OPS-42: The password reaches no screen or argument and no file but wl-copy's own temporary file, which the clear at the end
-  removes; the page signs in with its own `ui_username` and `ui_password`, and the master key never enters a browser.
+- OPS-42: The password reaches no screen or argument and no file but wl-copy's 0600 temporary file, unlinked once opened
+  and emptied by the clear; the page signs in with its own `ui_username` and `ui_password`; the master key never
+  enters a browser.
 
 LiteLLM's page is reached by that task alone: no route of the front, no tunnel line, no Ingress and no NetworkPolicy passes it
 (PD-5), and the Pod does not start unless each of the two keys is one printable line, which an agent put into
