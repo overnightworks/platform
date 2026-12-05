@@ -9,7 +9,8 @@
 - `mise run legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
 - `mise run check:secrets-expiry`, `keys:check`: Secrets and keys ending within 30 days or refused; the PC.
 - The operator's: `mise run secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
-  (sudo) and `keycloak:admin` (his console sign-in).
+  (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (reads the live Secret, puts the page password on his
+  clipboard).
 - An agent runs `mise run bootstrap:secrets` once the age key file is in place, `litellm:admin <username>` only for
   a person he names and `gpu:use <songs|speech|free>` only inside a window he named; its only live reads:
   `db:read <namespace>` (Postgres, SQL on stdin), `logs:count` (log events, counts only).
