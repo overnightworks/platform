@@ -1,8 +1,0 @@
-claim_id = "173349add4b048e88df19d67362f44e6"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "e7c5f408f1a205f5c8c06fa488e346dbc722b415"
-branch = "claude/issue-1265-hal-cutover-code-leaves"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "docs", "host/sysctl/inotify.conf", "infrastructure/keycloak/realm.yaml", "mise.toml", "scripts", "tests"]
-opened_commit = "64118e9d70e86d3fd4bc3fba8bdd1c3c235d1023"
-whole_reason = "One retired predecessor spread over its tasks, scripts, cells, CI steps and documents; deleting it in parts leaves CI steps or documents pointing at missing files."
