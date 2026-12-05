@@ -1,3 +1,7 @@
+# Forbids the classical key exchange: without it cloudflared still offers CurveP256 next to X25519MLKEM768. The
+# post-quantum exchange runs over QUIC only, so the PC's UDP 7844 to Cloudflare stays open, or the tunnel does not
+# connect; dropping this line is the rollback.
+post-quantum: true
 ingress:
   - hostname: hallucinai.de
     service: http://traefik.traefik.svc.cluster.local:80
