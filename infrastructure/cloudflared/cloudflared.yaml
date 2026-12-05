@@ -17,7 +17,7 @@ spec:
       annotations:
         # cloudflared reads its lines once, when it starts, so a changed line must roll the pod: this is the sha256 of
         # the ConfigMap's data config.yaml, and `cluster` fails with the right value when the two differ.
-        checksum/config: cea8e0899b2feb6fa9e37c58f3feef418b6d7d0aaa2e90ce74847b4fd64df446
+        checksum/config: 862f83b1f38ad99faa267140a5974434eda9aec28a9d46915ec3cf8d4942b94f
     spec:
       automountServiceAccountToken: false
       securityContext:
