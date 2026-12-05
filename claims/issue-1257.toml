@@ -1,8 +1,0 @@
-claim_id = "a2261af4554e467abfd6b55be430661b"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "f78fa3afa1da4d85a83fe47e6aa822b82f7d3704"
-branch = "claude/issue-1257-board-answers-at-board-hallucinai-de-beh"
-scope = [".github/workflows/ci.yml", "apps/board/board.yaml", "docs/ARCHITECTURE.md", "docs/operations.md", "infrastructure/cloudflared", "infrastructure/gatus/gatus-config.yaml", "infrastructure/keycloak/keycloak-egress.yaml", "infrastructure/keycloak/realm.yaml", "scripts/live_check_apps.sh", "src/opentofu/cloudflare/tests/hosts_unlisted.yaml", "src/opentofu/cloudflare/tests/rulesets.tftest.hcl", "src/opentofu/cloudflare/zone.yaml", "tests/flux/parts.yaml", "tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh", "tests/keycloak/live_check_fakes.sh", "tests/keycloak/live_report_pushes_each_result_and_opens_one_item_per_red.sh"]
-opened_commit = "e4e713d14cb0703cf67e0107fe42ec0b2a601d7a"
-whole_reason = "One app's public route crosses the tunnel, the zone, the realm's back-channel and the checks that name every routed app; each piece alone leaves a red cell or a host without its deny rule."
