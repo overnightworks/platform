@@ -316,14 +316,14 @@ read_budget() {
 # key_hash: the stored hash of the key found_keys found.
 key_hash() { yq --input-format json '.token' <<<"$found_row"; }
 
-# without_amount <JSON object>: the object without its max_budget.
-without_amount() { yq --input-format json --output-format json --indent 0 'del(.max_budget)' <<<"$1"; }
 # The amounts of existing budgets and keys that differ from the table's starting amount.
-kept_amounts=0
-# keep_amount <kind> <subject> <desired JSON> <found JSON>: lists the found row's amount beside the desired object's
-# starting amount when they differ, and counts it; the caller writes the desired fields without the amount.
+kept_amounts=0 kept_desired=""
+# keep_amount <kind> <subject> <desired JSON> <found JSON>: sets kept_desired to the desired object without its amount,
+# the only fields to compare, since an existing budget or key keeps its live amount; lists that amount beside the desired
+# object's starting amount when they differ, and counts it.
 keep_amount() {
   local field live starting
+  kept_desired="$(yq --input-format json --output-format json --indent 0 'del(.max_budget)' <<<"$3")"
   differences "$(yq --input-format json --output-format json --indent 0 'pick(["max_budget"])' <<<"$3")" "$4"
   [ "$change_fields" != "{}" ] || return 0
   read -r field live _ starting <<<"$change_text"
@@ -414,7 +414,7 @@ plan_budget() {
   if [ "$found" != null ]; then
     kind=budget-update
     keep_amount budget "$1" "$desired" "$found"
-    desired="$(without_amount "$desired")"
+    desired="$kept_desired"
   fi
   differences "$desired" "$found"
   add_change "$kind" "$1"
@@ -460,7 +460,7 @@ keys_command() {
     fi
     desired="$(desired_key "$app")"
     keep_amount key "$app" "$desired" "$found_row"
-    differences "$(without_amount "$desired")" "$found_row"
+    differences "$kept_desired" "$found_row"
     add_change key-update "$app"
   done
 
