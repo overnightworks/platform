@@ -50,7 +50,7 @@ litellm_secret_value() {
 # read_master_key [<namespace>]: sets master_key to the one of the Secret litellm in the namespace (the caller's by
 # default) and masks it.
 read_master_key() {
-  master_key="$(litellm_secret_value master_key "$1")"
+  master_key="$(litellm_secret_value master_key "${1:-}")"
   echo "::add-mask::$master_key"
 }
 # open_port_forward <log name> [<namespace>]: reads and masks the master key of the Service litellm's namespace (the
