@@ -50,7 +50,9 @@ class Refusal(Exception):
 
 
 def run_child(command: list[str], standard_input: bytes) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(command, input=standard_input, capture_output=True, check=False)
+    return subprocess.run(  # noqa: S603 - the command is built from fixed names and the arguments of the script
+        command, input=standard_input, capture_output=True, check=False
+    )
 
 
 def manifest_of(target: Target, port: int) -> dict[str, object]:
