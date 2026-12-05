@@ -42,6 +42,8 @@ spec:
             # The host the database holds for this worker, which the music worker calls: the Service below.
             - name: WORKER_HOST
               value: acestep-worker
+            - name: WORKER_BIND_HOST
+              value: 0.0.0.0
             - name: WORKER_PORT
               value: "8001"
             - name: GPU_ID

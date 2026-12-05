@@ -61,6 +61,8 @@ spec:
             - name: http
               containerPort: 8080
           env:
+            - name: HOPIN_HOST
+              value: 0.0.0.0
             # The realm names under docs/app.md's scheme, which tests/keycloak/handed_realm_names_are_declared.sh holds to realm.yaml.
             - name: REALM_CLIENT_ID
               value: hopin
