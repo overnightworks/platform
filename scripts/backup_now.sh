@@ -111,7 +111,6 @@ judge_seed() {
 seed() {
   local pre_backup_pod="$1" manifest fields
   settle_earlier_seed
-  # shellcheck disable=SC2016 # $c is yq's variable
   manifest="$(BACKSTOP="$seed_backstop_seconds" yq --input-format json --output-format json '
     {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "'"$seed_pod"'", "labels": {"k8up.io/preBackupPod": "files"}},
      "spec": (.spec.pod.spec | del(.containers[] | select(.name == "postgres")) | del(.volumes[] | select(.name == "password")) |

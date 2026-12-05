@@ -25,7 +25,6 @@ mapfile -t tracked < <(git -C "$tree_directory" ls-files)
 while read -r part glob; do
   matched=0
   for file in "${tracked[@]}"; do
-    # shellcheck disable=SC2053 # the glob is the point.
     if [[ $file == $glob ]]; then matched=1; break; fi
   done
   [ "$matched" -eq 1 ] || breach "the glob $glob of the part $part in $PARTS_FILE matches no tracked file"

@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # app_key, model and gateway_port belong to the sourcing cell.
 # Sourced by the k3d cells that call LiteLLM's chat route as an end user with the master key's help: the caller sets
 # app_key (a key made with allow_client_mock_response), model and gateway_port (the port-forward to LiteLLM).
 

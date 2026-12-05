@@ -22,7 +22,6 @@ annotation_keys='["traefik.ingress.kubernetes.io/service.sticky.cookie", "traefi
 
 # routed_services <layer> <rendered YAML file>: one JSON line per Service that an Ingress of the render routes to, with
 # its namespace, name and the value of each annotation (null where it has none), or a problem string for a missing Service.
-# shellcheck disable=SC2016 # jq's variables
 routed_services() {
   yq --output-format json --indent 0 '.' "$2" |
     jq --slurp --compact-output --arg layer "$1" --argjson keys "$annotation_keys" '
@@ -39,7 +38,6 @@ routed_services() {
 }
 
 # judge_rows: reads the lines of routed_services and prints the problem lines.
-# shellcheck disable=SC2016 # jq's variables
 judge_rows() {
   jq --slurp --raw-output '
     [.[] | strings] + [

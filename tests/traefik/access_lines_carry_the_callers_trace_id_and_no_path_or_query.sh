@@ -64,7 +64,6 @@ deployment_container() {
   kubectl --namespace "$1" get deployment "$2" -o jsonpath='{.spec.template.spec.containers[0].name}'
 }
 for deployment in "traefik traefik" "$LITELLM_NAMESPACE litellm-front"; do
-  # shellcheck disable=SC2086 # the pair is the namespace and the deployment
   set -- $deployment
   kubectl --namespace "$1" rollout status "deployment/$2" --timeout=3m
 done
@@ -350,7 +349,6 @@ echo "the front's line holds the sent trace id, a status and a duration, and no 
 
 # --- 7. every line of both pods' logs is JSON, access lines and general lines alike -----------------------------------
 for deployment in "traefik traefik" "$LITELLM_NAMESPACE litellm-front"; do
-  # shellcheck disable=SC2086 # the pair is the namespace and the deployment
   set -- $deployment
   log="$(kubectl --namespace "$1" logs "deployment/$2" --container "$(deployment_container "$1" "$2")")"
   [ -n "$log" ] || fail "the log of $2 is empty"

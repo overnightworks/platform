@@ -41,7 +41,6 @@ echo "the web answers 200 for the host $worker_host"
 
 # post_malformed_token <namespace> <name> <host> <url> [<curl argument>...]: a POST of a malformed logout_token, so 400 means
 # the route was reached and the token refused; sets answer_status and answer_body from the response.
-# shellcheck disable=SC2034 # the answers are what the sourcing cells below read.
 post_malformed_token() {
   local response
   request_body "$@" --request POST --data logout_token=malformed --include

@@ -37,7 +37,6 @@ realm_facts() {
 
 # The keys, the kind of realm object each names and the value it takes for app $app, and the keys the realm file
 # demands of app $app: the seven of the app's own objects, never the fleet's AI group and speech scope.
-# shellcheck disable=SC2016 # jq's variables
 key_definitions='
   def kind: {REALM_CLIENT_ID: "client", REALM_LOGIN_GROUP: "group", REALM_ADMIN_GROUP: "group", REALM_MCP_GROUP: "group",
              REALM_MCP_SCOPE: "scope", REALM_AGENT_GROUP: "group", REALM_MCP_CLIENT_ID: "client",
@@ -53,7 +52,6 @@ key_definitions='
     (select(declared("group"; "/apps/\($app)/mcp")) | "REALM_MCP_GROUP"),
     (select(declared("scope"; "mcp-\($app)")) | "REALM_MCP_SCOPE", "REALM_AGENT_GROUP", "REALM_MCP_CLIENT_ID")];
 '
-# shellcheck disable=SC2016 # jq's variables
 judgement="$key_definitions"'
   def entry_problems($container):
     .name as $key | .value as $value

@@ -267,7 +267,6 @@ for table_case in "${table_cases[@]}"; do
   IFS='~' read -r case_name edit expected <<<"$table_case"
   for task in "litellm:keys" "litellm:key hopin"; do
     use_table "$edit"
-    # shellcheck disable=SC2086 # the task and its argument are words
     run_task "$case_name" 1 "" $task
     grep -q "$expected" <<<"$output" || fail "$case_name: $task did not refuse the table as '$expected': $output"
     [ -z "$writes" ] || fail "$case_name: $task wrote: $writes"
@@ -389,7 +388,6 @@ runner=(mise run)
 echo "a --replace run under bash -x prints no value"
 
 for usage in "hopin --replace extra" "hopin --other"; do
-  # shellcheck disable=SC2086 # the arguments are words
   run_task usage 1 "" litellm:key $usage
   grep -q 'usage: scripts/litellm_keys.sh key <app> \[--replace\]' <<<"$output" || fail "usage: '$usage' was not refused as usage: $output"
   [ -z "$writes" ] || fail "usage: '$usage' wrote: $writes"

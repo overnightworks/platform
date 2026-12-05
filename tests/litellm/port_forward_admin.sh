@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # the sourcing cell reads forward, local_port and master_key and sets namespace.
 # Sourced by the cells that call LiteLLM's admin routes through `kubectl port-forward`: the caller sets namespace and
 # RUNNER_TEMP, sources tests/failure.sh and keeps forward, local_port and master_key as its variables. It defines the
 # calls with a bearer, the cleanup step that is counted, the table's ConfigMap patch and the port-forward's start.

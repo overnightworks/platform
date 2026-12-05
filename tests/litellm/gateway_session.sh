@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # the sourcing cell reads these variables; it sets APP_NAMESPACE and CLIENT_*.
 # Sourced by the cells that drive the front and LiteLLM from client Pods with an app key: the caller sets
 # LITELLM_NAMESPACE, APP_NAMESPACE, CLIENT_IMAGE and CLIENT_POD and sources tests/failure.sh. It waits for the layer, reads
 # the model and the person budget from the ConfigMap the Deployment mounts, makes that budget and a key for the model that
