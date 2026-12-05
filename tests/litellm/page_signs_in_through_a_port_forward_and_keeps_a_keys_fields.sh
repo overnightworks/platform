@@ -87,11 +87,8 @@ set_table "$(ALIAS="$app_alias" yq '.apps |= with_entries(select(.key == strenv(
 
 # The page's credentials are the Secret litellm's ui_username and ui_password, which the pod reads as UI_USERNAME and
 # UI_PASSWORD; the job's stand-in for platform-secrets gave them random values.
-secret_value() {
-  kubectl --namespace "$namespace" get secret litellm -o "jsonpath={.data.$1}" | base64 --decode
-}
-ui_username="$(secret_value ui_username)"
-ui_password="$(secret_value ui_password)"
+ui_username="$(litellm_secret_value ui_username)"
+ui_password="$(litellm_secret_value ui_password)"
 [ -n "$ui_username" ] && [ -n "$ui_password" ] || fail "the Secret litellm holds no ui_username or ui_password"
 echo "::add-mask::$ui_password"
 
