@@ -1,7 +1,7 @@
 # Runbook: install the PC
 
 Symptom: the PC has no k3s, k3s was uninstalled, or `mise.toml` declares a host part the PC lacks.
-Impact: the platform does not run on the PC before step 6. hal runs beside it throughout.
+Impact: the platform does not run on the PC before step 6.
 
 ## Check
 

@@ -8,7 +8,6 @@
 # declared object (a flow step, a mapper, a client's scope list, a service account's client role,
 # a flow binding override) is reset on the next apply; change a declared object here.
 # Deleting anything is done in the admin console, after a backup.
-# The other app clients arrive with each app's cutover, together with its live redirect and logout URLs.
 # The public client `agents` is the one sign-in of a person's own AI agents.
 realm: hallucinai
 enabled: true

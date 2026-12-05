@@ -22,7 +22,7 @@
   `charts:render` or `legal:build`; `.terraform.lock.hcl` comes from `tofu providers lock -platform=linux_amd64`.
 - helm runs only in `charts:render`, never on the PC.
 - On the PC run only the bootstrap parts and sub-tasks a slice names, never `mise bootstrap` or
-  `scripts/bootstrap_pc.sh` without `--only` (`plan --detailed-exitcode` aside), as hal runs beside it.
+  `scripts/bootstrap_pc.sh` without `--only` (`plan --detailed-exitcode` aside), as other sessions run there.
 - On the PC `secrets:age-secret` runs only through `bootstrap:secrets`, since a bare run reads `~/.kube/config`.
 - A cell is a script under `tests/<area>/` named for what it proves, run by `ci.yml` or `fresh-machine.yml`;
   it joins the part of `tests/flux/parts.yaml` declaring its layers.
