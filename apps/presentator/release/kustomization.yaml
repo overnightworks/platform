@@ -6,7 +6,7 @@ apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
   - name: ghcr.io/overnightworks/presentator
-    newTag: 2026.11.24.2
-    digest: sha256:cd1b487d6b56095518656895b5294c9fa3a80aa996ea93aed1f082e29b175c02
+    newTag: 2026.12.05.1
+    digest: sha256:792dd660e8584b6b6700ecae4f6732973aff1a4abdbf6419dd780c317ee0df11
 configurations:
   - image-volume.yaml
