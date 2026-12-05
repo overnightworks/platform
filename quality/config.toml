@@ -1,5 +1,5 @@
 [gate]
-mandatory_jobs = ["checks", "cluster", "bootstrap", "opentofu", "images", "release-bump-scope"]
+mandatory_jobs = ["checks", "cluster", "bootstrap", "opentofu", "images", "app-garage", "release-bump-scope"]
 legacy = "fail"
 
 [[root.allow]]
