@@ -75,7 +75,7 @@ routed_app_answers_only_traefik() {
   done
 }
 # Each row of ROUTED_APPS: the app's manifest, its setting of the trusted proxies, its sign-in start and that path's budget.
-mapfile -t routed_apps <<<"$ROUTED_APPS"
+mapfile -t routed_apps < <(awk 'NF' <<<"$ROUTED_APPS")
 for routed_app in "${routed_apps[@]}"; do
   read -r manifest _ <<<"$routed_app"
   routed_app_answers_only_traefik "$manifest"
