@@ -1,0 +1,8 @@
+claim_id = "00fb2ba3fb8f4e848b9e557815ca43a6"
+agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
+role = "builder"
+base = "5a3d6d00294164d97c3def9732082fb32a2bd490"
+branch = "claude/issue-1231-tunnel-post-quantum"
+scope = ["infrastructure/cloudflared"]
+opened_commit = "0f90aaf832df03ee773ababef10c90f9b4e73ee1"
+whole_reason = "The tunnel's config and its Deployment change together in the one directory that owns them."
