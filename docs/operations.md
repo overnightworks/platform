@@ -183,7 +183,7 @@ is not seen; a change of that file meets this sentence.
 
 ## AI budgets (`scripts/litellm_keys.sh`)
 
-Ruled by the operator: OPS-13 to OPS-15 and OPS-40 to OPS-42; decided by the head: OPS-16 and OPS-26.
+Ruled by the operator: OPS-13 to OPS-15; decided by the head: OPS-16, OPS-26 and OPS-40 to OPS-42.
 
 - OPS-13: `keys.yaml` is the table of the person budget, the agent budget and each app's budget, parallel limit and optional
   `prompt_caching`; a person has one budget for all apps together, and an agent has a budget of its own (below), so a
@@ -251,13 +251,13 @@ full run. It sends seven requests per model, after one small calibration request
 - OPS-41: `litellm:ui` refuses a busy port, a LiteLLM without a Ready pod, and a `ui_username` or `ui_password` of the Secret
   `litellm` that is empty or longer than one line, before any forward starts or the clipboard is touched.
 
-- OPS-42: The password reaches no screen, argument or file; the page signs in with its own `ui_username` and `ui_password`, and
-  the master key never enters a browser.
+- OPS-42: The password reaches no screen or argument and no file but wl-copy's own temporary file, which the clear at the end
+  removes; the page signs in with its own `ui_username` and `ui_password`, and the master key never enters a browser.
 
 LiteLLM's page is reached by that task alone: no route of the front, no tunnel line, no Ingress and no NetworkPolicy passes it
-(PD-5), and the Pod does not start without the two keys, which an agent put into `platform-secrets` without seeing them
-(PD-4). In the page the operator changes a budget row's amount and period and a key's amount, and resets a key's spend,
-without a pull request or a deploy; it resets no customer's spend, since LiteLLM has no route for it (an agent's is
+(PD-5), and the Pod does not start unless each of the two keys is one printable line, which an agent put into
+`platform-secrets` without seeing them. In the page the operator changes a budget row's amount and period and a key's
+amount, and resets a key's spend, without a pull request or a deploy; it resets no customer's spend, since LiteLLM has no route for it (an agent's is
 `litellm:reset-agent`). The key's form sends the key's metadata with its amount (read in the v1.106.6 dashboard source), so the
 k3d cell drives that request and proves the key keeps `enable_prompt_caching`, its models, its routes, its period and its
 parallel limit. Until `litellm:keys` stops correcting amounts, its next run puts back an amount set in the page for the
