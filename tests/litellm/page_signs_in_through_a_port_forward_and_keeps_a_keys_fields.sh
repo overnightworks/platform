@@ -157,8 +157,9 @@ form_body="$(admin "/key/info?key=$app_key" | KEY="$app_key" AMOUNT="$form_key_b
   .info as $key | {"key": strenv(KEY), "key_alias": $key.key_alias, "models": $key.models,
   "max_budget": (strenv(AMOUNT) | to_number), "budget_duration": $key.budget_duration,
   "max_parallel_requests": $key.max_parallel_requests, "tpm_limit": $key.tpm_limit, "rpm_limit": $key.rpm_limit,
-  "tpd_limit": $key.tpd_limit, "throttle_on_budget_exceeded": ($key.metadata.throttle_on_budget_exceeded // false),
-  "enable_prompt_caching": ($key.metadata.enable_prompt_caching // false), "metadata": ($key.metadata | del(.tags))}')"
+  "tpd_limit": $key.tpd_limit, "throttle_on_budget_exceeded": ($key.metadata | pick(["throttle_on_budget_exceeded"]) | .throttle_on_budget_exceeded == true),
+  "enable_prompt_caching": ($key.metadata | pick(["enable_prompt_caching"]) | .enable_prompt_caching == true),
+  "metadata": ($key.metadata | del(.tags))}')"
 edit_key "the page's key form" "$form_body" "$form_key_budget"
 
 plan="$(mise run litellm:keys --plan 2>&1)" && plan_status=0 || plan_status=$?
