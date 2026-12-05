@@ -539,6 +539,7 @@ users:
     emailVerified: true
     enabled: false
     groups:
+      - /apps/board
       - /apps/hopin
       - /apps/presentator
       - /apps/skat
@@ -785,8 +786,9 @@ clients:
       - groups
       - roles
     optionalClientScopes: []
-  # board signs people in the way skat does. profile is a default scope, so the locale claim reaches it. It has no
-  # service account, and only the client agent-babbage lists its scope mcp-board.
+  # board signs people in the way skat does and is logged out the same way, at its own Service. profile is a default
+  # scope, so the locale claim reaches it. It has no service account, and only the client agent-babbage lists its scope
+  # mcp-board.
   - clientId: board
     name: board
     enabled: true
@@ -804,6 +806,8 @@ clients:
     attributes:
       post.logout.redirect.uris: "https://board.hallucinai.de/login"
       pkce.code.challenge.method: "S256"
+      backchannel.logout.url: "http://board.board.svc.cluster.local:8080/auth/backchannel-logout"
+      backchannel.logout.session.required: "false"
       use.refresh.tokens: "true"
     defaultClientScopes:
       - basic

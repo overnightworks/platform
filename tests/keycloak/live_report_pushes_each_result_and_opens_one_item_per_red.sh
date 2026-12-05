@@ -24,7 +24,9 @@ trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
 mkdir "$fake_bin"
 token=TOKENVALUE0123456789
-apps=(hopin skat presentator songmaker)
+# shellcheck source=../../scripts/live_check_apps.sh
+source "$repository_root/scripts/live_check_apps.sh"
+mapfile -t apps < <(app_names)
 
 # What the fakes share: the event log, the violation file and the scan of their own arguments and environment for the token.
 cat >"$work_directory/fake_lib.sh" <<'FAKE'
@@ -344,22 +346,22 @@ no_item || refuse "item-beyond-the-newest-thirty: an item outside the newest 30 
 kept_clean item-beyond-the-newest-thirty
 echo "the lookup asks by title, so an item outside the newest 30 still counts"
 
-prepare_case four-reds
+prepare_case every-app-red
 for app in "${apps[@]}"; do script "$app" "$(red_attempt "$app")" "$(red_attempt "$app")"; done
-run_report four-reds sign-in
-expect_status four-reds 0
-[ "$(grep -c ' success=false ' "$state/pushes")" = 4 ] && [ "$(grep -c '^gh: create ' "$state/log")" = 4 ] || refuse "four-reds: not four pushes and four items"
+run_report every-app-red sign-in
+expect_status every-app-red 0
+[ "$(grep -c ' success=false ' "$state/pushes")" = "${#apps[@]}" ] && [ "$(grep -c '^gh: create ' "$state/log")" = "${#apps[@]}" ] || refuse "every-app-red: not one push and one item per app"
 for app in "${apps[@]}"; do
-  grep -q '^Cause: .*at platform' "$state/body-$app" || refuse "four-reds: the item of $app does not say the cause is at platform"
+  grep -q '^Cause: .*at platform' "$state/body-$app" || refuse "every-app-red: the item of $app does not say the cause is at platform"
 done
-kept_clean four-reds
-echo "Keycloak down: four apps red after reruns give four pushes of false and four items, each at its app, each naming platform"
+kept_clean every-app-red
+echo "Keycloak down: every app red after reruns gives one push of false and one item per app, each at its app, each naming platform"
 
 prepare_case every-app-green
 for app in "${apps[@]}"; do script "$app" "$(green_attempt "$app")"; done
 run_report every-app-green sign-in
 expect_status every-app-green 0
-[ "$(grep -c ' success=true ' "$state/pushes")" = 4 ] || refuse "every-app-green: not four pushes of true"
+[ "$(grep -c ' success=true ' "$state/pushes")" = "${#apps[@]}" ] || refuse "every-app-green: not one push of true per app"
 for app in "${apps[@]}"; do grep -q "^live-check_$app-sign-in " "$state/pushes" || refuse "every-app-green: no push for $app"; done
 no_gh_call || refuse "every-app-green: gh was called"
 kept_clean every-app-green
@@ -547,7 +549,7 @@ prepare_case nightly-keycloak-available
 for app in "${apps[@]}"; do script "$app" "$(green_attempt "$app")"; done
 run_report nightly-keycloak-available nightly
 expect_status nightly-keycloak-available 0
-[ "$(grep -c ' success=true ' "$state/pushes")" = 4 ] && no_gh_call && sleeps_are "" || refuse "nightly-keycloak-available: not four pushes of true with no wait"
+[ "$(grep -c ' success=true ' "$state/pushes")" = "${#apps[@]}" ] && no_gh_call && sleeps_are "" || refuse "nightly-keycloak-available: not one push of true per app with no wait"
 for app in "${apps[@]}"; do grep -q "^live-check_$app-sign-in " "$state/pushes" || refuse "nightly-keycloak-available: no push for $app"; done
 [ "$(keycloak_reads)" = 1 ] || refuse "nightly-keycloak-available: Keycloak was read $(keycloak_reads) times"
 kept_clean nightly-keycloak-available
@@ -561,7 +563,7 @@ expect_status nightly-waits-for-keycloak 0
 sleeps_are "30 30" || refuse "nightly-waits-for-keycloak: waits '$(paste -sd' ' "$state/sleeps")'"
 [ "$(grep -n -m1 '^mise:' "$state/log" | cut -d: -f1)" -gt "$(grep -n '^kubectl: keycloak read' "$state/log" | tail -n 1 | cut -d: -f1)" ] ||
   refuse "nightly-waits-for-keycloak: an attempt ran before Keycloak was Available"
-[ "$(grep -c ' success=true ' "$state/pushes")" = 4 ] || refuse "nightly-waits-for-keycloak: not four pushes of true"
+[ "$(grep -c ' success=true ' "$state/pushes")" = "${#apps[@]}" ] || refuse "nightly-waits-for-keycloak: not one push of true per app"
 kept_clean nightly-waits-for-keycloak
 echo "nightly polls every 30 seconds for Keycloak and runs every app once it is Available"
 
@@ -573,7 +575,7 @@ run_report nightly-keycloak-never-available nightly
 extra_environment=()
 expect_status nightly-keycloak-never-available 0
 sleeps_are "30 30 30" || refuse "nightly-keycloak-never-available: waits '$(paste -sd' ' "$state/sleeps")'"
-[ "$(mise_calls)" = 4 ] && [ "$(grep -c ' success=true ' "$state/pushes")" = 4 ] || refuse "nightly-keycloak-never-available: the apps did not run at the bound"
+[ "$(mise_calls)" = "${#apps[@]}" ] && [ "$(grep -c ' success=true ' "$state/pushes")" = "${#apps[@]}" ] || refuse "nightly-keycloak-never-available: the apps did not run at the bound"
 kept_clean nightly-keycloak-never-available
 echo "nightly runs every app anyway once the wait's bound passes"
 
@@ -582,7 +584,7 @@ printf '%s\n' unreadable unreadable True >"$state/keycloak-reads"
 for app in "${apps[@]}"; do script "$app" "$(green_attempt "$app")"; done
 run_report nightly-keycloak-unreadable nightly
 expect_status nightly-keycloak-unreadable 0
-sleeps_are "30 30" && [ "$(mise_calls)" = 4 ] || refuse "nightly-keycloak-unreadable: a failed read did not count as not Available"
+sleeps_are "30 30" && [ "$(mise_calls)" = "${#apps[@]}" ] || refuse "nightly-keycloak-unreadable: a failed read did not count as not Available"
 kept_clean nightly-keycloak-unreadable
 echo "a Keycloak read that fails counts as not Available"
 
@@ -591,7 +593,7 @@ echo true >"$state/tunnel-reads"
 echo False >"$state/keycloak-reads"
 run_report nightly-offline nightly
 expect_status nightly-offline 0
-[ "$(skipped_offline_lines)" = 4 ] || refuse "nightly-offline: not every app skipped for the platform being offline"
+[ "$(skipped_offline_lines)" = "${#apps[@]}" ] || refuse "nightly-offline: not every app skipped for the platform being offline"
 [ "$(keycloak_reads)" = 0 ] && sleeps_are "" && [ "$(mise_calls)" = 0 ] && pushes_are "" && no_gh_call || refuse "nightly-offline: something read, waited, ran or pushed"
 kept_clean nightly-offline
 echo "nightly while offline skips every app with no wait, attempt, push or item"
@@ -601,17 +603,17 @@ printf '%s\n' false true >"$state/tunnel-reads"
 echo False >"$state/keycloak-reads"
 run_report nightly-offline-during-the-wait nightly
 expect_status nightly-offline-during-the-wait 0
-[ "$(skipped_offline_lines)" = 4 ] && sleeps_are "30" || refuse "nightly-offline-during-the-wait: the wait did not end when the platform went offline"
+[ "$(skipped_offline_lines)" = "${#apps[@]}" ] && sleeps_are "30" || refuse "nightly-offline-during-the-wait: the wait did not end when the platform went offline"
 [ "$(mise_calls)" = 0 ] && pushes_are "" && no_gh_call || refuse "nightly-offline-during-the-wait: something ran, pushed or opened"
 kept_clean nightly-offline-during-the-wait
 echo "an offline that starts during the wait ends it and skips every app"
 
 prepare_case nightly-reports-a-red
 script hopin "$(red_attempt hopin)" "$(red_attempt hopin)"
-for app in skat presentator songmaker; do script "$app" "$(green_attempt "$app")"; done
+for app in "${apps[@]}"; do [ "$app" = hopin ] || script "$app" "$(green_attempt "$app")"; done
 run_report nightly-reports-a-red nightly
 expect_status nightly-reports-a-red 0
-[ "$(grep -c ' success=false ' "$state/pushes")" = 1 ] && [ "$(grep -c ' success=true ' "$state/pushes")" = 3 ] || refuse "nightly-reports-a-red: not one push of false and three of true"
+[ "$(grep -c ' success=false ' "$state/pushes")" = 1 ] && [ "$(grep -c ' success=true ' "$state/pushes")" = $((${#apps[@]} - 1)) ] || refuse "nightly-reports-a-red: not one push of false and one of true per other app"
 grep -q '^gh: create overnightworks/hopin$' "$state/log" && [ "$(grep -c '^gh: create ' "$state/log")" = 1 ] || refuse "nightly-reports-a-red: not one item, at hopin"
 sleeps_are 600 || refuse "nightly-reports-a-red: the rerun did not wait 10 minutes"
 kept_clean nightly-reports-a-red

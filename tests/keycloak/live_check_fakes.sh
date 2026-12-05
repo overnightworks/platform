@@ -26,6 +26,8 @@ contracts=(
   "hopin /auth/start /api/account /logout hopin/hopin -"
   # skat 2026.11.20.1 on webauth v0.42.0: src/skat/web/constants.py:15-55
   "skat /auth/start /api/account /logout skat/skat -"
+  # board 2026.12.05.1: its sign-in start, account and sign-out are skat's
+  "board /auth/start /api/account /logout board/board -"
   # presentator 2026.11.22.1 on webauth v0.42.0: src/presentator/api/auth.py:95-99, preference_api.py:27; /api/session answers 200 signed out
   "presentator /login/oidc /api/account /logout presentator/web /api/session"
   # songmaker 2026.11.23.1 on webauth v0.44.0: src/songmaker_cli/constants.py:178-180; its head (songmaker#3447): the account route is GET /api/auth/me, any non-API path answers the page shell 200
