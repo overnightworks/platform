@@ -92,7 +92,7 @@ spec:
             - name: BOARD_SESSION_SECRET_FILE
               value: /run/secrets/board/session_secret
             # The pod network, where Traefik's pods change address on every restart; the NetworkPolicy below admits
-            # only Traefik's, so no other pod can name a client address in X-Forwarded-For.
+            # only Traefik's and Keycloak's pods, so no other pod can name a client address in X-Forwarded-For.
             - name: BOARD_TRUSTED_PROXIES
               value: 10.42.0.0/16
           readinessProbe:
