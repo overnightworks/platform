@@ -351,15 +351,18 @@ grep -q '^litellm:key: hopin made$' <<<"$output" && ! grep -q '^write /key/delet
 grep -q '^register .*"max_budget":10,' "$FAKE_STATE/bodies" || fail "replace-nothing: the new key does not carry the table's amount: $(cat "$FAKE_STATE/bodies")"
 echo "--replace on an alias without a key makes the key and deletes nothing"
 
+# How a failure after the old key's delete says to go on: the replaced key's amount, which the table's amount replaces.
+replaced_way="the same command again completes it, with keys.yaml's amount when the alias then holds no key; the old key's max_budget was 1, set it again in LiteLLM's page"
 # A failure between the delete and the registration says that the alias holds no key and that the same command
 # completes it, and the same command does.
 FAKE_HOPIN_HOLDER=other run_task failed-replacement 1 /key/generate litellm:key hopin --replace
-grep -q 'making the key of hopin answered with status 500, not 200; the alias hopin now holds no key; written or possibly written: delete of the old key of hopin; the same command again completes it$' \
+grep -q 'making the key of hopin answered with status 500, not 200; the alias hopin now holds no key; written or possibly written: delete of the old key of hopin; '"$replaced_way"'$' \
   <<<"$output" || fail "failed-replacement: the output does not say the alias holds no key and how to finish: $output"
 FAKE_HOPIN_HOLDER=other run_task failed-replacement 0 "" litellm:key hopin --replace
 grep -q '^litellm:key: hopin made$' <<<"$output" || fail "failed-replacement: the same command did not complete it: $output"
+grep -q '^register .*"max_budget":10,' "$FAKE_STATE/bodies" || fail "failed-replacement: the rerun does not carry the table's amount the failure names: $(cat "$FAKE_STATE/bodies")"
 FAKE_TRANSPORT_FAILURE=1 FAKE_HOPIN_HOLDER=other run_task lost-registration 1 /key/generate litellm:key hopin --replace
-grep -q 'answered with status 000, not 200; the alias hopin holds no key or the new one; written or possibly written: delete of the old key of hopin, registration of the key of hopin; the same command again completes it$' \
+grep -q 'answered with status 000, not 200; the alias hopin holds no key or the new one; written or possibly written: delete of the old key of hopin, registration of the key of hopin; '"$replaced_way"'$' \
   <<<"$output" || fail "lost-registration: the output does not name the unknown state: $output"
 echo "a failure after the delete says the alias holds no key and the same command completes it, a lost answer that it may hold the new one"
 
@@ -383,7 +386,7 @@ echo "a read-back that differs after the registration names the new key and lite
 # fake applied before the signal reached the script.
 runner=(bash "$repository_root/scripts/litellm_keys.sh")
 FAKE_SIGNAL_TERM=1 FAKE_HOPIN_HOLDER=other run_task signalled-registration 143 "" key hopin --replace
-grep -q 'interrupted; the alias hopin holds no key or the new one; written or possibly written: delete of the old key of hopin, registration of the key of hopin; the same command again completes it$' \
+grep -q 'interrupted; the alias hopin holds no key or the new one; written or possibly written: delete of the old key of hopin, registration of the key of hopin; '"$replaced_way"'$' \
   <<<"$output" || fail "signalled-registration: the output does not name the registration and the unknown alias: $output"
 FAKE_SIGNAL_TERM=1 run_task signalled-made 143 "" key hopin
 grep -q 'interrupted; the alias hopin holds no key or the new one; written or possibly written: registration of the key of hopin; the same command again completes it$' \
@@ -393,7 +396,7 @@ echo "a signal during the registration names it and says the alias may hold the 
 
 # A failed delete leaves the old key and says the alias may hold no key.
 FAKE_HOPIN_HOLDER=other run_task failed-delete 1 /key/delete litellm:key hopin --replace
-grep -q 'deleting the old key of hopin answered with status 500, not 200; the alias hopin may hold no key; written or possibly written: delete of the old key of hopin; the same command again completes it$' \
+grep -q 'deleting the old key of hopin answered with status 500, not 200; the alias hopin may hold no key; written or possibly written: delete of the old key of hopin; '"$replaced_way"'$' \
   <<<"$output" || fail "failed-delete: the output does not name the possible delete: $output"
 ! grep -q '^write /key/generate' <<<"$writes" || fail "failed-delete: a registration ran after the failed delete: $writes"
 echo "a failed delete stops before the registration and says the alias may hold no key"

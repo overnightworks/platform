@@ -561,6 +561,7 @@ key_command() {
       fi
       [ "$replace" = true ] || fail "another key value holds the alias $app; nothing changed; run again with --replace to replace it"
       carried="$(yq --input-format json '.max_budget' <<<"$found_row")"
+      key_way_on="the same command again completes it, with keys.yaml's amount when the alias then holds no key; the old key's max_budget was $carried, set it again in LiteLLM's page"
       replace_key "$app"
       verb=replaced
       ;;

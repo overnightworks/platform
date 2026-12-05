@@ -24,7 +24,8 @@ Impact: what the apps and the people may spend through LiteLLM.
    A rotated value (step 3) takes the alias with `mise run litellm:key <app> --replace`: it deletes the old key and
    registers the Secret's value with the old key's live amount, then prints `<app> replaced`. The old value stops
    working at once and the app's spend of the period starts anew, since LiteLLM binds spend to the key. A failure between the delete and the registration
-   names the alias as holding no key; the same command completes it.
+   names the alias as holding no key and the old key's amount; the same command completes it with the
+   table's amount, so the amount is set again in the page.
 5. An admin's unlimited budget, an agent, for a person the operator names: `mise run litellm:admin <username>`. A second run
    prints `<username> unchanged`.
 
