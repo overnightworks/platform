@@ -1,3 +1,8 @@
+# Forbids the classical key exchange: without it cloudflared still offers CurveP256 next to X25519MLKEM768. It applies
+# on QUIC and on the HTTP/2 fallback alike, so every edge connection offers only post-quantum groups; with no
+# post-quantum handshake the tunnel stays down instead of falling back to a classical one. Dropping this line is the
+# rollback.
+post-quantum: true
 ingress:
   - hostname: hallucinai.de
     service: http://traefik.traefik.svc.cluster.local:80
