@@ -283,9 +283,9 @@ full run. It sends seven requests per model, after one small calibration request
 Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25.
 
 `mise run live:check <app>` checks that a person can sign in to the app on the live stack, through one test person that
-`infrastructure/keycloak/realm.yaml` declares disabled, in `/apps/hopin`, `/apps/presentator`, `/apps/skat` and
-`/apps/songmaker` only and with no credential, and that no other part of the platform uses. The apps are hopin, skat,
-presentator and songmaker, the table in `scripts/live_check_apps.sh`. The command runs on the operator's PC, never from CI,
+`infrastructure/keycloak/realm.yaml` declares disabled, in `/apps/board`, `/apps/hopin`, `/apps/presentator`,
+`/apps/skat` and `/apps/songmaker` only and with no credential, and that no other part of the platform uses. The apps
+are hopin, skat, board, presentator and songmaker, the table in `scripts/live_check_apps.sh`. The command runs on the operator's PC, never from CI,
 since CI holds no route and no kubeconfig to the PC's API server; CI proves it against a fake `kubectl` and a fake
 `curl` (`tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh`) and the realm entry and Keycloak's form
 step on k3d. Each app's own routes are proven only by a live run.

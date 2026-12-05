@@ -44,7 +44,7 @@ flowchart TB
     subgraph edge[Edge]
       tunnel[cloudflared] --> traefik[Traefik web]
     end
-    traefik --> apps[apps: hopin, skat, songmaker, presentator; personas has no port]; apps --> speech[speech]
+    traefik --> apps[apps: hopin, skat, board, songmaker, presentator; personas has no port]; apps --> speech[speech]
     traefik --> keycloak[Keycloak]
     traefik --> legal[legal pages]
     apps --> front[litellm-front] --> litellm[LiteLLM] --> egress[agent-egress]
@@ -61,7 +61,7 @@ Container: the layers and who sends to whom. Sources: the Kustomizations in `clu
 NetworkPolicies.
 
 - Edge: `infrastructure/cloudflared` (the tunnel's lines, one host each) and `infrastructure/traefik`, whose file
-  provider holds Keycloak's routers; hopin, skat, songmaker, presentator and the legal pages route by Ingress.
+  provider holds Keycloak's routers; hopin, skat, board, songmaker, presentator and the legal pages route by Ingress.
 - Identity: `infrastructure/keycloak`, the realm `hallucinai` and master, applied by the Job `config-cli`.
 - AI: `infrastructure/litellm`, three parts: the gateway with keys and budgets in its Postgres, its front, and
   `agent-egress`, the one path to the providers. `apps/speech` runs a CPU Deployment and a GPU one behind one
@@ -130,9 +130,10 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - Postgres and Redis admit only their own namespace, and Garage admits only the web pods of presentator and songmaker
   and songmaker's backup pod, restore test and the loader of `db:load-dump`; Keycloak admits Traefik and its own namespace; backup repositories admit only a
   namespace's own user. The build worker's NetworkPolicy lets it send nothing.
-- Board's NetworkPolicy lets Traefik's pods reach it and it send only to cluster DNS, its Postgres and TCP 443 outside the
-  private, shared-address, loopback and link-local ranges, so no pod, node service or address of the PC's network is a
-  target; its Pod mounts no service-account token and no Secret but its Postgres' password.
+- Board's NetworkPolicy lets Traefik's pods reach it, and Keycloak's pods too for the back-channel logout of its client,
+  and it send only to cluster DNS, its Postgres and TCP 443 outside the private, shared-address, loopback and link-local
+  ranges, so no pod, node service or address of the PC's network is a target; its Pod mounts no service-account token
+  and no Secret but its own and its Postgres' password.
 - The API server admits an image only as a vendor repository at a sha256 digest or a full app ref
   (`infrastructure/admission/image-vendors.yaml`). Kyverno's `app-attestations` admits an app ref only with the
   attestation quality's release workflow signed for that repository's main branch. A Pod's create and image change
@@ -150,7 +151,7 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - Keycloak's admin console, Grafana and Gatus are reached through a port-forward from the PC; the tunnel routes
   none of them. Only the realm `hallucinai`, its localization and its static resources are routed.
 - No access token carries a person's name or e-mail address; the ID token and userinfo do.
-- A declared test person can sign in to hopin, skat, presentator and songmaker only during a run of `mise run live:check`: at rest it is disabled with no
+- A declared test person can sign in to hopin, skat, board, presentator and songmaker only during a run of `mise run live:check`: at rest it is disabled with no
   credential, and the boundary that keeps its password from a non-cooperative agent is the operator's account on the PC;
   an app's live journeys get only that app's session cookies of the run, in a file deleted on exit and valid until the run
   signs out; the boundary that keeps a copy from a non-cooperative journey is the operator's account, as for the password.

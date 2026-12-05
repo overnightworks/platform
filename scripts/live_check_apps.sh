@@ -8,6 +8,7 @@
 app_table='
 hopin        hopin        hopin   /auth/start  /api/account  /logout
 skat         skat         skat    /auth/start  /api/account  /logout
+board        board        board   /auth/start  /api/account  /logout
 presentator  presentator  web     /login/oidc  /api/account  /logout
 songmaker    songmaker    web     /login/oidc  /api/auth/me  /auth/logout
 '

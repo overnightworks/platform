@@ -573,27 +573,23 @@ jobs:
           STICKY_NAMESPACE: sticky-cookie-proof
         run: tests/ingress/a_second_request_with_the_cookie_reaches_the_same_pod.sh
 
-      - name: Assert that Traefik answers only cloudflared's and Gatus's pods and routes hopin and skat, and that speech answers only its callers' pods
+      - name: Assert that Traefik answers only cloudflared's and Gatus's pods and routes hopin, skat and board, and that speech answers only its callers' pods
         if: matrix.part == 'access'
         env:
           # A client Pod's namespace that is neither Traefik's nor the tunnel's nor speech's callers', and the
           # host its Ingress routes.
           OTHER_NAMESPACE: ingress-client
           ROUTED_HOST: routed.invalid
-          # The routed app's manifest, its setting of the proxies it trusts, its sign-in start and that path's budget per
-          # client address, as hopin's config names them, and two documentation addresses (RFC 5737) a client names as
-          # forwarded.
-          ROUTED_APP_MANIFEST: apps/hopin/hopin.yaml
-          TRUSTED_PROXIES_SETTING: HOPIN_TRUSTED_PROXIES
-          SIGN_IN_PATH: /auth/start
-          SIGN_IN_BUDGET: "40"
-          # The same four for skat at the tag of its image in apps/skat/skat.yaml: SKAT_TRUSTED_PROXIES is read into
-          # the setting `trusted_proxies`; AUTH_START_PATH and SIGN_IN_RATE_LIMIT_BUDGET (max_requests=40 per 10
-          # minutes) are its constants, the budget applied to the start path in SIGN_IN_PATHS.browser_paths.
-          ROUTED_APP_2_MANIFEST: apps/skat/skat.yaml
-          ROUTED_APP_2_TRUSTED_PROXIES_SETTING: SKAT_TRUSTED_PROXIES
-          ROUTED_APP_2_SIGN_IN_PATH: /auth/start
-          ROUTED_APP_2_SIGN_IN_BUDGET: "40"
+          # One row per routed app: its manifest, its setting of the proxies it trusts, its sign-in start and that path's
+          # budget per client address. hopin's names are its config's. skat's SKAT_TRUSTED_PROXIES is read into the
+          # setting `trusted_proxies`, and board's BOARD_TRUSTED_PROXIES likewise; AUTH_START_PATH and
+          # SIGN_IN_RATE_LIMIT_BUDGET (max_requests=40 per 10 minutes) are their constants, the budget applied to the
+          # start path in SIGN_IN_PATHS.browser_paths, at the tag of the image in each manifest.
+          ROUTED_APPS: |
+            apps/hopin/hopin.yaml HOPIN_TRUSTED_PROXIES /auth/start 40
+            apps/skat/skat.yaml SKAT_TRUSTED_PROXIES /auth/start 40
+            apps/board/board.yaml BOARD_TRUSTED_PROXIES /auth/start 40
+          # Two documentation addresses (RFC 5737) a client names as forwarded.
           FIRST_CLIENT_ADDRESS: 192.0.2.1
           SECOND_CLIENT_ADDRESS: 192.0.2.2
           # speech's Namespace and Service, and one namespace its NetworkPolicy admits.
@@ -970,7 +966,7 @@ jobs:
           KEYCLOAK_NAMESPACE: keycloak
           REALM_FILE: infrastructure/keycloak/realm.yaml
           # The files that hold the apps' side of the pair and Keycloak's, whose policies the cell names.
-          POLICY_MANIFESTS: apps/hopin/hopin.yaml apps/presentator/web.yaml apps/skat/skat.yaml apps/songmaker/web.yaml infrastructure/keycloak/keycloak-egress.yaml
+          POLICY_MANIFESTS: apps/board/board.yaml apps/hopin/hopin.yaml apps/presentator/web.yaml apps/skat/skat.yaml apps/songmaker/web.yaml infrastructure/keycloak/keycloak-egress.yaml
         run: tests/keycloak/backchannel_reaches_only_its_apps.sh
 
       - name: Assert that personas migrate, run through the runner's policy, fills the first key table of personas' Postgres for the restore test below

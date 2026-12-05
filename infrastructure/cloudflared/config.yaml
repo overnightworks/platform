@@ -10,6 +10,8 @@ ingress:
     service: http://traefik.traefik.svc.cluster.local:80
   - hostname: skat.hallucinai.de
     service: http://traefik.traefik.svc.cluster.local:80
+  - hostname: board.hallucinai.de
+    service: http://traefik.traefik.svc.cluster.local:80
   - hostname: songmaker.hallucinai.de
     service: http://traefik.traefik.svc.cluster.local:80
   - hostname: auth.hallucinai.de

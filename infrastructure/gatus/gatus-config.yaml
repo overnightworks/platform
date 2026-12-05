@@ -37,6 +37,13 @@ endpoints:
     interval: 60s
     conditions:
       - "[STATUS] == 200"
+  - name: board
+    url: http://traefik.traefik.svc:80/health
+    headers:
+      Host: board.hallucinai.de
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
   # Healthy while cloudflared holds an edge connection, so it is red while the platform is offline.
   - name: tunnel
     url: http://cloudflared.cloudflared.svc:2000/ready
@@ -73,6 +80,9 @@ external-endpoints:
     group: live-check
     token: "${GATUS_PUSH_TOKEN}"
   - name: skat sign-in
+    group: live-check
+    token: "${GATUS_PUSH_TOKEN}"
+  - name: board sign-in
     group: live-check
     token: "${GATUS_PUSH_TOKEN}"
   - name: presentator sign-in

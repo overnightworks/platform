@@ -74,8 +74,12 @@ routed_app_answers_only_traefik() {
     assert_no_answer "$namespace" "the Service $app_namespace/$app_service"
   done
 }
-routed_app_answers_only_traefik "$ROUTED_APP_MANIFEST"
-routed_app_answers_only_traefik "$ROUTED_APP_2_MANIFEST"
+# Each row of ROUTED_APPS: the app's manifest, its setting of the trusted proxies, its sign-in start and that path's budget.
+mapfile -t routed_apps <<<"$ROUTED_APPS"
+for routed_app in "${routed_apps[@]}"; do
+  read -r manifest _ <<<"$routed_app"
+  routed_app_answers_only_traefik "$manifest"
+done
 
 # speech's NetworkPolicy admits its callers' namespaces on the Service's port, and no other.
 speech_port="$(kubectl -n "$SPEECH_NAMESPACE" get service "$SPEECH_SERVICE" -o jsonpath='{.spec.ports[0].port}')"
@@ -131,6 +135,7 @@ sys.exit(not trusted or not addresses or
     fail "$app_host answered $status to a sign-in start from $SECOND_CLIENT_ADDRESS after the budget of $FIRST_CLIENT_ADDRESS"
   echo "$app_host answered $status to a sign-in start from $SECOND_CLIENT_ADDRESS"
 }
-sign_in_budget_follows_the_named_address "$ROUTED_APP_MANIFEST" "$TRUSTED_PROXIES_SETTING" "$SIGN_IN_PATH" "$SIGN_IN_BUDGET"
-sign_in_budget_follows_the_named_address "$ROUTED_APP_2_MANIFEST" "$ROUTED_APP_2_TRUSTED_PROXIES_SETTING" \
-  "$ROUTED_APP_2_SIGN_IN_PATH" "$ROUTED_APP_2_SIGN_IN_BUDGET"
+for routed_app in "${routed_apps[@]}"; do
+  read -r manifest proxies_setting sign_in_path sign_in_budget <<<"$routed_app"
+  sign_in_budget_follows_the_named_address "$manifest" "$proxies_setting" "$sign_in_path" "$sign_in_budget"
+done

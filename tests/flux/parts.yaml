@@ -24,7 +24,7 @@ core:
     .github/workflows/release-bump.yml, .github/workflows/fresh-machine.yml, src/opentofu/*, src/legal/*]
 # The realm and its route; skat is the caller whose namespace and Service Keycloak's policies are probed against.
 access:
-  layers: [keycloak, skat, litellm, traefik, hopin, speech]
+  layers: [keycloak, skat, board, litellm, traefik, hopin, speech]
   paths: [tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh,
     tests/keycloak/access_line_carries_the_callers_trace_id_and_no_query.sh,
     tests/keycloak/access_tokens_hold_no_profile_or_email_claim.sh, tests/keycloak/agent_client_tokens_and_groups.sh,
@@ -65,10 +65,10 @@ observability:
     tests/prometheus/prometheus_sees_every_layer_and_answers_only_its_readers.sh]
 # Gatus probes every endpoint of its configuration.
 observability-2:
-  layers: [gatus, traefik, hopin, skat, keycloak, speech, loki, prometheus, grafana, litellm, songmaker]
+  layers: [gatus, traefik, hopin, skat, board, keycloak, speech, loki, prometheus, grafana, litellm, songmaker]
   paths: [tests/gatus/*]
 apps:
-  layers: [presentator, songmaker, keycloak, hopin, skat, legal, traefik, tunnel, loki, alloy]
+  layers: [presentator, songmaker, keycloak, hopin, skat, board, legal, traefik, tunnel, loki, alloy]
   paths: [tests/alloy/*, tests/loki/*, tests/keycloak/backchannel_reaches_only_its_apps.sh,
     tests/legal/five_paths_through_traefik.sh, tests/no_network/worker_pod_reaches_only_its_port_and_the_loopback.sh,
     tests/presentator/namespace_warns_at_restricted_and_no_template_takes_its_uids.sh,
@@ -139,7 +139,7 @@ backup-5:
   layers: [backup, songmaker]
   paths: [tests/backup/load_restores_dump_claim_and_bucket_of_one_snapshot.sh, scripts/load_snapshot.*,
     infrastructure/litellm/litellm.yaml]
-# board runs without a route: its cell probes the egress its NetworkPolicy leaves it, from Pods of its own namespace.
+# board's cell probes the egress its NetworkPolicy leaves it, from Pods of its own namespace.
 board:
   layers: [board]
   paths: [tests/board/*]

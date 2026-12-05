@@ -13,6 +13,9 @@ hosts:
   auth.hallucinai.de:
     denied_paths: []
     health_path: /realms/hallucinai/.well-known/openid-configuration
+  board.hallucinai.de:
+    denied_paths: [/auth/backchannel-logout]
+    health_path: /health
   hopin.hallucinai.de:
     denied_paths: [/auth/backchannel-logout]
     health_path: /health

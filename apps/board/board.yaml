@@ -1,8 +1,8 @@
 # board, pulled from its private package through the Secret ghcr-pull and started from the files of the Secrets board
 # and postgres, on the Postgres of this namespace. The init container migrates the database to the image's head, which
 # `board serve` demands at start; its first run may find Postgres not ready yet, and the init container's backoff heals
-# that. No Ingress routes to it, and its NetworkPolicy lets Traefik's pods reach it and it send only to cluster DNS, its
-# Postgres and the public internet on port 443.
+# that. Its Ingress routes board.hallucinai.de to it, and its NetworkPolicy lets Traefik's pods and Keycloak's reach it
+# and it send only to cluster DNS, its Postgres and the public internet on port 443.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -132,6 +132,14 @@ apiVersion: v1
 kind: Service
 metadata:
   name: board
+  # Traefik reads its sticky cookie from the Service an Ingress routes to; every such Service carries the same five
+  # annotations, which tests/ingress/every_routed_service_carries_the_same_sticky_cookie.sh holds equal.
+  annotations:
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.name: __Host-route
+    traefik.ingress.kubernetes.io/service.sticky.cookie.secure: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.httponly: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.samesite: lax
   namespace: board
 spec:
   type: ClusterIP
@@ -142,10 +150,32 @@ spec:
       port: 8080
       targetPort: http
 ---
-# Traefik's pods reach board on its port and no other pod does; the kubelet's probe comes from the node, which a
-# NetworkPolicy never blocks. It sends to cluster DNS, its Postgres and TCP 443 outside the node and the private,
-# shared-address, loopback and link-local ranges, so no pod of the cluster, no address of the PC's network and no
-# service of the node is a target; a NetworkPolicy cannot name a host, so every public host on 443 is open to it.
+# Cloudflare terminates TLS, so the route is plain HTTP on Traefik's web port, and it names its host, so every other
+# host keeps Traefik's 404.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: board
+  namespace: board
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: board.hallucinai.de
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: board
+                port:
+                  number: 8080
+---
+# Traefik's pods reach board on its port and no other pod does, and Keycloak's pods reach it for its back-channel
+# logout; the kubelet's probe comes from the node, which a NetworkPolicy never blocks. It sends to cluster DNS, its
+# Postgres and TCP 443 outside the node and the private, shared-address, loopback and link-local ranges, so no pod of
+# the cluster, no address of the PC's network and no service of the node is a target; a NetworkPolicy cannot name a
+# host, so every public host on 443 is open to it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -163,6 +193,16 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: traefik
+      ports:
+        - port: http
+          protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keycloak
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: keycloak
       ports:
         - port: http
           protocol: TCP
