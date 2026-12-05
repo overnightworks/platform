@@ -1,8 +1,0 @@
-claim_id = "35f5c3c83c7f487aa10b6a4efc0916b7"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "e7c5f408f1a205f5c8c06fa488e346dbc722b415"
-branch = "claude/issue-1261-apps-name-their-listen-address"
-scope = ["apps/board/board.yaml", "apps/hopin/hopin.yaml", "apps/skat/skat.yaml", "apps/songmaker/acestep-worker.yaml", "docs/app.md"]
-opened_commit = "efbb825b524204c94464b875894fd2f041d9a3ea"
-whole_reason = "One interface rule and the four Deployments it names; split by app it would publish the rule before or without its cases."
