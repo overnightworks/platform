@@ -539,9 +539,9 @@ users:
     emailVerified: true
     enabled: false
     groups:
+      - /apps/board
       - /apps/hopin
       - /apps/presentator
-      - /apps/board
       - /apps/skat
       - /apps/songmaker
   - username: service-account-presentator
