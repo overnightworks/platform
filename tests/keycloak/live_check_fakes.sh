@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # repository_root and the failure helpers belong to the sourcing cell.
 # Sourced by the cells that drive `mise run live:check` against fakes: a fake kubectl, whose kcadm answers from a small
 # model of the realm's test person, and a fake curl, which models each app's sign-in routes and Keycloak's login form. The
 # caller sets repository_root, sources tests/failure.sh and runs its cases with prepare_case and run_command.

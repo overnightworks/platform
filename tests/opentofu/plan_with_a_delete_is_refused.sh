@@ -166,7 +166,6 @@ done
 usage_refusals=("" "other" "cloudflare extra" "--apply" "github --allow-ruleset-update")
 for arguments in "${usage_refusals[@]}"; do
   usage_status=0
-  # shellcheck disable=SC2086 # the words are the arguments under test
   usage_output="$("${repository_root}/scripts/apply_opentofu.sh" ${arguments} 2>&1)" || usage_status=$?
   echo "usage with '${arguments}': status ${usage_status}"
   [ "${usage_status}" -eq 1 ] || fail "usage with '${arguments}': status ${usage_status}, not 1: ${usage_output}"

@@ -30,7 +30,6 @@ while IFS= read -r step; do
       checked=$((checked + 1))
       claimed=0
       for glob in "${globs[@]}"; do
-        # shellcheck disable=SC2053 # the glob is the point.
         if [[ $cell == $glob ]]; then claimed=1; break; fi
       done
       if [ "$claimed" -eq 0 ]; then

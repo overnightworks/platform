@@ -29,7 +29,6 @@ real_curl="$(command -v curl)"
 # forwards the runs leave and the directory of them all.
 stop_all() {
   local pid_file
-  # shellcheck disable=SC2046 # the job ids are numbers
   kill $(jobs -p) 2>/dev/null || true
   wait 2>/dev/null || true
   for pid_file in "$work_directory"/*/server-pid "$work_directory"/*/forward-pids; do

@@ -75,7 +75,6 @@ if [ -z "$refusal" ]; then
   [ "$(wc -w <<<"$(field step)")" -le 15 ] || refusal="step must be at most 15 words"
   [ "$(wc -w <<<"$(field purpose)")" -le 20 ] || refusal="purpose must be at most 20 words"
   [ "$(wc -w <<<"$(field expected)")" -le 20 ] || refusal="expected must be at most 20 words"
-  # shellcheck disable=SC2016 # the pattern names the characters, not an expansion
   [[ "$(field paste)" =~ ^(cd\ [^\ ]+\ \&\&\ )?[^\&\|\;\`\$]+$ ]] || refusal="paste must be one command"
 fi
 if [ -n "$refusal" ]; then

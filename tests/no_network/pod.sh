@@ -2,7 +2,6 @@
 # Sourced by the cells that read the node's state through docker from the k3d server node named by the sourcing script's
 # variable server. A reader that fails ends the cell naming itself; callers read it with a plain assignment followed by
 # `|| exit 1`, since a failing substitution inside another command is not an error.
-# shellcheck disable=SC2154 # server and namespace are the sourcing script's.
 node() { docker exec "$server" "$@"; }
 crictl() { node crictl "$@"; }
 # find_lease_directory: sets lease_directory, which the node must hold as the one directory of address leases, so that a
@@ -24,7 +23,6 @@ veths() {
   [ -z "$listing" ] || printf '%s\n' "$listing"
 }
 # sandboxes [<pod>]: the ids of the Namespace's sandboxes, of one Pod's when it is named.
-# shellcheck disable=SC2120 # the sourcing scripts name the Pod.
 sandboxes() {
   local listing
   listing="$(crictl pods --namespace "$namespace" ${1:+--label "io.kubernetes.pod.name=$1"} -q | sort)" || reader_failed sandboxes
@@ -43,7 +41,6 @@ node_state() {
   local lease_list veth_list sandbox_list rule_list
   lease_list="$(leases)" || exit 1
   veth_list="$(veths)" || exit 1
-  # shellcheck disable=SC2119 # all sandboxes of the Namespace.
   sandbox_list="$(sandboxes)" || exit 1
   rule_list="$(cni_rules)" || exit 1
   printf 'leases:\n%s\nveths:\n%s\nsandboxes:\n%s\nrules:\n%s\n' "$lease_list" "$veth_list" "$sandbox_list" "$rule_list"

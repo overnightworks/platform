@@ -441,7 +441,6 @@ echo "an origin in the ssh forms of the app's repository is accepted"
 for usage_case in "unknown-tier --tier weekly" "checkout-without-tier --checkout $work_directory" "tier-without-checkout --tier journeys"; do
   case_name="${usage_case%% *}"
   prepare_case "usage-$case_name"
-  # shellcheck disable=SC2206 # the case's words are plain
   live_check_arguments=(${usage_case#* })
   run_command "usage-$case_name"
   live_check_arguments=()

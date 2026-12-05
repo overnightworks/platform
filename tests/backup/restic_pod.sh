@@ -21,7 +21,6 @@ delete_restic_objects() {
 # snapshot); runs the script, sets its output (what it writes to stdout) and exit code. Its stderr goes to the
 # container's termination message, since `kubectl logs` merges the two streams, and reaches this script's stderr when
 # the script fails; a script that wants an error text in its output redirects 2>&1 itself.
-# shellcheck disable=SC2034 # restic_output and restic_exit are this function's results for the cells below.
 run_restic() {
   local namespace="$1" name="$2" script="$3" directory="${4:-}" manifest
   manifest="$("$(dirname "${BASH_SOURCE[0]}")/../../scripts/restic_dump_pod.sh" "$namespace" "$name" \
@@ -98,7 +97,6 @@ pod_logs() {
 # sets status to passed or failed, restore_exits to "dump <exit> check <exit>" (an exit the container never reached reads
 # as none), restore_log to what the check printed and restore_pod_log to what every container of the pod printed, each
 # line led by its container's name.
-# shellcheck disable=SC2034 # status, restore_exits, restore_log and restore_pod_log are this function's results for the cells that source this file.
 run_restore_test() {
   local namespace="$1" job="$2" checks="${3:-}" cronjob="${4:-restore-test}" job_manifest pod exits
   job_manifest="$(kubectl --namespace "$namespace" create job "$job" --from="cronjob/$cronjob" --dry-run=client --output json)"

@@ -40,7 +40,6 @@ session_states() {
     WHERE datname = current_database() AND pid <> pg_backend_pid()"
 }
 # The comm and the state field of every process of the container, as /proc holds them; the container's shell expands.
-# shellcheck disable=SC2016
 container_process_states() {
   kubectl --namespace "$namespace" exec postgres-0 --container postgres -- sh -c \
     'for process in /proc/[0-9]*; do

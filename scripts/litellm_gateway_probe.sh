@@ -183,7 +183,6 @@ read_usage() {
   if [ "$call_status" = 200 ]; then
     if [ "$streamed" = true ]; then
       sed -n 's/^data: {/{/p' "$scratch/reply" >"$scratch/chunks"
-      # shellcheck disable=SC2016 # $each is yq's variable
       usage="$(yq ea --input-format json --output-format json --indent 0 \
         '[.] | map((.message.usage // .usage) | select(. != null)) | .[] as $each ireduce ({}; . * $each)' "$scratch/chunks")" || usage="{}"
     else
