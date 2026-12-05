@@ -123,11 +123,29 @@ spec:
             # only Traefik's and Keycloak's, so no other pod can name a client address in X-Forwarded-For.
             - name: HOPIN_TRUSTED_PROXIES
               value: 10.42.0.0/16
-          # No liveness probe: a restart ends every call and session.
+          # /health/live fails only while the agents' place subscription is dead for good, which no restart-free path
+          # recovers; the restart that ends the pod's calls would come anyway, by hand and later. It reads no store, so a
+          # Redis or Postgres outage only takes the pod out of the Service through readiness and never restarts it.
           readinessProbe:
             httpGet:
               path: /health
               port: http
+          # The port opens only after startup, which waits up to 20 s for the place subscription, then checks the
+          # database head and sets up the Keycloak sign-in; a start past its own bounds exits by itself.
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 18
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
