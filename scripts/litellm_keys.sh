@@ -107,13 +107,6 @@ trap on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# decode <base64>: sets decoded to the exact bytes, through a pipe so that no file holds them; the sentinel keeps the
-# command substitution from stripping a trailing newline, which validation must see.
-decoded=""
-decode() {
-  decoded="$(printf '%s' "$1" | base64 --decode && printf x)" || return 1
-  decoded="${decoded%x}"
-}
 # quote_inner <text>: the text as the inside of a double-quoted curl config value or JSON string; the callers hold only
 # printable ASCII.
 quote_inner() {

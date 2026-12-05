@@ -30,8 +30,17 @@ Impact: what the apps and the people may spend through LiteLLM.
    `mise run litellm:reset-agent <agent-client-id>` (`agent-leonardo`): it prints the spend, resets the agent's own
    budget and waits up to 4 minutes for LiteLLM's reset job, then prints the spend it read; the agent may then spend
    its budget's amount again, and the personas key's own budget still bounds all its agents together. A budget's
-   amount is raised in LiteLLM's page, which a later `litellm:keys` leaves as it is. A new member of `/agents` has its
-   budget after the next `litellm:keys`.
+   amount is raised in LiteLLM's page (step 7), which a later `litellm:keys` leaves as it is. A new member of `/agents`
+   has its budget after the next `litellm:keys`.
+7. The operator, for an amount without a pull request or a deploy: `mise run litellm:ui` on the PC. It opens LiteLLM's
+   own page on the loopback at the Service's port, prints the address and the username and puts the password on the
+   clipboard (`wl-copy`); Ctrl-C or one hour ends it and clears the clipboard. It refuses a busy port, a LiteLLM without
+   a Ready pod and a `ui_username` or `ui_password` of the Secret `litellm` (which `platform-secrets` holds) that is
+   empty or not one printable line. In the page a budget row's amount and a key's amount change; the key's form sends
+   the key's metadata, models, period and parallel limit with the amount, which the k3d cell proves LiteLLM keeps,
+   `enable_prompt_caching` included. The page shows spend per customer under the `fp-` fingerprint, not a name, and
+   resets no customer's spend (step 6 does, for an agent). Until `litellm:keys` stops correcting amounts, its next run
+   puts an amount set here for the person budget or an app key back to `keys.yaml`'s.
 
 Rollback: a pull request that reverts `keys.yaml`, then step 2; a replaced key is restored by putting the old value
 back in `platform-secrets` and running step 4 with `--replace`.

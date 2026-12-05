@@ -4,21 +4,21 @@
 
 `mise tasks` lists every task; all need the locked tools: `scripts/bootstrap_pc.sh --only tools`.
 
-- `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `mise run bootstrap:hook`.
+- `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `bootstrap:hook`.
 - `mise run github:test` and `cloudflare:test`: check `src/opentofu`'s roots; tools only.
 - `mise run legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
 - `mise run check:secrets-expiry`, `keys:check`: Secrets and keys ending within 30 days or refused; the PC.
-- The operator's: `mise run secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
-  (sudo) and `keycloak:admin` (his console sign-in).
-- An agent runs `mise run bootstrap:secrets` once the age key file is in place, `litellm:admin <username>` only for
+- The operator's: `secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
+  (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (the page password to his clipboard).
+- An agent runs `bootstrap:secrets` once the age key file is in place, `litellm:admin <username>` only for
   a person he names and `gpu:use <songs|speech|free>` only inside a window he named; its only live reads:
   `db:read <namespace>` (Postgres, SQL on stdin), `logs:count` (log events, counts only).
-- `mise run offline`/`online` take the public names off and back: `docs/runbooks/take-the-platform-offline.md`.
-- `mise run admission:pause` and `admission:resume` are the head's: suspend and restore the attestation check.
+- `offline`/`online` take the public names off and back: `docs/runbooks/take-the-platform-offline.md`.
+- `admission:pause` and `admission:resume` are the head's: suspend and restore the attestation check.
 
 ## Rules
 
-- Never edit a generated file: after `mise.toml` run `mise lock`; regenerate with `mise run flux:export`,
+- Never edit a generated file: after `mise.toml` run `mise lock`; regenerate with `flux:export`,
   `charts:render` or `legal:build`; `.terraform.lock.hcl` comes from `tofu providers lock -platform=linux_amd64`.
 - helm runs only in `charts:render`, never on the PC.
 - On the PC run only the bootstrap parts and sub-tasks a slice names, never `mise bootstrap` or

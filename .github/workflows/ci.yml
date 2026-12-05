@@ -244,6 +244,9 @@ jobs:
       - name: Check that the gateway probe answers on both routes and models, keeps its port-forward through its waits, deletes its keys on every exit and judges its budget, cache and cost answers by their evidence
         run: mise exec -- tests/litellm/gateway_probe_answers_on_both_routes_and_removes_its_keys.sh
 
+      - name: Check that litellm:ui forwards LiteLLM to its Service's port on the loopback for at most one hour, never prints the password or puts it in an argument or the browser address, never reads the master key, and refuses a busy port, a LiteLLM without a Ready pod and a username or password that is not one line before any forward or clipboard write
+        run: mise exec -- tests/litellm/ui_task_forwards_the_services_port_on_the_loopback_keeps_the_password_unprinted_and_refuses_what_it_cannot_serve.sh
+
       - name: Check that the gateway probe sends an 800k call only when the key's budget has room for its worst case, a stale cache and an unmeasured size included
         run: mise exec -- tests/litellm/gateway_probe_guard_prices_what_it_cannot_know_at_its_worst.sh
 
@@ -905,15 +908,15 @@ jobs:
           THIRD_SNI: third.invalid
         run: tests/litellm/front_key_check_routing_and_provider_egress.sh
 
-      # The step suspends the Kustomization litellm, which would otherwise restore the table and the environment it changes.
-      - name: Assert that LiteLLM's page serves and signs in through a port-forward under the pod's read-only root, with the UI_USERNAME and UI_PASSWORD of a Secret, changes a budget row's amount and an app key's max_budget through the routes the page calls, and that the key keeps enable_prompt_caching, its models and routes
+      # The step suspends the Kustomization litellm, which would otherwise restore the table it changes.
+      - name: Assert that litellm:ui's port-forward serves LiteLLM's page and signs in under the pod's read-only root, with the ui_username of the Secret litellm and the password the task puts on the clipboard, reads the spend log, changes a budget row's amount and an app key's max_budget through the routes the page calls, also as the page's key form sends the whole key, and that the key keeps enable_prompt_caching, its models and routes
         if: matrix.part == 'litellm'
         env:
           LITELLM_NAMESPACE: litellm
           KEYCLOAK_NAMESPACE: keycloak
         run: tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh
 
-      - name: Assert that LiteLLM's error line for a call that carries a traceparent holds its trace id and no new field, nothing of the prompt, and that a call that succeeds leaves no line
+      - name: Assert that LiteLLM's error line for a call that carries a traceparent holds its trace id and no new field, nothing of the prompt, and that the spend log rows of the calls hold nothing of the prompt, and that a call that succeeds leaves no line
         if: matrix.part == 'litellm'
         env:
           LITELLM_NAMESPACE: litellm
