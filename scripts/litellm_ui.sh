@@ -43,8 +43,8 @@ read_key() {
   local data
   data="$(timeout --foreground "$read_timeout_seconds" kubectl --namespace "$namespace" get secret litellm \
     -o "jsonpath={.data.$1}")" || fail "reading the Secret litellm failed"
-  value="$(printf '%s' "$data" | base64 --decode && printf x)" || fail "the Secret litellm's $1 is no base64"
-  value="${value%x}"
+  decode "$data" || fail "the Secret litellm's $1 is no base64"
+  value="$decoded"
   [[ $value =~ ^[!-~]+$ ]] || fail "the Secret litellm's $1 is not exactly one printable line"
 }
 

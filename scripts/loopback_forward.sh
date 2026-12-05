@@ -12,6 +12,14 @@ service_port() {
   timeout --foreground "$read_timeout_seconds" kubectl --namespace "$1" get service "$1" -o jsonpath='{.spec.ports[0].port}'
 }
 
+# decode <base64>: sets decoded to the exact bytes, through a pipe so that no file holds them; the sentinel keeps the
+# command substitution from stripping a trailing newline, which validation must see.
+decoded=""
+decode() {
+  decoded="$(printf '%s' "$1" | base64 --decode && printf x)" || return 1
+  decoded="${decoded%x}"
+}
+
 # forwarded_port <line>: the local port that kubectl's `Forwarding from 127.0.0.1:<port> -> <port>` line names, and
 # nothing for any other line.
 forwarded_port() {
