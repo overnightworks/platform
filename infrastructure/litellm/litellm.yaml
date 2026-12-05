@@ -40,14 +40,15 @@ spec:
           image: ghcr.io/berriai/litellm:v1.106.6@sha256:37e2dafb088a7723beb998590682957386dfc83ffea1848486f8e0e5cfac0b06
           # The image's /bin/sh (busybox) refuses a key or password that is not exactly one non-empty printable line,
           # and a password outside A-Z a-z 0-9 - _, which DATABASE_URL takes unescaped, naming only the variable: an
-          # empty master key would leave the proxy without auth. A core dump would hold the keys, so none is written.
+          # empty master key would leave the proxy without auth and an empty UI_PASSWORD its page. A core dump would
+          # hold the keys, so none is written.
           command:
             - /bin/sh
             - -c
             - |
               set -eu
               ulimit -c 0
-              for name in ANTHROPIC_API_KEY OPENAI_API_KEY LITELLM_MASTER_KEY DATABASE_PASSWORD; do
+              for name in ANTHROPIC_API_KEY OPENAI_API_KEY LITELLM_MASTER_KEY UI_USERNAME UI_PASSWORD DATABASE_PASSWORD; do
                 eval "value=\${$name-}"
                 case "$value" in
                   "" | *[!!-~]*)
@@ -98,6 +99,18 @@ spec:
                 secretKeyRef:
                   name: litellm
                   key: master_key
+            # The sign-in of LiteLLM's own page, which `mise run litellm:ui` opens on the PC; the master key never
+            # enters a browser.
+            - name: UI_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: litellm
+                  key: ui_username
+            - name: UI_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: litellm
+                  key: ui_password
             # The base's password is URL-safe (A-Z a-z 0-9 - _), so the URL takes it unescaped; the start refuses
             # any other.
             - name: DATABASE_PASSWORD

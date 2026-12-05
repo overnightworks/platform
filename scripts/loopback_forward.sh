@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Sourced by the tasks that reach a Service of the cluster through kubectl's port-forward on this PC's loopback (the
-# task page:forward, scripts/live_check_report.sh and scripts/litellm_keys.sh): the one reader of what kubectl says and
-# the one starter of a background forward.
+# task page:forward, scripts/live_check_report.sh, scripts/litellm_keys.sh and scripts/litellm_ui.sh): the one reader of
+# what kubectl says and the one starter of a background forward.
 
 # The longest a read of the cluster runs before it is cut, so one stuck call holds no task for long.
 read_timeout_seconds=20
@@ -22,14 +22,14 @@ forwarded_port() {
 forward_limit=10m
 forward_pid=""
 forward_port=""
-# start_forward <namespace> <service> <port> <log>: forwards the Service in the background to a free local port, which it
-# sets as forward_port once kubectl says it listens, with forward_pid; says nothing and returns 1 when it does not within
-# 30 seconds or when kubectl ends first.
+# start_forward <namespace> <service> <port> <log> [<local port>]: forwards the Service in the background to the local
+# port, by default a free one, which it sets as forward_port once kubectl says it listens, with forward_pid; says nothing
+# and returns 1 when it does not within 30 seconds or when kubectl ends first, as when the local port is taken.
 start_forward() {
   local line
   forward_port=""
   : >"$4"
-  timeout "$forward_limit" kubectl --namespace "$1" port-forward "service/$2" ":$3" --address 127.0.0.1 >"$4" 2>&1 &
+  timeout "$forward_limit" kubectl --namespace "$1" port-forward "service/$2" "${5-}:$3" --address 127.0.0.1 >"$4" 2>&1 &
   forward_pid=$!
   for _ in $(seq 150); do
     while IFS= read -r line; do

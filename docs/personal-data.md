@@ -58,6 +58,12 @@ Ruled by the operator: PD-4, PD-6 and PD-7; decided by the head: PD-5, PD-14 and
 
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
+LiteLLM's own admin page signs in with `ui_username` and `ui_password` of the same Secret, which the start refuses unless each
+is one printable line, and only `mise run litellm:ui` on the PC reaches it, through a port-forward past the front, the tunnel
+and the NetworkPolicy (OPS-40). It is a reader of the spend logs for the operator: it lists each customer's spend under its
+id, for a person or an agent the `fp-` fingerprint and never a name, and the log rows with model, tokens, cost and key, and
+no prompt or reply, since message logging is off (PD-15).
+
 - PD-5: The front, a Traefik on port 4000, admits only the namespaces `hopin`, `personas`, `presentator`, `songmaker` and
   `gatus` and passes only `POST /v1/chat/completions`, `POST /v1/images/generations`, `GET /v1/models` and
   `GET /v1/model/info` without a query string.

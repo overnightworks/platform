@@ -244,6 +244,9 @@ jobs:
       - name: Check that the gateway probe answers on both routes and models, keeps its port-forward through its waits, deletes its keys on every exit and judges its budget, cache and cost answers by their evidence
         run: mise exec -- tests/litellm/gateway_probe_answers_on_both_routes_and_removes_its_keys.sh
 
+      - name: Check that litellm:ui forwards LiteLLM to its Service's port on the loopback, opens /ui, puts the page's password on the clipboard and never on the screen or in an argument, clears it when it ends, and refuses a busy port, a LiteLLM without a Ready pod and a username or password that is not one line
+        run: mise exec -- tests/litellm/ui_task_opens_the_page_on_the_services_port_and_hands_the_password_over_unprinted.sh
+
       - name: Check that the gateway probe sends an 800k call only when the key's budget has room for its worst case, a stale cache and an unmeasured size included
         run: mise exec -- tests/litellm/gateway_probe_guard_prices_what_it_cannot_know_at_its_worst.sh
 
@@ -905,8 +908,8 @@ jobs:
           THIRD_SNI: third.invalid
         run: tests/litellm/front_key_check_routing_and_provider_egress.sh
 
-      # The step suspends the Kustomization litellm, which would otherwise restore the table and the environment it changes.
-      - name: Assert that LiteLLM's page serves and signs in through a port-forward under the pod's read-only root, with the UI_USERNAME and UI_PASSWORD of a Secret, changes a budget row's amount and an app key's max_budget through the routes the page calls, and that the key keeps enable_prompt_caching, its models and routes
+      # The step suspends the Kustomization litellm, which would otherwise restore the table it changes.
+      - name: Assert that LiteLLM's page serves and signs in through a port-forward under the pod's read-only root, with the ui_username and ui_password of the Secret litellm, changes a budget row's amount and an app key's max_budget through the routes the page calls, also as the page's key form sends the whole key, and that the key keeps enable_prompt_caching, its models and routes
         if: matrix.part == 'litellm'
         env:
           LITELLM_NAMESPACE: litellm

@@ -226,12 +226,12 @@ ulimit -S -c "$(ulimit -H -c)"
 # variable, the start's exit and whether its error begins by naming that variable.
 attempt_start() {
   errors="$(env ANTHROPIC_API_KEY="$good" OPENAI_API_KEY="$good" LITELLM_MASTER_KEY="$good" \
-    DATABASE_PASSWORD="$good" "$2=$3" PATH="$stand_in:$PATH" sh -c "$start" 2>&1 > /dev/null)"
+    UI_USERNAME="$good" UI_PASSWORD="$good" DATABASE_PASSWORD="$good" "$2=$3" PATH="$stand_in:$PATH" sh -c "$start" 2>&1 > /dev/null)"
   code=$?
   case "$errors" in "litellm: $2 "*) named=named ;; *) named=unnamed ;; esac
   echo "$1 $2 $code $named"
 }
-for variable in ANTHROPIC_API_KEY OPENAI_API_KEY LITELLM_MASTER_KEY DATABASE_PASSWORD; do
+for variable in ANTHROPIC_API_KEY OPENAI_API_KEY LITELLM_MASTER_KEY UI_USERNAME UI_PASSWORD DATABASE_PASSWORD; do
   attempt_start empty "$variable" ""
   attempt_start newline "$variable" "$good$newline"
   attempt_start space "$variable" "fake value"
@@ -240,13 +240,13 @@ done
 attempt_start url-unsafe DATABASE_PASSWORD "fake/value"
 [ "$(ulimit -H -c)" != 0 ] && echo "the Pod may dump cores" || echo "the Pod may dump no core"
 echo "good $(env ANTHROPIC_API_KEY="$good" OPENAI_API_KEY="$good" LITELLM_MASTER_KEY="$good" \
-  DATABASE_PASSWORD="$good" PATH="$stand_in:$PATH" sh -c "$start" 2> /dev/null)"
+  UI_USERNAME="$good" UI_PASSWORD="$good" DATABASE_PASSWORD="$good" PATH="$stand_in:$PATH" sh -c "$start" 2> /dev/null)"
 EOF
 )"
 run_client "$namespace" litellm-start '{}' sh -c 'driver="$(printf %s "$1" | base64 -d)"; shift; eval "$driver"' sh \
   "$(base64 --wrap=0 <<<"$start_check_driver")" "$(yq '.[2]' <<<"$start_command" | base64 --wrap=0)"
 expected=""
-for variable in ANTHROPIC_API_KEY OPENAI_API_KEY LITELLM_MASTER_KEY DATABASE_PASSWORD; do
+for variable in ANTHROPIC_API_KEY OPENAI_API_KEY LITELLM_MASTER_KEY UI_USERNAME UI_PASSWORD DATABASE_PASSWORD; do
   for case_name in empty newline space non-ascii; do expected+="$case_name $variable 1 named"$'\n'; done
 done
 expected+="url-unsafe DATABASE_PASSWORD 1 named"$'\n'"the Pod may dump cores"$'\n'

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # In k3d: LiteLLM's own admin page works in the pod as it runs, with the read-only root and the 64Mi /tmp, through
 # `kubectl port-forward`, the one way anything reaches it: /ui serves its page and an asset of it, the sign-in route the
-# page calls (POST /v2/login) refuses a wrong password and, with the UI_USERNAME and UI_PASSWORD of a Secret this cell
-# makes with random values, hands out a session; with that session's key alone, the routes the page calls change a budget
-# row's amount (/budget/update) and an app key's max_budget (/key/update); the key keeps enable_prompt_caching in its
-# metadata, its models and its routes, and `mise run litellm:keys --plan` still lists both amounts as changes. The
-# session's expiry, which the key and its token carry, is printed.
-# The Kustomization litellm is suspended meanwhile, so that it restores neither the table nor the Deployment's
-# environment, which the cell changes by the two variables, and resumed on every exit after both are restored.
+# page calls (POST /v2/login) refuses a wrong password and, with the ui_username and ui_password of the Secret litellm,
+# which the Deployment passes as UI_USERNAME and UI_PASSWORD, hands out a session; with that session's key alone, the
+# routes the page calls change a budget row's amount (/budget/update) and an app key's max_budget (/key/update), the
+# latter once with that field alone and once as the page's key form sends it: the whole form, with the key's metadata
+# resent as the form's text, its models, its period and its parallel limit, and its allowed routes left out as the form
+# does when they are unchanged; the key keeps enable_prompt_caching in its metadata, its models and its routes after
+# each, and `mise run litellm:keys --plan` still lists the amounts as changes. The session's expiry, which the key and
+# its token carry, is printed.
+# The Kustomization litellm is suspended meanwhile, so that it does not restore the table, and resumed on every exit
+# after the table is restored.
 # Proves the unproven of platform#903: the page loads and signs in under the pod's read-only root and keeps a key's fields.
 set -euo pipefail
 # No value of this cell reaches a trace.
@@ -20,18 +23,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/port_forward_admin.sh"
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$LITELLM_NAMESPACE"
 app_alias=presentator
-ui_secret=litellm-ui-cell
-forward="" local_port="" session_key="" app_key="" env_original="" table_original="" budget_made=""
-# set_env <JSON list>: the litellm container's environment, replaced whole, and the rollout it causes.
-set_env() {
-  kubectl --namespace "$namespace" patch deployment litellm --type json \
-    --patch "$(ENV="$1" yq --null-input --output-format json --indent 0 \
-      '[{"op": "replace", "path": "/spec/template/spec/containers/0/env", "value": (strenv(ENV) | from_json)}]')" >/dev/null
-  kubectl --namespace "$namespace" rollout status deployment/litellm --timeout=5m
-}
+forward="" local_port="" session_key="" app_key="" table_original="" budget_made=""
 # Removes what the cell made on every exit: the key, the session's key and the budget, then the port-forward the
-# deletions need, the environment, the Secret and the table, and last resumes the Kustomization, which restores what Flux
-# owns.
+# deletions need and the table, and last resumes the Kustomization, which restores what Flux owns.
 cleanup() {
   local cell_status=$?
   if [ -n "$local_port" ]; then
@@ -40,8 +34,6 @@ cleanup() {
     [ -z "$budget_made" ] || attempt admin /budget/delete "$(ID="$budget_made" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
   fi
   [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
-  [ -z "$env_original" ] || attempt set_env "$env_original"
-  delete_object --namespace "$namespace" delete secret "$ui_secret" --ignore-not-found
   [ -z "$table_original" ] || attempt set_table "$table_original"
   attempt flux resume kustomization litellm
   end_deletions "$cell_status"
@@ -79,19 +71,15 @@ flux suspend kustomization litellm
 # The table keeps one row, whose key the cell makes, so that --plan names no missing key.
 set_table "$(ALIAS="$app_alias" yq '.apps |= with_entries(select(.key == strenv(ALIAS)))' <<<"$table_original")"
 
-# The pod gets the two variables from a Secret of random values; the Deployment's other variables stay.
-ui_username="ui-$(openssl rand -hex 4)"
-ui_password="$(openssl rand -hex 16)"
+# The page's credentials are the Secret litellm's ui_username and ui_password, which the pod reads as UI_USERNAME and
+# UI_PASSWORD; the job's stand-in for platform-secrets gave them random values.
+secret_value() {
+  kubectl --namespace "$namespace" get secret litellm -o "jsonpath={.data.$1}" | base64 --decode
+}
+ui_username="$(secret_value ui_username)"
+ui_password="$(secret_value ui_password)"
+[ -n "$ui_username" ] && [ -n "$ui_password" ] || fail "the Secret litellm holds no ui_username or ui_password"
 echo "::add-mask::$ui_password"
-printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"%s"},"data":{"username":"%s","password":"%s"}}' "$ui_secret" \
-  "$(printf '%s' "$ui_username" | base64 --wrap=0)" "$(printf '%s' "$ui_password" | base64 --wrap=0)" |
-  kubectl --namespace "$namespace" create -f - >/dev/null
-env_original="$(kubectl --namespace "$namespace" get deployment litellm -o json |
-  yq --input-format json --output-format json --indent 0 '.spec.template.spec.containers[0].env')"
-set_env "$(SECRET="$ui_secret" yq --input-format json --output-format json --indent 0 '
-  map(select(.name != "UI_USERNAME" and .name != "UI_PASSWORD")) +
-  [{"name": "UI_USERNAME", "valueFrom": {"secretKeyRef": {"name": strenv(SECRET), "key": "username"}}},
-   {"name": "UI_PASSWORD", "valueFrom": {"secretKeyRef": {"name": strenv(SECRET), "key": "password"}}}]' <<<"$env_original")"
 
 open_port_forward litellm-page-port-forward.log
 for _ in $(seq 60); do admin /budget/list >/dev/null 2>&1 && break; sleep 2; done
@@ -141,24 +129,40 @@ key_field() { admin "/key/info?key=$app_key" | yq --input-format json ".info.$1"
 key_list() { admin "/key/info?key=$app_key" | yq --input-format json ".info.$1 | sort | join(\",\")"; }
 
 # The routes the page calls, with the session's key alone.
-new_budget=77 new_key_budget=8
+new_budget=77 new_key_budget=8 form_key_budget=9
 api "$session_key" /budget/update "$(ID="$budget_id" AMOUNT="$new_budget" yq --null-input --output-format json --indent 0 \
   '{"budget_id": strenv(ID), "max_budget": (strenv(AMOUNT) | to_number)}')" >/dev/null
-api "$session_key" /key/update "$(KEY="$app_key" AMOUNT="$new_key_budget" yq --null-input --output-format json --indent 0 \
-  '{"key": strenv(KEY), "max_budget": (strenv(AMOUNT) | to_number)}')" >/dev/null
 equal_numbers "$(admin /budget/list | yq --input-format json ".[] | select(.budget_id == \"$budget_id\") | .max_budget")" "$new_budget" ||
   fail "the page's route did not set the budget row's amount to $new_budget"
-equal_numbers "$(key_field max_budget)" "$new_key_budget" || fail "the page's route did not set the key's max_budget to $new_key_budget"
-echo "the session's key set the budget row's amount to $new_budget and the app key's max_budget to $new_key_budget"
-[ "$(key_field metadata.enable_prompt_caching)" = true ] || fail "the key lost enable_prompt_caching"
-[ "$(key_list models)" = "$expected_models" ] && [ "$(key_list allowed_routes)" = "$expected_routes" ] ||
-  fail "the key's models or routes changed: $(key_list models) $(key_list allowed_routes)"
-[ "$(key_field budget_duration)" = "$period" ] && equal_numbers "$(key_field max_parallel_requests)" "$parallel" ||
-  fail "the key's period or parallel limit changed"
-echo "the key keeps enable_prompt_caching, its models, its routes, its period and its parallel limit"
+echo "the session's key set the budget row's amount to $new_budget"
+# edit_key <description> <JSON body> <amount>: sends the body to /key/update with the session's key and expects the amount,
+# with the key keeping enable_prompt_caching, its models, its routes, its period and its parallel limit.
+edit_key() {
+  api "$session_key" /key/update "$2" >/dev/null
+  equal_numbers "$(key_field max_budget)" "$3" || fail "$1 did not set the key's max_budget to $3"
+  [ "$(key_field metadata.enable_prompt_caching)" = true ] || fail "$1 made the key lose enable_prompt_caching"
+  [ "$(key_list models)" = "$expected_models" ] && [ "$(key_list allowed_routes)" = "$expected_routes" ] ||
+    fail "$1 changed the key's models or routes: $(key_list models) $(key_list allowed_routes)"
+  [ "$(key_field budget_duration)" = "$period" ] && equal_numbers "$(key_field max_parallel_requests)" "$parallel" ||
+    fail "$1 changed the key's period or parallel limit"
+  echo "$1 set the key's max_budget to $3; the key keeps enable_prompt_caching, its models, its routes, its period and its parallel limit"
+}
+edit_key "the max_budget field alone" "$(KEY="$app_key" AMOUNT="$new_key_budget" yq --null-input --output-format json --indent 0 \
+  '{"key": strenv(KEY), "max_budget": (strenv(AMOUNT) | to_number)}')" "$new_key_budget"
+# The key form of the page (KeyEditView's submit and handleKeyUpdate in LiteLLM v1.106.6's dashboard source) sends the key
+# as it read it: its alias, models, amount, period, parallel limit and unset limits, enable_prompt_caching and
+# throttle_on_budget_exceeded as fields of their own, and its metadata, shown to the operator as text and sent back as an
+# object, tags aside; allowed_routes and end_user_budget_id only when changed, and so not here.
+form_body="$(admin "/key/info?key=$app_key" | KEY="$app_key" AMOUNT="$form_key_budget" yq --input-format json --output-format json --indent 0 '
+  .info as $key | {"key": strenv(KEY), "key_alias": $key.key_alias, "models": $key.models,
+  "max_budget": (strenv(AMOUNT) | to_number), "budget_duration": $key.budget_duration,
+  "max_parallel_requests": $key.max_parallel_requests, "tpm_limit": $key.tpm_limit, "rpm_limit": $key.rpm_limit,
+  "tpd_limit": $key.tpd_limit, "throttle_on_budget_exceeded": ($key.metadata.throttle_on_budget_exceeded // false),
+  "enable_prompt_caching": ($key.metadata.enable_prompt_caching // false), "metadata": ($key.metadata | del(.tags))}')"
+edit_key "the page's key form" "$form_body" "$form_key_budget"
 
 plan="$(mise run litellm:keys --plan 2>&1)" && plan_status=0 || plan_status=$?
 [ "$plan_status" = 2 ] || fail "litellm:keys --plan ended $plan_status, not 2: $plan"
-grep -q "budget $budget_id max_budget $new_budget -> " <<<"$plan" && grep -q "key $app_alias max_budget $new_key_budget -> " <<<"$plan" ||
+grep -q "budget $budget_id max_budget $new_budget -> " <<<"$plan" && grep -q "key $app_alias max_budget $form_key_budget -> " <<<"$plan" ||
   fail "--plan did not list both amounts as changes: $plan"
 echo "litellm:keys --plan still lists both amounts as changes and exits 2"
