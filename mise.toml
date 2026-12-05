@@ -109,9 +109,10 @@ notify = ["pod-logs-clean.timer"]
 state = "running"
 enabled = true
 
-# The inotify limits k3s and hal share. systemd-sysctl reads every sysctl.d file in name order, a later one winning, so
-# 90- lands after localsearch's 30- value for the watches. systemd-sysctl.service is a static
-# oneshot unit that reads /etc/sysctl.d at start, so a restart after a change applies the values without a reboot;
+# The inotify limits k3s and the PC's Docker share. systemd-sysctl reads every sysctl.d file in name order, a later
+# one winning, so 90- lands after localsearch's 30- value for the watches.
+# systemd-sysctl.service is a static oneshot unit that reads /etc/sysctl.d at start,
+# so a restart after a change applies the values without a reboot;
 # `enabled = false` because mise cannot enable a static unit and reports it unknown, and the unit runs at every boot
 # anyway. Undoing the file leaves the kernel's current values until the next reboot.
 [bootstrap.files."/etc/sysctl.d/90-inotify.conf"]
@@ -1408,21 +1409,6 @@ description = "Make LiteLLM's person budget, the agents' budgets and the app key
 quiet = true
 run = "scripts/litellm_keys.sh keys"
 
-[tasks."cutover:preflight"]
-description = "Read whether the cutover's preconditions hold in the cluster, hal's host and GitHub, with reads only; --live adds the theme, --evidence <new file> keeps the issuer and key ids"
-quiet = true
-run = "scripts/cutover_preflight.sh"
-
-[tasks."cutover:load"]
-description = "Refuse a Keycloak dump that differs from realm.yaml's user profile or holds a console-made platform object, else load it, check the copy against the dump and the evidence and move the AI group's members"
-quiet = true
-run = "scripts/cutover_load.sh load"
-
-[tasks."cutover:check"]
-description = "Compare the public issuer and its key ids with the evidence file"
-quiet = true
-run = "scripts/cutover_load.sh check"
-
 [tasks."litellm:key"]
 description = "Register the litellm_key of Secret <app> as the key of the row <app> in infrastructure/litellm/keys.yaml; --replace first deletes another value's key under the alias"
 quiet = true
@@ -1442,11 +1428,6 @@ run = "scripts/litellm_keys.sh reset-agent"
 description = "Live proof of prompt caching: send three streamed rounds, each adding one user message to the round before, with the app key in <key file> to the smallest text model under one test person, print the usage counts and the cache writes and reads LiteLLM recorded for the key (writes the test person's row and three spend log rows); --remove deletes the test person's row"
 quiet = true
 run = "scripts/litellm_cache_probe.sh"
-
-[tasks."litellm:measure"]
-description = "Compare the sonnet and haiku text names at each effort: send N synthetic streamed requests per name with the app key in <key file> and print each name's median time to first token and cost (spends money, writes a test person's row and one spend log row per request); --remove deletes the test person's row"
-quiet = true
-run = "scripts/litellm_effort_measure.sh"
 
 [tasks."litellm:gateway-probe"]
 description = "Live probe of what LiteLLM passes through (inline and deferred tools, a tool result that mixes text with a tool reference, compaction, max_tokens 0, cache lifetimes, prices): send synthetic requests on the chat route and /v1/messages with a key of its own (budget 5 USD, deleted on every exit) under one test person, print one line per question and route and the run's cost (spends money, writes a test person's row and one spend log row per call); --question <number> runs one question alone (4 and 18 so far) with only the setup it needs, and --question 4 asks the text models named by --model <name> (repeatable) instead of the fixed pair; --remove deletes the test person's row"

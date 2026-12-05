@@ -25,8 +25,7 @@ core:
 # The realm and its route; skat is the caller whose namespace and Service Keycloak's policies are probed against.
 access:
   layers: [keycloak, skat, litellm, traefik, hopin, speech]
-  paths: [tests/cutover/load_refuses_a_real_keycloak_dump_naming_its_platform_objects.sh,
-    tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh,
+  paths: [tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh,
     tests/keycloak/access_line_carries_the_callers_trace_id_and_no_query.sh,
     tests/keycloak/access_tokens_hold_no_profile_or_email_claim.sh, tests/keycloak/agent_client_tokens_and_groups.sh,
     tests/keycloak/agent_owner_names_what_a_failed_write_left.sh,

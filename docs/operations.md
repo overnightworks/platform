@@ -204,10 +204,7 @@ Besides `text/sonnet`, `text/haiku` and `text/opus`, LiteLLM names `text/sonnet-
 `text/haiku-medium` and `text/haiku-low`: each is its family's model with Anthropic's effort set by `output_config` in
 `litellm-config.yaml`, so an app tries one by its name alone; `text/sonnet-fast` and `text/haiku-fast` are sonnet and
 haiku at effort low with thinking off. A request that names `reasoning_effort` gets LiteLLM's adaptive thinking at that
-effort instead. A key lists the names it may use. `mise run litellm:measure <key file> [<requests per name>]` is the
-operator's measurement, since it spends money: it sends synthetic streamed requests to the eight sonnet and haiku names
-in turn and prints each name's median time to the first content chunk and its median and total cost, from the stream's
-usage and the prices of `/model/info`; `mise run litellm:measure --remove` deletes its test person's row.
+effort instead. A key lists the names it may use.
 
 `mise run litellm:gateway-probe` is the operator's probe of what LiteLLM passes through to Anthropic, which a LiteLLM
 bump lane runs again on the new version, since a bump changes it. It makes a key of its own with the master key (every

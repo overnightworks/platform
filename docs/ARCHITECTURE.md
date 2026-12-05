@@ -7,7 +7,7 @@ reasons. The contracts stand in the references `AGENTS.md` lists, the procedures
 
 The platform runs the operator's apps on one PC: k3s on one node, with Flux reconciling the whole state from Git. It
 holds no app code. Outside it: the apps' repositories and their release path, GitHub, Cloudflare, the AI providers and
-a mail provider. hal, another of the operator's programs, runs beside it on the same PC.
+a mail provider.
 
 ```mermaid
 flowchart LR
