@@ -148,6 +148,8 @@ checks the answers as owner; a line not yet held names its owning item and stays
 2. **Open prerequisites.** Each with its owner item.
 3. **Runtime and configuration interface.** Its processes and the Deployment each runs in, its images, ports, readiness
    checks, settings, secret files, writable paths and resource needs.
+   The Deployment names the app's listen address through its own host setting (set to `0.0.0.0`), so the app's
+   default can stay loopback.
 4. **State recovery** (an app that keeps state). Each piece of state named as truth or cache; where its truth lives
    (database kind, claims or another store, its queue) and why, against the alternatives; how database and files are
    backed up and restored into one consistent state; a restore driven once and verified at the application level (the
