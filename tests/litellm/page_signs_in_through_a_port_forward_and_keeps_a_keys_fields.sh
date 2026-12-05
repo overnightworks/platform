@@ -22,6 +22,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=port_forward_admin.sh
 source "$(dirname "${BASH_SOURCE[0]}")/port_forward_admin.sh"
+# shellcheck source=desktop_stand_ins.sh
+source "$(dirname "${BASH_SOURCE[0]}")/desktop_stand_ins.sh"
 # The tasks fall back to the PC's kubeconfig, so the job's cluster is named for them.
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$LITELLM_NAMESPACE"
@@ -97,12 +99,8 @@ echo "::add-mask::$ui_password"
 # hands the browser the address. The cell's clipboard and browser are files; the master key, which the deletions need, is
 # read apart from the task.
 mkdir -p "$stand_ins"
-printf '%s\n' '#!/usr/bin/env bash' \
-  'if [ "${1-}" = --clear ]; then : >"$STAND_INS/clipboard"; else cat >"$STAND_INS/clipboard"; fi' >"$stand_ins/wl-copy"
-printf '%s\n' '#!/usr/bin/env bash' 'echo "$1" >"$STAND_INS/address"' >"$stand_ins/xdg-open"
-chmod +x "$stand_ins/wl-copy" "$stand_ins/xdg-open"
-master_key="$(secret_value master_key)"
-echo "::add-mask::$master_key"
+write_desktop_stand_ins "$stand_ins"
+read_master_key
 STAND_INS="$stand_ins" PATH="$stand_ins:$PATH" "$(dirname "${BASH_SOURCE[0]}")/../../scripts/litellm_ui.sh" \
   >"$RUNNER_TEMP/litellm-ui.log" 2>&1 &
 forward=$!
