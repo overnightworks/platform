@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
+# Spec: OPS-42, PD-16.
 # In k3d: LiteLLM's own admin page works in the pod as it runs, with the read-only root and the 64Mi /tmp, through
-# `kubectl port-forward`, the one way anything reaches it: /ui serves its page and an asset of it, the sign-in route the
-# page calls (POST /v2/login) refuses a wrong password and, with the ui_username and ui_password of the Secret litellm,
-# which the Deployment passes as UI_USERNAME and UI_PASSWORD, hands out a session; with that session's key alone, the
+# `kubectl port-forward`, the one way anything reaches it, which the task `litellm:ui` (scripts/litellm_ui.sh, driven here
+# with a stand-in clipboard and browser) starts: the address it hands the browser serves /ui and an asset of it, the sign-in
+# route the page calls (POST /v2/login) refuses a wrong password and, with the ui_username of the Secret litellm and the
+# password the task puts on the clipboard, which the Deployment passes as UI_USERNAME and UI_PASSWORD, hands out a session;
+# with that session's key alone, the spend log is readable and the
 # routes the page calls change a budget row's amount (/budget/update) and an app key's max_budget (/key/update), the
 # latter once with that field alone and once as the page's key form sends it: the whole form, with the key's metadata
 # resent as the form's text, its models, its period and its parallel limit, and its allowed routes left out as the form
 # does when they are unchanged; the key keeps enable_prompt_caching in its metadata, its models and its routes after
 # each, and `mise run litellm:keys --plan` still lists the amounts as changes. The session's expiry, which the key and
 # its token carry, is printed.
-# The Kustomization litellm is suspended meanwhile, so that it does not restore the table, and resumed on every exit
-# after the table is restored.
+# The task ends with the cell, and the clipboard is empty then. The Kustomization litellm is suspended meanwhile, so that
+# it does not restore the table, and resumed on every exit after the table is restored.
 # Proves the unproven of platform#903: the page loads and signs in under the pod's read-only root and keeps a key's fields.
 set -euo pipefail
 # No value of this cell reaches a trace.
@@ -24,6 +27,8 @@ export KUBECONFIG="$HOME/.kube/config"
 namespace="$LITELLM_NAMESPACE"
 app_alias=presentator
 forward="" local_port="" session_key="" app_key="" table_original="" budget_made=""
+stand_ins="$RUNNER_TEMP/litellm-ui-stand-ins"
+clipboard="$stand_ins/clipboard" browser_address="$stand_ins/address"
 # Removes what the cell made on every exit: the key, the session's key and the budget, then the port-forward the
 # deletions need and the table, and last resumes the Kustomization, which restores what Flux owns.
 cleanup() {
@@ -33,7 +38,14 @@ cleanup() {
     [ -z "$session_key" ] || attempt admin /key/delete "$(KEY="$session_key" yq --null-input --output-format json --indent 0 '{"keys": [strenv(KEY)]}')"
     [ -z "$budget_made" ] || attempt admin /budget/delete "$(ID="$budget_made" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
   fi
-  [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
+  if [ -n "$forward" ]; then
+    kill "$forward" 2>/dev/null || true
+    wait "$forward" 2>/dev/null || true
+    if [ -s "$clipboard" ]; then
+      echo "::error::the clipboard still holds the password after the task ended"
+      deletion_failures=$((deletion_failures + 1))
+    fi
+  fi
   [ -z "$table_original" ] || attempt set_table "$table_original"
   attempt flux resume kustomization litellm
   end_deletions "$cell_status"
@@ -81,7 +93,33 @@ ui_password="$(secret_value ui_password)"
 [ -n "$ui_username" ] && [ -n "$ui_password" ] || fail "the Secret litellm holds no ui_username or ui_password"
 echo "::add-mask::$ui_password"
 
-open_port_forward litellm-page-port-forward.log
+# The task opens the page: it forwards the Service to the loopback at its own port, puts the password on the clipboard and
+# hands the browser the address. The cell's clipboard and browser are files; the master key, which the deletions need, is
+# read apart from the task.
+mkdir -p "$stand_ins"
+printf '%s\n' '#!/usr/bin/env bash' \
+  'if [ "${1-}" = --clear ]; then : >"$STAND_INS/clipboard"; else cat >"$STAND_INS/clipboard"; fi' >"$stand_ins/wl-copy"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$1" >"$STAND_INS/address"' >"$stand_ins/xdg-open"
+chmod +x "$stand_ins/wl-copy" "$stand_ins/xdg-open"
+master_key="$(secret_value master_key)"
+echo "::add-mask::$master_key"
+STAND_INS="$stand_ins" PATH="$stand_ins:$PATH" "$(dirname "${BASH_SOURCE[0]}")/../../scripts/litellm_ui.sh" \
+  >"$RUNNER_TEMP/litellm-ui.log" 2>&1 &
+forward=$!
+for _ in $(seq 60); do
+  [ -s "$browser_address" ] && break
+  kill -0 "$forward" 2>/dev/null || fail "litellm:ui ended before it opened the page: $(cat "$RUNNER_TEMP/litellm-ui.log")"
+  sleep 1
+done
+[ -s "$browser_address" ] || fail "litellm:ui did not open the page within 60 seconds: $(cat "$RUNNER_TEMP/litellm-ui.log")"
+service_port="$(kubectl --namespace "$namespace" get service litellm -o jsonpath='{.spec.ports[0].port}')"
+[[ "$(<"$browser_address")" =~ ^http://127\.0\.0\.1:([0-9]+)/ui$ ]] && local_port="${BASH_REMATCH[1]}" ||
+  fail "litellm:ui handed the browser $(<"$browser_address"), no address of /ui on 127.0.0.1"
+[ "$local_port" = "$service_port" ] || fail "litellm:ui forwards to port $local_port, not the Service's port $service_port"
+[ "$(<"$clipboard")" = "$ui_password" ] || fail "the clipboard does not hold the Secret's ui_password"
+grep -qF -- "$ui_username" "$RUNNER_TEMP/litellm-ui.log" || fail "litellm:ui does not print the username"
+! grep -qF -- "$ui_password" "$RUNNER_TEMP/litellm-ui.log" || fail "litellm:ui printed the password"
+echo "litellm:ui forwards the Service to 127.0.0.1:$local_port, hands the browser /ui there and puts the password on the clipboard"
 for _ in $(seq 60); do admin /budget/list >/dev/null 2>&1 && break; sleep 2; done
 [ "$(admin /budget/list | yq --input-format json 'length')" = 0 ] || fail "the cell expects a LiteLLM without budgets"
 [ "$(admin '/key/list?return_full_object=true&size=100' | yq --input-format json '[.keys[] | select(.key_alias == "'"$app_alias"'")] | length')" = 0 ] ||
@@ -113,6 +151,8 @@ session_expires="$(admin "/key/info?key=$session_key" | yq --input-format json '
 [ -n "$session_expires" ] && [ "$session_expires" != null ] || fail "the page's session key records no expiry"
 echo "the page's session key expires at $session_expires; its token at $(date --utc --date "@$(jwt_claim "$token" exp)" +%FT%TZ)"
 echo "a wrong password is refused with 401 and the Secret's username and password sign in"
+api "$session_key" /spend/logs >/dev/null || fail "the page's session key cannot read the spend log"
+echo "the session's key reads the spend log"
 
 # The rows the page edits: the person budget, and an app key with the fields the table makes it carry.
 expected_models="$(admin /v1/models | yq --input-format json '[.data[].id] | sort | join(",")')"

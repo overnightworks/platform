@@ -909,7 +909,7 @@ jobs:
         run: tests/litellm/front_key_check_routing_and_provider_egress.sh
 
       # The step suspends the Kustomization litellm, which would otherwise restore the table it changes.
-      - name: Assert that LiteLLM's page serves and signs in through a port-forward under the pod's read-only root, with the ui_username and ui_password of the Secret litellm, changes a budget row's amount and an app key's max_budget through the routes the page calls, also as the page's key form sends the whole key, and that the key keeps enable_prompt_caching, its models and routes
+      - name: Assert that litellm:ui's port-forward serves LiteLLM's page and signs in under the pod's read-only root, with the ui_username of the Secret litellm and the password the task puts on the clipboard, reads the spend log, changes a budget row's amount and an app key's max_budget through the routes the page calls, also as the page's key form sends the whole key, and that the key keeps enable_prompt_caching, its models and routes
         if: matrix.part == 'litellm'
         env:
           LITELLM_NAMESPACE: litellm
