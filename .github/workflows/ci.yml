@@ -205,6 +205,9 @@ jobs:
       - name: Check that litellm:keys plans, makes and corrects one budget per member of /agents under its client id with the amount set only at creation, links each customer row by its budget alone so spend stays, and refuses a table without an agent_budget, and that litellm:reset-agent sends the budget's id and reset time alone, waits at least 10 seconds between reads for at most 4 minutes, and refuses an unknown name with nothing written
         run: mise exec -- tests/litellm/agent_budgets_follow_the_group_keep_spend_and_reset_by_budget.sh
 
+      - name: Check that keycloak:move-group signs in once through scripts/keycloak_kcadm.sh without secrets in argv, dumps and logs at 0600, adds only missing paginated members, verifies the subset, deletes the old group only with --delete-old, removes its config file on every exit and leaks no ids or dump lines
+        run: mise exec -- tests/keycloak/move_group_signs_in_through_kcadm_and_verifies_the_move.sh
+
       - name: Check that live:check signs the test person in with its password on stdin only, leaves it signed out and disabled on every exit it can trap, names what a failed step may leave, cleans up an earlier run's leftovers first, signs in at every host of the app's client and reads a second host back after Keycloak's back-channel, and refuses or skips with no write
         run: mise exec -- tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh
 
