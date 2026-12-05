@@ -109,7 +109,7 @@ notify = ["pod-logs-clean.timer"]
 state = "running"
 enabled = true
 
-# The inotify limits k3s and hal share. systemd-sysctl reads every sysctl.d file in name order, a later one winning, so
+# The inotify limits k3s and the PC's Docker share. systemd-sysctl reads every sysctl.d file in name order, a later one winning, so
 # 90- lands after localsearch's 30- value for the watches. systemd-sysctl.service is a static
 # oneshot unit that reads /etc/sysctl.d at start, so a restart after a change applies the values without a reboot;
 # `enabled = false` because mise cannot enable a static unit and reports it unknown, and the unit runs at every boot
