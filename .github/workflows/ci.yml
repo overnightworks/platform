@@ -1529,7 +1529,7 @@ jobs:
 
   quality:
     if: always()
-    needs: [checks, cluster-result, bootstrap, opentofu, images, keycloak-hold, release-bump-scope]
+    needs: [checks, cluster-result, bootstrap, opentofu, images, app-garage, keycloak-hold, release-bump-scope]
     permissions:
       contents: read
       actions: read
