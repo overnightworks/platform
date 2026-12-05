@@ -113,7 +113,9 @@ Provided for an app's database: the app's role, named like its namespace, which 
 - **Configuration.** Live settings come from the manifest's environment, secrets from files `platform-secrets`
   supplies; no live secret is a plain environment value, since an environment value passes to every child process. How
   the app finds its files (`*_FILE`, a secrets directory) is the app's.
-- **People routes.** An app that keeps data about people answers the export and erase routes of `docs/people.md`.
+- **People routes.** An app that keeps data about people answers the export and erase routes of `docs/people.md`:
+  it mounts them once the platform hands it `REALM_PEOPLE_CLIENT_ID` (the people client's name) and keeps them off
+  until then.
 - **No second deploy path.** For the live app, its repository keeps no compose file, deploy script, systemd unit,
   backup script or monitoring stack; each leaves through an item on the app's board.
 
