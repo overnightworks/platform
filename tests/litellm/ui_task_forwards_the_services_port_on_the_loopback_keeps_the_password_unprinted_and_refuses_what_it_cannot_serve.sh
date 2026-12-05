@@ -6,7 +6,7 @@
 # LiteLLM without a Ready pod and a username or password that is empty or longer than one line are refused before any
 # forward starts or anything reaches the clipboard. The page, the clipboard and the username are proven by the k3d cell
 # tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh.
-# Usage: mise exec -- tests/litellm/ui_task_opens_the_page_on_the_services_port_and_hands_the_password_over_unprinted.sh
+# Usage: mise exec -- tests/litellm/ui_task_forwards_the_services_port_on_the_loopback_keeps_the_password_unprinted_and_refuses_what_it_cannot_serve.sh
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
