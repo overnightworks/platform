@@ -42,12 +42,22 @@ start_port_forward() {
   done
   [ -n "$local_port" ] || fail "kubectl port-forward to the Service litellm did not start within 30 seconds"
 }
+# litellm_secret_value <key> [<namespace>]: prints the decoded value of a key of the Secret litellm in the namespace (the
+# caller's by default).
+litellm_secret_value() {
+  kubectl --namespace "${2:-$namespace}" get secret litellm -o "jsonpath={.data.$1}" | base64 --decode
+}
+# read_master_key [<namespace>]: sets master_key to the one of the Secret litellm in the namespace (the caller's by
+# default) and masks it.
+read_master_key() {
+  master_key="$(litellm_secret_value master_key "${1:-}")"
+  echo "::add-mask::$master_key"
+}
 # open_port_forward <log name> [<namespace>]: reads and masks the master key of the Service litellm's namespace (the
 # caller's namespace by default) and starts the port-forward to it.
 open_port_forward() {
   local litellm_namespace="${2:-$namespace}"
-  master_key="$(kubectl --namespace "$litellm_namespace" get secret litellm -o jsonpath='{.data.master_key}' | base64 --decode)"
-  echo "::add-mask::$master_key"
+  read_master_key "$litellm_namespace"
   start_port_forward "$litellm_namespace" "$RUNNER_TEMP/$1" \
     "$(kubectl --namespace "$litellm_namespace" get service litellm -o jsonpath='{.spec.ports[0].port}')"
 }

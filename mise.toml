@@ -1424,6 +1424,11 @@ description = "Zero one agent's LiteLLM spend of the month through the reset of 
 quiet = true
 run = "scripts/litellm_keys.sh reset-agent"
 
+[tasks."litellm:ui"]
+description = "Open LiteLLM's own admin page (/ui) on this PC's loopback at the Service's port, where the amounts of budgets are set, sign in with the username it prints and the password it puts on the clipboard, never on the screen; Ctrl-C ends the forward and clears the clipboard"
+quiet = true
+run = "scripts/litellm_ui.sh"
+
 [tasks."litellm:cache-probe"]
 description = "Live proof of prompt caching: send three streamed rounds, each adding one user message to the round before, with the app key in <key file> to the smallest text model under one test person, print the usage counts and the cache writes and reads LiteLLM recorded for the key (writes the test person's row and three spend log rows); --remove deletes the test person's row"
 quiet = true
