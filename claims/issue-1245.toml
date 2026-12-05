@@ -1,7 +1,0 @@
-claim_id = "a60e85ddd62c485d9edd81a15f832adc"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "5a3d6d00294164d97c3def9732082fb32a2bd490"
-branch = "claude/issue-1245-docs-app-people-routes-case"
-scope = ["docs/app.md"]
-opened_commit = "3995728673ab2ec8ab2130e71f2689fa98f5d3fa"
