@@ -2,15 +2,16 @@
 # Spec: OPS-13, OPS-14, OPS-16, OPS-26.
 # In k3d: the table in the ConfigMap litellm-keys drives LiteLLM's person budget, one budget per member of the realm
 # group /agents and the app keys through `mise run litellm:keys` and `mise run litellm:key`: --plan lists the differences, exits 2 and changes no row; a row
-# without a key is named and the run ends 1; the numbers reach a key the command did not make and a second run changes
-# nothing, caching included: a key whose row leaves `prompt_caching` out has LiteLLM's prompt caching on, a row with
-# `prompt_caching: false` turns it off and a change back on again, each changing that field alone; a changed budget
-# changes only that field and keeps the period's reset; the person budget takes its declared
-# number under the id LiteLLM's configuration names; each agent has a budget named by its client id with the table's
+# without a key is named and the run ends 1; the table's other fields reach a key the command did not make and a second
+# run changes nothing, caching included: a key whose row leaves `prompt_caching` out has LiteLLM's prompt caching on, a row with
+# `prompt_caching: false` turns it off and a change back on again, each changing that field alone; an amount set in
+# LiteLLM's page, on the person budget or a key, stays, is listed beside the table's amount and counted, and a changed
+# table amount changes no row; the person budget takes its declared
+# number under the id LiteLLM's configuration names when it does not exist; each agent has a budget named by its client id with the table's
 # agent_budget and period, and its customer row on it; litellm:key registers the value of the app's Secret so that it
 # passes the front, a second run reports unchanged, and a changed value, one without sk-, a missing key and an app
 # outside the table are refused and change no row; with --replace a changed value replaces the old one, which the front
-# then refuses while it admits the new one, with the table's budget, and a second run reports unchanged; no output holds
+# then refuses while it admits the new one, with the old key's amount, and a second run reports unchanged; no output holds
 # a value, the master key or the value's sha256. The rows carry the models LiteLLM lists and the routes the front's
 # rules name, read from their owners.
 # Last, `mise run litellm:reset-agent`: an agent whose spend is past its own budget is refused by LiteLLM, is answered
@@ -146,38 +147,47 @@ expected_routes="$(kubectl --namespace "$namespace" get configmap "$front_routes
 equal_numbers() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a != "" && b != "" && a + 0 == b + 0) }'; }
 
 # The table without hopin and personas, whose keys do not exist yet; rows made with the master key stand in for the
-# loaded copy, with numbers other than the table's.
+# loaded copy, with amounts other than the table's, as set in LiteLLM's page.
+person_live=99 presentator_live=7 songmaker_live=3
 set_table "$(yq 'del(.apps.hopin, .apps.personas)' <<<"$table_original")"
-admin /budget/new "$(ID="$budget_id" yq --null-input --output-format json --indent 0 \
-  '{"budget_id": strenv(ID), "max_budget": 99, "budget_duration": "1d"}')" >/dev/null
-admin /key/generate '{"key_alias": "presentator", "max_budget": 7, "budget_duration": "1d", "max_parallel_requests": 2}' >/dev/null
-admin /key/generate '{"key_alias": "songmaker", "max_budget": 3}' >/dev/null
+admin /budget/new "$(ID="$budget_id" LIVE="$person_live" yq --null-input --output-format json --indent 0 \
+  '{"budget_id": strenv(ID), "max_budget": (strenv(LIVE) | to_number), "budget_duration": "1d"}')" >/dev/null
+admin /key/generate "{\"key_alias\": \"presentator\", \"max_budget\": $presentator_live, \"budget_duration\": \"1d\", \"max_parallel_requests\": 2}" >/dev/null
+admin /key/generate "{\"key_alias\": \"songmaker\", \"max_budget\": $songmaker_live}" >/dev/null
 before="$(snapshot)"
 
+# kept_line <kind> <subject> <live amount> <table amount>: whether the output lists the live amount beside the table's.
+kept_line() { grep -Eq "^litellm:keys: kept $1 $2 max_budget $3(\.0)?, keys\.yaml $4\$" <<<"$output"; }
 run_task plan 2 litellm:keys --plan
-grep -q "budget $budget_id max_budget 99 -> " <<<"$output" && grep -q 'key presentator max_budget 7 -> ' <<<"$output" &&
-  grep -q 'key songmaker max_budget 3 -> ' <<<"$output" || fail "--plan did not list the differences: $output"
+kept_line budget "$budget_id" "$person_live" "$person_budget" &&
+  kept_line key presentator "$presentator_live" "$(yq '.apps.presentator.budget' <<<"$table_original")" &&
+  kept_line key songmaker "$songmaker_live" "$(yq '.apps.songmaker.budget' <<<"$table_original")" &&
+  grep -q '^litellm:keys: 3 amounts differ from keys.yaml and stay$' <<<"$output" ||
+  fail "--plan did not list the live amounts beside the table's and count them: $output"
+! grep -Eq "^litellm:keys: (budget $budget_id|key (presentator|songmaker)) max_budget .* -> " <<<"$output" || fail "--plan lists an amount as a change: $output"
 [ "$(snapshot)" = "$before" ] || fail "--plan changed a row"
-equal_numbers "$(admin /budget/list | yq --input-format json ".[] | select(.budget_id == \"$budget_id\") | .max_budget")" 99 ||
+equal_numbers "$(admin /budget/list | yq --input-format json ".[] | select(.budget_id == \"$budget_id\") | .max_budget")" "$person_live" ||
   fail "--plan changed the person budget"
-echo "--plan lists the differences, exits 2 and changes no row"
+echo "--plan lists the differences and the live amounts beside the table's, exits 2 and changes no row"
 
 run_task apply 0 litellm:keys
 run_task second-apply 0 litellm:keys
 grep -q ' 0 changes made' <<<"$output" || fail "a second run did not print 0 changes: $output"
 run_task second-plan 0 litellm:keys --plan
+grep -q '^litellm:keys: 3 amounts differ from keys.yaml and stay$' <<<"$output" || fail "the live amounts are not counted after the run: $output"
+equal_numbers "$(row presentator max_budget)" "$presentator_live" && equal_numbers "$(row songmaker max_budget)" "$songmaker_live" ||
+  fail "the run wrote the table's amount over a key's live amount"
 for alias in presentator songmaker; do
-  equal_numbers "$(row "$alias" max_budget)" "$(ALIAS="$alias" yq '.apps[strenv(ALIAS)].budget' <<<"$table_original")" &&
-    equal_numbers "$(row "$alias" max_parallel_requests)" "$(ALIAS="$alias" yq '.apps[strenv(ALIAS)].parallel' <<<"$table_original")" &&
+  equal_numbers "$(row "$alias" max_parallel_requests)" "$(ALIAS="$alias" yq '.apps[strenv(ALIAS)].parallel' <<<"$table_original")" &&
     [ "$(row "$alias" budget_duration)" = "$period" ] || fail "$alias's row is not the table's"
   [ "$(row "$alias" metadata.enable_prompt_caching)" = true ] || fail "$alias's key does not have prompt caching on by default"
   [ "$(row_list "$alias" models)" = "$expected_models" ] && [ "$(row_list "$alias" allowed_routes)" = "$expected_routes" ] ||
     fail "$alias's row holds other models or routes than LiteLLM lists and the front's rules name"
 done
 budget_row="$(admin /budget/list | yq --input-format json ".[] | select(.budget_id == \"$budget_id\")")"
-equal_numbers "$(yq '.max_budget' <<<"$budget_row")" "$person_budget" && [ "$(yq '.budget_duration' <<<"$budget_row")" = "$period" ] ||
-  fail "the person budget $budget_id is not the table's $person_budget per $period"
-echo "the table's numbers reach keys the command did not make and the person budget; a second run changes nothing"
+equal_numbers "$(yq '.max_budget' <<<"$budget_row")" "$person_live" && [ "$(yq '.budget_duration' <<<"$budget_row")" = "$period" ] ||
+  fail "the person budget $budget_id is not at its live amount $person_live per $period"
+echo "the table's other fields reach keys the command did not make and the person budget, the live amounts stay; a second run changes nothing"
 
 # Each member of /agents has the budget named by its client id with the table's amount and period, and exactly one
 # customer row on it.
@@ -210,27 +220,25 @@ run_task caching-opt-in 0 litellm:keys
   fail "an opt-in did not turn caching on again for songmaker's key alone: $output"
 echo "a row with prompt_caching false turns its key's caching off, a change back turns it on, each changing that field alone and a second run nothing"
 
-# A changed budget changes that field alone, and the period's reset stays.
+# A changed table amount changes no row, lists the live amount beside it, and the period's reset stays.
 reset_before="$(row presentator budget_reset_at)"
 [[ $reset_before =~ ^[0-9]{4}- ]] || fail "presentator's row has no reset time: '$reset_before'"
 raised="$(yq '.apps.presentator.budget + 1' <<<"$table_original")"
 set_table "$(RAISED="$raised" yq 'del(.apps.hopin, .apps.personas) | .apps.presentator.budget = (strenv(RAISED) | to_number)' <<<"$table_original")"
 run_task budget-change 0 litellm:keys
-[ "$(grep -c '^litellm:keys: key ' <<<"$output")" = 1 ] && grep -q "key presentator max_budget .* -> $raised\$" <<<"$output" ||
-  fail "a changed budget did not change that field alone: $output"
-equal_numbers "$(row presentator max_budget)" "$raised" && [ "$(row presentator budget_reset_at)" = "$reset_before" ] ||
-  fail "the changed budget is not $raised, or the reset moved from $reset_before"
-echo "a changed budget changes only that field and the reset stays"
+grep -q ' 0 changes made$' <<<"$output" && kept_line key presentator "$presentator_live" "$raised" ||
+  fail "a changed table amount was written or not listed beside the live one: $output"
+equal_numbers "$(row presentator max_budget)" "$presentator_live" && [ "$(row presentator budget_reset_at)" = "$reset_before" ] ||
+  fail "the changed table amount reached presentator's row, or the reset moved from $reset_before"
+echo "a changed table amount changes no row and the reset stays"
 
-# A row without a key is named, the run ends 1 and the other rows are still made equal.
+# A row without a key is named, the run ends 1 and the other rows are still followed.
 set_table "$table_original"
 run_task row-without-key 1 litellm:keys
 grep -q 'key hopin: none; run mise run litellm:key hopin' <<<"$output" || fail "the row without a key is not named: $output"
-for alias in presentator songmaker; do
-  equal_numbers "$(row "$alias" max_budget)" "$(ALIAS="$alias" yq '.apps[strenv(ALIAS)].budget' <<<"$table_original")" ||
-    fail "the run that named hopin's missing key did not make $alias's row equal to the table"
-done
-echo "a row without a key is named, the run ends 1 and the other rows are made equal"
+equal_numbers "$(row presentator max_budget)" "$presentator_live" && equal_numbers "$(row songmaker max_budget)" "$songmaker_live" ||
+  fail "the run that named hopin's missing key wrote a key's live amount over"
+echo "a row without a key is named, the run ends 1 and the other rows keep their live amounts"
 
 # litellm:key registers the value of the app's Secret; the Secret takes its key by stdin, so no argument holds it.
 app_key="sk-$(openssl rand -hex 24)"
@@ -241,7 +249,7 @@ put_secret_key() {
 }
 put_secret_key "$app_key"
 run_task registration 0 litellm:key hopin
-equal_numbers "$(row hopin max_budget)" "$(yq '.apps.hopin.budget' <<<"$table_original")" || fail "hopin's row is not the table's"
+equal_numbers "$(row hopin max_budget)" "$(yq '.apps.hopin.budget' <<<"$table_original")" || fail "hopin's new key does not start at the table's amount"
 set_table "$(yq 'del(.apps.personas)' <<<"$table_original")"
 run_task after-registration 0 litellm:keys --plan
 grep -q ' 0 changes planned' <<<"$output" || fail "the new row differs from the table: $output"
@@ -297,20 +305,22 @@ grep -q 'has no row in the table' <<<"$output" || fail "an app outside the table
 echo "a changed value, one without sk-, a Secret without the key and an app outside the table are refused and change no row"
 
 # With --replace the changed value takes the alias: the old value is refused at the front, the new one admitted, the row
-# is the table's, and a second run changes nothing.
+# carries the old key's amount and the table's other fields, and a second run changes nothing.
 put_secret_key "$other_key"
+hopin_live=4
+admin /key/update "{\"key\": \"$(printf '%s' "$app_key" | sha256sum | cut -d ' ' -f 1)\", \"max_budget\": $hopin_live}" >/dev/null
 run_task replacement 0 litellm:key hopin --replace
 grep -q '^litellm:key: hopin replaced$' <<<"$output" || fail "the alias was not reported as replaced: $output"
 [ "$(front_status "$app_key")" = 401 ] || fail "the front admitted the old value after the replacement"
 [ "$(front_status "$other_key")" = 200 ] || fail "the front refused the new value after the replacement"
-equal_numbers "$(row hopin max_budget)" "$(yq '.apps.hopin.budget' <<<"$table_original")" &&
+equal_numbers "$(row hopin max_budget)" "$hopin_live" &&
   equal_numbers "$(row hopin max_parallel_requests)" "$(yq '.apps.hopin.parallel' <<<"$table_original")" &&
   [ "$(row hopin budget_duration)" = "$period" ] || fail "the replacing key is not the table's row"
 run_task replacement-unchanged 0 litellm:key hopin --replace
 grep -q '^litellm:key: hopin unchanged$' <<<"$output" || fail "a second --replace did not print unchanged: $output"
 run_task after-replacement 0 litellm:keys --plan
 grep -q ' 0 changes planned' <<<"$output" || fail "the replacing key differs from the table: $output"
-echo "--replace deletes the old value and registers the Secret's: the front refuses the old one and admits the new one, with the table's budget, and a second run is unchanged"
+echo "--replace deletes the old value and registers the Secret's: the front refuses the old one and admits the new one, with the old key's amount, and a second run is unchanged"
 echo "no output of any run holds a key's value, the master key or a value's sha256"
 
 # An agent past its own budget is refused by LiteLLM; the reset task and LiteLLM's reset job, which runs about every ten
@@ -322,6 +332,9 @@ echo "no output of any run holds a key's value, the master key or a value's sha2
 stuck="${agents[0]}" other="${agents[1]}"
 stuck_fingerprint="$(customer_on "$stuck" user_id)" other_fingerprint="$(customer_on "$other" user_id)"
 admin /customer/delete "$(FP="$stuck_fingerprint $other_fingerprint" yq --null-input --output-format json --indent 0 '{"user_ids": (strenv(FP) | split(" "))}')" >/dev/null
+# The person budget is set to the table's amount in the page's way, so that the second agent's spend is past it.
+admin /budget/update "$(ID="$budget_id" AMOUNT="$person_budget" yq --null-input --output-format json --indent 0 \
+  '{"budget_id": strenv(ID), "max_budget": (strenv(AMOUNT) | to_number)}')" >/dev/null
 over=$((${agent_budget%.*} + 1)) between=$((${person_budget%.*} + 1))
 [ "$between" -lt "${agent_budget%.*}" ] || fail "the table's person budget $person_budget leaves no spend below the agent budget $agent_budget"
 for agent_row in "$stuck:$stuck_fingerprint:$over" "$other:$other_fingerprint:$between"; do

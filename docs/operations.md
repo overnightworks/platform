@@ -237,13 +237,15 @@ before any key is made, as does a `--model` on any question other than 4, and wi
 full run. It sends seven requests per model, after one small calibration request per model on `/v1/messages`.
 
 - OPS-14: `mise run litellm:keys [--plan]` makes the person budget (the id of `max_end_user_budget_id`), each agent's budget and
-  each row's key equal to it, sending only the fields that differ, so a pure budget change keeps the period's reset; it
-  prints the revision Flux applied to the table it read, which it refuses when absent or changed during the read, one line
-  per field with old and new, and a count; it refuses a table whose person budget, agent budget or a row's budget or
+  each row's key follow the table, sending only the fields that differ, so a change of one field keeps the period's reset.
+  `max_budget` is written only when a budget or key is made, the table's amounts being starting amounts; the live ones are
+  set in LiteLLM's page and come back with its database backup. It prints the revision Flux applied to the table it
+  read, which it refuses when absent or changed during the read, one line per field with old and new, and a count, and
+  where an existing amount differs from the table's both amounts and their count, as no change; it refuses a table whose person budget, agent budget or a row's budget or
   parallel limit is no number, or a row's `prompt_caching` no boolean, naming the row; a row without a key is named with
   `run litellm:key <app>` and ends 1 after the rest; a failed write stops the rest and names what was made, the failed
   write, whose outcome is unknown when its answer was lost, and what was not made;
-  `--plan` writes nothing and exits 0 with no change, 2 with changes, 1 on a failure.
+  `--plan` writes nothing and exits 0 with no change, 2 with changes, 1 on a failure; it names no page-made budget or key.
 
 - OPS-40: `mise run litellm:ui` forwards `service/litellm` to 127.0.0.1 at the Service's own port, opens `/ui`, prints the
   username and puts the password on the clipboard; Ctrl-C or one hour ends the forward and clears the clipboard.
@@ -261,8 +263,8 @@ LiteLLM's page is reached by that task alone: no route of the front, no tunnel l
 amount, and resets a key's spend, without a pull request or a deploy; it resets no customer's spend, since LiteLLM has no route for it (an agent's is
 `litellm:reset-agent`). The key's form sends the key's metadata with its amount (read in the v1.106.6 dashboard source), so the
 k3d cell drives that request and proves the key keeps `enable_prompt_caching`, its models, its routes, its period and its
-parallel limit. Until `litellm:keys` stops correcting amounts, its next run puts back an amount set in the page for the
-person budget and an app key, and leaves an agent's (OPS-26).
+parallel limit. `litellm:keys` keeps an amount set in the page for the person budget, an app key and an agent's budget
+(OPS-14, OPS-26).
 
 - OPS-26: Each member of the realm group `/agents` has its own LiteLLM budget, named by the agent's client id (`agent-leonardo`),
   with `agent_budget` USD per period; the personas key's own budget still bounds all its agents together. `litellm:keys`
@@ -289,10 +291,10 @@ person budget and an app key, and leaves an agent's (OPS-26).
   person id or `/customer/update` of `budget_id` alone, so spend and other fields stay.
 
 - OPS-16: `mise run litellm:key <app> [--replace]` registers the value of the key `litellm_key` of the Secret `<app>` as the key of
-  the table's row `<app>`, with the row's budget and limits, read back; it prints `<app> made`, or `<app> unchanged` when
+  the table's row `<app>`, with the row's budget as its starting amount and its limits, read back; it prints `<app> made`, or `<app> unchanged` when
   the alias already holds that value. Another value under the alias is refused, changing nothing, and the refusal names
   `--replace`. With `--replace` the one key under the alias is deleted by its hash, which no other alias shares, and the
-  Secret's value is registered; it prints `<app> replaced`. LiteLLM binds spend to a key, so the replaced key's spend does
+  Secret's value is registered with the replaced key's live amount; it prints `<app> replaced`. LiteLLM binds spend to a key, so the replaced key's spend does
   not carry over and the app's period starts anew. The alias holds no key between the two writes: a failure there says that
   the alias holds no key (or may hold none or the new one, when an answer was lost), names the delete, and the same command
   completes it.

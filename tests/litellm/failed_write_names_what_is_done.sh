@@ -7,8 +7,9 @@
 # and registering the Secret's value; a failure between the delete and the registration says that the alias holds no key
 # and the same command completes it, a lost answer that it may hold the new one; a failed delete says the alias may hold
 # no key, and a signal or a read-back that differs after the registration says the alias may hold or was given the new key
-# and names no command that completes it; a budget-only change sends no period; a row's prompt_caching reaches its key
-# as enable_prompt_caching, true by default, and is read back from the key's metadata; a table that is no table of numbers
+# and names no command that completes it; a key keeps its live amount, which --plan lists beside the table's and counts
+# as no change, and a new key carries the table's amount or the replaced key's; a change of one field sends no period; a
+# row's prompt_caching reaches its key as enable_prompt_caching, true by default, and is read back from the key's metadata; a table that is no table of numbers
 # or holds a prompt_caching that is no boolean, a revision that is absent or changes while the table is read and a value with a newline are refused before any write; and neither a key's value, the master
 # key nor the value's sha256 reaches an argument or any output, tracing included, while the value does reach curl's stdin;
 # the same holds for `mise run litellm:cache-probe`, which reads the spend log without a key filter and counts the rows
@@ -283,19 +284,32 @@ for revision in absent changing; do
 done
 echo "an absent revision, or one that changes while the table is read, is refused before any write"
 
-# A budget-only change sends the budget alone, since a resent period would move the reset.
+# A key's live amount (1, where the table says 10) is kept: a run writes every other field, a second plan lists the amount
+# beside the table's, counts it and ends 0, and a changed table amount writes nothing.
 use_table 'del(.apps.hopin)'
-run_task budget-only 0 "" litellm:keys
-run_task budget-only 0 "" litellm:keys --plan
-grep -q ' 0 changes planned' <<<"$output" || fail "budget-only: a second plan differs: $output"
+run_task kept-amount 0 "" litellm:keys
+! grep -q '^update .*"max_budget"' "$FAKE_STATE/bodies" || fail "kept-amount: an update holds the table's amount: $(cat "$FAKE_STATE/bodies")"
+run_task kept-amount 0 "" litellm:keys --plan
+grep -q ' 0 changes planned' <<<"$output" || fail "kept-amount: a second plan differs: $output"
+grep -q '^litellm:keys: kept key test-a max_budget 1, keys.yaml 10$' <<<"$output" &&
+  grep -q '^litellm:keys: 2 amounts differ from keys.yaml and stay$' <<<"$output" ||
+  fail "kept-amount: the plan does not list and count the live amounts: $output"
 use_table 'del(.apps.hopin) | .apps."test-a".budget += 1'
-run_task budget-only 0 "" litellm:keys
-[ "$(grep -c '^update ' "$FAKE_STATE/bodies")" = 1 ] || fail "budget-only: not one update: $(cat "$FAKE_STATE/bodies")"
-grep -q '^update .*"max_budget"' "$FAKE_STATE/bodies" || fail "budget-only: the update holds no budget: $(cat "$FAKE_STATE/bodies")"
-! grep -q 'budget_duration\|"models"\|allowed_routes\|max_parallel' "$FAKE_STATE/bodies" ||
-  fail "budget-only: the update holds more than the budget: $(cat "$FAKE_STATE/bodies")"
+run_task kept-amount 0 "" litellm:keys
+grep -q '^litellm:keys: kept key test-a max_budget 1, keys.yaml 11$' <<<"$output" && grep -q ' 0 changes made$' <<<"$output" ||
+  fail "kept-amount: a changed table amount was written or not listed: $output"
 use_table
-echo "a changed budget alone sends the budget and no period"
+echo "a key's live amount stays, is listed beside the table's amount and counted, and is no change"
+
+# A change of one field, on the settled keys, sends that field alone, since a resent period would move the reset.
+use_table 'del(.apps.hopin) | .apps."test-a".parallel += 1'
+run_task kept-amount 0 "" litellm:keys
+[ "$(grep -c '^update ' "$FAKE_STATE/bodies")" = 1 ] || fail "field-only: not one update: $(cat "$FAKE_STATE/bodies")"
+grep -q '^update .*"max_parallel_requests":6' "$FAKE_STATE/bodies" || fail "field-only: the update holds no limit: $(cat "$FAKE_STATE/bodies")"
+! grep -q 'budget_duration\|"models"\|allowed_routes\|max_budget' "$FAKE_STATE/bodies" ||
+  fail "field-only: the update holds more than the limit: $(cat "$FAKE_STATE/bodies")"
+use_table
+echo "a changed field alone sends that field and no period"
 
 # A row's prompt_caching is sent as enable_prompt_caching, true when the row omits it, and read back from the key's metadata,
 # so a second run changes nothing.
@@ -320,6 +334,7 @@ echo "another value under the alias is refused without --replace, naming the fla
 # is registered with the row's fields and read back; a second run changes nothing.
 FAKE_HOPIN_HOLDER=other run_task replacement 0 "" litellm:key hopin --replace
 grep -q '^litellm:key: hopin replaced$' <<<"$output" || fail "replacement: the alias is not reported as replaced: $output"
+grep -q '^register .*"max_budget":1,' "$FAKE_STATE/bodies" || fail "replacement: the new key does not carry the live amount: $(cat "$FAKE_STATE/bodies")"
 [ "$(grep '^write \|^app-key' <<<"$writes" | paste -sd,)" = 'write /key/delete,app-key-on-stdin /key/generate,write /key/generate' ] ||
   fail "replacement: not one delete and then one registration carrying the value on stdin: $writes"
 [ "$(grep '^delete ' "$FAKE_STATE/bodies")" = 'delete {"keys":["hash-old-hopin"]}' ] ||
@@ -333,6 +348,7 @@ echo "--replace deletes the one old key by its hash, registers the Secret's valu
 run_task replace-nothing 0 "" litellm:key hopin --replace
 grep -q '^litellm:key: hopin made$' <<<"$output" && ! grep -q '^write /key/delete' <<<"$writes" ||
   fail "replace-nothing: an alias without a key was not simply made: $output $writes"
+grep -q '^register .*"max_budget":10,' "$FAKE_STATE/bodies" || fail "replace-nothing: the new key does not carry the table's amount: $(cat "$FAKE_STATE/bodies")"
 echo "--replace on an alias without a key makes the key and deletes nothing"
 
 # A failure between the delete and the registration says that the alias holds no key and that the same command

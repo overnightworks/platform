@@ -10,7 +10,7 @@
 # latter once with that field alone and once as the page's key form sends it: the whole form, with the key's metadata
 # resent as the form's text, its models, its period and its parallel limit, and its allowed routes left out as the form
 # does when they are unchanged; the key keeps enable_prompt_caching in its metadata, its models and its routes after
-# each, and `mise run litellm:keys --plan` still lists the amounts as changes. The session's expiry, which the key and
+# each, and `mise run litellm:keys --plan` lists the amounts beside the table's as kept and no change. The session's expiry, which the key and
 # its token carry, is printed.
 # The task ends with the cell, and the clipboard is empty then. The Kustomization litellm is suspended meanwhile, so that
 # it does not restore the table, and resumed on every exit after the table is restored.
@@ -198,7 +198,9 @@ form_body="$(admin "/key/info?key=$app_key" | KEY="$app_key" AMOUNT="$form_key_b
 edit_key "the page's key form" "$form_body" "$form_key_budget"
 
 plan="$(mise run litellm:keys --plan 2>&1)" && plan_status=0 || plan_status=$?
-[ "$plan_status" = 2 ] || fail "litellm:keys --plan ended $plan_status, not 2: $plan"
-grep -q "budget $budget_id max_budget $new_budget -> " <<<"$plan" && grep -q "key $app_alias max_budget $form_key_budget -> " <<<"$plan" ||
-  fail "--plan did not list both amounts as changes: $plan"
-echo "litellm:keys --plan still lists both amounts as changes and exits 2"
+[ "$plan_status" != 1 ] || fail "litellm:keys --plan failed: $plan"
+person_table="$(yq '.person_budget' <<<"$table_original")" key_table="$(yq ".apps.$app_alias.budget" <<<"$table_original")"
+grep -Eq "^litellm:keys: kept budget $budget_id max_budget $new_budget(\.0)?, keys\.yaml $person_table\$" <<<"$plan" &&
+  grep -Eq "^litellm:keys: kept key $app_alias max_budget $form_key_budget(\.0)?, keys\.yaml $key_table\$" <<<"$plan" &&
+  ! grep -Eq "^litellm:keys: (budget $budget_id|key $app_alias) max_budget .* -> " <<<"$plan" || fail "--plan did not list both amounts as kept, or lists one as a change: $plan"
+echo "litellm:keys --plan lists both amounts beside the table's as kept and none as a change"

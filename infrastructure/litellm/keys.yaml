@@ -2,9 +2,10 @@
 # (`--plan` lists the differences first); `mise run litellm:key <app>` registers an app's key from its Secret. One
 # row per app, named like the app's namespace and Secret. The person budget's id is `max_end_user_budget_id` of
 # litellm-config.yaml. `agent_budget` is the amount of the budget that the same command makes for each member of the
-# realm group /agents, named by the agent's client id; the command sets it only when it makes the budget, so an amount set
-# in LiteLLM's page stays. `mise run litellm:reset-agent <agent>` zeroes one agent's spend. The routes are those of
-# front-route.yml and the models those LiteLLM lists. Amounts are dollars.
+# realm group /agents, named by the agent's client id. Every amount here (`person_budget`, `agent_budget` and each row's
+# `budget`) is a starting amount, written only when the command makes the budget or key; the live amounts are set in
+# LiteLLM's own page and come back with LiteLLM's database backup. `mise run litellm:reset-agent <agent>` zeroes one
+# agent's spend. The routes are those of front-route.yml and the models those LiteLLM lists. Amounts are dollars.
 # A row's optional `prompt_caching` (a boolean, true when absent) has LiteLLM mark the system text and the last message of
 # the key's calls to Claude for the provider's prompt cache; `false` leaves the key's calls unmarked.
 period: 1mo
