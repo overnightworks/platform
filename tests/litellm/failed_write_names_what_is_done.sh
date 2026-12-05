@@ -302,8 +302,10 @@ use_table
 echo "a key's live amount stays, is listed beside the table's amount and counted, and is no change"
 
 # A change of one field, on the settled keys, sends that field alone, since a resent period would move the reset.
+use_table 'del(.apps.hopin)'
+run_task field-only 0 "" litellm:keys
 use_table 'del(.apps.hopin) | .apps."test-a".parallel += 1'
-run_task kept-amount 0 "" litellm:keys
+run_task field-only 0 "" litellm:keys
 [ "$(grep -c '^update ' "$FAKE_STATE/bodies")" = 1 ] || fail "field-only: not one update: $(cat "$FAKE_STATE/bodies")"
 grep -q '^update .*"max_parallel_requests":6' "$FAKE_STATE/bodies" || fail "field-only: the update holds no limit: $(cat "$FAKE_STATE/bodies")"
 ! grep -q 'budget_duration\|"models"\|allowed_routes\|max_budget' "$FAKE_STATE/bodies" ||
