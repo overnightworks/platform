@@ -22,8 +22,8 @@ import os
 import re
 import resource
 import secrets
-import shutil
 import signal
+import subprocess
 import sys
 import time
 import typing
@@ -47,6 +47,10 @@ class Target:
 
 class Refusal(Exception):
     """A check that stops the run; its text names the check and never a value of GitHub's answer."""
+
+
+def run_child(command: list[str], standard_input: bytes) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(command, input=standard_input, capture_output=True, check=False)
 
 
 def manifest_of(target: Target, port: int) -> dict[str, object]:
@@ -77,11 +81,11 @@ def convert(code: str) -> dict[str, object]:
         'request = "POST"\nheader = "Content-Length: 0"\nheader = "Accept: application/vnd.github+json"\n'
         "silent\nfail\nmax-time = 60\n"
     )
-    exit_code, output = spawn_with_input(["curl", "-q", "--config", "-"], configuration.encode())
-    if exit_code != 0:
-        raise Refusal(f"GitHub's conversion failed (curl exit {exit_code})")
+    answer = run_child(["curl", "-q", "--config", "-"], configuration.encode())
+    if answer.returncode != 0:
+        raise Refusal(f"GitHub's conversion failed (curl exit {answer.returncode})")
     try:
-        parsed = json.loads(output)
+        parsed = json.loads(answer.stdout)
     except ValueError as error:
         raise Refusal("GitHub's conversion answered no JSON") from error
     if not isinstance(parsed, dict):
@@ -107,43 +111,9 @@ def key_of(answer: dict[str, object], target: Target, manifest: dict[str, object
 
 def store(key: str, target: Target) -> None:
     repository = f"{target.organisation}/{target.repository}"
-    command = ["gh", "secret", "set", target.secret, "--env", target.environment, "--repo", repository]
-    exit_code, _ = spawn_with_input(command, key.encode())
-    if exit_code != 0:
-        raise Refusal(f"gh secret set failed (exit {exit_code})")
-
-
-def spawn_with_input(command: list[str], standard_input: bytes) -> tuple[int, bytes]:
-    """Run the command with the bytes on its stdin and its stderr discarded; return its exit code and stdout."""
-    executable = shutil.which(command[0])
-    if executable is None:
-        raise Refusal(f"{command[0]} is not installed")
-    input_read, input_write = os.pipe()
-    output_read, output_write = os.pipe()
-    try:
-        process = os.posix_spawn(
-            executable,
-            command,
-            os.environ,
-            file_actions=[
-                (os.POSIX_SPAWN_DUP2, input_read, 0),
-                (os.POSIX_SPAWN_DUP2, output_write, 1),
-                (os.POSIX_SPAWN_OPEN, 2, os.devnull, os.O_WRONLY, 0),
-                (os.POSIX_SPAWN_CLOSE, input_write),
-                (os.POSIX_SPAWN_CLOSE, output_read),
-            ],
-        )
-    finally:
-        os.close(input_read)
-        os.close(output_write)
-    try:
-        with os.fdopen(input_write, "wb") as pipe:
-            pipe.write(standard_input)
-    except BrokenPipeError:
-        pass
-    with os.fdopen(output_read, "rb") as pipe:
-        output = pipe.read()
-    return os.waitstatus_to_exitcode(os.waitpid(process, 0)[1]), output
+    answer = run_child(["gh", "secret", "set", target.secret, "--env", target.environment, "--repo", repository], key.encode())
+    if answer.returncode != 0:
+        raise Refusal(f"gh secret set failed (exit {answer.returncode})")
 
 
 class Listener(http.server.HTTPServer):
