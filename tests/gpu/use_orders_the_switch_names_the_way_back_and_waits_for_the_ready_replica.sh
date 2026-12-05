@@ -168,7 +168,6 @@ arm_line="$(grep -n '^systemd-run' "$calls" | cut -d: -f1)"
 
 # free refuses without a scale or an arm, names what it found and the way back: worker running, GPU voice off, state unreadable.
 for state_case in "1 1" "0 0" "0 2"; do
-  # shellcheck disable=SC2086
   set_replicas $state_case
   switch_to free
   [ "$status" -ne 0 ] || fail "free ended 0 from the state '$state_case'"
@@ -231,7 +230,6 @@ if grep -qE 'scale|systemd-run|systemctl' "$calls"; then fail "return acted on a
 
 # return acts only while nobody took the card: it makes no scale call and ends 0 when the worker or the GPU voice runs.
 for state_case in "1 0" "0 1" "1 1"; do
-  # shellcheck disable=SC2086
   set_replicas $state_case
   switch_to return
   [ "$status" -eq 0 ] || fail "return ended $status from '$state_case': $output"

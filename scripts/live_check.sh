@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154 # person_id and unreadable are set by keycloak_kcadm.sh.
 # The command behind `mise run live:check <app> [--tier journeys --checkout <dir>]`: signs the one test person of
 # realm.yaml in to the app, at every host of its client's redirect URIs, through the app's own page on the live stack, the
 # way a browser does, and leaves the person disabled; for an app whose client declares a backchannel.logout.url the sign-in
@@ -22,7 +21,6 @@ export LC_ALL=C
 
 realm_file="${REALM_FILE:-infrastructure/keycloak/realm.yaml}"
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-# shellcheck disable=SC2034 # keycloak_kcadm.sh names the task in its messages.
 task_name=live:check
 person=live-check
 # Each call of the cluster or the app ends past this bound, as a hung one would hold the cleanup, which mise.toml's
@@ -161,11 +159,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/live_check_apps.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/live_check_journeys.sh"
 app="${1:-}"
 tier="${2:-sign-in}"
-# shellcheck disable=SC2034 # live_check_journeys.sh reads checkout and live_check_command.
 checkout="${3:-}"
 # The fourth argument is the gate's own call of the command for the journeys tier.
 inside_gate="${4:-}"
-# shellcheck disable=SC2034 # read by live_check_journeys.sh.
 live_check_command="$(realpath -- "$0")"
 if [ -z "$(app_row "$app")" ] || ! tier_arguments_agree; then
   echo "usage: mise run live:check <app> [--tier journeys --checkout <dir>]" >&2

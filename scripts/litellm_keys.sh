@@ -163,7 +163,6 @@ spend_rows=""
 # filter would put the key's hash into curl's arguments.
 read_spend_log() {
   ask "reading the spend log" /spend/logs
-  # shellcheck disable=SC2034 # the probes that source this file read it
   spend_rows="$(PERSON="$1" json '
     .[] | select(.end_user == strenv(PERSON)) | ((.request_id // "none") | tostring) + " " + ((.api_key // "none") | tostring) + " " +
     ((.startTime // "none") | tostring) + " " + (.status // "success") + " " + ((.spend // 0) | tostring) + " " +

@@ -7,9 +7,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # mask_secret <value>: tells Actions to hide the value in its logs; outside Actions the command would print it.
 mask_secret() { [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$1"; }
 
-# shellcheck disable=SC2034 # realm and keycloak are what the sourcing script reads.
 realm="$(yq '.realm' "$REALM_FILE")"
-# shellcheck disable=SC2154 # namespace is the sourcing script's.
 keycloak="$(kubectl -n "$namespace" get deployment keycloak -o json)"
 keycloak_env() { NAME="$1" yq -p json '.spec.template.spec.containers[0].env[] | select(.name == strenv(NAME))' <<<"$keycloak"; }
 read -r secret_name secret_key < <(keycloak_env KC_BOOTSTRAP_ADMIN_CLIENT_SECRET |

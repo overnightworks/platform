@@ -36,7 +36,6 @@ while [ "${#pending[@]}" -gt 0 ]; do
   [ -z "${closure[$layer]:-}" ] || continue
   [ -n "${dependencies[$layer]+set}" ] || fail "the part $requested names the layer $layer, which $layers_directory does not hold"
   closure["$layer"]=1
-  # shellcheck disable=SC2206 # a layer's dependencies are names without whitespace.
   pending+=(${dependencies[$layer]})
 done
 [ "${#closure[@]}" -eq 0 ] || printf '%s\n' "${!closure[@]}" | sort

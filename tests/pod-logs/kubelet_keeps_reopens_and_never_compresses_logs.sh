@@ -16,10 +16,8 @@ echo "the kubelet of $node keeps $max_files log files per container, as $K3S_CON
 
 # One writer prints a line with its time each second; the other 1 MiB each second, past several rotations.
 # Each writer's own shell expands its script.
-# shellcheck disable=SC2016
 kubectl run log-ticker --image="$CLIENT_IMAGE" --restart=Never --command -- \
   sh -c 'while true; do echo "tick $(date +%s)"; sleep 1; done'
-# shellcheck disable=SC2016
 kubectl run log-burst --image="$CLIENT_IMAGE" --restart=Never --command -- \
   sh -c 'line="$(printf "%0100d" 0)"; for _ in $(seq 120); do yes "$line" | head -c 1048576; sleep 1; done'
 kubectl wait pod/log-ticker pod/log-burst --for=condition=Ready --timeout=3m

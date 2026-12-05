@@ -11,7 +11,6 @@
 # The listing's time is UTC (an image without a time zone), second precision, as MANIFEST's mtime is.
 # Usage: sh restore_object.sh list|pick|compare, run by busybox sh in the rclone image and in k8up's.
 set -u
-# shellcheck disable=SC3040 # busybox sh, which both images run, has pipefail; a failed restic dump must fail its pipeline.
 set -o pipefail
 object=/object
 staging=/data/backup-staging

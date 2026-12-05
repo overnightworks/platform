@@ -107,7 +107,6 @@ counter=0
 
 # ask <path> [<cookie value>]: a client Pod asks Traefik for the path with the host, with the cookie when given; sets
 # reply to the response with its headers, without carriage returns, and answer_status to its status.
-# shellcheck disable=SC2034 # reply and answer_status are what the cells below read.
 ask() {
   local path="$1" cookie_arguments=()
   [ -z "${2:-}" ] || cookie_arguments=(--header "Cookie: $cookie_name=$2")
@@ -146,7 +145,6 @@ echo "requests with no cookie got ${#distinct[@]} distinct cookie values"
 
 # run_with_cookie <label> <value>: five requests with the cookie reach one pod alone, whose name it sets in cookie_pod.
 # It runs in the cell's own shell, so a failure's ::error:: line reaches the log. cookie_pod is what the cells read.
-# shellcheck disable=SC2034 # cookie_pod is the result the cells below read.
 run_with_cookie() {
   local attempt pod log hits path="/$1-$run" reached=() reached_text="" total_hits=0
   for attempt in 1 2 3 4 5; do ask "$path" "$2"; done

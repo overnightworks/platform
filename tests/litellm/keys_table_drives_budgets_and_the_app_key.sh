@@ -91,7 +91,6 @@ front_url="http://litellm-front.$namespace.svc.cluster.local:$front_port"
 
 forbidden=()
 open_port_forward litellm-keys-port-forward.log
-# shellcheck disable=SC2034 # the sourced call helpers read it
 gateway_port="$local_port"
 flux suspend kustomization litellm
 flux suspend kustomization platform-secrets --namespace flux-system

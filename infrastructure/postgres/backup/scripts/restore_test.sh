@@ -3,7 +3,6 @@
 # key table holds a row and every key table holds as many rows as the dump. It prints names and counts, never a row:
 # an error of pg_restore or of the server quotes the row it failed on, so both stay silent and pg_restore's messages go
 # to a file under the server's directory, which only the pod's own user reads and which dies with the pod.
-# shellcheck disable=SC3040 # busybox ash, this image's sh, sets pipefail.
 set -euo pipefail
 dump="$1"
 checks=/etc/postgres-checks

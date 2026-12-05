@@ -202,7 +202,6 @@ start() {
   container="$(bucket_container_of "$pre_pod")"
   [ "$declared" = "$(declares "$container")" ] ||
     fail "the PreBackupPod files of $namespace changed its bucket container since the plan was made; nothing loaded"
-  # shellcheck disable=SC2016 # $shape and $bucket are yq's variables
   manifest="$("$here/restic_dump_pod.sh" "$namespace" "$loader" "$(yq '.hold' "$shape")" |
     SHAPE="$shape" CLAIM="$claim" SCRATCH="$scratch" BUCKET_CONTAINER="$container" \
     USER_ID="$(yq --input-format json '.spec.pod.spec.securityContext.runAsUser' <<<"$pre_pod")" yq --output-format json '

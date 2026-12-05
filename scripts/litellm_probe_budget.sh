@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154,SC2034 # the sourcing script sets ok_calls, probe_key_hashes, probe_person, main_alias, model and spend_rows and reads budget_note.
 # Sourced by scripts/litellm_gateway_probe.sh: the money of the probe, which is the prices /model/info names, the cost of
 # the run so far from the spend log and the guard that sends a large call only when its worst case fits the key's budget.
 # The caller sets ok_calls (the calls answered 200), probe_key_hashes (the hashes of its keys), probe_person, main_alias and
@@ -40,7 +39,6 @@ count_probe_rows() {
     row_count=$((row_count + 1))
     spends+=" $spend"
   done < <(printf '%s\n' "$spend_rows")
-  # shellcheck disable=SC2086 # the costs are numbers
   row_sum="$(printf '%s\n' 0 $spends | awk '{ sum += $1 } END { printf "%.6f", sum }')"
   [ "$row_count" -ge "$ok_calls" ]
 }

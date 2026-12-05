@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154,SC2034 # namespace is the sourcing cell's; staged_pod, run_logs and refused_pod are results for it.
 # Sourced by the cells that run Backups of the namespace in $namespace and read the PreBackupPod's pod while it stages, which
 # set namespace first and call delete_backups from their exit trap, once the pods they started are deleted.
 # shellcheck source=../failure.sh

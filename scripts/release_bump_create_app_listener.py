@@ -26,6 +26,7 @@ import signal
 import subprocess
 import sys
 import time
+import typing
 import urllib.parse
 from dataclasses import dataclass
 
@@ -49,7 +50,7 @@ class Refusal(Exception):
 
 
 def run_child(command: list[str], standard_input: bytes) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(  # noqa: S603 - the commands are built from fixed names and the arguments of the script
+    return subprocess.run(  # noqa: S603 - the command is built from fixed names and the arguments of the script
         command, input=standard_input, capture_output=True, check=False
     )
 
@@ -136,7 +137,8 @@ class Request(http.server.BaseHTTPRequestHandler):
     # A client that connects and sends nothing must not hold the single-threaded listener past its deadline.
     timeout = 10
 
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002 - the request line holds the code
+    @typing.override
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
     def reply(self, status: int, body: bytes) -> None:
@@ -146,7 +148,7 @@ class Request(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
+    def do_GET(self) -> None:
         address = urllib.parse.urlsplit(self.path)
         query = urllib.parse.parse_qs(address.query, keep_blank_values=True)
         if address.path == "/" and not address.query:

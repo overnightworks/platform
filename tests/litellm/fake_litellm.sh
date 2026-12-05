@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # work_directory, fail and the cell's own variables belong to the sourcing cell.
 # Sourced by the cells that drive scripts/litellm_keys.sh through `mise run` against a fake kubectl, kcadm and curl: the
 # caller sets work_directory and sources tests/failure.sh. The fakes keep the same wire format as request() in
 # scripts/litellm_keys.sh, so a change to how it passes the body or the key changes them here alone.

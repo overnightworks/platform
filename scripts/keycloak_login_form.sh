@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # cookie_jar and fail belong to the sourcing script.
 # Sourced by the scripts that sign a person in through Keycloak's login page the way a browser does, with curl: `mise run
 # live:check` against the public hostnames and the k3d cells against the port-forward. The caller sets cookie_jar, the
 # file curl keeps its cookies in, and defines fail (which ends the caller).
