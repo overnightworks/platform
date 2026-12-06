@@ -7,6 +7,9 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: litellm-expire
+  annotations:
+    # psql holds one connection, which tests/postgres/connections_stay_within_max_connections.sh counts.
+    hallucinai.de/postgres-connections-per-pod: "1"
 spec:
   schedule: "0 4 * * *"
   timeZone: UTC

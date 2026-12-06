@@ -1,0 +1,7 @@
+# The egress to the public internet on TCP 443, a component so a layer opts in: board and songmaker include it, and a Pod
+# of theirs carries the label hallucinai.de/public-https-egress to take the rule. The layer's own NetworkPolicy keeps the
+# Pod's other rules; policies add up, so the Pod reaches what both allow.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - public-https.yaml

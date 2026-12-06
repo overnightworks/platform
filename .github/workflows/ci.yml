@@ -265,7 +265,7 @@ jobs:
       - name: Check that every pull layer mounts each app ref its app renders and every image volume of its Job, and that a missing ref and an unmounted volume fail
         run: mise exec -- tests/workloads/pull_layers_mount_every_app_ref_their_app_runs.sh
 
-      - name: Check that the Deployments of the namespaces of hopin, songmaker, personas, skat, board, presentator, Keycloak and LiteLLM, a rollout's surge included, plus the backup and the role reader stay within their Postgres' max_connections, and that a raised replica, surge or pool, a missing declaration and a lowered limit are each red
+      - name: Check that the Deployments and CronJobs of the namespaces of hopin, songmaker, personas, skat, board, presentator, Keycloak and LiteLLM, a rollout's surge included, plus the backup and the role reader stay within their Postgres' max_connections, and that a raised replica, surge or pool, a missing declaration and a lowered limit are each red
         run: mise exec -- tests/postgres/connections_stay_within_max_connections.sh apps/hopin apps/songmaker apps/personas apps/skat apps/board apps/presentator infrastructure/keycloak infrastructure/litellm
 
       - name: Check that server_ready.sh ends 1 with one line naming its bound when no server answers

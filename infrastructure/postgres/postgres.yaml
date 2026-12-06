@@ -33,9 +33,10 @@ spec:
       containers:
         - name: postgres
           image: docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
-          # The limits tests/postgres/connections_stay_within_max_connections.sh reads: every Deployment that opens this
-          # database declares its connections per pod, and what can run at once, a rolling update's old pods that may
-          # still be stopping and its surge included, plus the backup's dump, stays within max_connections less the
+          # The limits tests/postgres/connections_stay_within_max_connections.sh reads: every Deployment and CronJob that
+          # opens this database declares its connections per pod, and what can run at once, a rolling update's old pods
+          # that may still be stopping and its surge included, a CronJob's one run under concurrencyPolicy Forbid, plus
+          # the backup's dump, stays within max_connections less the
           # reserved slots. 200 holds personas' 2 replicas at 31 connections, which its rollout can raise to 5 pods;
           # an idle slot costs the server little memory.
           args:
