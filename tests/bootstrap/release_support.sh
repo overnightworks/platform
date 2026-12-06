@@ -99,7 +99,7 @@ pin_gate() {
 # in_world <command>...: the command with the world's home and curl. The directories that XDG and uv derive from the home
 # are unset, so that none of them leads to the machine's own home.
 in_world() {
-  env -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_BIN_HOME -u UV_TOOL_DIR -u UV_TOOL_BIN_DIR \
+  env -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_BIN_HOME \
     -u UV_CACHE_DIR "HOME=$world/home" "PATH=$world/bin:$PATH" "$@"
 }
 
