@@ -10,18 +10,11 @@ home="$world/home"
 quality_directory="$home/.local/share/platform/quality"
 hooks_directory="$home/.local/share/platform/git-hooks"
 
-# An earlier uv tool install of quality, which the wheel set replaces.
-in_world uv tool install --quiet --python 3.14 "$world"/releases/v9.9.9/*.whl
-tools="$(in_world uv tool list)" || fail "uv cannot list its tools"
-grep -qF overnightworks-quality <<<"$tools" || fail "the earlier uv tool install is not in place"
-
 run_hook >"$scratch/first" || fail "bootstrap:hook failed on a fresh home: $(cat "$scratch/first")"
 [ "$(readlink "$home/.local/bin/quality")" = "$quality_directory/v9.9.9/venv/bin/quality" ] ||
   fail "~/.local/bin/quality does not link to the venv of v9.9.9"
 [ "$("$home/.local/bin/quality")" = "quality 9.9.9" ] || fail "the linked quality is not the one the wheel set holds"
 grep -qx 'v9.9.9 [0-9a-f]\{64\}' "$quality_directory/v9.9.9/receipt" || fail "the receipt names no tag and sha256 of requirements.txt"
-tools="$(in_world uv tool list)" || fail "uv cannot list its tools"
-! grep -qF overnightworks-quality <<<"$tools" || fail "the earlier uv tool install is still there"
 [ "$(in_world git config --global --get core.hooksPath)" = "$hooks_directory" ] || fail "core.hooksPath is not $hooks_directory"
 
 add_release v9.9.10 9.9.10

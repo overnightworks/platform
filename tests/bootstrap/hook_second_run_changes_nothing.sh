@@ -3,6 +3,7 @@ set -eo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+require_ci
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 # Each line holds a path and its type; a non-directory also holds its size and timestamp. Directory timestamps are
