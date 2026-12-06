@@ -1070,14 +1070,13 @@ export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 exec kubectl --namespace "${usage_namespace?}" exec --stdin postgres-0 --container postgres -- sh /etc/postgres-roles/reader_role.sh read
 '''
 
-# The one way an agent reads live log events: counts and code values of one named event of one namespace over a window,
-# aggregated inside Loki (scripts/logs_count.sh), so no line leaves it.
 [tasks."host:paths"]
 description = "Print every host path the platform owns, one absolute path per line, sorted: the cluster's hostPath and local volumes, the local-path roots, k3s's data directory and ~/.local/share/platform; non-zero with nothing on stdout when a read fails. A deletion on the PC must never touch a listed path or one under it."
-env = { KUBECONFIG = "/etc/rancher/k3s/k3s.yaml" }
 quiet = true
 run = "scripts/host_paths.sh"
 
+# The one way an agent reads live log events: counts and code values of one named event of one namespace over a window,
+# aggregated inside Loki (scripts/logs_count.sh), so no line leaves it.
 [tasks."logs:count"]
 description = "Count one named log event of a namespace over a window and print only numbers and code values: <namespace> --from <time> --to <time> <event> [--where <field>=<code>]... [--by <field>]... [--number <field>]... (times in RFC 3339 UTC)"
 quiet = true
