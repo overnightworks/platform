@@ -1,0 +1,7 @@
+claim_id = "378ff34305b943d4850d36b5a9b7bcaa"
+agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
+role = "builder"
+base = "6f810c1b1c4da0da721279c8447912a089f2fc36"
+branch = "claude/issue-1342-live-check-songmaker-routes"
+scope = ["scripts/live_check_apps.sh"]
+opened_commit = "33ca36b9a8106726cffd5c20748712861d0b7560"
