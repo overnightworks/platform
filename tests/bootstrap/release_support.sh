@@ -18,8 +18,8 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 quality_url=https://github.com/overnightworks/quality
 
-# quality_git <argument>...: git on the fake quality repository without the machine's or the world's git configuration, which
-# would otherwise bring the operator's settings and the hook the world installs into its commits.
+# quality_git <argument>...: git on the fake quality repository without the machine's git configuration, which would bring the
+# operator's settings and the hook that bootstrap:hook sets there into its commits; it never runs with the world's HOME.
 quality_git() {
   GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"
 }
