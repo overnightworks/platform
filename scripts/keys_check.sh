@@ -6,8 +6,8 @@
 #   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names.
 #   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, the file
 #                holding the key is missing, empty or unreadable, or the value read from the file or Secret is empty or
-#                holds a character outside a token's. The step
-#                item is opened unless an item of its title is open, with or without its step; then nothing is written.
+#                holds a character outside a token's. The step item is opened unless an item of its title is open, with
+#                or without its step; then nothing is written.
 #   not checked  the issuer did not answer or answered nothing the check can judge, the task that names the key's file
 #                failed, or kubectl could not read its Secret; no step, and the run exits 1.
 # Exit 0 when every key is ok or red with its item open; 1 when a key is not checked or an item could not be written.
@@ -64,7 +64,7 @@ accept_value() {
   key_value="${key_value#"${key_value%%[![:space:]]*}"}"
   key_value="${key_value%"${key_value##*[![:space:]]}"}"
   if [ -z "$key_value" ]; then
-    verdict red "$1 is missing, empty or unreadable"
+    verdict red "$1 holds no token"
   elif [[ ! $key_value =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then
     key_value=
     verdict red "$1 holds a character outside a token's"

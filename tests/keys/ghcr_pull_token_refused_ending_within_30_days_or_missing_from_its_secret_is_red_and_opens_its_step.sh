@@ -40,7 +40,7 @@ header = \"X-Other: 1" ;;
       expect_calls kubectl "gh issue list" "aco mcp"
       expect_step_of_the_row "$secret" ;;
     *)
-      expect_line "keys:check: $name red: the Secret $secret is missing, empty or unreadable"
+      expect_line "keys:check: $name red: the Secret $secret holds no token"
       expect_calls kubectl "gh issue list" "aco mcp"
       expect_step_of_the_row "$secret" ;;
   esac
