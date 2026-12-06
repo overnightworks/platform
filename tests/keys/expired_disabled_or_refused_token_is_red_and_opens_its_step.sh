@@ -16,6 +16,6 @@ for scenario in expired disabled refused-401 refused-403; do
   echo "$scenario"
   expect_exit 0
   expect_line "keys:check: $(row_value name) red: $(case "$scenario" in refused-*) echo "Cloudflare refuses the token" ;; *) echo "Cloudflare reports the token as $scenario" ;; esac)"
-  expect_value_reached_cloudflare
+  expect_value_reached cloudflare
   expect_step_of_the_row "Cloudflare"
 done

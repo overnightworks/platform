@@ -1,6 +1,7 @@
 # The keys that an issuer outside the cluster made or that lie on the PC, one row each; scripts/keys_check.sh checks
 # every row. A row holds no value and no host: `verify` names one of the script's kinds, which fixes the issuer's host.
-# name: the key's name in the output. path_task: the mise task that prints the file holding the key's value.
+# name: the key's name in the output. The key's value is held in one of two places: path_task names the mise task that
+# prints the file holding it, or secret_namespace and secret_name name the cluster's copy of a registry Secret.
 # used_for: what the key is for. step_title and step: the title of the item and the line of the step that renew the key;
 # paste: the one command that renews it; expected: what the operator sees when it worked.
 keys:
@@ -13,3 +14,14 @@ keys:
     step: Create a Cloudflare API token with the documented rights and paste it
     paste: cd ~/git/platform && mise run cloudflare:token
     expected: The command prints the token file's path and mise run keys:check reports the token ok.
+
+  - name: ghcr-pull
+    secret_namespace: hopin
+    secret_name: ghcr-pull
+    issuer: GitHub
+    verify: github-registry-token
+    used_for: Pulls the apps' private images from ghcr.io through the Secret ghcr-pull that platform-secrets serves to each app namespace.
+    step_title: Renew the ghcr-pull token
+    step: Create a classic GitHub token with only read:packages and no expiration, then paste it
+    paste: cd ~/git/platform-secrets && mise run secrets:renew-registry ghcr.io
+    expected: A pull request in platform-secrets is open; once merged, mise run keys:check reports ghcr-pull ok.
