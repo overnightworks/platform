@@ -197,11 +197,11 @@ chooses the parts of the cluster matrix from the changed paths (`tests/flux/part
 the part `core`, which reconciles the whole tree, and the parts its changed paths touch, and every part but the
 nightly-only one for a path no part claims. The nightly run on main and a run dispatched on demand execute every part,
 the nightly-only `ai-gateway-outage` among them, and `report-failed-full-run` comments a red one's link on the platform
-head's standing item. The `cluster-part` legs apply each part's layers to k3d and run its cells; the leg of `core` is the
-one decider of which image may run, since the admission policies judge every Pod the tree and ci.yml name and its release
-checks read each app ref's tag, attestation and signer commit. `cluster` is the one job the gate reads under that name,
-red unless every leg the scope started succeeded; `bootstrap` runs the host step on a bare Ubuntu image; `opentofu` tests
-both roots; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls; `release-bump-scope` judges
+head's standing item. The `cluster-part` legs apply each part's layers to k3d and run its cells; the leg of `core`
+runs the cluster's admission policies, the one owner of which image may run, over every Pod spec the tree and ci.yml
+name, and adds the release checks the policies cannot make: each app ref's tag, attestation and signer commit. `cluster`
+is the one job the gate reads under that name, red unless every leg the scope started succeeded; `bootstrap` runs the
+host step on a bare Ubuntu image; `opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls; `release-bump-scope` judges
 every `release/*` pull request of this repository with the base's `scripts/release_bump_scope.sh`, run on the merge
 commit read as data, so that a bump changes only one app's release Component, legal copies and their entries, and
 passes every other run; `quality` is the shared gate. A cell is a script under `tests/<area>/` named for what it proves.
