@@ -1,8 +1,0 @@
-claim_id = "96d3249ab29b43b886c033c279bd88d0"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "49edeff16241d2a8ae92432236882e7e2e7aca17"
-branch = "claude/issue-1296-github-meta-through-gh"
-scope = [".github/workflows/ci.yml", "mise.toml", "scripts/github_meta.sh", "tests/secrets"]
-opened_commit = "78d3059c9d8284279618e9eaf6e79c994fe53819"
-whole_reason = "One read of GitHub's host keys moves to gh, with its script, cell and CI step removed together."
