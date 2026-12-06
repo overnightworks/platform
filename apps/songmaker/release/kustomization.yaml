@@ -6,16 +6,16 @@ apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
   - name: ghcr.io/overnightworks/songmaker/web
-    newTag: 2026.12.06.1
-    digest: sha256:2e0fc8dc986b3c18205ad4ca87e133a4223ef083d96c95c92e3cc8ace25fb2d8
+    newTag: 2026.12.06.2
+    digest: sha256:c62a13f2a414a523f64c588aa37685451cba4b1dbccae26ab9d63426e79b0ae3
   - name: ghcr.io/overnightworks/songmaker/music-worker
-    newTag: 2026.12.06.1
-    digest: sha256:2b0d0cf9bbdac97c8324063d6dfaa68cf9fe97a5d93e284531cc26e540e0ef70
+    newTag: 2026.12.06.2
+    digest: sha256:5868647b82128b6d4c8a0af9f2f1169f872047330fd4560fc202f1620471e7cc
   - name: ghcr.io/overnightworks/songmaker/scoring-worker
-    newTag: 2026.12.06.1
-    digest: sha256:8acfe9b44e14dffe4e74d4d35e7b07a322d4748d4cb74eb21ae59a6244f56fea
+    newTag: 2026.12.06.2
+    digest: sha256:c8267cebce426b5ce325634c004a4538cda9d6d96e6be30ae2d5b4611a70d20e
   - name: ghcr.io/overnightworks/songmaker/acestep-worker
-    newTag: 2026.12.06.1
-    digest: sha256:bb3edaab9e97b0c5c176a56916450f08a67c11a195050ef832932f67208f48e1
+    newTag: 2026.12.06.2
+    digest: sha256:c85e034efcffbb7b837c483a4967c847e1406dc9fa79c00e742baf98a5487a11
 configurations:
   - image-volume.yaml
