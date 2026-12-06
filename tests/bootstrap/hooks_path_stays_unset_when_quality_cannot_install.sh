@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eo pipefail
-# Usage: mise exec -- tests/bootstrap/hooks_path_stays_unset_when_quality_cannot_install.sh
+# Usage: tests/bootstrap/hooks_path_stays_unset_when_quality_cannot_install.sh
 # shellcheck source=release_support.sh
 source "$(dirname "${BASH_SOURCE[0]}")/release_support.sh"
 
@@ -14,7 +14,7 @@ refuses() {
   if run_hook "${hook_environment[@]}" >"$scratch/$scenario.log"; then fail "$scenario: bootstrap:hook passed: $(cat "$scratch/$scenario.log")"; fi
   grep -qF "bootstrap:hook: $text" "$scratch/$scenario.log" || fail "$scenario: the task named no '$text': $(cat "$scratch/$scenario.log")"
   [ ! -e "$world/home/.local/bin/quality" ] || fail "$scenario: quality is linked"
-  if env "HOME=$world/home" git config --global --get core.hooksPath; then fail "$scenario: core.hooksPath is set"; fi
+  if in_world git config --global --get core.hooksPath; then fail "$scenario: core.hooksPath is set"; fi
   echo "$scenario: $text"
 }
 
@@ -40,6 +40,34 @@ wheel_differs_from_its_hash() {
   released
   echo changed >>"$world"/releases/v9.9.9/*.whl
 }
+wheel_without_a_hash() {
+  released
+  sed -i 's/ --hash=.*//' "$world/releases/v9.9.9/requirements.txt"
+}
+# A source archive whose in-tree backend hands over the wheel, so an install that builds would succeed offline.
+source_archive_instead_of_a_wheel() {
+  released
+  local release="$world/releases/v9.9.9" source="$world/source/overnightworks_quality-9.9.9" archive
+  archive="$release/overnightworks_quality-9.9.9.tar.gz"
+  mkdir -p "$source"
+  cp "$release"/*.whl "$source/prebuilt.whl"
+  printf '[build-system]\nrequires = []\nbuild-backend = "backend"\nbackend-path = ["."]\n\n[project]\nname = "overnightworks-quality"\nversion = "9.9.9"\n' \
+    >"$source/pyproject.toml"
+  cat >"$source/backend.py" <<'BACKEND'
+import os
+import shutil
+
+
+def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+    name = "overnightworks_quality-9.9.9-py3-none-any.whl"
+    shutil.copy(os.path.join(os.path.dirname(__file__), "prebuilt.whl"), os.path.join(wheel_directory, name))
+    return name
+BACKEND
+  tar --create --gzip --file "$archive" --directory "$world/source" overnightworks_quality-9.9.9
+  rm "$release"/*.whl
+  printf 'overnightworks-quality @ file://%s --hash=sha256:%s\n' "$archive" "$(sha256sum "$archive" | cut -d' ' -f1)" \
+    >"$release/requirements.txt"
+}
 wheel_is_another_version() {
   released 9.9.8
 }
@@ -48,4 +76,6 @@ refuses the_tags_cannot_be_read "git could not read quality's tags" tags_unreach
 refuses the_pin_names_no_tag "no single release tag of quality names the gate pin" pin_names_no_tag
 refuses the_release_has_no_wheel_set "$quality_url/releases/download/v9.9.9/requirements.txt cannot be downloaded" no_wheel_set
 refuses the_wheel_differs_from_its_hash "uv could not install quality v9.9.9" wheel_differs_from_its_hash
+refuses the_requirement_has_no_hash "uv could not install quality v9.9.9" wheel_without_a_hash
+refuses the_release_names_a_source_archive_to_build "uv could not install quality v9.9.9" source_archive_instead_of_a_wheel
 refuses the_wheel_is_another_version_than_the_tag "the quality installed from $quality_url/releases/download/v9.9.9 is not version 9.9.9" wheel_is_another_version
