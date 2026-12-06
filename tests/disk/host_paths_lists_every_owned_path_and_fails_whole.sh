@@ -80,8 +80,24 @@ echo '{"items": []}' | tee "$cluster/persistentvolumes.json" >"$cluster/pods.jso
 run_host_paths "$cluster"
 [ "$exit_code" != 0 ] || fail "host:paths exited 0 on an empty cluster"
 [ ! -s "$scratch/stdout" ] || fail "host:paths printed on an empty cluster: $(cat "$scratch/stdout")"
+[ -s "$scratch/stderr" ] || fail "host:paths named no reason on an empty cluster"
 cluster="$(new_cluster relative)"
 echo '{"items": [{"spec": {"hostPath": {"path": "data"}}}]}' >"$cluster/persistentvolumes.json"
 run_host_paths "$cluster"
 [ "$exit_code" != 0 ] && [ ! -s "$scratch/stdout" ] || fail "host:paths accepted a relative path"
+[ -s "$scratch/stderr" ] || fail "host:paths named no reason for a relative path"
+# k3s's data directory is the one host/k3s/config.yaml sets, plain, quoted or with a comment, not its default.
+tree="$scratch/tree"
+mkdir -p "$tree/scripts" "$tree/host/k3s"
+cp "$(dirname "${BASH_SOURCE[0]}")/../../scripts/host_paths.sh" "$tree/scripts/host_paths.sh"
+cluster="$(new_cluster configured)"
+for line in 'data-dir: /srv/k3s-plain' 'data-dir: "/srv/k3s-quoted"' 'data-dir: /srv/k3s-commented # moved'; do
+  printf 'write-kubeconfig-mode: "0644"\n%s\n' "$line" >"$tree/host/k3s/config.yaml"
+  expected_dir="$(sed 's/^data-dir: *"\{0,1\}\(\/[^"# ]*\).*/\1/' <<<"$line")"
+  env "PATH=$scratch/bin:$PATH" "HOME=$scratch/home" "FAKE_CLUSTER=$cluster" KUBECONFIG=/nonexistent \
+    "$tree/scripts/host_paths.sh" >"$scratch/stdout" 2>"$scratch/stderr" ||
+    fail "'$line': exited non-zero: $(cat "$scratch/stderr")"
+  grep -qxF "$expected_dir" "$scratch/stdout" || fail "'$line': $expected_dir is not listed: $(cat "$scratch/stdout")"
+  ! grep -qxF /var/lib/rancher/k3s "$scratch/stdout" || fail "'$line': the default data directory is listed"
+done
 echo "host:paths listed the volumes, the Pod hostPaths, the provisioner roots and the PC's stores folded and sorted, twice, and failed whole on each broken read, an empty cluster and a relative path"
