@@ -807,6 +807,27 @@ else
   find "$quality_directory" -mindepth 1 -maxdepth 1 ! -name "$tag" -exec rm -rf {} +
 fi
 
+# quality finds its engines through the RECORD of the distribution that ships them, never through PATH, so a file that a RECORD
+# names under bin/ (or as an unmoved wheel script) and the venv lacks makes every quality check refuse.
+missing_files="$("$python" -I - <<'PY'
+import csv
+import os
+import pathlib
+import sys
+import sysconfig
+
+site_packages = pathlib.Path(sysconfig.get_path("purelib"))
+bin_directory = pathlib.Path(sys.prefix, "bin")
+for record in sorted(site_packages.glob("*.dist-info/RECORD")):
+    with record.open(newline="") as rows:
+        for row in csv.reader(rows):
+            named = pathlib.Path(os.path.normpath(site_packages / row[0]))
+            if (bin_directory in named.parents or ".data/scripts" in row[0]) and not named.exists():
+                print(named)
+PY
+)" || fail "quality's installation could not be checked against the RECORDs of its distributions"
+[ -z "$missing_files" ] || fail "a RECORD of quality's environment names files that are not installed: $missing_files"
+
 package="$("$python" -I -c 'import importlib.util; print(importlib.util.find_spec("quality").origin)')"
 engines="$(dirname "$package")/mise"
 [ -f "$engines/mise.toml" ] && [ -f "$engines/mise.lock" ] || fail "quality $tag ships no engine manifest in $engines"

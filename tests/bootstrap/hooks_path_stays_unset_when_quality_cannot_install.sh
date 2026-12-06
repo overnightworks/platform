@@ -79,3 +79,18 @@ refuses the_wheel_differs_from_its_hash "uv could not install quality v9.9.9" wh
 refuses the_requirement_has_no_hash "uv could not install quality v9.9.9" wheel_without_a_hash
 refuses the_release_names_a_source_archive_to_build "uv could not install quality v9.9.9" source_archive_instead_of_a_wheel
 refuses the_wheel_is_another_version_than_the_tag "the quality installed from $quality_url/releases/download/v9.9.9 is not version 9.9.9" wheel_is_another_version
+
+# An installed quality whose RECORD names a bin file the environment lacks, as quality's ruff did: a second run at the same
+# pin finds the receipt, installs nothing and must still refuse, with core.hooksPath unset.
+scenario=the_record_names_a_bin_file_that_is_not_installed
+new_world "$scenario"
+released
+run_hook >"$scratch/$scenario.first.log" || fail "$scenario: the first bootstrap:hook failed: $(cat "$scratch/$scenario.first.log")"
+printf '../../../bin/ruff,,\n' >>"$world"/home/.local/share/platform/quality/v9.9.9/venv/lib/python*/site-packages/*.dist-info/RECORD
+in_world git config --global --unset core.hooksPath
+if run_hook >"$scratch/$scenario.log"; then fail "$scenario: bootstrap:hook passed: $(cat "$scratch/$scenario.log")"; fi
+grep -qF "bootstrap:hook: a RECORD of quality's environment names files that are not installed: " "$scratch/$scenario.log" ||
+  fail "$scenario: the task named no missing file: $(cat "$scratch/$scenario.log")"
+grep -qF "/venv/bin/ruff" "$scratch/$scenario.log" || fail "$scenario: the task named not the missing path: $(cat "$scratch/$scenario.log")"
+if in_world git config --global --get core.hooksPath; then fail "$scenario: core.hooksPath is set"; fi
+echo "$scenario: refused"
