@@ -48,6 +48,7 @@ node_address="$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.t
 node_port="$(kubectl get nodes -o jsonpath='{.items[0].status.daemonEndpoints.kubeletEndpoint.Port}')"
 api_address="$(kubectl --namespace default get service kubernetes -o jsonpath='{.spec.clusterIP}:{.spec.ports[0].port}')"
 postgres_target="postgres.$BOARD_NAMESPACE.svc.cluster.local:$(kubectl --namespace "$BOARD_NAMESPACE" get service postgres -o jsonpath='{.spec.ports[0].port}')"
+redis_target="redis.$BOARD_NAMESPACE.svc.cluster.local:$(kubectl --namespace "$BOARD_NAMESPACE" get service redis -o jsonpath='{.spec.ports[0].port}')"
 node_target="$node_address:$node_port"
 # Pod Security restricted admits the sysctl that lets uid 65534 bind 443.
 IMAGE="$PROBE_IMAGE" yq --null-input '
@@ -62,19 +63,19 @@ IMAGE="$PROBE_IMAGE" yq --null-input '
 kubectl --namespace "$BOARD_NAMESPACE" wait pod/private-listener --for=condition=Ready --timeout=2m
 listener_target="$(kubectl --namespace "$BOARD_NAMESPACE" get pod private-listener -o jsonpath='{.status.podIP}'):443"
 
-# A Pod with board's labels reaches its Postgres and the public internet on 443, which its label for the policy
+# A Pod with board's labels reaches its Postgres, its Redis and the public internet on 443, which its label for the policy
 # public-https opens, and neither the node, the API server nor the listener; one without them reaches all five, so the
 # probe proves the policies.
 # The ReplicaSet's hash label stays off: a Pod that carries it is adopted by board's ReplicaSet, which then deletes a pod.
 board_labels="$(jq --compact-output '.items[0].metadata.labels | del(.["pod-template-hash"])' <<<"$pod_json")"
-targets=("$postgres_target" "$OUTSIDE_TARGET" "$node_target" "$api_address" "$listener_target")
+targets=("$postgres_target" "$redis_target" "$OUTSIDE_TARGET" "$node_target" "$api_address" "$listener_target")
 egress_probe "$BOARD_NAMESPACE" board-egress-probe "$board_labels" "${targets[@]}"
-[ "$probe_log" = "$postgres_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target closed"$'\n'"$api_address closed"$'\n'"$listener_target closed" ] ||
+[ "$probe_log" = "$postgres_target open"$'\n'"$redis_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target closed"$'\n'"$api_address closed"$'\n'"$listener_target closed" ] ||
   fail "a Pod with board's labels $board_labels does not reach exactly its Postgres and $OUTSIDE_TARGET"
 egress_probe "$BOARD_NAMESPACE" free-egress-probe '{}' "${targets[@]}"
-[ "$probe_log" = "$postgres_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target open"$'\n'"$api_address open"$'\n'"$listener_target open" ] ||
+[ "$probe_log" = "$postgres_target open"$'\n'"$redis_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target open"$'\n'"$api_address open"$'\n'"$listener_target open" ] ||
   fail "a Pod without board's labels does not reach every target, so the probe proves no policy"
-echo "a Pod with board's labels reaches its Postgres and $OUTSIDE_TARGET, neither the node at $node_target, the API server at $api_address nor the listener at $listener_target"
+echo "a Pod with board's labels reaches its Postgres, its Redis and $OUTSIDE_TARGET, neither the node at $node_target, the API server at $api_address nor the listener at $listener_target"
 
 # The listener covers the private range the Pods sit in; the policies themselves hold the rest of the ranges: every rule
 # of any policy in the namespace that opens the internet excludes each.

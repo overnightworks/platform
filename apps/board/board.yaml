@@ -2,8 +2,8 @@
 # and postgres, on the Postgres of this namespace. The init container migrates the database to the image's head, which
 # `board serve` demands at start; its first run may find Postgres not ready yet, and the init container's backoff heals
 # that. Its Ingress routes board.hallucinai.de to it, and its NetworkPolicy lets Traefik's pods and Keycloak's reach it
-# and it send only to cluster DNS, its Postgres and, through the NetworkPolicy public-https that its label takes, the
-# public internet on port 443.
+# and it send only to cluster DNS, its Postgres, its Redis and, through the NetworkPolicy public-https that its label
+# takes, the public internet on port 443.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -85,6 +85,8 @@ spec:
             - name: BOARD_DATABASE_PASSWORD_FILE
               value: /run/secrets/postgres/password
             # `board serve` reads the realm's discovery document at its start, so the public issuer must answer then.
+            - name: BOARD_REDIS_URL
+              value: redis://redis:6379/0
             - name: BOARD_OIDC_ISSUER
               value: https://auth.hallucinai.de/realms/hallucinai
             - name: BOARD_OIDC_CLIENT_SECRET_FILE
@@ -175,7 +177,7 @@ spec:
 ---
 # Traefik's pods reach board on its port and no other pod does, and Keycloak's pods reach it for its back-channel
 # logout; the kubelet's probe comes from the node, which a NetworkPolicy never blocks. It sends to cluster DNS and its
-# Postgres here, and to the public internet on TCP 443 through the NetworkPolicy public-https, which its label
+# Postgres and Redis here, and to the public internet on TCP 443 through the NetworkPolicy public-https, which its label
 # hallucinai.de/public-https-egress takes.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -226,4 +228,11 @@ spec:
               app.kubernetes.io/name: postgres
       ports:
         - port: 5432
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+      ports:
+        - port: 6379
           protocol: TCP
