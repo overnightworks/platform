@@ -1,0 +1,134 @@
+# songmaker's daily evidence anchor: one process of the music worker's image that ends, started a little after midnight
+# UTC. It stamps the evidence records of each past day with public OpenTimestamps calendars and upgrades the proofs of
+# earlier days, writing to the namespace's Postgres only. It takes the music worker's settings and the files in
+# /run/secrets that its settings demand, and opens neither Redis, the audio claim nor the GPU worker; songmaker's
+# Settings need a REDIS_URL to validate, so the URL stays and its NetworkPolicy opens no way to it. The image's
+# entrypoint is the worker's, so the command replaces it. LOG_LEVEL and SERVICE_VERSION stay unset like the other pods':
+# the level defaults to INFO, and the release component owns the tag, which no second copy here may repeat. A run that
+# fails is tried again by the next day's, so one retry of the Pod is enough.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: anchor-evidence
+  namespace: songmaker
+spec:
+  schedule: "20 0 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 900
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: anchor-evidence
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          imagePullSecrets:
+            - name: ghcr-pull
+          securityContext:
+            # The kubelet verifies the image's numeric USER 1000 as non-root, so no runAsUser repeats it.
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: anchor-evidence
+              image: ghcr.io/overnightworks/songmaker/music-worker
+              command: [/app/.venv/bin/python, -m, songmaker_cli.anchor_evidence]
+              env:
+                # The URL names no password: the file in /run/secrets is the password's one owner, the namespace's Postgres.
+                - name: DATABASE_URL
+                  value: postgresql://songmaker@postgres:5432/songmaker
+                # songmaker's documented defaults, stated so that the connections this process may hold, pool + overflow
+                # + 1, are read from here by tests/postgres/connections_stay_within_max_connections.sh.
+                - name: DATABASE_POOL_SIZE
+                  value: '5'
+                - name: DATABASE_MAX_OVERFLOW
+                  value: '10'
+                - name: REDIS_URL
+                  value: redis://redis:6379/0
+                - name: LOG_FORMAT
+                  value: json
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: secrets
+                  mountPath: /run/secrets
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: secrets
+              projected:
+                sources:
+                  - secret:
+                      name: songmaker
+                      items:
+                        - key: session_secret
+                          path: session_secret
+                        - key: songmaker_internal_token
+                          path: songmaker_internal_token
+                  - secret:
+                      name: postgres
+                      items:
+                        - key: password
+                          path: postgres_password
+            - name: tmp
+              emptyDir:
+                medium: Memory
+---
+# The anchor's pod sends to cluster DNS, its Postgres and TCP 443 outside the node and the private, shared-address,
+# loopback and link-local ranges, so no pod of the cluster, no address of the PC's network and no service of the node is
+# a target, and nothing reaches it. A NetworkPolicy cannot name a host: the calendars a proof names are not fixed, so the
+# code asks only the hosts on the opentimestamps library's whitelist, with a timeout and a size bound per answer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: anchor-evidence
+  namespace: songmaker
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: anchor-evidence
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+      ports:
+        - port: 443
+          protocol: TCP

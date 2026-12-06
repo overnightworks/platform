@@ -134,6 +134,10 @@ Facts of today's boundaries, each held by a manifest or a cell:
   and it send only to cluster DNS, its Postgres and TCP 443 outside the private, shared-address, loopback and link-local
   ranges, so no pod, node service or address of the PC's network is a target; its Pod mounts no service-account token
   and no Secret but its own and its Postgres' password.
+- songmaker's daily evidence anchor, the CronJob `anchor-evidence` of the music worker's image, is the one songmaker pod
+  whose NetworkPolicy lets it reach TCP 443 outside the cluster, to the OpenTimestamps calendars: it sends only to
+  cluster DNS, its Postgres and that port outside the same ranges as board's, and nothing reaches it. Its code asks only the hosts on
+  the opentimestamps library's whitelist, with a timeout and a size bound per answer, since a policy cannot name a host.
 - The API server admits an image only as a vendor repository at a sha256 digest or a full app ref
   (`infrastructure/admission/image-vendors.yaml`). Kyverno's `app-attestations` admits an app ref only with the
   attestation quality's release workflow signed for that repository's main branch. A Pod's create and image change

@@ -9,6 +9,7 @@ resources:
   - music-worker.yaml
   - scoring-worker.yaml
   - acestep-worker.yaml
+  - anchor-evidence.yaml
 components:
   - ../../infrastructure/postgres/backup
   - ../../infrastructure/postgres/backup/files
