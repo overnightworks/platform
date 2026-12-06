@@ -73,6 +73,26 @@ wheel_is_another_version() {
   released 9.9.8
 }
 
+# A uv whose `pip install` leaves a RECORD that names a bin file the environment lacks, as quality's ruff did, beside an
+# earlier release that the refused install must leave in place. mise puts the uv of its tools before the world's bin, so the
+# stand-in takes its place only with that tool disabled.
+install_whose_record_names_a_missing_bin_file() {
+  released
+  mkdir -p "$world/home/.local/share/platform/quality/v9.9.8"
+  local real_uv
+  real_uv="$(command -v uv)"
+  cat >"$world/bin/uv" <<UV
+#!/usr/bin/env bash
+"$real_uv" "\$@" || exit \$?
+if [ "\$1 \$2 \$3" = "--no-config pip install" ]; then
+  while [ "\$1" != --python ]; do shift; done
+  printf '../../../bin/ruff,,\n' >>"\$(dirname "\$2")"/../lib/python*/site-packages/*.dist-info/RECORD
+fi
+UV
+  chmod +x "$world/bin/uv"
+  hook_environment=(MISE_DISABLE_TOOLS=aqua:astral-sh/uv)
+}
+
 refuses the_tags_cannot_be_read "git could not read quality's tags" tags_unreachable
 refuses the_pin_names_no_tag "no single release tag of quality names the gate pin" pin_names_no_tag
 refuses the_release_has_no_wheel_set "$quality_url/releases/download/v9.9.9/requirements.txt cannot be downloaded" no_wheel_set
@@ -80,6 +100,10 @@ refuses the_wheel_differs_from_its_hash "uv could not install quality v9.9.9" wh
 refuses the_requirement_has_no_hash "uv could not install quality v9.9.9" wheel_without_a_hash
 refuses the_release_names_a_source_archive_to_build "uv could not install quality v9.9.9" source_archive_instead_of_a_wheel
 refuses the_wheel_is_another_version_than_the_tag "the quality installed from $quality_url/releases/download/v9.9.9 is not version 9.9.9" wheel_is_another_version
+
+refuses the_install_has_a_record_naming_a_bin_file_it_lacks \
+  "a RECORD of quality's environment names files that are not installed: " install_whose_record_names_a_missing_bin_file
+[ -d "$world/home/.local/share/platform/quality/v9.9.8" ] || fail "the refused install removed the earlier release"
 
 # An installed quality whose RECORD names a bin file and an unmoved wheel script the environment lacks, as quality's ruff
 # did: a second run at the same pin finds the receipt, installs nothing and must still refuse, with core.hooksPath unset.
