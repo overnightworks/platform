@@ -1,0 +1,8 @@
+claim_id = "2ff5206f2c07496384c928963b38546f"
+agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
+role = "builder"
+base = "ef6fc0313c0b8b1943ebc890ec19a27adc15ead8"
+branch = "claude/issue-1136-hook-installs-quality-wheel-set"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "host/git-hooks/scripts/git_hook", "mise.toml", "tests/bootstrap"]
+opened_commit = "fbb2a579e82387f6c1092f3e5458366fb59e25ff"
+whole_reason = "One install path of quality for the commit hook, its cells and the lines that name it."
