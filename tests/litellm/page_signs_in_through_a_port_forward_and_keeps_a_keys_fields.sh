@@ -198,10 +198,10 @@ form_body="$(admin "/key/info?key=$app_key" | KEY="$app_key" AMOUNT="$form_key_b
 edit_key "the page's key form" "$form_body" "$form_key_budget"
 
 plan="$(mise run litellm:keys --plan 2>&1)" && plan_status=0 || plan_status=$?
-# Exit 0 or 2 both pass: the page's form may leave a field other than the amounts differing, which is a change; the amounts are the cell's subject.
+# Exit 0 or 2 both pass: the realm's /agents members may leave their budgets to plan; no change line may name an edited row.
 [ "$plan_status" != 1 ] || fail "litellm:keys --plan failed: $plan"
 person_table="$(yq '.person_budget' <<<"$table_original")" key_table="$(yq ".apps.$app_alias.budget" <<<"$table_original")"
 grep -Eq "^litellm:keys: kept budget $budget_id max_budget $new_budget(\.0)?, keys\.yaml $person_table\$" <<<"$plan" &&
   grep -Eq "^litellm:keys: kept key $app_alias max_budget $form_key_budget(\.0)?, keys\.yaml $key_table\$" <<<"$plan" &&
-  ! grep -Eq "^litellm:keys: (budget $budget_id|key $app_alias) max_budget .* -> " <<<"$plan" || fail "--plan did not list both amounts as kept, or lists one as a change: $plan"
+  ! grep -Eq "^litellm:keys: (budget $budget_id|key $app_alias) " <<<"$plan" || fail "--plan did not list both amounts as kept, or lists a change of an edited row: $plan"
 echo "litellm:keys --plan lists both amounts beside the table's as kept and none as a change"

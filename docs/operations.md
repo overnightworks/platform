@@ -276,7 +276,7 @@ amount, and resets a key's spend, without a pull request or a deploy; it resets 
 `litellm:reset-agent`). The key's form sends the key's metadata with its amount (read in the v1.106.6 dashboard source), so the
 k3d cell drives that request and proves the key keeps `enable_prompt_caching`, its models, its routes, its period and its
 parallel limit. `litellm:keys` keeps an amount set in the page for the person budget, an app key and an agent's budget
-(OPS-14, OPS-26).
+(OPS-43, OPS-26).
 
 - OPS-26: Each member of the realm group `/agents` has its own LiteLLM budget, named by the agent's client id (`agent-leonardo`),
   with `agent_budget` USD per period; the personas key's own budget still bounds all its agents together. `litellm:keys`

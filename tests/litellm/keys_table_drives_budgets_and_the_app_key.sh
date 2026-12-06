@@ -6,8 +6,8 @@
 # run changes nothing, caching included: a key whose row leaves `prompt_caching` out has LiteLLM's prompt caching on, a row with
 # `prompt_caching: false` turns it off and a change back on again, each changing that field alone; an amount set in
 # LiteLLM's page, on the person budget or a key, stays, is listed beside the table's amount and counted, and a changed
-# table amount changes no row; the person budget takes its declared
-# number under the id LiteLLM's configuration names when it does not exist; each agent has a budget named by its client id with the table's
+# table amount changes no row; the person budget starts at its declared
+# number under the id LiteLLM's configuration names, which its kept line shows; each agent has a budget named by its client id with the table's
 # agent_budget and period, and its customer row on it; litellm:key registers the value of the app's Secret so that it
 # passes the front, a second run reports unchanged, and a changed value, one without sk-, a missing key and an app
 # outside the table are refused and change no row; with --replace a changed value replaces the old one, which the front
