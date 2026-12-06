@@ -1,7 +1,0 @@
-claim_id = "a199475008074a1281ccf073c4280dd7"
-agent = "antigravity-e7a98c23"
-role = "builder"
-base = "db866c4141640898eb505e2a824182f0cd7178c7"
-branch = "antigravity-e7a98c23/issue-1333-legal-test-twins-zero"
-scope = ["quality/baseline.toml", "src/legal/tests/test_section.py"]
-opened_commit = "1aa0c25cc8f75c07b2567f0304258a2f5e39e810"
