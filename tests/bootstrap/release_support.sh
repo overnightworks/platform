@@ -18,6 +18,12 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 quality_url=https://github.com/overnightworks/quality
 
+# quality_git <argument>...: git on the fake quality repository without the machine's or the world's git configuration, which
+# would otherwise bring the operator's settings and the hook the world installs into its commits.
+quality_git() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"
+}
+
 # new_world <name> sets `world` to a home, a ci.yml and the mise.toml of this repository, and a quality repository without tags.
 new_world() {
   world="$scratch/$1"
@@ -28,9 +34,9 @@ new_world() {
   for hook in pre-commit pre-merge-commit; do
     install -m 755 "$repository_root/host/git-hooks/scripts/git_hook" "$world/home/.local/share/platform/git-hooks/$hook"
   done
-  git init --quiet -b main "$world/quality"
-  git -C "$world/quality" config user.name cell
-  git -C "$world/quality" config user.email cell@example.invalid
+  quality_git init --quiet -b main "$world/quality"
+  quality_git -C "$world/quality" config user.name cell
+  quality_git -C "$world/quality" config user.email cell@example.invalid
   printf '[url "file://%s"]\n\tinsteadOf = %s\n' "$world/quality" "$quality_url" >"$world/home/.gitconfig"
   # Serves $world/releases/<tag>/<file> for the download address of quality's release, and refuses any other address.
   cat >"$world/bin/curl" <<CURL
@@ -77,9 +83,9 @@ with zipfile.ZipFile(wheel, "w") as archive:
 PY
   printf 'overnightworks-quality @ file://%s --hash=sha256:%s\n' "$wheel" "$(sha256sum "$wheel" | cut -d' ' -f1)" \
     >"$files/requirements.txt"
-  git -C "$world/quality" -c core.hooksPath=/dev/null commit --quiet --allow-empty -m "$tag"
-  git -C "$world/quality" tag "$tag"
-  release_commit="$(git -C "$world/quality" rev-parse HEAD)"
+  quality_git -C "$world/quality" commit --quiet --allow-empty -m "$tag"
+  quality_git -C "$world/quality" tag "$tag"
+  release_commit="$(quality_git -C "$world/quality" rev-parse HEAD)"
 }
 
 # pin_gate <commit> writes the world's ci.yml with the gate pinned at the commit.

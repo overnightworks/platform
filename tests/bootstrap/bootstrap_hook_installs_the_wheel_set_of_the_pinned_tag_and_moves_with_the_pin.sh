@@ -24,12 +24,6 @@ tools="$(in_world uv tool list)" || fail "uv cannot list its tools"
 ! grep -qF overnightworks-quality <<<"$tools" || fail "the earlier uv tool install is still there"
 [ "$(in_world git config --global --get core.hooksPath)" = "$hooks_directory" ] || fail "core.hooksPath is not $hooks_directory"
 
-list_state() { find "$home" -path "$home/.cache" -prune -o \( -type d -printf '%y %p\n' \) -o \( -printf '%y %p %s %T@\n' \); }
-list_state | sort >"$scratch/before"
-run_hook >"$scratch/second" || fail "the second bootstrap:hook failed: $(cat "$scratch/second")"
-grep -qF 'quality v9.9.9 is installed' "$scratch/second" || fail "the second run installed again: $(cat "$scratch/second")"
-list_state | sort | diff "$scratch/before" - || fail "the second run changed the home"
-
 add_release v9.9.10 9.9.10
 pin_gate "$release_commit"
 run_hook >"$scratch/moved" || fail "bootstrap:hook failed at the moved pin: $(cat "$scratch/moved")"

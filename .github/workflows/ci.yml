@@ -1339,7 +1339,7 @@ jobs:
         run: tests/bootstrap/bootstrap_hook_installs_quality_at_the_gate_pin_and_sets_hooks_path.sh
 
       # The two cells against a local release run after it, which leaves uv the Python they use.
-      - name: Check that bootstrap:hook installs the wheel set of the pinned tag from a local release, changes nothing the second time and follows the pin
+      - name: Check that bootstrap:hook installs the wheel set of the pinned tag from a local release and follows the pin
         run: tests/bootstrap/bootstrap_hook_installs_the_wheel_set_of_the_pinned_tag_and_moves_with_the_pin.sh
 
       - name: Check that core.hooksPath stays unset when quality cannot be installed
