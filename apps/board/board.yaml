@@ -2,7 +2,8 @@
 # and postgres, on the Postgres of this namespace. The init container migrates the database to the image's head, which
 # `board serve` demands at start; its first run may find Postgres not ready yet, and the init container's backoff heals
 # that. Its Ingress routes board.hallucinai.de to it, and its NetworkPolicy lets Traefik's pods and Keycloak's reach it
-# and it send only to cluster DNS, its Postgres and the public internet on port 443.
+# and it send only to cluster DNS, its Postgres and, through the NetworkPolicy public-https that its label takes, the
+# public internet on port 443.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,6 +23,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: board
+        hallucinai.de/public-https-egress: "true"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -172,10 +174,9 @@ spec:
                   number: 8080
 ---
 # Traefik's pods reach board on its port and no other pod does, and Keycloak's pods reach it for its back-channel
-# logout; the kubelet's probe comes from the node, which a NetworkPolicy never blocks. It sends to cluster DNS, its
-# Postgres and TCP 443 outside the node and the private, shared-address, loopback and link-local ranges, so no pod of
-# the cluster, no address of the PC's network and no service of the node is a target; a NetworkPolicy cannot name a
-# host, so every public host on 443 is open to it.
+# logout; the kubelet's probe comes from the node, which a NetworkPolicy never blocks. It sends to cluster DNS and its
+# Postgres here, and to the public internet on TCP 443 through the NetworkPolicy public-https, which its label
+# hallucinai.de/public-https-egress takes.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -225,17 +226,4 @@ spec:
               app.kubernetes.io/name: postgres
       ports:
         - port: 5432
-          protocol: TCP
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except:
-              - 10.0.0.0/8
-              - 172.16.0.0/12
-              - 192.168.0.0/16
-              - 100.64.0.0/10
-              - 127.0.0.0/8
-              - 169.254.0.0/16
-      ports:
-        - port: 443
           protocol: TCP

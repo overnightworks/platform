@@ -9,11 +9,13 @@ resources:
   - music-worker.yaml
   - scoring-worker.yaml
   - acestep-worker.yaml
+  - anchor-evidence.yaml
 components:
   - ../../infrastructure/postgres/backup
   - ../../infrastructure/postgres/backup/files
   # The Namespace's bucket, copied beside the claim and the dump with the read-only key of the Secret object-store-backup.
   - ../../infrastructure/postgres/backup/files/bucket
+  - ../../infrastructure/network/public-https
   - release
 configMapGenerator:
   - name: postgres

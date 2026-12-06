@@ -1,0 +1,29 @@
+# TCP 443 to every address outside the node and the private, shared-address, loopback and link-local ranges, so no pod of
+# the cluster, no address of the PC's network and no service of the node is a target; a NetworkPolicy cannot name a
+# host, so every public host on 443 is open to a Pod that carries the label. These ranges are the platform's one
+# definition of what is inside; tests/board/board_reaches_only_its_postgres_and_public_443_and_holds_no_token.sh probes
+# them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: public-https
+spec:
+  podSelector:
+    matchLabels:
+      hallucinai.de/public-https-egress: "true"
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+      ports:
+        - port: 443
+          protocol: TCP

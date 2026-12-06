@@ -6,6 +6,7 @@ resources:
   - board.yaml
 components:
   - ../../infrastructure/postgres/backup
+  - ../../infrastructure/network/public-https
   - release
 configMapGenerator:
   - name: postgres
