@@ -140,7 +140,9 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - songmaker's daily evidence anchor, the CronJob `anchor-evidence` of the music worker's image, takes `public-https` to
   reach the OpenTimestamps calendars: its own NetworkPolicy lets it send only to cluster DNS and its Postgres, and
   nothing reaches it. Its code asks only the hosts on the opentimestamps library's whitelist, with a timeout and a size
-  bound per answer, since a policy cannot name a host.
+  bound per answer, since a policy cannot name a host. songmaker's web and music worker carry no egress policy, so the
+  anchor is not the only pod of the namespace that reaches outside it; of the pods that have one, only the anchor opens
+  TCP 443.
 - The API server admits an image only as a vendor repository at a sha256 digest or a full app ref
   (`infrastructure/admission/image-vendors.yaml`). Kyverno's `app-attestations` admits an app ref only with the
   attestation quality's release workflow signed for that repository's main branch. A Pod's create and image change

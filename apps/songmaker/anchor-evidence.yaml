@@ -19,6 +19,8 @@ spec:
     spec:
       activeDeadlineSeconds: 900
       backoffLimit: 1
+      # The retry starts only once the failed pod has ended, so no two pods hold a pool at once.
+      podReplacementPolicy: Failed
       template:
         metadata:
           labels:

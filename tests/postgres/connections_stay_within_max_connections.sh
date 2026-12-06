@@ -9,8 +9,9 @@
 # + the surge: a pod being stopped is no part of the surge and may hold its connections for as long as its stop takes,
 # so every old pod may still be stopping while the surge pods run. Each surge pod also runs its migrate before its own
 # pool opens, which adds 1 connection per surge pod where an init container mounts a volume that mounts the Secret
-# postgres. A CronJob has one pod at once when its concurrencyPolicy is Forbid, since a failed pod has ended before its
-# Job's retry starts, and any other policy is a problem. A workload declares its connections per pod once: the pool and
+# postgres. A CronJob has its Job's parallelism (one unless set) of pods at once when its concurrencyPolicy is Forbid,
+# since a failed pod has ended before its Job's retry starts, which a Job holds only with podReplacementPolicy Failed,
+# and any other policy is a problem. A workload declares its connections per pod once: the pool and
 # overflow its container sets (the process holds at most pool + overflow + 1, its init-time engines being the 1), or, where the app fixes them, the annotation
 # below. The restore test restores into a throwaway server of its own and holds none. It then renders apps/songmaker
 # and apps/personas with one value each changed to break exactly one rule, and fails unless the judgement names that
@@ -35,7 +36,7 @@ workloads() {
   yq --no-doc 'select(.kind == "Deployment" or .kind == "CronJob") | (.spec.jobTemplate.spec.template.spec // .spec.template.spec) as $pod | [
     .kind,
     .metadata.name,
-    .spec.replicas // 1,
+    .spec.replicas // .spec.jobTemplate.spec.parallelism // 1,
     .spec.strategy.type // .spec.concurrencyPolicy // (if .kind == "CronJob" then "Allow" else "RollingUpdate" end),
     .spec.strategy.rollingUpdate.maxSurge // "25%",
     [$pod.containers[].env[]? | select(.name == "DATABASE_POOL_SIZE") | .value][0] // "",
