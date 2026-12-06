@@ -107,13 +107,16 @@ spec:
             # only Traefik's, so no other pod can name a client address in X-Forwarded-For.
             - name: SKAT_TRUSTED_PROXIES
               value: 10.42.0.0/16
+          # /health/live fails only while an agent's lease or the resource-change loop is dead for good, which no
+          # restart-free path recovers; the restart would come anyway, by hand and later. It reads no store, so a
+          # Redis or Postgres outage only takes the pod out of the Service through readiness and never restarts it.
           readinessProbe:
             httpGet:
               path: /health
               port: http
           livenessProbe:
             httpGet:
-              path: /health
+              path: /health/live
               port: http
           securityContext:
             allowPrivilegeEscalation: false
