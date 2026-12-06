@@ -23,5 +23,5 @@ keys:
     used_for: Pulls the apps' private images from ghcr.io through the Secret ghcr-pull that platform-secrets serves to each app namespace.
     step_title: Renew the ghcr-pull token
     step: Create a classic GitHub token with only read:packages and no expiration, then paste it
-    paste: cd ~/git/platform && mise run ghcr-pull:renew
+    paste: cd ~/git/platform-secrets && mise run secrets:renew-registry ghcr.io
     expected: A pull request in platform-secrets is open; once merged, mise run keys:check reports ghcr-pull ok.

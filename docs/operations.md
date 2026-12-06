@@ -51,7 +51,8 @@ Decided by the head: OPS-27 to OPS-39 and OPS-56 to OPS-60.
   has one; no date is typed by hand.
 
 - OPS-59: `red`: GitHub answers 401, the end date is within 30 days, or the Secret holds no token. Its paste is
-  `mise run ghcr-pull:renew`, one paste that ends in an open pull request in platform-secrets.
+  `cd ~/git/platform-secrets && mise run secrets:renew-registry ghcr.io`, one paste that ends in an open pull request in
+  platform-secrets.
 
 - OPS-60: `not checked`: kubectl cannot read the Secret, GitHub did not answer, answered a status but 200 or 401 (a 403
   or 429 is a rate limit as often as a refusal) or names an end date that is no date.

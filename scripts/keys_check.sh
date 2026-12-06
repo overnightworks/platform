@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The command behind `mise run keys:check`: verifies every key of scripts/keys_check.yaml at its issuer, prints each key's
-# name and outcome, and opens one step item on platform's board for each red key through aco's `step` tool. A key's value is held in a file or in the cluster's copy of a registry Secret, which kubectl
-# reads through the kubeconfig of the environment.
+# name and outcome, and opens one step item on platform's board for each red key through aco's `step` tool. A key's
+# value is held in a file or in the cluster's copy of a registry Secret, which kubectl reads through the kubeconfig of
+# the environment.
 #   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names.
 #   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, or the file
 #                or Secret holding the key is missing, empty, unreadable or holds a character outside a token's. The step
@@ -10,8 +11,9 @@
 #                failed, or kubectl could not read its Secret; no step, and the run exits 1.
 # Exit 0 when every key is ok or red with its item open; 1 when a key is not checked or an item could not be written.
 # Output is names and outcomes, never a value. A value travels from its file or from kubectl's output through pipes and a
-# shell variable to curl's standard input only, so no argument, environment variable, file, step or trace holds it: tracing and allexport, which an
-# environment may switch on, end before it is read, and a key_value the environment holds is dropped.
+# shell variable to curl's standard input only, so no argument, environment variable, file, step or trace holds it:
+# tracing and allexport, which an environment may switch on, end before it is read, and a key_value the environment
+# holds is dropped.
 { set +xa; } 2>/dev/null
 set -euo pipefail
 unset key_value
