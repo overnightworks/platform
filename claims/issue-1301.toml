@@ -1,7 +1,0 @@
-claim_id = "7fbb4aae6b5d4f82a5f91ccbc6af7242"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "3865b6c4f0db1f7c9f51381ebcb737df65b850da"
-branch = "release/songmaker"
-scope = ["apps/songmaker/release/kustomization.yaml"]
-opened_commit = "5eefa4fafe9774b6f68626e4a30bdc134ea81576"
