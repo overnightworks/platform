@@ -14,19 +14,25 @@ source "$(dirname "${BASH_SOURCE[0]}")/live_pod_specs.sh"
 filter_name="vendor-filter-probe"
 objects="$(mktemp)"
 remove_throwaway_policy() {
-  local cell_status=$?
-  rm -f "$objects"
   delete_object delete validatingadmissionpolicybinding "$filter_name" --ignore-not-found
   delete_object delete validatingadmissionpolicy "$filter_name" --ignore-not-found
   delete_object --namespace kube-system delete configmap "$filter_name" --ignore-not-found
+}
+end_cell() {
+  local cell_status=$?
+  rm -f "$objects"
+  remove_throwaway_policy
   end_deletions "$cell_status"
 }
-trap remove_throwaway_policy EXIT
+trap end_cell EXIT
 # The policy with the vendor list as its parameter, and the system namespaces' policy without one.
 policy="$(yq 'select(.kind == "ValidatingAdmissionPolicy" and .spec.paramKind != null) | .metadata.name' "$POLICY_FILE")"
 binding="$(yq 'select(.kind == "ValidatingAdmissionPolicyBinding" and .spec.paramRef != null) | .metadata.name' "$POLICY_FILE")"
 system_policy="$(yq 'select(.kind == "ValidatingAdmissionPolicy" and .spec.paramKind == null) | .metadata.name' "$POLICY_FILE")"
 system_binding="$(yq 'select(.kind == "ValidatingAdmissionPolicyBinding" and .spec.paramRef == null) | .metadata.name' "$POLICY_FILE")"
+# The resources of the first policy's rules, which the form rule judges.
+matched_resources="$(yq eval-all --output-format json --indent 0 "[select(.kind == \"ValidatingAdmissionPolicy\" and .metadata.name == \"$policy\")
+  | .spec.matchConstraints.resourceRules[].resources[]]" "$POLICY_FILE")"
 vendor_list="$(yq '.metadata.namespace + "/" + .metadata.name' "$VENDOR_LIST")"
 failure_policy="$(kubectl get validatingadmissionpolicy "$policy" -o jsonpath='{.spec.failurePolicy}')"
 [ "$failure_policy" = Fail ] || fail "the policy $policy has failurePolicy '$failure_policy', not Fail"
@@ -175,12 +181,10 @@ while IFS= read -r spec; do
   admitted "a Pod built from $object without imagePullSecrets" create_in "$namespace" <<<"$pod_copy"
   echo "the call took $(awk -v end="$(date +%s.%N)" -v start="$started" 'BEGIN { printf "%.1f", end - start }') of the 30 seconds the webhook has"
   probed_specs=$((probed_specs + 1))
-done < <(pod_specs <"$objects" | jq --compact-output --arg prefix "$app_prefix" '
-  def images: [(.spec.containers // [])[], (.spec.initContainers // [])[], (.spec.ephemeralContainers // [])[] | .image // empty]
-    + [(.spec.volumes // [])[] | .image.reference // empty];
-  select(images | length > 0) | .kind as $kind
-  | select((["Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"] | index($kind) | not)
-    or (images | any(startswith($prefix))))')
+done < <(pod_specs <"$objects" | jq --compact-output --arg prefix "$app_prefix" --argjson matched "$matched_resources" \
+  "$SPEC_IMAGE_FIELDS"'
+  [.spec | spec_image_fields | .[1]] as $images | ((.kind | ascii_downcase) + "s") as $resource
+  | select(($images | length > 0) and (($matched | index($resource) | not) or ($images | any(startswith($prefix)))))')
 [ "$probed_specs" -gt 0 ] || fail "no Pod spec of the inventories holds an app ref or is of a kind the form rule does not match"
 echo "$probed_specs Pod specs with app refs or of kinds the form rule does not match were admitted as Pods"
 while IFS="$FIELD_SEPARATOR" read -r location reference; do
@@ -244,6 +248,10 @@ for entry in "${filtered_entries[@]}"; do
   refused "$entry@$generated_digest, an entry under the app namespace" app "$entry@$generated_digest" -- kube_system_pod "$entry@$generated_digest"
 done
 judged_by=("$policy" digest)
+# The copy leaves before the next probes, since it judges every Pod and Deployment of kube-system until it is gone.
+remove_throwaway_policy
+binding_admits_the_unlisted() { kube_system_pod "$unlisted" >/dev/null 2>&1; }
+until_true 60 "the throwaway binding $filter_name is gone and admits an unlisted image in kube-system" binding_admits_the_unlisted
 
 # flux-system admits Flux's controller repositories by tag and nothing else.
 judged_by=("$system_policy")
