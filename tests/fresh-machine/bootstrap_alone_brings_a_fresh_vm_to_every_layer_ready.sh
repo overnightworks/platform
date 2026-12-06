@@ -179,9 +179,14 @@ tests/flux/flux_reconciled_the_candidate_and_decrypted_the_dummy.sh
 lap "every layer's Ready"
 echo "timing: from the overlay's apply to every layer Ready took $((SECONDS - overlay_applied_at)) s"
 
-# Case 5: a plan of the bootstrap finds nothing to do.
+# Case 5: a plan of the bootstrap finds nothing to do, and coturn is installed with its service masked and no relay listening.
 bootstrap_in_guest plan --detailed-exitcode
 echo "plan --detailed-exitcode ended 0"
+as_root_in_guest sh -c 'command -v turnserver' >/dev/null || fail "the guest lacks turnserver"
+coturn_state="$(as_root_in_guest systemctl is-enabled coturn || true)"
+[ "$coturn_state" = masked ] || fail "coturn.service is $coturn_state in the guest, not masked"
+[ -z "$(as_root_in_guest ss --numeric --listening --tcp --udp --no-header 'sport = :3478')" ] || fail "something listens on 3478 in the guest"
+echo "turnserver is installed, coturn.service is masked and nothing listens on 3478"
 echo "the guest's login: $(login_in_guest "loginctl show-user $guest_user --property=Linger")"
 
 # Case 6: the Postgres image the platform pins, run in the guest's Docker, answers and stops with the server's clean exit.
