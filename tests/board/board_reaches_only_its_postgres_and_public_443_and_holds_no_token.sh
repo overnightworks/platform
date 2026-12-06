@@ -65,7 +65,8 @@ listener_target="$(kubectl --namespace "$BOARD_NAMESPACE" get pod private-listen
 # A Pod with board's labels reaches its Postgres and the public internet on 443, which its label for the policy
 # public-https opens, and neither the node, the API server nor the listener; one without them reaches all five, so the
 # probe proves the policies.
-board_labels="$(jq --compact-output '.items[0].metadata.labels' <<<"$pod_json")"
+# The ReplicaSet's hash label stays off: a Pod that carries it is adopted by board's ReplicaSet, which then deletes a pod.
+board_labels="$(jq --compact-output '.items[0].metadata.labels | del(.["pod-template-hash"])' <<<"$pod_json")"
 targets=("$postgres_target" "$OUTSIDE_TARGET" "$node_target" "$api_address" "$listener_target")
 egress_probe "$BOARD_NAMESPACE" board-egress-probe "$board_labels" "${targets[@]}"
 [ "$probe_log" = "$postgres_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target closed"$'\n'"$api_address closed"$'\n'"$listener_target closed" ] ||
