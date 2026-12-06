@@ -201,10 +201,11 @@ head's standing item. The `cluster-part` legs apply each part's layers to k3d an
 runs the cluster's admission policies, the one owner of which image may run, over every Pod spec the tree and ci.yml
 name, and adds the release checks the policies cannot make: each app ref's tag, attestation and signer commit. `cluster`
 is the one job the gate reads under that name, red unless every leg the scope started succeeded; `bootstrap` runs the
-host step on a bare Ubuntu image; `opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls; `release-bump-scope` judges
-every `release/*` pull request of this repository with the base's `scripts/release_bump_scope.sh`, run on the merge
-commit read as data, so that a bump changes only one app's release Component, legal copies and their entries, and
-passes every other run; `quality` is the shared gate. A cell is a script under `tests/<area>/` named for what it proves.
+host step on a bare Ubuntu image; `opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an
+app's own CI calls; `release-bump-scope` judges every `release/*` pull request of this repository with the base's
+`scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's release
+Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is a script
+under `tests/<area>/` named for what it proves.
 `fresh-machine.yml`, dispatched on demand and never by a pull request, boots a fresh Ubuntu VM in LXD on a hosted runner
 and plays the operator's moves from the runner (`tests/fresh-machine/`): a clone, two runs of `scripts/bootstrap_pc.sh`
 in logins of the guest, the throwaway age key and the candidate overlay in place of the deploy key. The runner's cells
