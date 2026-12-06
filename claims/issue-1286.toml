@@ -1,8 +1,0 @@
-claim_id = "fda36683cb1e49fbb85079d5ba67eee9"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "fa0cdddf1c4cb795487a7f9bca2b4a396e6eff4e"
-branch = "claude/issue-1286-litellm-keys-keeps-the-amounts-set-in-th"
-scope = ["docs/operations.md", "docs/runbooks/change-ai-keys-and-budgets.md", "infrastructure/litellm/keys.yaml", "mise.toml", "scripts/litellm_keys.sh", "tests/litellm"]
-opened_commit = "7f1fcdf97600e901512513b5f023807bbadba0c9"
-whole_reason = "One owner of the amounts, its cells and the four texts that say who sets them."
