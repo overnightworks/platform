@@ -184,10 +184,15 @@ extra_environment=()
 bash_options=()
 key_under_test=cloudflare-zone-token
 
+# expect_value_stays_out: neither the value nor the base64 text a Secret read prints holds in anything the run printed,
+# logged or passed to a child.
 expect_value_stays_out() {
-  local scanned
+  local scanned forbidden encoded_config
+  encoded_config="$(<"$state/secret.data")"
   for scanned in "$world/output" "$world/errors" "$state/calls" "$state"/records/*; do
-    [ ! -e "$scanned" ] || ! grep -qF -- "$planted_value" "$scanned" || fail "the value is in ${scanned#"$world"/}"
+    for forbidden in "$planted_value" "$encoded_config"; do
+      [ ! -e "$scanned" ] || [ -z "$forbidden" ] || ! grep -qF -- "$forbidden" "$scanned" || fail "the value is in ${scanned#"$world"/}"
+    done
   done
 }
 expect_exit() { [ "$run_status" = "$1" ] || fail "the exit is $run_status, not $1: $run_output $run_errors"; }
