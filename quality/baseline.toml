@@ -6,4 +6,3 @@
 cluster = 17
 
 [test_twins]
-"src/legal/tests/test_section.py" = { twins = 1 }
