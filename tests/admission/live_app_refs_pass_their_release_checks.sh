@@ -15,8 +15,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/live_pod_specs.sh"
 # shellcheck source=../../scripts/release_bump_patterns.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/release_bump_patterns.sh"
 SHA256_DIGEST_PATTERN='^@sha256:[0-9a-f]{64}$'
+# shellcheck source=../flux/render_layer.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../flux/render_layer.sh"
 overlay_patched_layers="$(dirname "${BASH_SOURCE[0]}")/../flux/overlay_patched_layers.sh"
-layers_files=(clusters/pc/infrastructure.yaml clusters/pc/apps.yaml)
 
 # An app's release is built and attested by quality's reusable workflow from the app's main, and the signer's commit must
 # lie on quality's main. The variant image of a release (APP_IMAGE_VARIANT_SUFFIX) is checked against the same tag.
@@ -204,16 +205,20 @@ judge_unknown_kinds() {
 # Red: each image of an overlay-patched layer's committed build that no live Pod spec holds, since the overlay replaced
 # what the cluster runs there and the other checks judge only what runs.
 judge_patched_layers() {
-  local layer path object field image
-  while IFS= read -r layer; do
-    path="$(LAYER="$layer" yq 'select(.kind == "Kustomization" and .metadata.name == strenv(LAYER)) | .spec.path' "${layers_files[@]}")"
-    [ -n "$path" ] && [ "$(wc -l <<<"$path")" -eq 1 ] || fail "the layer $layer has no one committed path in ${layers_files[*]}"
-    kubectl kustomize "$path" | yq --output-format json --indent 0 --no-doc '.' >"$scratch/committed.jsonl"
+  local layer layer_file path object field image render_status layer_records
+  layer_records="$("$overlay_patched_layers")"
+  [ -n "$layer_records" ] || fail "the applied root patches no layer"
+  while read -r layer layer_file; do
+    path="$(LAYER="$layer" yq 'select(.kind == "Kustomization" and .metadata.name == strenv(LAYER)) | .spec.path' "$layer_file")"
+    render_status=0
+    render_layer "$path" "$scratch/committed.yaml" >"$scratch/render-reason" || render_status=$?
+    [ "$render_status" -eq 0 ] || fail "the layer $layer ($path) does not render as Flux renders it: $(cat "$scratch/render-reason")"
+    yq --output-format json --indent 0 --no-doc '.' "$scratch/committed.yaml" >"$scratch/committed.jsonl"
     while IFS="$FIELD_SEPARATOR" read -r object _ field image; do
       [ -n "${live_images[$image]+live}" ] ||
         report_red "layer $layer (${path#./}) $object $field" "$image" "an image of the committed build that no live Pod spec holds, since the overlay patches the layer"
     done < <(pod_specs <"$scratch/committed.jsonl" | spec_images)
-  done < <("$overlay_patched_layers")
+  done <<<"$layer_records"
 }
 
 # check_app_release's run for the app ref number $1, $2 and $3 as it takes them, in a directory and a log of its own and
