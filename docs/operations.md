@@ -192,6 +192,8 @@ Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 t
 - OPS-63: `host:paths` exits non-zero, with the reason on stderr and nothing on stdout, when a read fails, the cluster
   lists no PersistentVolume and no Pod, or a path is not absolute.
 
+The list is a floor: a CronJob's or Job's `hostPath` appears only while its Pod exists.
+
 A Backup or a seed of a claim layer's copies (`backup:now`, docs/app.md) refuses, before any sync, a copy that would leave
 the staging volume less free than the kubelet's eviction line, which is the volume's size minus the node's allocatable
 ephemeral storage: the kubelet's hard nodefs threshold plus any storage reservation, 5 % on the PC. It names the counts
