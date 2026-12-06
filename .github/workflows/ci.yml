@@ -1338,11 +1338,15 @@ jobs:
       - name: Check that the dotfiles step writes both commit hooks as mode 755 and leaves core.hooksPath unset
         run: tests/bootstrap/dotfiles_write_both_hooks_with_mode_755.sh
 
-      - name: Check that core.hooksPath stays unset when quality cannot be installed
-        run: tests/bootstrap/hooks_path_stays_unset_when_quality_cannot_install.sh
-
       - name: Check that bootstrap:hook installs quality at the gate pin with its engines and sets core.hooksPath
         run: tests/bootstrap/bootstrap_hook_installs_quality_at_the_gate_pin_and_sets_hooks_path.sh
+
+      # The two cells against a local release run after it, which leaves uv the Python they use.
+      - name: Check that bootstrap:hook installs the wheel set of the pinned tag from a local release and follows the pin
+        run: tests/bootstrap/bootstrap_hook_installs_the_wheel_set_of_the_pinned_tag_and_moves_with_the_pin.sh
+
+      - name: Check that core.hooksPath stays unset when quality cannot be installed
+        run: tests/bootstrap/hooks_path_stays_unset_when_quality_cannot_install.sh
 
       - name: Check that the hook refuses a commit that stages a dummy secret
         run: tests/bootstrap/hook_refuses_a_commit_staging_a_dummy_secret.sh

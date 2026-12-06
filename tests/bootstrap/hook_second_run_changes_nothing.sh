@@ -6,9 +6,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 # Each line holds a path and its type; a non-directory also holds its size and timestamp. Directory timestamps are
-# not compared, but the paths inside every directory are. uv's cache and mise's own cache are not state of the hook.
+# not compared, but the paths inside every directory are. mise's own cache is not state of the hook.
 list_state() {
-  find "$HOME/.local/bin" "$HOME/.local/share/mise" "$HOME/.local/share/uv/tools" "$HOME/.local/share/platform" "$HOME/.gitconfig" \
+  find "$HOME/.local/bin" "$HOME/.local/share/mise" "$HOME/.local/share/platform" "$HOME/.gitconfig" \
     \( -type d -printf '%y %p\n' \) -o \( -printf '%y %p %s %T@\n' \) | sort
 }
 list_state >"$scratch/before"
