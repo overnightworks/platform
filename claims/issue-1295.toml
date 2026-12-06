@@ -1,0 +1,8 @@
+claim_id = "9c32898ebcf5481f814a107f8c721ba8"
+agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
+role = "builder"
+base = "49edeff16241d2a8ae92432236882e7e2e7aca17"
+branch = "claude/issue-1295-ghcr-pull-is-checked-at-github"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "docs/operations.md", "mise.toml", "scripts/check_secrets_expiry.sh", "scripts/keys_check.sh", "scripts/keys_check.yaml", "tests/keys", "tests/secrets"]
+opened_commit = "40ddd4435f58a0fcd480ed3d24b9f7c36c5414fc"
+whole_reason = "One check row for the registry token and the removal of the expiry check it replaces."
