@@ -10,8 +10,8 @@
 # so every old pod may still be stopping while the surge pods run. Each surge pod also runs its migrate before its own
 # pool opens, which adds 1 connection per surge pod where an init container mounts a volume that mounts the Secret
 # postgres. A CronJob has its Job's parallelism (one unless set) of pods at once when its concurrencyPolicy is Forbid,
-# since a failed pod has ended before its Job's retry starts, which a Job holds only with podReplacementPolicy Failed,
-# and any other policy is a problem. A workload declares its connections per pod once: the pool and
+# since a failed pod has ended before its Job's retry starts, which a Job that retries (backoffLimit above 0; unset is 6)
+# holds only with podReplacementPolicy Failed, and any other policy is a problem. A workload declares its connections per pod once: the pool and
 # overflow its container sets (the process holds at most pool + overflow + 1, its init-time engines being the 1), or, where the app fixes them, the annotation
 # below. The restore test restores into a throwaway server of its own and holds none. It then renders apps/songmaker
 # and apps/personas with one value each changed to break exactly one rule, and fails unless the judgement names that
@@ -29,7 +29,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # workloads <rendered>: one line per Deployment and CronJob: kind|name|replicas|strategy|surge|pool|overflow|declared|
-# opens|migrates, where a CronJob's strategy is its concurrencyPolicy, opens is the number of its volumes that mount the
+# opens|migrates|backoff|replacement, where a CronJob's strategy is its concurrencyPolicy, backoff and replacement are
+# its Job's backoffLimit (6 when unset) and podReplacementPolicy, opens is the number of its volumes that mount the
 # Secret postgres plus its container environment variables that read it, and migrates the number of its init containers
 # that mount one of those volumes.
 workloads() {
@@ -45,7 +46,9 @@ workloads() {
     ([$pod.volumes[]? | select(.secret.secretName == "postgres" or .projected.sources[]?.secret.name == "postgres")] | length) +
       ([$pod.containers[].env[]? | select(.valueFrom.secretKeyRef.name == "postgres")] | length),
     ([$pod.volumes[]? | select(.secret.secretName == "postgres" or .projected.sources[]?.secret.name == "postgres") | .name] as $postgres_volumes |
-      [$pod.initContainers[]? | select(([.volumeMounts[]?.name] - ([.volumeMounts[]?.name] - $postgres_volumes)) | length > 0)] | length)
+      [$pod.initContainers[]? | select(([.volumeMounts[]?.name] - ([.volumeMounts[]?.name] - $postgres_volumes)) | length > 0)] | length),
+    .spec.jobTemplate.spec.backoffLimit // (if .kind == "CronJob" then 6 else "" end),
+    .spec.jobTemplate.spec.podReplacementPolicy // ""
   ] | join("|")' "$1"
 }
 
@@ -63,7 +66,7 @@ reader_connections() {
 
 # judge <rendered>: prints one problem line for each breach and, last, one summary line for the render's namespace.
 judge() {
-  local rendered="$1" max reserved reader total=0 kind name replicas strategy surge pool overflow declared opens migrates per_pod pods migrate_connections namespace rows value
+  local rendered="$1" max reserved reader total=0 kind name replicas strategy surge pool overflow declared opens migrates backoff replacement per_pod pods migrate_connections namespace rows value
   namespace="$(yq --no-doc 'select(.kind == "StatefulSet" and .metadata.name == "postgres") | .metadata.namespace' "$rendered")"
   max="$(server_limit "$rendered" max_connections)"
   reserved="$(server_limit "$rendered" superuser_reserved_connections)"
@@ -80,7 +83,7 @@ judge() {
     echo "problem: $namespace: the Deployments and CronJobs do not read from the render"
     return
   }
-  while IFS='|' read -r kind name replicas strategy surge pool overflow declared opens migrates; do
+  while IFS='|' read -r kind name replicas strategy surge pool overflow declared opens migrates backoff replacement; do
     [ -n "$name" ] && [ "$opens" -gt 0 ] || continue
     for value in "$pool" "$overflow" "$declared"; do
       if [ -n "$value" ] && ! [[ $value =~ ^(0|[1-9][0-9]*)$ ]]; then
@@ -101,6 +104,9 @@ judge() {
     fi
     if [ "$kind" = CronJob ] && [ "$strategy" != Forbid ]; then
       echo "problem: $namespace: the CronJob $name has the concurrencyPolicy $strategy, so its runs may overlap and hold more connections than one pod's"
+      continue
+    elif [ "$kind" = CronJob ] && [ "$backoff" != 0 ] && [ "$replacement" != Failed ]; then
+      echo "problem: $namespace: the CronJob $name retries (backoffLimit $backoff) without podReplacementPolicy Failed, so a retry may start while the failed pod still holds its connections"
       continue
     elif [ "$strategy" = Recreate ] || [ "$strategy" = Forbid ]; then
       pods="$replicas"
@@ -161,6 +167,8 @@ anchor='select(.kind == "CronJob" and .metadata.name == "anchor-evidence")'
 mutant apps/songmaker "exceed max_connections" "($anchor | .spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == \"DATABASE_POOL_SIZE\") | .value) = \"250\""
 mutant apps/songmaker "declares no connections per pod" "del($anchor | .spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == \"DATABASE_POOL_SIZE\"))"
 mutant apps/songmaker "concurrencyPolicy Allow" "del($anchor | .spec.concurrencyPolicy)"
+mutant apps/songmaker "without podReplacementPolicy Failed" "del($anchor | .spec.jobTemplate.spec.podReplacementPolicy)"
+mutant apps/songmaker "exceed max_connections" "($anchor | .spec.jobTemplate.spec.parallelism) = 10"
 mutant apps/personas "not a non-negative integer" "($personas | .metadata.annotations.\"$declared_annotation\") = \"31x\""
 mutant infrastructure/keycloak "declares no connections per pod" "del(select(.kind == \"Deployment\" and .metadata.name == \"keycloak\") | .metadata.annotations)"
 mutant apps/songmaker "declares its connections twice" "($web | .metadata.annotations.\"$declared_annotation\") = \"16\""

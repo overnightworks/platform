@@ -111,8 +111,8 @@ Provided for an app's database: the app's role, named like its namespace, which 
   2 x replicas + surge pods, since a pod being stopped is no part of the surge and may hold its connections while the
   surge pods start, and each surge pod adds 1 connection where its init container migrates the database. A CronJob
   counts as its Job's `parallelism` (one unless set) of pods at once and must set `concurrencyPolicy: Forbid`, so that
-  no run overlaps another; its Job sets `podReplacementPolicy: Failed`, so that a retry starts only once the failed pod
-  has ended.
+  no run overlaps another; a Job that retries (`backoffLimit` above 0) sets `podReplacementPolicy: Failed`, so that a
+  retry starts only once the failed pod has ended.
 - **Configuration.** Live settings come from the manifest's environment, secrets from files `platform-secrets`
   supplies; no live secret is a plain environment value, since an environment value passes to every child process. How
   the app finds its files (`*_FILE`, a secrets directory) is the app's.

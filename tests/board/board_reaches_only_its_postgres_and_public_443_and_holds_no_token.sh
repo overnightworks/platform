@@ -76,12 +76,12 @@ egress_probe "$BOARD_NAMESPACE" free-egress-probe '{}' "${targets[@]}"
   fail "a Pod without board's labels does not reach every target, so the probe proves no policy"
 echo "a Pod with board's labels reaches its Postgres and $OUTSIDE_TARGET, neither the node at $node_target, the API server at $api_address nor the listener at $listener_target"
 
-# The listener covers the private range the Pods sit in; the policy itself holds the rest of the ranges: every rule
-# that opens the internet on 443 excludes each.
-rules="$(kubectl --namespace "$BOARD_NAMESPACE" get networkpolicy public-https -o json |
-  jq --compact-output '[.spec.egress[].to[]?.ipBlock | select(.cidr == "0.0.0.0/0") | (.except // [])]')"
+# The listener covers the private range the Pods sit in; the policies themselves hold the rest of the ranges: every rule
+# of any policy in the namespace that opens the internet excludes each.
+rules="$(kubectl --namespace "$BOARD_NAMESPACE" get networkpolicy -o json |
+  jq --compact-output '[.items[].spec.egress[]?.to[]?.ipBlock | select(.cidr == "0.0.0.0/0") | (.except // [])]')"
 for range in "${refused_ranges[@]}"; do
   jq --exit-status --arg range "$range" 'length > 0 and all(.[]; index($range))' <<<"$rules" >/dev/null ||
-    fail "a rule of the policy public-https for the internet does not exclude $range: $rules"
+    fail "a rule of a policy for the internet does not exclude $range: $rules"
 done
 echo "the egress to the internet that board's pod takes excludes ${refused_ranges[*]}"
