@@ -46,14 +46,17 @@ POD_SPECS="${POD_SPEC_PATH}
   . as \$object | pod_spec_path as \$at | \$object | getpath(\$at) as \$spec | select(\$spec != null)
   | {object: (.kind + \"/\" + (.metadata.namespace // \"\") + \"/\" + .metadata.name), namespace: (.metadata.namespace // \"\"),
     kind: .kind, spec: \$spec}"
-# Object, namespace, field and image of every container, init container, ephemeral container and image volume of a Pod
-# spec that sets an image: a container of a k8up PodConfig sets none and runs the Job pod's.
-SPEC_IMAGES='. as $pod | .spec as $spec | (
+# The jq definition spec_image_fields: field and image of every container, init container, ephemeral container and image
+# volume of the Pod spec it is given that sets an image; a container of a k8up PodConfig sets none and runs the Job
+# pod's.
+SPEC_IMAGE_FIELDS='def spec_image_fields: . as $spec | (
     (("containers", "initContainers", "ephemeralContainers") as $list | ($spec[$list] // [])[] | select(has("image"))
       | [$list + "[" + (.name // "") + "].image", ((.image // "") | tostring)]),
     (($spec.volumes // [])[] | select(has("image"))
-      | ["volumes[" + (.name // "") + "].image.reference", ((.image.reference // "") | tostring)])
-  ) | [$pod.object, $pod.namespace, .[0], .[1]] | join("\u001f")'
+      | ["volumes[" + (.name // "") + "].image.reference", ((.image.reference // "") | tostring)]));'
+# Object, namespace, field and image of every image of a Pod spec of pod_specs.
+SPEC_IMAGES="${SPEC_IMAGE_FIELDS}"'
+  . as $pod | .spec | spec_image_fields | [$pod.object, $pod.namespace, .[0], .[1]] | join("\u001f")'
 # Field path and string value of every env entry of the workflow, of every job and of every step of every job, for the
 # values without whitespace, which an image reference is.
 WORKFLOW_ENV_VALUES='(["", .], ((.jobs // {}) | to_entries[] | .key as $job | (
@@ -66,7 +69,7 @@ WORKFLOW_ENV_VALUES='(["", .], ((.jobs // {}) | to_entries[] | .key as $job | (
 # no inventory fails.
 inventory_objects() {
   local entries resources
-  entries="$(kubectl --namespace flux-system get kustomizations.kustomize.toolkit.fluxcd.io -o json | jq --compact-output "$INVENTORY_ENTRIES")"
+  entries="$(kubectl get kustomizations.kustomize.toolkit.fluxcd.io --all-namespaces -o json | jq --compact-output "$INVENTORY_ENTRIES")"
   resources="$(jq --raw-output 'map(.kind + (if .group == "" then "" else "." + .group end)) | unique | join(",")' <<<"$entries")"
   [ -n "$resources" ] || fail "no Flux Kustomization holds an inventory"
   kubectl get "$resources" --all-namespaces -o json | jq --compact-output --argjson entries "$entries" "$INVENTORIED_OBJECTS"
