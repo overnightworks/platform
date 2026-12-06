@@ -22,9 +22,10 @@ trap print_ready_times_once EXIT
 kubectl -n flux-system wait gitrepository/flux-system --for=condition=Ready --timeout=3m
 kubectl -n flux-system wait kustomization/flux-system --for=condition=Ready --timeout=5m
 wait_status=0
-# songmaker's scoring worker pulls a 4 GB image while the other legs pull from GHCR at the same time; its layer took
-# up to 333 s on main, so 6 minutes left too little margin.
-kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout=10m ||
+# songmaker's scoring worker pulls a 4 GB image while the other legs pull from GHCR at the same time. Its pull starts
+# after the layer's pull Job, at about 240 s, and took 324 s on 06.12.2026 (195 s with one pull layer fewer on
+# 01.12.2026); its startup probe passes only after that, so songmaker was not Ready at 600 s in three runs.
+kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout=15m ||
   wait_status=$?
 print_ready_times_once
 [ "$wait_status" -eq 0 ] || exit "$wait_status"
