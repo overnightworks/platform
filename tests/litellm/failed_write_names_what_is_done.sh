@@ -107,9 +107,10 @@ case "$path" in
     old_row="$(spend_row "$FAKE_APP_HASH" 0 0)"
     for _ in $(seq "${FAKE_OLD_ROWS:-0}"); do reply+=",${old_row/2099/2000}"; done
     reply+="]" ;;
+  # A budget and a key made in the page sit beside what the script writes; the table names neither.
   /budget/list)
-    reply='[]'
-    [ ! -f "$FAKE_STATE/budget.json" ] || reply="[$(cat "$FAKE_STATE/budget.json")]" ;;
+    reply='[{"budget_id":"page-made-budget","max_budget":77}]'
+    [ ! -f "$FAKE_STATE/budget.json" ] || reply="[{\"budget_id\":\"page-made-budget\",\"max_budget\":77},$(cat "$FAKE_STATE/budget.json")]" ;;
   "/key/list?key_alias=hopin"*)
     row="$FAKE_STATE/row-hopin.json"
     [ -z "$FAKE_HOPIN_HOLDER" ] || [ -f "$row" ] || [ -f "$FAKE_STATE/hopin-deleted" ] ||
@@ -123,6 +124,8 @@ case "$path" in
     [ -f "$row" ] || printf '{"key_alias":"%s","token":"hash-%s","max_budget":1,"budget_duration":"1d","max_parallel_requests":1,"models":[],"allowed_routes":[]}' \
       "$alias" "$alias" >"$row"
     reply="{\"keys\":[$(cat "$row")]}" ;;
+  /key/list*)
+    reply='{"keys":[{"key_alias":"page-made-key","token":"hash-page-made-key","max_budget":5}]}' ;;
   *)
     echo "write $path" >>"$FAKE_STATE/writes"
     data="$(grep '^data = ' <<<"$config")"
@@ -294,6 +297,7 @@ grep -q ' 0 changes planned' <<<"$output" || fail "kept-amount: a second plan di
 grep -q '^litellm:keys: kept key test-a max_budget 1, keys.yaml 10$' <<<"$output" &&
   grep -q '^litellm:keys: 2 amounts differ from keys.yaml and stay$' <<<"$output" ||
   fail "kept-amount: the plan does not list and count the live amounts: $output"
+! grep -q 'page-made' <<<"$output" || fail "kept-amount: the plan names a budget or key made in the page: $output"
 use_table 'del(.apps.hopin) | .apps."test-a".budget += 1'
 run_task kept-amount 0 "" litellm:keys
 grep -q '^litellm:keys: kept key test-a max_budget 1, keys.yaml 11$' <<<"$output" && grep -q ' 0 changes made$' <<<"$output" ||
