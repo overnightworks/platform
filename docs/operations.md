@@ -183,7 +183,7 @@ is not seen; a change of that file meets this sentence.
 
 ## AI budgets (`scripts/litellm_keys.sh`)
 
-Ruled by the operator: OPS-13 to OPS-15 and OPS-43 to OPS-49; decided by the head: OPS-16, OPS-26, OPS-40 to OPS-42, OPS-50, OPS-51, OPS-53 and OPS-54.
+Ruled by the operator: OPS-13 to OPS-15, OPS-44 and OPS-46 to OPS-49; decided by the head: OPS-16, OPS-26, OPS-40 to OPS-43, OPS-45 and OPS-50 to OPS-53.
 
 - OPS-13: `keys.yaml` is the table of the person budget, the agent budget and each app's budget, parallel limit and optional
   `prompt_caching`; a person has one budget for all apps together, and an agent has a budget of its own (below), so a
@@ -237,7 +237,7 @@ before any key is made, as does a `--model` on any question other than 4, and wi
 full run. It sends seven requests per model, after one small calibration request per model on `/v1/messages`.
 
 - OPS-14: `mise run litellm:keys [--plan]` makes the person budget (the id of `max_end_user_budget_id`), each agent's budget
-  and each row's key follow the table, sending only the fields that differ, so a change but the period's keeps its reset.
+  and each row's key follow the table, sending only differing fields, so a change of any field but the period keeps the period's reset.
 
 - OPS-43: `max_budget` is written only when a budget or key is made, the table's amounts being starting amounts; the live ones
   are set in LiteLLM's page and come back with its database backup.
@@ -309,10 +309,10 @@ parallel limit. `litellm:keys` keeps an amount set in the page for the person bu
 - OPS-51: With `--replace` the one key under the alias is deleted by its hash, which no other alias shares, and the Secret's
   value is registered with the replaced key's live amount; it prints `<app> replaced`.
 
-- OPS-53: The alias holds no key between the two writes: a failure there says so (or that it may hold none or the new one,
+- OPS-52: The alias holds no key between the two writes: a failure there says so (or that it may hold none or the new one,
   when an answer was lost), names the delete, and says the same command completes it.
 
-- OPS-54: That failure names the replaced key's amount, which the same command does not carry when the alias then holds no
+- OPS-53: That failure names the replaced key's amount, which the same command does not carry when the alias then holds no
   key, as it registers the table's amount; the operator sets it again in LiteLLM's page.
 
 LiteLLM binds spend to a key, so a replaced key's spend does not carry over and the app's period starts anew.
