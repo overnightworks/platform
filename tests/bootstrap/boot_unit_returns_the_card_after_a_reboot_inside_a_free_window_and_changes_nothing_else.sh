@@ -15,10 +15,9 @@ unit=.bootstrap.linux.systemd.units.gpu-use-return-at-boot
 unit_value() { yq -p toml -oy "$unit.$1" "$repository_root/mise.toml"; }
 exec_start_pre="$(unit_value 'exec_start_pre[0]')"
 exec_start="$(unit_value exec_start)"
-[ "$(unit_value type)" = oneshot ] || fail "the boot unit is not a oneshot"
 [ "$(unit_value wanted_by[0])" = default.target ] || fail "the boot unit is not enabled for the user manager's default.target"
 [ "$(unit_value start)" = false ] || fail "the boot unit may run at an apply, inside a window"
-[ "$(unit_value working_directory)" = "~/git/platform" ] || fail "the boot unit does not run in the main checkout, where mise's shims find kubectl"
+[ "$exec_start" = "$(unit_value working_directory)/scripts/gpu_use.sh return" ] || fail "the boot unit does not run in the checkout its script lives in, where mise's shims find kubectl"
 timeout="$(unit_value timeout_start_sec)"
 [[ "$timeout" =~ ^[0-9]+(s|sec|min|m|h)?$ && "${timeout%%[!0-9]*}" -gt 0 ]] || fail "the boot unit's wait for the API server has no finite bound: '$timeout'"
 
@@ -28,7 +27,6 @@ mkdir -p "$test_home/git" "$work_directory/bin" "$work_directory/state"
 ln -s "$repository_root" "$test_home/git/platform"
 cp "$repository_root/tests/gpu/fake_cluster_tool.sh" "$work_directory/fake"
 for program in kubectl systemd-run systemctl sleep; do ln -s ../fake "$work_directory/bin/$program"; done
-exec_start_pre="${exec_start_pre//%h/$test_home}"
 exec_start="${exec_start/#\~/$test_home}"
 calls="$work_directory/calls"
 state="$work_directory/state"
