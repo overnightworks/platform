@@ -1,8 +1,0 @@
-claim_id = "d7204ddc05f14e82ba9329759bd16d1e"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "49edeff16241d2a8ae92432236882e7e2e7aca17"
-branch = "claude/issue-1297-songmaker-anchor-evidence-cronjob"
-scope = [".github/workflows/ci.yml", "apps/board/board.yaml", "apps/board/kustomization.yaml", "apps/songmaker/anchor-evidence.yaml", "apps/songmaker/kustomization.yaml", "docs/ARCHITECTURE.md", "docs/app.md", "infrastructure/litellm/expire.yaml", "infrastructure/network/public-https/kustomization.yaml", "infrastructure/network/public-https/public-https.yaml", "infrastructure/postgres/postgres.yaml", "tests/board/board_reaches_only_its_postgres_and_public_443_and_holds_no_token.sh", "tests/postgres/connections_stay_within_max_connections.sh"]
-opened_commit = "5b7493ff3b95fea585a19b08685ab9328b70f602"
-whole_reason = "One CronJob with its NetworkPolicy, the connection cell that must count it and the Trust sentence that names its egress."
