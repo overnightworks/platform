@@ -1,0 +1,90 @@
+# shellcheck shell=bash
+# Sourced by the cells that run `mise run bootstrap:hook` against a local stand-in for quality's release: a throwaway wheel
+# set that holds a fake quality, a git repository that carries its tags, and a curl that serves the release's files from a
+# directory. Each world has its own home, so no cell touches the machine's quality, hook or git configuration.
+# shellcheck source=../failure.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+repository_root="$(git rev-parse --show-toplevel)"
+# mise's tools and uv's Pythons stay where they are while each world replaces the home.
+keep_mise_directories
+export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-$HOME/.local/share/uv/python}"
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+quality_url=https://github.com/overnightworks/quality
+
+# new_world <name> sets `world` to a home, a ci.yml and the mise.toml of this repository, and a quality repository without tags.
+new_world() {
+  world="$scratch/$1"
+  mkdir -p "$world/bin" "$world/releases" "$world/home/.local/share/platform/git-hooks" "$world/repository/.github/workflows" \
+    "$world/repository/host/git-hooks/scripts"
+  cp "$repository_root/mise.toml" "$repository_root/mise.lock" "$world/repository/"
+  cp "$repository_root/host/git-hooks/scripts/git_hook" "$world/repository/host/git-hooks/scripts/"
+  for hook in pre-commit pre-merge-commit; do
+    install -m 755 "$repository_root/host/git-hooks/scripts/git_hook" "$world/home/.local/share/platform/git-hooks/$hook"
+  done
+  git init --quiet -b main "$world/quality"
+  git -C "$world/quality" config user.name cell
+  git -C "$world/quality" config user.email cell@example.invalid
+  printf '[url "file://%s"]\n\tinsteadOf = %s\n' "$world/quality" "$quality_url" >"$world/home/.gitconfig"
+  # Serves $world/releases/<tag>/<file> for the download address of quality's release, and refuses any other address.
+  cat >"$world/bin/curl" <<CURL
+#!/usr/bin/env bash
+while [ \$# -gt 1 ]; do
+  [ "\$1" = --output ] && output="\$2"
+  shift
+done
+file="$world/releases/\${1#$quality_url/releases/download/}"
+[ "\$1" != "\${1#$quality_url/releases/download/}" ] && [ -f "\$file" ] || exit 22
+cp "\$file" "\$output"
+CURL
+  chmod +x "$world/bin/curl"
+}
+
+# add_release <tag> <wheel version> makes the tag's commit in the world's quality repository and its wheel set in
+# $world/releases/<tag>. The wheel is a hand-written quality that prints its version and ships an engine manifest whose one
+# tool, gitleaks, is a script beside it. It sets `release_commit`.
+add_release() {
+  local tag="$1" version="$2" files="$world/releases/$1" wheel
+  mkdir -p "$files" "$world/engine"
+  printf '#!/bin/sh\necho gitleaks\n' >"$world/engine/gitleaks"
+  chmod +x "$world/engine/gitleaks"
+  wheel="$files/overnightworks_quality-$version-py3-none-any.whl"
+  python3 -I - "$wheel" "$version" "$world/engine" <<'PY'
+import sys
+import zipfile
+
+wheel, version, engine = sys.argv[1:]
+dist_info = f"overnightworks_quality-{version}.dist-info"
+files = {
+    "quality/__init__.py": "",
+    "quality/cli.py": f"def run():\n    print('quality {version}')\n",
+    "quality/mise/mise.toml": f'[tools]\ngitleaks = "path:{engine}"\n',
+    "quality/mise/mise.lock": "",
+    f"{dist_info}/METADATA": f"Metadata-Version: 2.1\nName: overnightworks-quality\nVersion: {version}\nRequires-Python: >=3.14\n",
+    f"{dist_info}/WHEEL": "Wheel-Version: 1.0\nGenerator: cell\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+    f"{dist_info}/entry_points.txt": "[console_scripts]\nquality = quality.cli:run\n",
+}
+files[f"{dist_info}/RECORD"] = "".join(f"{name},,\n" for name in [*files, f"{dist_info}/RECORD"])
+with zipfile.ZipFile(wheel, "w") as archive:
+    for name, text in files.items():
+        archive.writestr(name, text)
+PY
+  printf 'overnightworks-quality @ file://%s --hash=sha256:%s\n' "$wheel" "$(sha256sum "$wheel" | cut -d' ' -f1)" \
+    >"$files/requirements.txt"
+  git -C "$world/quality" -c core.hooksPath=/dev/null commit --quiet --allow-empty -m "$tag"
+  git -C "$world/quality" tag "$tag"
+  release_commit="$(git -C "$world/quality" rev-parse HEAD)"
+}
+
+# pin_gate <commit> writes the world's ci.yml with the gate pinned at the commit.
+pin_gate() {
+  printf 'jobs:\n  quality:\n    uses: overnightworks/quality/.github/workflows/gate.yml@%s\n' "$1" \
+    >"$world/repository/.github/workflows/ci.yml"
+}
+
+# run_hook <variable=value>...: `mise run bootstrap:hook` in the world, with the world's home, curl and the variables;
+# it prints the task's output and returns its status.
+run_hook() {
+  (cd "$world/repository" && env "HOME=$world/home" "PATH=$world/bin:$PATH" "MISE_TRUSTED_CONFIG_PATHS=$world/repository" "$@" \
+    mise run bootstrap:hook 2>&1)
+}

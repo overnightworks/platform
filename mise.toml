@@ -744,19 +744,27 @@ description = "The PC's own steps after the declarative parts: the commit hook, 
 run = [{ task = "bootstrap:hook" }, { task = "bootstrap:docker-group" }, { task = "bootstrap:k3s" }, { task = "bootstrap:flux" }, { task = "bootstrap:secrets" }]
 
 [tasks."bootstrap:hook"]
-description = "Install quality at the gate pin of ci.yml with its engines, then set git's core.hooksPath to the global commit hook"
-# The hook calls ~/.local/bin/quality, so uv puts the executable there whatever XDG_BIN_HOME says.
+description = "Install quality at the gate pin of ci.yml from its release's wheel set with its engines, then set git's core.hooksPath to the global commit hook"
+# The hook calls ~/.local/bin/quality, which links to the installed release. uv's tool executables land in the same
+# directory whatever XDG_BIN_HOME says, so the step that removes the earlier uv tool install finds its link there.
 env = { UV_TOOL_BIN_DIR = "{{env.HOME}}/.local/bin" }
-# quality's engines are the tools of the mise.toml and mise.lock it ships beside its package; the ceiling keeps mise
-# from reading any config above that directory. core.hooksPath is set last: the hook blocks every commit while quality
-# or its scanner is missing, so a half installed quality must not leave a machine with the hook active.
+# The install is the one of quality's install action (quality's docs/gate.md, INSTALL-2): the wheels and the hashes
+# of the release's requirements.txt, uv fetching each wheel from the address that file names, no build, so that quality's
+# installer record names the release and quality judges at its pin (PIN-51). quality's engines are the tools of the
+# mise.toml and mise.lock it ships beside its package; the ceiling keeps mise from reading any config above that
+# directory. core.hooksPath is set last: the hook blocks every commit while quality or its scanner is missing, so a half
+# installed quality must not leave a machine with the hook active.
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 workflow=.github/workflows/ci.yml
 template=host/git-hooks/scripts/git_hook
 hooks_directory="$HOME/.local/share/platform/git-hooks"
+quality_directory="$HOME/.local/share/platform/quality"
+quality_link="$HOME/.local/bin/quality"
 quality_repository=https://github.com/overnightworks/quality
+# The Python of quality's install action; quality requires 3.14 or later.
+quality_python=3.14
 fail() { echo "bootstrap:hook: $1" >&2; exit 1; }
 
 for hook in pre-commit pre-merge-commit; do
@@ -770,18 +778,42 @@ pin="${gate##*@}"
 [[ $gate == overnightworks/quality/.github/workflows/gate.yml@* && $pin =~ ^[0-9a-f]{40}$ ]] ||
   fail "$workflow's job quality does not call quality's gate at a full commit"
 
-receipt="$(uv tool dir)/overnightworks-quality/uv-receipt.toml"
-if [ -x "$HOME/.local/bin/quality" ] && grep -qF "git = \"$quality_repository?rev=$pin\"" "$receipt" 2>/dev/null; then
-  echo "bootstrap:hook: quality $pin is installed"
+# A lightweight tag lists its commit, an annotated one lists it on its peeled `^{}` line.
+tags="$(git ls-remote --tags "$quality_repository")" || fail "git could not read quality's tags from $quality_repository"
+tag="$(awk -v pin="$pin" '$1 == pin { sub("^refs/tags/", "", $2); sub(/\^\{\}$/, "", $2); print $2 }' <<<"$tags" | sort -u)"
+[[ $tag =~ ^v[0-9]+(\.[0-9]+){2,3}$ ]] || fail "no single release tag of quality names the gate pin $pin: '$tag'"
+
+download="$(mktemp -d)"
+trap 'rm -rf "$download"' EXIT
+release="$quality_repository/releases/download/$tag"
+curl --fail --silent --show-error --location --retry 4 --retry-all-errors --output "$download/requirements.txt" "$release/requirements.txt" ||
+  fail "$release/requirements.txt cannot be downloaded; quality installs only from a release's wheel set"
+
+installed="$quality_directory/$tag"
+python="$installed/venv/bin/python"
+receipt="$tag $(sha256sum "$download/requirements.txt" | cut -d' ' -f1)"
+if [ -x "$quality_link" ] && [ "$(readlink "$quality_link")" = "$installed/venv/bin/quality" ] &&
+  [ "$(cat "$installed/receipt" 2>/dev/null)" = "$receipt" ]; then
+  echo "bootstrap:hook: quality $tag is installed"
 else
-  uv tool install --force "overnightworks-quality @ git+$quality_repository@$pin" ||
-    fail "uv could not install quality at $pin"
+  rm -rf "$installed"
+  uv --no-config venv --python "$quality_python" "$installed/venv" || fail "uv could not create quality's environment in $installed/venv"
+  uv --no-config pip install --python "$python" --no-deps --no-build --require-hashes --requirement "$download/requirements.txt" ||
+    fail "uv could not install quality $tag from the wheel set in $release"
+  [ "$("$python" -I -c 'import importlib.metadata; print(importlib.metadata.version("overnightworks-quality"))')" = "${tag#v}" ] ||
+    fail "the quality installed from $release is not version ${tag#v}"
+  echo "$receipt" >"$installed/receipt"
+  if [ -d "$(uv tool dir)/overnightworks-quality" ]; then
+    uv tool uninstall overnightworks-quality
+  fi
+  mkdir -p "$(dirname "$quality_link")"
+  ln -sfn "$installed/venv/bin/quality" "$quality_link"
+  find "$quality_directory" -mindepth 1 -maxdepth 1 ! -name "$tag" -exec rm -rf {} +
 fi
 
-quality_python="$(uv tool dir)/overnightworks-quality/bin/python"
-package="$("$quality_python" -I -c 'import importlib.util; print(importlib.util.find_spec("quality").origin)')"
+package="$("$python" -I -c 'import importlib.util; print(importlib.util.find_spec("quality").origin)')"
 engines="$(dirname "$package")/mise"
-[ -f "$engines/mise.toml" ] && [ -f "$engines/mise.lock" ] || fail "quality at $pin ships no engine manifest in $engines"
+[ -f "$engines/mise.toml" ] && [ -f "$engines/mise.lock" ] || fail "quality $tag ships no engine manifest in $engines"
 engine_mise() { MISE_CEILING_PATHS="$(dirname "$engines")" mise --cd "$engines" "$@"; }
 engine_mise install --locked || fail "mise could not install quality's engines from $engines"
 missing="$(engine_mise ls --current --missing)"
