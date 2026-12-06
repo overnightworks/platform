@@ -466,13 +466,9 @@ description = "Check that no pod log on the PC is past its 30-day bound and that
 # The installed check, the one the clean runs; /var/log/pods is root's alone.
 run = "sudo /usr/local/sbin/check-pod-logs"
 
-[tasks."check:secrets-expiry"]
-description = "Check that no Secret on the PC carries an expires-on annotation within 30 days or past"
-env = { KUBECONFIG = "/etc/rancher/k3s/k3s.yaml" }
-run = "scripts/check_secrets_expiry.sh"
-
 [tasks."keys:check"]
 description = "Check each key of scripts/keys_check.yaml at its issuer, print only names and outcomes, and open one step on platform's board for each red key"
+env = { KUBECONFIG = "/etc/rancher/k3s/k3s.yaml" }
 quiet = true
 run = "scripts/keys_check.sh"
 
