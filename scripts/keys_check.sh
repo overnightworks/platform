@@ -4,8 +4,9 @@
 # value is held in a file or in the cluster's copy of a registry Secret, which kubectl reads through the kubeconfig of
 # the environment.
 #   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names.
-#   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, or the file
-#                or Secret holding the key is missing, empty, unreadable or holds a character outside a token's. The step
+#   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, the file
+#                holding the key is missing, empty or unreadable, or the value read from the file or Secret is empty or
+#                holds a character outside a token's. The step
 #                item is opened unless an item of its title is open, with or without its step; then nothing is written.
 #   not checked  the issuer did not answer or answered nothing the check can judge, the task that names the key's file
 #                failed, or kubectl could not read its Secret; no step, and the run exits 1.
