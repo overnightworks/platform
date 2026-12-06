@@ -66,69 +66,204 @@ def test_a_refusal_names_the_file_and_the_line_and_the_rule():
 @pytest.mark.parametrize(
     ("text", "rule"),
     [
-        ('<h2 id="hopin">HopIn</h2>\n<script>alert(1)</script>\n', "<script> is not allowed"),
-        ('<h2 id="hopin">HopIn</h2>\n<style>p{}</style>\n', "<style> is not allowed"),
-        ('<h2 id="hopin">HopIn</h2>\n<form></form>\n', "<form> is not allowed"),
-        ('<h2 id="hopin">HopIn</h2>\n<table></table>\n', "<table> is not allowed"),
-        (in_paragraph('<img src="x">'), "<img> is not allowed"),
-        (in_paragraph("</div>"), "</div> is not allowed"),
-        (
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<script>alert(1)</script>\n',
+            "<script> is not allowed",
+            id="disallowed-script",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<style>p{}</style>\n',
+            "<style> is not allowed",
+            id="disallowed-style",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<form></form>\n',
+            "<form> is not allowed",
+            id="disallowed-form",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<table></table>\n',
+            "<table> is not allowed",
+            id="disallowed-table",
+        ),
+        pytest.param(
+            in_paragraph('<img src="x">'),
+            "<img> is not allowed",
+            id="disallowed-img",
+        ),
+        pytest.param(
+            in_paragraph("</div>"),
+            "</div> is not allowed",
+            id="disallowed-closing-div",
+        ),
+        pytest.param(
             '<h2 id="hopin">HopIn</h2>\n<p class="x">a</p>\n',
             "attribute class is not allowed on <p>",
+            id="disallowed-attr-on-p",
         ),
-        (in_paragraph('<a href="https://a.de" id="x">a</a>'), "attribute id is not allowed on <a>"),
-        (in_paragraph('<a href="https://a.de" href="https://b.de">a</a>'), "repeats the attribute"),
-        (in_paragraph("<a href>a</a>"), "attribute href has no value"),
-        (in_paragraph("<a>a</a>"), "<a> needs the attribute href"),
-        ("<h2>HopIn</h2>\n<p>a</p>\n", "<h2> needs the attribute id"),
-        (in_paragraph("<!-- a -->"), "comments, doctype, CDATA and processing instructions"),
-        (in_paragraph("<?php x ?>"), "comments, doctype, CDATA and processing instructions"),
-        (in_paragraph("<![CDATA[x]]>"), "comments, doctype, CDATA and processing instructions"),
-        ("<!doctype html>\n", "comments, doctype, CDATA and processing instructions"),
-        (in_paragraph("<br/>"), CANONICAL_RULE),
-        (in_paragraph("<p/>"), "<p/> is not allowed"),
-    ],
-)
-def test_a_token_outside_the_allow_list_is_refused(text, rule):
-    assert rule in refusal(text)
-
-
-@pytest.mark.parametrize(
-    ("text", "rule"),
-    [
-        (in_paragraph('<a href="https://a.de">x <a href="https://b.de">y</a></a>'), "plain text"),
-        (in_paragraph("<strong><em>x</em></strong>"), "plain text"),
-        (in_paragraph("<strong></strong>"), "plain text"),
-        ('<h2 id="hopin">HopIn</h2>\n<p><ul><li>a</li></ul></p>\n', "<ul> is not allowed here"),
-        (
+        pytest.param(
+            in_paragraph('<a href="https://a.de" id="x">a</a>'),
+            "attribute id is not allowed on <a>",
+            id="disallowed-attr-on-a",
+        ),
+        pytest.param(
+            in_paragraph('<a href="https://a.de" href="https://b.de">a</a>'),
+            "repeats the attribute",
+            id="repeated-attribute",
+        ),
+        pytest.param(
+            in_paragraph("<a href>a</a>"),
+            "attribute href has no value",
+            id="valueless-href",
+        ),
+        pytest.param(
+            in_paragraph("<a>a</a>"),
+            "<a> needs the attribute href",
+            id="a-without-href",
+        ),
+        pytest.param(
+            "<h2>HopIn</h2>\n<p>a</p>\n",
+            "<h2> needs the attribute id",
+            id="h2-without-id",
+        ),
+        pytest.param(
+            in_paragraph("<!-- a -->"),
+            "comments, doctype, CDATA and processing instructions",
+            id="html-comment",
+        ),
+        pytest.param(
+            in_paragraph("<?php x ?>"),
+            "comments, doctype, CDATA and processing instructions",
+            id="processing-instruction",
+        ),
+        pytest.param(
+            in_paragraph("<![CDATA[x]]>"),
+            "comments, doctype, CDATA and processing instructions",
+            id="cdata-section",
+        ),
+        pytest.param(
+            "<!doctype html>\n",
+            "comments, doctype, CDATA and processing instructions",
+            id="doctype",
+        ),
+        pytest.param(
+            in_paragraph("<br/>"),
+            CANONICAL_RULE,
+            id="self-closing-br",
+        ),
+        pytest.param(
+            in_paragraph("<p/>"),
+            "<p/> is not allowed",
+            id="self-closing-p",
+        ),
+        pytest.param(
+            in_paragraph('<a href="https://a.de">x <a href="https://b.de">y</a></a>'),
+            "plain text",
+            id="nested-a",
+        ),
+        pytest.param(
+            in_paragraph("<strong><em>x</em></strong>"),
+            "plain text",
+            id="nested-inline-in-strong",
+        ),
+        pytest.param(
+            in_paragraph("<strong></strong>"),
+            "plain text",
+            id="empty-strong",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<p><ul><li>a</li></ul></p>\n',
+            "<ul> is not allowed here",
+            id="ul-inside-p",
+        ),
+        pytest.param(
             '<h2 id="hopin">HopIn</h2>\n<ul><li>a<ul><li>b</li></ul></li></ul>\n',
             "<ul> is not allowed",
+            id="nested-ul-in-li",
         ),
-        ('<h2 id="hopin">HopIn</h2>\n<p></p>\n', "<p> is empty"),
-        ('<h2 id="hopin">HopIn</h2>\n<p>  </p>\n', "<p> is empty"),
-        ('<h2 id="hopin">HopIn</h2>\n<ul><li></li></ul>\n', "<li> is empty"),
-        ('<h2 id="hopin">HopIn</h2>\n<ul></ul>\n', "<ul> needs an <li>"),
-        ('<h2 id="hopin">HopIn</h2>\nloose text\n', "text outside a paragraph"),
-        (
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<p></p>\n',
+            "<p> is empty",
+            id="empty-p",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<p>  </p>\n',
+            "<p> is empty",
+            id="whitespace-only-p",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<ul><li></li></ul>\n',
+            "<li> is empty",
+            id="empty-li",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<ul></ul>\n',
+            "<ul> needs an <li>",
+            id="empty-ul",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\nloose text\n',
+            "text outside a paragraph",
+            id="text-directly-after-h2",
+        ),
+        pytest.param(
             '<h2 id="hopin">HopIn</h2>\n<p>a</p>\n<h2 id="hopin">b</h2>\n',
             "<h2> is not allowed here",
+            id="second-h2",
         ),
-        ('<h2 id="hopin">HopIn</h2>\n<p>a</p>\n<p>b</p>\n<h3>x</h3>\n', "<h3> is not allowed here"),
-        ('<h2 id="hopin">HopIn</h2>\n<p>a', "<p> is never closed"),
-        ('<h2 id="hopin">HopIn</h2>\n<p>a</p>\ntail', "text outside a paragraph"),
-        ('<h2 id="hopin">HopIn</h2>\n<p>a</p>\n</p>\n', "</p> is not allowed here"),
-        ('<h2 id="hopin"></h2>\n', "<h2> needs its text"),
-        ("", "<h2> is expected"),
-        ('<h2 id="hopin">HopIn</p>\n', "</p> is not allowed here"),
-        ('<h2 id="hopin">HopIn</h2>\n<ul><li>a</li></ol>\n', "</ol> is not allowed here"),
-        (
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<p>a</p>\n<p>b</p>\n<h3>x</h3>\n',
+            "<h3> is not allowed here",
+            id="h3-outside-section",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<p>a',
+            "<p> is never closed",
+            id="unclosed-p",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<p>a</p>\ntail',
+            "text outside a paragraph",
+            id="trailing-text-after-p",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<p>a</p>\n</p>\n',
+            "</p> is not allowed here",
+            id="stray-closing-p",
+        ),
+        pytest.param(
+            '<h2 id="hopin"></h2>\n',
+            "<h2> needs its text",
+            id="empty-h2",
+        ),
+        pytest.param(
+            "",
+            "<h2> is expected",
+            id="empty-document",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</p>\n',
+            "</p> is not allowed here",
+            id="mismatched-h2-closing-p",
+        ),
+        pytest.param(
+            '<h2 id="hopin">HopIn</h2>\n<ul><li>a</li></ol>\n',
+            "</ol> is not allowed here",
+            id="mismatched-ul-closing-ol",
+        ),
+        pytest.param(
             '<h2 id="hopin">HopIn</h2>\n<section id="hopin-a">\n<h3>A</h3>\n<p>a</p>\n</p>\n',
             "</p> is not allowed here",
+            id="stray-closing-p-in-section",
         ),
-        ('<p>a</p>\n<h2 id="hopin">HopIn</h2>\n', "<p> is not allowed here"),
+        pytest.param(
+            '<p>a</p>\n<h2 id="hopin">HopIn</h2>\n',
+            "<p> is not allowed here",
+            id="p-before-h2",
+        ),
     ],
 )
-def test_the_content_model_of_the_grammar_is_enforced(text, rule):
+def test_a_token_or_structure_outside_the_grammar_is_refused(text, rule):
     assert rule in refusal(text)
 
 
