@@ -8,14 +8,13 @@
 source "$(dirname "${BASH_SOURCE[0]}")/world.sh"
 
 key_under_test=ghcr-pull
-name="$(row_value name)"
 for scenario in "no end date:" "an end date 31 days out:$(github_end_date_in 31)"; do
   fresh_world
   github_says 200 "${scenario#*:}"
   run_keys_check
   echo "${scenario%%:*}"
   expect_exit 0
-  [ "$run_output" = "keys:check: $name ok" ] || fail "${scenario%%:*}: the output is not the name and ok: $run_output"
+  expect_row_output ok
   expect_value_reached github
   expect_calls kubectl curl
 done

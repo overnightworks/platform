@@ -166,14 +166,15 @@ aco_answers() { echo "$1" >"$state/aco.mode"; }
 row_value() { row_value_of "$key_under_test" "$1"; }
 row_value_of() { KEY="$1" yq -r ".keys[] | select(.name == strenv(KEY)) | .$2" "$key_table"; }
 
-# run_keys_check: runs the script on key_under_test, or on every row of the table when that is empty, in an environment of
-# synthetic values only, apart from the fakes' state; sets run_status, run_output and run_errors, and proves the value stayed out.
+# run_keys_check: runs the script, which checks every row of the table, in an environment of synthetic values only, apart
+# from the fakes' state; sets run_status, run_output and run_errors, and proves the value stayed out. A cell asserts the row
+# key_under_test; the other rows are ok in the world fresh_world makes.
 run_keys_check() {
   run_status=0
   env -i "PATH=$fake_bin:/usr/bin:/bin" "HOME=$world/home" "STATE=$state" "TOKEN_FILE=$token_file" \
     "SECRET_NAMESPACE=$(row_value_of ghcr-pull secret_namespace)" "SECRET_NAME=$(row_value_of ghcr-pull secret_name)" \
     "KEYS_CHECK_READ_TIMEOUT_SECONDS=${read_timeout_seconds:-10}" "${extra_environment[@]}" \
-    bash "${bash_options[@]}" "$repository_root/scripts/keys_check.sh" ${key_under_test:+"$key_under_test"} >"$world/output" 2>"$world/errors" || run_status=$?
+    bash "${bash_options[@]}" "$repository_root/scripts/keys_check.sh" >"$world/output" 2>"$world/errors" || run_status=$?
   run_output="$(<"$world/output")"
   run_errors="$(<"$world/errors")"
   echo "status $run_status; output: ${run_output//$'\n'/ | }; errors: ${run_errors//$'\n'/ | }"
@@ -190,12 +191,36 @@ expect_value_stays_out() {
   done
 }
 expect_exit() { [ "$run_status" = "$1" ] || fail "the exit is $run_status, not $1: $run_output $run_errors"; }
+# expect_row_output <outcome text>: the one line the run printed for key_under_test is "keys:check: <name> <text>", and
+# no other line names the row.
+expect_row_output() {
+  local name lines
+  name="$(row_value name)"
+  lines="$(grep -F -- "keys:check: $name " <<<"$run_output" || true)"
+  [ "$lines" = "keys:check: $name $1" ] || fail "the lines for $name are '${lines//$'\n'/ | }', not '$1': $run_output"
+}
 expect_line() { grep -qxF -- "$1" <<<"$run_output" || fail "the output has no line '$1': $run_output"; }
 expect_error_line_with() { grep -qF -- "$1" <<<"$run_errors" || fail "the errors hold no '$1': $run_errors"; }
-# expect_calls <call>...: the children the run started, in order, as the fakes logged them.
+# ok_calls_of_row <name>: the children the run starts for a row that is ok in the world fresh_world makes.
+ok_calls_of_row() {
+  case "$1" in
+    cloudflare-zone-token) printf '%s\n' "mise run cloudflare:token-file" curl ;;
+    ghcr-pull) printf '%s\n' kubectl curl ;;
+    *) fail "the world holds no fakes for the row $1" ;;
+  esac
+}
+# expect_calls <call>...: the children the run started, in order, as the fakes logged them: the given ones are those of
+# key_under_test, and every other row of the table, in its order, is ok.
 expect_calls() {
-  local expected actual
-  expected="$(printf '%s\n' "$@")"
+  local expected="" actual row
+  while IFS= read -r row; do
+    if [ "$row" = "$key_under_test" ]; then
+      expected+="$(printf '%s\n' "$@")"$'\n'
+    else
+      expected+="$(ok_calls_of_row "$row")"$'\n'
+    fi
+  done < <(yq -r '.keys[].name' "$key_table")
+  expected="${expected%$'\n'}"
   actual="$(<"$state/calls")"
   [ "$actual" = "$expected" ] || fail "the calls were '${actual//$'\n'/ | }', not '${expected//$'\n'/ | }'"
 }

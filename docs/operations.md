@@ -7,8 +7,8 @@ scrape job, the PC's disk, the AI budgets or the live check.
 
 Decided by the head: OPS-27 to OPS-39 and OPS-56 to OPS-60.
 
-- OPS-27: `mise run keys:check [name...]` runs as the operator's user on the PC, without a model, and checks each key, or each
-  key named, of `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC.
+- OPS-27: `mise run keys:check` runs as the operator's user on the PC, without a model, and checks each key of
+  `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC. It takes no key names.
 
 - OPS-28: A row holds the key's name, the task that prints its file or its registry Secret's namespace and name, its issuer,
   its verify kind, what it is for, and its step's title, line and paste.

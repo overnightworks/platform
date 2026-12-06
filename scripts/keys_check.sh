@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# The command behind `mise run keys:check [name...]`: verifies every key of scripts/keys_check.yaml, or the keys named
-# after it, at its issuer, prints each key's name and outcome, and opens one step item on platform's board for each red key
-# through aco's `step` tool. A key's value is held in a file or in the cluster's copy of a registry Secret, which kubectl
+# The command behind `mise run keys:check`: verifies every key of scripts/keys_check.yaml at its issuer, prints each key's
+# name and outcome, and opens one step item on platform's board for each red key through aco's `step` tool. A key's value is held in a file or in the cluster's copy of a registry Secret, which kubectl
 # reads through the kubeconfig of the environment.
 #   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names.
 #   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, or the file
@@ -32,20 +31,20 @@ github_verify_url=https://api.github.com/user
 # The auths entry of the registry Secret that holds the GitHub token.
 github_registry=ghcr.io
 
+# row_optional_field <name> <field>: the field of the table's row of that name, empty when the row holds none.
+row_optional_field() {
+  ROW_NAME="$1" yq -r ".keys[] | select(.name == strenv(ROW_NAME)) | .$2 // \"\"" "$table"
+}
+
 # row_field <name> <field>: the field of the table's row of that name, which must hold a value.
 row_field() {
   local value
-  value="$(ROW_NAME="$1" yq -r ".keys[] | select(.name == strenv(ROW_NAME)) | .$2 // \"\"" "$table")"
+  value="$(row_optional_field "$1" "$2")"
   [ -n "$value" ] || {
     echo "keys:check: the row $1 of $table holds no $2" >&2
     exit 1
   }
   echo "$value"
-}
-
-# row_optional_field <name> <field>: the field of the table's row of that name, empty when the row holds none.
-row_optional_field() {
-  ROW_NAME="$1" yq -r ".keys[] | select(.name == strenv(ROW_NAME)) | .$2 // \"\"" "$table"
 }
 
 # The verdict of one key: outcome is ok, red or unchecked; reason says why, without a value.
@@ -123,12 +122,21 @@ judge_end_date() {
   fi
 }
 
+# ask_issuer <url> [curl option...]: sends key_value as a bearer token to the issuer's url, the one request every kind
+# makes: the value only on curl's standard input, TLS only, within the read bound. Prints curl's output, then a line
+# that holds the HTTP code.
+ask_issuer() {
+  local url="$1"
+  shift
+  printf 'header = "Authorization: Bearer %s"\n' "$key_value" |
+    timeout --foreground "$read_timeout_seconds" curl --silent --proto '=https' --tlsv1.2 --config - \
+      --write-out $'\n%{http_code}' "$@" "$url" 2>/dev/null
+}
+
 # verify_cloudflare_token: asks Cloudflare's token verify with key_value and judges the answer.
 verify_cloudflare_token() {
   local answer http_code body judgement success status expires_on
-  answer="$(printf 'header = "Authorization: Bearer %s"\n' "$key_value" |
-    timeout --foreground "$read_timeout_seconds" curl --silent --proto '=https' --tlsv1.2 --config - \
-      --write-out $'\n%{http_code}' "$cloudflare_verify_url" 2>/dev/null)" || {
+  answer="$(ask_issuer "$cloudflare_verify_url")" || {
     verdict unchecked "Cloudflare did not answer"
     return
   }
@@ -162,9 +170,7 @@ verify_cloudflare_token() {
 # GitHub-Authentication-Token-Expiration, which a token with an end date carries.
 verify_github_registry_token() {
   local answer http_code expires_on
-  answer="$(printf 'header = "Authorization: Bearer %s"\n' "$key_value" |
-    timeout --foreground "$read_timeout_seconds" curl --silent --proto '=https' --tlsv1.2 --config - \
-      --output /dev/null --dump-header - --write-out $'\n%{http_code}' "$github_verify_url" 2>/dev/null)" || {
+  answer="$(ask_issuer "$github_verify_url" --output /dev/null --dump-header -)" || {
     verdict unchecked "GitHub did not answer"
     return
   }
@@ -254,14 +260,7 @@ check_key() {
   esac
 }
 
-if [ "$#" -gt 0 ]; then
-  key_names=("$@")
-  for key_name in "${key_names[@]}"; do
-    row_field "$key_name" verify >/dev/null || exit 1
-  done
-else
-  mapfile -t key_names < <(yq -r '.keys[].name' "$table")
-fi
+mapfile -t key_names < <(yq -r '.keys[].name' "$table")
 failed=false
 for key_name in "${key_names[@]}"; do
   check_key "$key_name" || failed=true

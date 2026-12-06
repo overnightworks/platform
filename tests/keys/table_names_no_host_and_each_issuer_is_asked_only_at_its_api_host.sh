@@ -8,7 +8,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/world.sh"
 
 [ "$(yq -r '.keys[] | keys | .[]' "$key_table" | grep -ciE 'host|url|endpoint')" = 0 ] || fail "a row of the table names a host"
 fresh_world
-key_under_test=
 run_keys_check
 expect_exit 0
 [ "$(grep -c '^curl$' "$state/calls")" = 2 ] || fail "curl did not run twice: $(<"$state/calls")"
