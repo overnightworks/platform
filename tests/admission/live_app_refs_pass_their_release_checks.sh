@@ -154,13 +154,24 @@ classify_images() {
   done <"$1"
 }
 
-# Red: each entry of the vendor list file $1 that no image of the tree uses.
-judge_unused_vendor_entries() {
-  local repository
-  while IFS= read -r repository; do
+# Red: each entry of the vendor list file $1 that is no lowercase <registry>/<repository> without tag or digest, that
+# repeats the repository of an earlier key, or that no image of the tree uses.
+judge_vendor_entries() {
+  local key repository status
+  local -A key_of_repository=()
+  while IFS="$FIELD_SEPARATOR" read -r key repository; do
+    status=0
+    parse_host_qualified_reference "$repository" || status=$?
+    if [ "$status" -ne 0 ] || [ -n "${reference_tag}${reference_digest}" ] || [ "$repository" != "${repository,,}" ]; then
+      report_red "$1 entry $key" "$repository" "a vendor entry that is no lowercase <registry>/<repository> without tag or digest"
+    fi
+    if [ -n "${key_of_repository[$repository]+listed}" ]; then
+      report_red "$1 entry $key" "$repository" "a vendor repository listed under two keys, ${key_of_repository[$repository]} and $key"
+    fi
+    key_of_repository["$repository"]="$key"
     [ -n "${used_vendor_repositories[$repository]+used}" ] ||
-      report_red "$1 entry" "$repository" "a vendor entry no Pod spec or ci.yml env value uses"
-  done < <(yq '.data[]' "$1")
+      report_red "$1 entry $key" "$repository" "a vendor entry no Pod spec or ci.yml env value uses"
+  done < <(SEPARATOR="$FIELD_SEPARATOR" yq --no-doc '.data | to_entries[] | .key + strenv(SEPARATOR) + .value' "$1")
 }
 
 # Object, apiVersion, field path, value and key or candidate of what an object of a kind that runs no Pod holds that an
@@ -243,9 +254,9 @@ tag_at_another_commit() {
 digest_of_another_app() { check_app_release "${probe_ref%@*}@${other_digest}" probe; }
 source_ref_other_than_main() { RELEASE_SOURCE_REF=refs/heads/not-main; check_app_release "$probe_ref" probe; }
 made_up_signer() { SIGNER_WORKFLOW=.github/workflows/made-up.yml; check_app_release "$probe_ref" probe; }
-unused_vendor_entry() {
-  yq '.data["unused-probe"] = "docker.io/library/unused-probe"' "$VENDOR_LIST" >"$scratch/vendors-with-unused.yaml"
-  judge_unused_vendor_entries "$scratch/vendors-with-unused.yaml"
+vendor_list_with_entry() {
+  KEY="$1" VALUE="$2" yq '.data[strenv(KEY)] = strenv(VALUE)' "$VENDOR_LIST" >"$scratch/vendors-with-entry.yaml"
+  judge_vendor_entries "$scratch/vendors-with-entry.yaml"
 }
 unknown_kind_with_an_image_key() {
   printf '%s\n' '{"apiVersion": "example.com/v1", "kind": "Foo", "metadata": {"name": "probe", "namespace": "probe"}, "spec": {"template": {"image": "x"}}}' >"$scratch/foo.jsonl"
@@ -259,7 +270,7 @@ unknown_kind_with_a_host_qualified_ref() {
 inventory_objects >"$scratch/objects.jsonl"
 tree_images "$scratch/objects.jsonl" >"$scratch/images.records"
 classify_images "$scratch/images.records"
-judge_unused_vendor_entries "$VENDOR_LIST"
+judge_vendor_entries "$VENDOR_LIST"
 judge_unknown_kinds "$scratch/objects.jsonl"
 judge_patched_layers
 [ "${#app_reference_locations[@]}" -gt 0 ] || fail "the tree holds no app ref"
@@ -305,7 +316,14 @@ expect_red_record "an annotated tag at another commit" "no attestation verifies"
 expect_red_record "another app's digest" "no attestation verifies" digest_of_another_app
 expect_red_record "a source ref other than main" "no attestation verifies" source_ref_other_than_main
 expect_red_record "a made-up signer" "no attestation verifies" made_up_signer
-expect_red_record "an unused vendor entry" "a vendor entry no Pod spec" unused_vendor_entry
+expect_red_record "an unused vendor entry" "a vendor entry no Pod spec" vendor_list_with_entry unused-probe docker.io/library/unused-probe
+expect_red_record "a vendor repository under two keys" "listed under two keys" \
+  vendor_list_with_entry repeat-probe "$(yq --no-doc '.data | to_entries | .[0].value' "$VENDOR_LIST")"
+expect_red_record "a vendor entry without a registry" "is no lowercase <registry>/<repository>" vendor_list_with_entry no-registry-probe nginx
+expect_red_record "a vendor entry in mixed case" "is no lowercase <registry>/<repository>" \
+  vendor_list_with_entry mixed-case-probe Docker.io/library/Probe
+expect_red_record "a vendor entry with a digest" "is no lowercase <registry>/<repository>" \
+  vendor_list_with_entry digest-probe "docker.io/library/probe@sha256:$(printf 'a%.0s' {1..64})"
 expect_red_record "an unknown kind with an image key" "a kind whose image the cells do not know" unknown_kind_with_an_image_key
 expect_red_record "an unknown kind with a host-qualified ref" "a kind whose image the cells do not know" unknown_kind_with_a_host_qualified_ref
 
