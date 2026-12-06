@@ -2,6 +2,9 @@
 # Sourced by the scripts under tests/.
 fail() { echo "::error::$1"; exit 1; }
 
+# require_ci: a cell that installs into the machine's own HOME starts only in CI, never on an operator's or agent's PC.
+require_ci() { [ "${CI:-}" = true ] || fail "$(basename "$0") installs into the machine's own HOME and runs only in CI (CI=true)"; }
+
 # expect_problem <expected text> <description of the change> <judgement command>...: the judgement, run on an input
 # changed to break one rule, prints a `problem:` line that holds the text; else the script fails. The command's other
 # output is not read.

@@ -760,9 +760,6 @@ run = [{ task = "bootstrap:hook" }, { task = "bootstrap:docker-group" }, { task 
 
 [tasks."bootstrap:hook"]
 description = "Install quality at the gate pin of ci.yml from its release's wheel set with its engines, then set git's core.hooksPath to the global commit hook"
-# The hook calls ~/.local/bin/quality, which links to the installed release. uv's tool executables land in the same
-# directory whatever XDG_BIN_HOME says, so the step that removes the earlier uv tool install finds its link there.
-env = { UV_TOOL_BIN_DIR = "{{env.HOME}}/.local/bin" }
 # The install is the one of quality's install action (quality's docs/gate.md, INSTALL-2): the wheels and the hashes
 # of the release's requirements.txt, uv fetching each wheel from the address that file names, no build, so that quality's
 # installer record names the release and quality judges at its pin (PIN-51). quality's engines are the tools of the
@@ -844,9 +841,6 @@ else
     fail "the quality installed from $release is not version ${tag#v}"
   check_records
   echo "$receipt" >"$installed/receipt"
-  if [ -d "$(uv tool dir)/overnightworks-quality" ]; then
-    uv tool uninstall overnightworks-quality
-  fi
   mkdir -p "$(dirname "$quality_link")"
   ln -sfn "$installed/venv/bin/quality" "$quality_link"
   find "$quality_directory" -mindepth 1 -maxdepth 1 ! -name "$tag" -exec rm -rf {} +
