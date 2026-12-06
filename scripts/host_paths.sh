@@ -22,14 +22,14 @@ pods="$(kubectl get pods --all-namespaces -o json)" || fail "kubectl could not r
 provisioner="$(kubectl get configmap "$provisioner_config" --namespace "$provisioner_namespace" -o json)" ||
   fail "kubectl could not read the ConfigMap $provisioner_namespace/$provisioner_config"
 
-[ "$(jq '.items | length' <<<"$persistent_volumes")" -gt 0 ] || [ "$(jq '.items | length' <<<"$pods")" -gt 0 ] ||
+[ "$(yq '.items | length' <<<"$persistent_volumes")" -gt 0 ] || [ "$(yq '.items | length' <<<"$pods")" -gt 0 ] ||
   fail "the cluster lists no PersistentVolume and no Pod, so it is not the PC's"
 
-volume_paths="$(jq -r '.items[].spec | (.hostPath.path, .local.path) | select(. != null)' <<<"$persistent_volumes")" ||
+volume_paths="$(yq '.items[].spec | (.hostPath.path, .local.path) | select(. != null)' <<<"$persistent_volumes")" ||
   fail "the PersistentVolumes are unreadable"
-pod_paths="$(jq -r '.items[].spec.volumes[]? | .hostPath.path | select(. != null)' <<<"$pods")" ||
+pod_paths="$(yq '.items[].spec.volumes[].hostPath.path | select(. != null)' <<<"$pods")" ||
   fail "the Pods are unreadable"
-provisioner_paths="$(jq -er '.data["config.json"] | fromjson | .nodePathMap[].paths[]' <<<"$provisioner")" ||
+provisioner_paths="$(yq --exit-status '.data["config.json"] | from_json | .nodePathMap[].paths[]' <<<"$provisioner")" ||
   fail "the ConfigMap $provisioner_namespace/$provisioner_config holds no nodePathMap"
 
 [ -r "$k3s_config" ] || fail "$k3s_config is unreadable"

@@ -100,7 +100,7 @@ for case in 'data-dir: /srv/k3s-plain|/srv/k3s-plain' 'data-dir: "/srv/k3s-quote
   line="${case%|*}"
   expected_dir="${case##*|}"
   printf 'write-kubeconfig-mode: "0644"\n%s\n' "$line" >"$tree/host/k3s/config.yaml"
-  run_host_paths "$cluster" "$tree/scripts/host_paths.sh"
+  run_host_paths "$cluster" mise exec -- "$tree/scripts/host_paths.sh"
   [ "$exit_code" = 0 ] || fail "'$line': exited $exit_code: $(cat "$scratch/stderr")"
   grep -qxF "$expected_dir" "$scratch/stdout" || fail "'$line': $expected_dir is not listed: $(cat "$scratch/stdout")"
   ! grep -qxF /var/lib/rancher/k3s "$scratch/stdout" || fail "'$line': the default data directory is listed"
