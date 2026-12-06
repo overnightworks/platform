@@ -1,8 +1,0 @@
-claim_id = "bc60974819284fe3b4a5de1590df2460"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "a49675ee9e7e27458c066613a031d181b448608f"
-branch = "claude/issue-1324-host-paths-command"
-scope = [".github/workflows/ci.yml", "docs/operations.md", "mise.toml", "scripts/host_paths.sh", "tests/disk"]
-opened_commit = "f75e4df1609b0158c04bc6d3527929180fa7e4a1"
-whole_reason = "One command with its doc line, its cell and the cell's CI step."
