@@ -1,31 +1,22 @@
 # Operations
 
-Reader: the operator, and a lane that touches a Secret's expiry, a key's check, an alert, a check, a page, Grafana, a
+Reader: the operator, and a lane that touches a key's check, an alert, a check, a page, Grafana, a
 scrape job, the PC's disk, the AI budgets or the live check.
-
-## Expiring Secrets
-
-Ruled by the operator.
-
-- OPS-1: `mise run check:secrets-expiry` runs on the PC through k3s's own kubeconfig, without sudo, and reads only metadata: it
-  names, by namespace, name and date, every Secret whose annotation `platform.hallucinai.de/expires-on: YYYY-MM-DD` lies
-  within 30 days or in the past, and each whose value is no such date, and fails on any or when the listing fails; it
-  passes with no annotated Secret.
 
 ## The key check (`scripts/keys_check.sh`)
 
-Decided by the head: OPS-27 to OPS-39.
+Decided by the head: OPS-27 to OPS-39 and OPS-56 to OPS-60.
 
-- OPS-27: `mise run keys:check` runs as the operator's user on the PC, without a model, and checks each key of
-  `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC.
+- OPS-27: `mise run keys:check [name...]` runs as the operator's user on the PC, without a model, and checks each key, or each
+  key named, of `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC.
 
-- OPS-28: A row holds the key's name, the mise task that prints the file holding it, its issuer, its verify kind, what it is
-  for, and the title and line of its step with the one paste that renews it.
+- OPS-28: A row holds the key's name, the task that prints its file or its registry Secret's namespace and name, its issuer,
+  its verify kind, what it is for, and its step's title, line and paste.
 
 - OPS-29: The kind fixes the issuer's host in the script, so no row names one.
 
-- OPS-30: The value travels from its file through a shell variable to curl's standard input and nowhere else: no argument,
-  environment variable, file, step, output or trace holds it. Each key prints its name and one outcome.
+- OPS-30: The value travels from its file or kubectl's output through a shell variable to curl's standard input and nowhere
+  else: no argument, environment variable, file, step, output or trace holds it. Each key prints its name and one outcome.
 
 - OPS-31: `ok`: the issuer accepts the key and it is not within 30 days of the end date the issuer names; a key whose issuer
   names none is ok while active.
@@ -33,7 +24,7 @@ Decided by the head: OPS-27 to OPS-39.
 - OPS-32: Cloudflare's token verify gives `status` and `expires_on`; no date is typed by hand.
 
 - OPS-33: `red`, with its reason: the issuer refuses the key or reports it as not active, its end date is within 30 days, or
-  its file is missing, empty, unreadable or holds a character no token holds.
+  its file or Secret is missing, empty, unreadable or holds a character no token holds.
 
 - OPS-34: The run opens one step item on `overnightworks/platform` through aco's `step` tool, whose title, step line and paste
   the row fixes and whose purpose names the reason.
@@ -49,6 +40,21 @@ Decided by the head: OPS-27 to OPS-39.
 - OPS-38: The run opens no step and exits 1.
 
 - OPS-39: A failed lookup of the board or a refusal of aco's `step` tool also exits 1, naming the key's step.
+
+- OPS-56: `ghcr-pull`, the token that pulls the apps' private images, is read from `hopin`'s copy of the Secret `ghcr-pull`
+  through kubectl: the password of its `ghcr.io` entry. Every copy is the one Secret platform-secrets serves.
+
+- OPS-57: Its kind, `github-registry-token`, fixes `api.github.com`, which curl asks once with the value on its standard
+  input. The key is `ok` on HTTP 200 with no end date or one beyond 30 days.
+
+- OPS-58: The end date is the response header `GitHub-Authentication-Token-Expiration`, which GitHub sends for a token that
+  has one; no date is typed by hand.
+
+- OPS-59: `red`: GitHub answers 401, the end date is within 30 days, or the Secret holds no token. Its paste is
+  `secrets:put-registry` in platform-secrets; the pull request, rollout and revoking of the old token follow.
+
+- OPS-60: `not checked`: kubectl cannot read the Secret, GitHub did not answer, answered a status but 200 or 401 (a 403
+  or 429 is a rate limit as often as a refusal) or names an end date that is no date.
 
 ## The status page (`infrastructure/gatus/`)
 

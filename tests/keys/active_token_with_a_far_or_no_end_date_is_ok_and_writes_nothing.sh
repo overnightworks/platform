@@ -15,6 +15,6 @@ for scenario in "no end date:" "an end date 31 days out:$(days_from_now 31)"; do
   echo "${scenario%%:*}"
   expect_exit 0
   [ "$run_output" = "keys:check: $name ok" ] || fail "${scenario%%:*}: the output is not the name and ok: $run_output"
-  expect_value_reached_cloudflare
+  expect_value_reached cloudflare
   expect_calls "mise run cloudflare:token-file" curl
 done

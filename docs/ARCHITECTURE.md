@@ -146,6 +146,8 @@ Facts of today's boundaries, each held by a manifest or a cell:
   one; no right reaches the GPU Deployment's scale, so no Job can start or stop the card's user.
 - The release App's private key lives only in the environment `release-bump` of platform, which only a job on main
   reads (`docs/github-settings.md`, GH-8).
+- `mise run keys:check` sends a key only to its own issuer: each verify kind fixes one API host in the script, no table row
+  names a host, and the value reaches curl on its standard input alone (`docs/operations.md`, OPS-27 to OPS-60).
 - LiteLLM's provider keys reach no host but those `infrastructure/litellm/egress-allowed.yml` lists: only `agent-egress`
   dials out, and it dials only those upstreams.
 - Keycloak's admin console, LiteLLM's admin page, Grafana and Gatus are reached through a port-forward from the PC; the

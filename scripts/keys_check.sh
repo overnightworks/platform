@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# The command behind `mise run keys:check`: verifies every key of scripts/keys_check.yaml at its issuer, prints each key's
-# name and outcome, and opens one step item on platform's board for each red key through aco's `step` tool.
+# The command behind `mise run keys:check [name...]`: verifies every key of scripts/keys_check.yaml, or the keys named
+# after it, at its issuer, prints each key's name and outcome, and opens one step item on platform's board for each red key
+# through aco's `step` tool. A key's value is held in a file or in the cluster's copy of a registry Secret, which kubectl
+# reads through the kubeconfig of the environment.
 #   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names.
 #   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, or the file
-#                holding the key is missing, empty, unreadable or holds a character outside a token's. The step item is
-#                opened unless an item of its title is open, with or without its step; then nothing is written.
-#   not checked  the issuer did not answer or answered nothing the check can judge, or the task that names the key's file
-#                failed; no step, and the run exits 1.
+#                or Secret holding the key is missing, empty, unreadable or holds a character outside a token's. The step
+#                item is opened unless an item of its title is open, with or without its step; then nothing is written.
+#   not checked  the issuer did not answer or answered nothing the check can judge, the task that names the key's file
+#                failed, or kubectl could not read its Secret; no step, and the run exits 1.
 # Exit 0 when every key is ok or red with its item open; 1 when a key is not checked or an item could not be written.
-# Output is names and outcomes, never a value. A value travels from its file through a shell variable to curl's standard
-# input only, so no argument, environment variable, file, step or trace holds it: tracing and allexport, which an
+# Output is names and outcomes, never a value. A value travels from its file or from kubectl's output through pipes and a
+# shell variable to curl's standard input only, so no argument, environment variable, file, step or trace holds it: tracing and allexport, which an
 # environment may switch on, end before it is read, and a key_value the environment holds is dropped.
 { set +xa; } 2>/dev/null
 set -euo pipefail
@@ -26,6 +28,9 @@ read_timeout_seconds="${KEYS_CHECK_READ_TIMEOUT_SECONDS:-20}"
 warning_days=30
 # The issuers' hosts: a row picks a verify kind and never a host, so no row sends a value anywhere else.
 cloudflare_verify_url=https://api.cloudflare.com/client/v4/user/tokens/verify
+github_verify_url=https://api.github.com/user
+# The auths entry of the registry Secret that holds the GitHub token.
+github_registry=ghcr.io
 
 # row_field <name> <field>: the field of the table's row of that name, which must hold a value.
 row_field() {
@@ -38,6 +43,11 @@ row_field() {
   echo "$value"
 }
 
+# row_optional_field <name> <field>: the field of the table's row of that name, empty when the row holds none.
+row_optional_field() {
+  ROW_NAME="$1" yq -r ".keys[] | select(.name == strenv(ROW_NAME)) | .$2 // \"\"" "$table"
+}
+
 # The verdict of one key: outcome is ok, red or unchecked; reason says why, without a value.
 outcome=
 reason=
@@ -46,10 +56,25 @@ verdict() {
   reason="${2:-}"
 }
 
-# read_value <name>: sets key_value to the first line of the file the row's path task prints, without surrounding blanks;
-# a verdict of red, and a failure, when the file is missing, empty, unreadable or holds a character outside a token's;
-# a verdict of unchecked, and a failure, when the task that names the file fails.
-read_value() {
+# accept_value <where>: judges key_value, trimmed of surrounding blanks, which was read from <where>: a verdict of red, and
+# a failure, when it is empty or holds a character outside a token's.
+accept_value() {
+  key_value="${key_value#"${key_value%%[![:space:]]*}"}"
+  key_value="${key_value%"${key_value##*[![:space:]]}"}"
+  if [ -z "$key_value" ]; then
+    verdict red "$1 is missing, empty or unreadable"
+  elif [[ ! $key_value =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then
+    key_value=
+    verdict red "$1 holds a character outside a token's"
+  else
+    return 0
+  fi
+  return 1
+}
+
+# read_value_from_file <name>: sets key_value to the first line of the file the row's path task prints; a verdict of
+# unchecked, and a failure, when the task that names the file fails.
+read_value_from_file() {
   local path
   path="$(mise run "$(row_field "$1" path_task)")" || {
     verdict unchecked "the task that names its file failed"
@@ -57,22 +82,50 @@ read_value() {
   }
   key_value=
   { IFS= read -r key_value <"$path"; } 2>/dev/null || true
-  key_value="${key_value#"${key_value%%[![:space:]]*}"}"
-  key_value="${key_value%"${key_value##*[![:space:]]}"}"
-  if [ -z "$key_value" ]; then
-    verdict red "the file $path is missing, empty or unreadable"
-  elif [[ ! $key_value =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then
-    key_value=
-    verdict red "the file $path holds a character outside a token's"
+  accept_value "the file $path"
+}
+
+# read_value_from_secret <name>: sets key_value to the password of the registry entry in the cluster's copy of the row's
+# Secret; a verdict of unchecked, and a failure, when kubectl cannot read the Secret. The Secret's data is base64 text
+# that holds the value, so it passes only through pipes and variables, never an argument or a file.
+read_value_from_secret() {
+  local namespace secret encoded_config
+  namespace="$(row_field "$1" secret_namespace)"
+  secret="$(row_field "$1" secret_name)"
+  encoded_config="$(timeout --foreground "$read_timeout_seconds" kubectl --namespace "$namespace" get secret "$secret" \
+    --output 'jsonpath={.data.\.dockerconfigjson}' 2>/dev/null)" || {
+    encoded_config=
+    verdict unchecked "kubectl could not read the Secret $namespace/$secret"
+    return 1
+  }
+  key_value="$(printf '%s' "$encoded_config" | base64 --decode 2>/dev/null |
+    REGISTRY="$github_registry" yq -p json -r '.auths[strenv(REGISTRY)].password // ""' 2>/dev/null)" || key_value=
+  encoded_config=
+  accept_value "the Secret $namespace/$secret"
+}
+
+# read_value <name>: sets key_value from the row's file or Secret, as the row names one; a verdict and a failure unless
+# the value is a token's.
+read_value() {
+  if [ -n "$(row_optional_field "$1" path_task)" ]; then read_value_from_file "$1"; else read_value_from_secret "$1"; fi
+}
+
+# judge_end_date <issuer> <date text>: ok unless the end date the issuer names is within the warning days; unchecked when
+# the text is no date.
+judge_end_date() {
+  local end_epoch
+  if ! end_epoch="$(date -u -d "$2" +%s 2>/dev/null)"; then
+    verdict unchecked "$1's end date is no date"
+  elif [ $((end_epoch - $(date -u +%s))) -lt $((warning_days * 86400)) ]; then
+    verdict red "the token ends on $(date -u -d "@$end_epoch" +%F)"
   else
-    return 0
+    verdict ok
   fi
-  return 1
 }
 
 # verify_cloudflare_token: asks Cloudflare's token verify with key_value and judges the answer.
 verify_cloudflare_token() {
-  local answer http_code body judgement success status expires_on expires_epoch
+  local answer http_code body judgement success status expires_on
   answer="$(printf 'header = "Authorization: Bearer %s"\n' "$key_value" |
     timeout --foreground "$read_timeout_seconds" curl --silent --proto '=https' --tlsv1.2 --config - \
       --write-out $'\n%{http_code}' "$cloudflare_verify_url" 2>/dev/null)" || {
@@ -100,12 +153,37 @@ verify_cloudflare_token() {
     verdict red "Cloudflare reports the token as $status"
   elif [ "$expires_on" = none ]; then
     verdict ok
-  elif ! expires_epoch="$(date -u -d "$expires_on" +%s 2>/dev/null)"; then
-    verdict unchecked "Cloudflare's end date is no date"
-  elif [ $((expires_epoch - $(date -u +%s))) -lt $((warning_days * 86400)) ]; then
-    verdict red "the token ends on $(date -u -d "@$expires_epoch" +%F)"
   else
+    judge_end_date Cloudflare "$expires_on"
+  fi
+}
+
+# verify_github_registry_token: asks GitHub's API with key_value and judges the status and the header
+# GitHub-Authentication-Token-Expiration, which a token with an end date carries.
+verify_github_registry_token() {
+  local answer http_code expires_on
+  answer="$(printf 'header = "Authorization: Bearer %s"\n' "$key_value" |
+    timeout --foreground "$read_timeout_seconds" curl --silent --proto '=https' --tlsv1.2 --config - \
+      --output /dev/null --dump-header - --write-out $'\n%{http_code}' "$github_verify_url" 2>/dev/null)" || {
+    verdict unchecked "GitHub did not answer"
+    return
+  }
+  http_code="${answer##*$'\n'}"
+  case "$http_code" in
+    200) ;;
+    401)
+      verdict red "GitHub refuses the token"
+      return ;;
+    *)
+      verdict unchecked "GitHub answered HTTP $http_code"
+      return ;;
+  esac
+  expires_on="$(grep -i '^github-authentication-token-expiration:' <<<"$answer" | head -n 1)" || expires_on=
+  expires_on="$(tr -d '\r' <<<"${expires_on#*:}")"
+  if [ -z "${expires_on//[[:space:]]/}" ]; then
     verdict ok
+  else
+    judge_end_date GitHub "$expires_on"
   fi
 }
 
@@ -157,6 +235,7 @@ check_key() {
   if read_value "$name"; then
     case "$kind" in
       cloudflare-token) verify_cloudflare_token ;;
+      github-registry-token) verify_github_registry_token ;;
       *)
         echo "keys:check: $name names the verify kind $kind, which the script lacks" >&2
         return 1 ;;
@@ -175,8 +254,16 @@ check_key() {
   esac
 }
 
+if [ "$#" -gt 0 ]; then
+  key_names=("$@")
+  for key_name in "${key_names[@]}"; do
+    row_field "$key_name" verify >/dev/null || exit 1
+  done
+else
+  mapfile -t key_names < <(yq -r '.keys[].name' "$table")
+fi
 failed=false
-for key_name in $(yq -r '.keys[].name' "$table"); do
+for key_name in "${key_names[@]}"; do
   check_key "$key_name" || failed=true
 done
 [ "$failed" = false ]

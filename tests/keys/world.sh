@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 # Sourced by the cells under tests/keys/. It builds the world scripts/keys_check.sh runs in: fakes of mise (which prints
-# the token file's path), curl (which keeps what it reads on stdin and answers as Cloudflare would), gh (which lists the
-# open items of the board) and aco (whose `mcp` judges the step as aco's rules do and then opens its item on the board),
-# with a planted value in the token file. After every run it proves that the value is in no output, no trace, no argument
+# the token file's path), kubectl (which prints the registry Secret's data), curl (which keeps what it reads on stdin and
+# answers as Cloudflare or GitHub would by the host it is asked), gh (which lists the open items of the board) and aco
+# (whose `mcp` judges the step as aco's rules do and then opens its item on the board), with a planted value in the token
+# file and in the Secret. After every run it proves that the value is in no output, no trace, no argument
 # or environment of a child and no field of the step, whatever the scenario.
 set -euo pipefail
 # shellcheck source=../failure.sh
@@ -30,17 +31,37 @@ echo "mise $*" >>"$STATE/calls"
 [ ! -e "$STATE/mise.fails" ] || { echo "fake mise: the task failed" >&2; exit 1; }
 echo "$TOKEN_FILE"
 FAKE
+cat >"$fake_bin/kubectl" <<'FAKE'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STATE/records/kubectl.argv"
+env >>"$STATE/records/kubectl.environment"
+echo kubectl >>"$STATE/calls"
+[ "$*" = "--namespace $SECRET_NAMESPACE get secret $SECRET_NAME --output jsonpath={.data.\\.dockerconfigjson}" ] || { echo "fake kubectl: unexpected $*" >&2; exit 2; }
+[ ! -e "$STATE/kubectl.fails" ] || { echo "fake kubectl: the API server is unreachable" >&2; exit 1; }
+cat "$STATE/secret.data"
+FAKE
 cat >"$fake_bin/curl" <<'FAKE'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >>"$STATE/records/curl.argv"
+arguments="$*"
+printf '%s\n' "${arguments//$'\n'/ }" >>"$STATE/records/curl.argv"
 env >>"$STATE/records/curl.environment"
 echo curl >>"$STATE/calls"
-cat >"$STATE/received/curl.stdin"
-case "$(<"$STATE/cloudflare.mode")" in
+case "${*: -1}" in
+  https://api.cloudflare.com/*) issuer=cloudflare ;;
+  https://api.github.com/*) issuer=github ;;
+  *) echo "fake curl: unexpected $*" >&2; exit 2 ;;
+esac
+cat >"$STATE/received/$issuer.stdin"
+case "$(<"$STATE/$issuer.mode")" in
   fail) exit 28 ;;
   hang) exec sleep 600 ;;
 esac
-printf '%s\n%s\n' "$(<"$STATE/cloudflare.body")" "$(<"$STATE/cloudflare.code")"
+if [ "$issuer" = github ]; then
+  # --dump-header - then --write-out: the status line and headers, a blank line, then the code on its own line.
+  printf 'HTTP/2 %s\r\n%s\r\n\r\n\n%s\n' "$(<"$STATE/github.code")" "$(<"$STATE/github.headers")" "$(<"$STATE/github.code")"
+else
+  printf '%s\n%s\n' "$(<"$STATE/cloudflare.body")" "$(<"$STATE/cloudflare.code")"
+fi
 FAKE
 cat >"$fake_bin/gh" <<'FAKE'
 #!/usr/bin/env bash
@@ -86,8 +107,8 @@ echo '{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{}"}],
 FAKE
 chmod +x "$fake_bin"/*
 
-# fresh_world: the defaults of every scenario: a token file holding the planted value, no open item, a Cloudflare that
-# answers an active token without an end date, a gh and an aco that work.
+# fresh_world: the defaults of every scenario: a token file and a registry Secret holding the planted value, no open item,
+# a Cloudflare and a GitHub that answer an active token without an end date, a kubectl, a gh and an aco that work.
 fresh_world() {
   rm -rf "$state"
   mkdir -p "$state/records" "$state/received"
@@ -97,7 +118,29 @@ fresh_world() {
   token_file="$world/token"
   printf '%s\n' "$planted_value" >"$token_file"
   cloudflare_says 200 true active ""
+  secret_holds "$planted_value"
+  github_says 200 ""
 }
+
+# secret_holds <token>: the registry Secret's .dockerconfigjson as kubectl prints it, a token for ghcr.io under auths.
+secret_holds() {
+  TOKEN="$1" yq -n -o json -I0 '.auths["ghcr.io"] = {"username": "a-login", "password": strenv(TOKEN), "auth": "not-the-value"}' | base64 --wrap=0 >"$state/secret.data"
+}
+# secret_holds_config <json>: a .dockerconfigjson that is the given text.
+secret_holds_config() { printf '%s' "$1" | base64 --wrap=0 >"$state/secret.data"; }
+kubectl_fails() { : >"$state/kubectl.fails"; }
+
+# github_says <http code> <end date or empty>: GitHub's answer for the token, with the end date in the header
+# GitHub-Authentication-Token-Expiration when there is one.
+github_says() {
+  echo answer >"$state/github.mode"
+  echo "$1" >"$state/github.code"
+  printf 'server: github.com%s' "${2:+$'\r\n'GitHub-Authentication-Token-Expiration: $2}" >"$state/github.headers"
+}
+# github_does_not_answer <fail|hang>: curl ends with an error, or runs until a signal ends it.
+github_does_not_answer() { echo "$1" >"$state/github.mode"; }
+# github_end_date_in <n>: the end date GitHub names for a token that ends n days from now, in its format.
+github_end_date_in() { date -u -d "+$1 days" '+%Y-%m-%d %H:%M:%S UTC'; }
 
 # cloudflare_says <http code> <success> <status> <expires_on or empty>: Cloudflare's verify answer.
 cloudflare_says() {
@@ -119,16 +162,18 @@ board_holds_item() { TITLE="$1" yq -i -p json -o json -I0 '. += [{"title": stren
 mise_fails() { : >"$state/mise.fails"; }
 forge_fails() { : >"$state/gh.fails"; }
 aco_answers() { echo "$1" >"$state/aco.mode"; }
-# row_value <field>: the field of the table's first row, which the script reads from the same file.
-row_value() { yq -r ".keys[0].$1" "$key_table"; }
+# row_value <field>: the field of the row of key_under_test, which the script reads from the same file.
+row_value() { row_value_of "$key_under_test" "$1"; }
+row_value_of() { KEY="$1" yq -r ".keys[] | select(.name == strenv(KEY)) | .$2" "$key_table"; }
 
-# run_keys_check: runs the script in an environment of synthetic values only, apart from the fakes' state;
-# sets run_status, run_output and run_errors, and proves the value stayed out.
+# run_keys_check: runs the script on key_under_test, or on every row of the table when that is empty, in an environment of
+# synthetic values only, apart from the fakes' state; sets run_status, run_output and run_errors, and proves the value stayed out.
 run_keys_check() {
   run_status=0
   env -i "PATH=$fake_bin:/usr/bin:/bin" "HOME=$world/home" "STATE=$state" "TOKEN_FILE=$token_file" \
+    "SECRET_NAMESPACE=$(row_value_of ghcr-pull secret_namespace)" "SECRET_NAME=$(row_value_of ghcr-pull secret_name)" \
     "KEYS_CHECK_READ_TIMEOUT_SECONDS=${read_timeout_seconds:-10}" "${extra_environment[@]}" \
-    bash "${bash_options[@]}" "$repository_root/scripts/keys_check.sh" >"$world/output" 2>"$world/errors" || run_status=$?
+    bash "${bash_options[@]}" "$repository_root/scripts/keys_check.sh" ${key_under_test:+"$key_under_test"} >"$world/output" 2>"$world/errors" || run_status=$?
   run_output="$(<"$world/output")"
   run_errors="$(<"$world/errors")"
   echo "status $run_status; output: ${run_output//$'\n'/ | }; errors: ${run_errors//$'\n'/ | }"
@@ -136,6 +181,7 @@ run_keys_check() {
 }
 extra_environment=()
 bash_options=()
+key_under_test=cloudflare-zone-token
 
 expect_value_stays_out() {
   local scanned
@@ -154,8 +200,9 @@ expect_calls() {
   [ "$actual" = "$expected" ] || fail "the calls were '${actual//$'\n'/ | }', not '${expected//$'\n'/ | }'"
 }
 expect_no_aco_call() { ! grep -q '^aco ' "$state/calls" || fail "aco was called: $(<"$state/calls")"; }
-expect_value_reached_cloudflare() {
-  grep -qF -- "$planted_value" "$state/received/curl.stdin" || fail "curl did not read the value on its stdin"
+# expect_value_reached <cloudflare|github>: curl read the value on its stdin when it asked that issuer.
+expect_value_reached() {
+  grep -qF -- "$planted_value" "$state/received/$1.stdin" || fail "curl did not read the value on its stdin for $1"
 }
 # expect_step_of_the_row <purpose text>: aco was called once with the table's fixed fields and a purpose that holds the text.
 expect_step_of_the_row() {
