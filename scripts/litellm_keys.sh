@@ -553,7 +553,9 @@ key_command() {
 
   found_keys "$app"
   case "$key_count" in
-    0) ;;
+    0)
+      [ "$replace" = false ] || fail "the alias $app holds no key, so --replace has no amount to carry; nothing changed; run without --replace to make it with the table's starting amount"
+      ;;
     1)
       if [ "$(key_hash)" = "$value_hash" ]; then
         echo "litellm:key: $app unchanged"
@@ -561,7 +563,7 @@ key_command() {
       fi
       [ "$replace" = true ] || fail "another key value holds the alias $app; nothing changed; run again with --replace to replace it"
       carried="$(yq --input-format json '.max_budget' <<<"$found_row")"
-      key_way_on="the same command again completes it, with keys.yaml's amount when the alias then holds no key; the old key's max_budget was $carried, set it again in LiteLLM's page"
+      key_way_on="the same command again completes it while the alias holds a key; when it holds none, the command without --replace makes the key with keys.yaml's amount, and the old key's max_budget was $carried, set it again in LiteLLM's page"
       replace_key "$app"
       verb=replaced
       ;;

@@ -5,8 +5,8 @@
 # not made, and prints no reply body, a lost answer included; a failed key registration names the step and the status;
 # another value under the alias is refused without --replace and replaced with it by deleting that one key by its hash
 # and registering the Secret's value; a failure between the delete and the registration says that the alias holds no key
-# and the same command completes it, a lost answer that it may hold the new one; a failed delete says the alias may hold
-# no key, and a signal or a read-back that differs after the registration says the alias may hold or was given the new key
+# and the command without --replace makes it, a lost answer that it may hold the new one; a failed delete says the alias
+# may hold no key, and a signal or a read-back that differs after the registration says the alias may hold or was given the new key
 # and names no command that completes it; a key keeps its live amount, which --plan lists beside the table's and counts
 # as no change, and a new key carries the table's amount or the replaced key's; a change of one field sends no period; a
 # row's prompt_caching reaches its key as enable_prompt_caching, true by default, and is read back from the key's metadata; a table that is no table of numbers
@@ -350,23 +350,32 @@ grep -q '^litellm:key: hopin unchanged$' <<<"$output" && [ -z "$writes" ] ||
   fail "replacement: a second run did not leave the alias unchanged: $output $writes"
 echo "--replace deletes the one old key by its hash, registers the Secret's value and reports it; a second run is unchanged"
 
-# An alias without a key is made as without the flag.
-run_task replace-nothing 0 "" litellm:key hopin --replace
-grep -q '^litellm:key: hopin made$' <<<"$output" && ! grep -q '^write /key/delete' <<<"$writes" ||
-  fail "replace-nothing: an alias without a key was not simply made: $output $writes"
-grep -q '^register .*"max_budget":10,' "$FAKE_STATE/bodies" || fail "replace-nothing: the new key does not carry the table's amount: $(cat "$FAKE_STATE/bodies")"
-echo "--replace on an alias without a key makes the key and deletes nothing"
+# An alias without a key has no amount for --replace to carry, so it is refused, changing nothing; without the flag the key
+# is made with the table's amount.
+run_task replace-nothing 1 "" litellm:key hopin --replace
+grep -q 'the alias hopin holds no key, so --replace has no amount to carry; nothing changed; run without --replace' <<<"$output" ||
+  fail "replace-nothing: the refusal does not name the way on: $output"
+[ -z "$writes" ] || fail "replace-nothing: a write ran: $writes"
+run_task made-without-flag 0 "" litellm:key hopin
+grep -q '^litellm:key: hopin made$' <<<"$output" || fail "made-without-flag: the key was not made: $output"
+grep -q '^register .*"max_budget":10,' "$FAKE_STATE/bodies" || fail "made-without-flag: the new key does not carry the table's amount: $(cat "$FAKE_STATE/bodies")"
+echo "--replace on an alias without a key is refused, and the key is made with the table's amount without it"
 
-# How a failure after the old key's delete says to go on: the replaced key's amount, which the table's amount replaces.
-replaced_way="the same command again completes it, with keys.yaml's amount when the alias then holds no key; the old key's max_budget was 1, set it again in LiteLLM's page"
-# A failure between the delete and the registration says that the alias holds no key and that the same command
-# completes it, and the same command does.
+# How a failure after the old key's delete says to go on: the command without --replace makes a missing key with the
+# table's amount, and the replaced key's amount is named for the page.
+replaced_way="the same command again completes it while the alias holds a key; when it holds none, the command without --replace makes the key with keys.yaml's amount, and the old key's max_budget was 1, set it again in LiteLLM's page"
+# A failure between the delete and the registration says that the alias holds no key and how to go on.
 FAKE_HOPIN_HOLDER=other run_task failed-replacement 1 /key/generate litellm:key hopin --replace
 grep -q 'making the key of hopin answered with status 500, not 200; the alias hopin now holds no key; written or possibly written: delete of the old key of hopin; '"$replaced_way"'$' \
   <<<"$output" || fail "failed-replacement: the output does not say the alias holds no key and how to finish: $output"
-FAKE_HOPIN_HOLDER=other run_task failed-replacement 0 "" litellm:key hopin --replace
-grep -q '^litellm:key: hopin made$' <<<"$output" || fail "failed-replacement: the same command did not complete it: $output"
-grep -q '^register .*"max_budget":10,' "$FAKE_STATE/bodies" || fail "failed-replacement: the rerun does not carry the table's amount the failure names: $(cat "$FAKE_STATE/bodies")"
+# The rerun with the flag finds no key and carries nothing, so it is refused; the command without it makes the key.
+FAKE_HOPIN_HOLDER=other run_task failed-replacement 1 "" litellm:key hopin --replace
+grep -q 'the alias hopin holds no key, so --replace has no amount to carry' <<<"$output" ||
+  fail "failed-replacement: the rerun with the flag was not refused: $output"
+[ -z "$writes" ] || fail "failed-replacement: the refused rerun wrote: $writes"
+FAKE_HOPIN_HOLDER=other run_task failed-replacement 0 "" litellm:key hopin
+grep -q '^litellm:key: hopin made$' <<<"$output" || fail "failed-replacement: the command without the flag did not make the key: $output"
+grep -q '^register .*"max_budget":10,' "$FAKE_STATE/bodies" || fail "failed-replacement: the made key does not carry the table's amount the failure names: $(cat "$FAKE_STATE/bodies")"
 FAKE_TRANSPORT_FAILURE=1 FAKE_HOPIN_HOLDER=other run_task lost-registration 1 /key/generate litellm:key hopin --replace
 grep -q 'answered with status 000, not 200; the alias hopin holds no key or the new one; written or possibly written: delete of the old key of hopin, registration of the key of hopin; '"$replaced_way"'$' \
   <<<"$output" || fail "lost-registration: the output does not name the unknown state: $output"

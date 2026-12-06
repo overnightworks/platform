@@ -1410,7 +1410,7 @@ quiet = true
 run = "scripts/litellm_keys.sh keys"
 
 [tasks."litellm:key"]
-description = "Register the litellm_key of Secret <app> as the key of the row <app> in infrastructure/litellm/keys.yaml, with the row's budget as its starting amount; --replace first deletes another value's key under the alias and carries its amount"
+description = "Register the litellm_key of Secret <app> as the key of the row <app> in infrastructure/litellm/keys.yaml, with the row's budget as its starting amount; --replace first deletes another value's key under the alias and carries its amount, and refuses an alias without a key"
 quiet = true
 run = "scripts/litellm_keys.sh key"
 

@@ -314,10 +314,10 @@ parallel limit. `litellm:keys` keeps an amount set in the page for the person bu
 - OPS-55: `--replace` registers the Secret's value with the replaced key's live amount.
 
 - OPS-52: The alias holds no key between the two writes: a failure there says so (or that it may hold none or the new one,
-  when an answer was lost), names the delete, and says the same command completes it.
+  when an answer was lost), names the delete, and names the replaced key's amount.
 
-- OPS-53: That failure names the replaced key's amount, which the same command does not carry when the alias then holds no
-  key, as it registers the table's amount; the operator sets it again in LiteLLM's page.
+- OPS-53: `--replace` finding no key under the alias is refused, changing nothing, as it has no amount to carry; the command
+  without it makes the key with the table's starting amount, which the operator then sets in LiteLLM's page.
 
 LiteLLM binds spend to a key, so a replaced key's spend does not carry over and the app's period starts anew.
 
