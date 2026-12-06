@@ -688,7 +688,7 @@ jobs:
           VENDOR_LIST: infrastructure/admission/image-vendors.yaml
           POLICY_FILE: infrastructure/admission/image-policy.yaml
           ADMISSION_SCRIPT: scripts/pause_or_resume_attestation_check.sh
-        run: tests/admission/app_attestations_bind_the_release_checks.sh
+        run: tests/admission/app_attestations_are_wired_fail_closed_to_the_app_repositories.sh
 
       - name: Assert that namespaces and tunnel applied the candidate and cloudflared runs at 0 replicas
         if: matrix.part == 'core'

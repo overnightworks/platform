@@ -9,7 +9,7 @@
 # nightly_only runs only in a scheduled or dispatched run.
 core:
   layers: all
-  paths: [tests/generated/*, tests/admission/app_attestations_bind_the_release_checks.sh,
+  paths: [tests/generated/*, tests/admission/app_attestations_are_wired_fail_closed_to_the_app_repositories.sh,
     tests/admission/image_policies_by_dry_run.sh, tests/admission/live_app_refs_pass_their_release_checks.sh,
     tests/flux/committed_source_url_turns_ready.sh,
     tests/flux/flux_reconciled_the_candidate_and_decrypted_the_dummy.sh,
