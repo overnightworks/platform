@@ -17,6 +17,10 @@ exec_start_pre="$(unit_value 'exec_start_pre[0]')"
 exec_start="$(unit_value exec_start)"
 [ "$(unit_value type)" = oneshot ] || fail "the boot unit is not a oneshot"
 [ "$(unit_value wanted_by[0])" = default.target ] || fail "the boot unit is not enabled for the user manager's default.target"
+[ "$(unit_value start)" = false ] || fail "the boot unit may run at an apply, inside a window"
+[ "$(unit_value working_directory)" = "~/git/platform" ] || fail "the boot unit does not run in the main checkout, where mise's shims find kubectl"
+timeout="$(unit_value timeout_start_sec)"
+[[ "$timeout" =~ ^[0-9]+(s|sec|min|m|h)?$ && "${timeout%%[!0-9]*}" -gt 0 ]] || fail "the boot unit's wait for the API server has no finite bound: '$timeout'"
 
 # The unit's commands with the cell's home, where the main checkout's path leads to this repository.
 test_home="$work_directory/home"
