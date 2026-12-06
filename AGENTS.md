@@ -7,20 +7,20 @@
 - `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `bootstrap:hook`.
 - `github:test` and `cloudflare:test`: check `src/opentofu`'s roots.
 - `legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
-- `mise run keys:check`: keys ending within 30 days or refused; the PC.
-- The operator's: `secrets:new-key` (the age key), `check:pod-logs`
+- `keys:check`: keys ending within 30 days or refused; the PC.
+- The operator's: `secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
   (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (the page password to his clipboard).
 - An agent runs `bootstrap:secrets` once the age key file is in place, `litellm:admin <username>` only for a person he
   names, `gpu:use <songs|speech>` only inside a window he named and `gpu:use free` for a prepared measurement at most
-  once per day, 60 minutes, with the 1-minute load below 6 and no `speak.ended` or `hearing.measured` in the 15 minutes
-  before, at any hour; its only live reads: `db:read <namespace>` (SQL on stdin), `logs:count`.
+  once per day, 60 minutes, any hour, with the 1-minute load below 6 and no `speak.ended` or `hearing.measured` in
+  the 15 minutes before; its only live reads: `db:read <namespace>` (SQL on stdin), `logs:count`.
 - `offline`/`online` take the public names off and back: `docs/runbooks/take-the-platform-offline.md`.
 - `admission:pause` and `admission:resume` are the head's: suspend and restore the attestation check.
 
 ## Rules
 
 - Never edit a generated file: after `mise.toml` run `mise lock`; regenerate with `flux:export`,
-  `charts:render` or `legal:build`; `.terraform.lock.hcl` comes from `tofu providers lock -platform=linux_amd64`.
+  `charts:render` or `legal:build`; `.terraform.lock.hcl` is from `tofu providers lock -platform=linux_amd64`.
 - helm runs only in `charts:render`, never on the PC.
 - On the PC run only the bootstrap parts and sub-tasks a slice names, never `mise bootstrap` or
   `scripts/bootstrap_pc.sh` without `--only` (`plan --detailed-exitcode` aside), as others share the PC.
@@ -45,11 +45,11 @@
 ## Documents
 
 - `docs/ARCHITECTURE.md`: read before changing a layer, a boundary or who reaches what.
-- `docs/app.md`: read when an app moves onto the platform or changes how it runs.
+- `docs/app.md`: read for an app's move onto the platform or how it runs.
 - `docs/people.md`: read for an app's people routes.
 - `docs/personal-data.md`: read for a log, a store, a backup or what LiteLLM or speech admits.
 - `docs/operations.md`: read for an alert, a check, a page's reach, the PC's disk or the AI budgets.
 - `docs/github-settings.md`: read before changing `src/opentofu/github`.
 - `docs/cloudflare-zone.md`: read before changing `src/opentofu/cloudflare`.
-- `docs/legal-sections.md`: read when an app's legal files or `legal:check` change.
-- `docs/runbooks/`: read before a step on the PC, a host check, a restore or a change of AI keys, budgets or group.
+- `docs/legal-sections.md`: read for an app's legal files or `legal:check`.
+- `docs/runbooks/`: read before a PC step, a host check, a restore or a change of AI keys, budgets or group.
