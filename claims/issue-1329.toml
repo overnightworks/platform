@@ -1,7 +1,0 @@
-claim_id = "4c7c3cbef56646979ebe8fbc2be93699"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "4271a286097518eea3b10057aee8f02af88733aa"
-branch = "claude/issue-1329-skat-liveness-health-live"
-scope = ["apps/skat/skat.yaml"]
-opened_commit = "39573c27db08d1b672cf91821c1321362052e9e9"
