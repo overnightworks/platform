@@ -46,12 +46,16 @@ JSON
 }
 
 # Stdout and stderr go to separate files, so that the case can judge each; the exit code is the command's.
+# The command after the cluster is the one run; it defaults to the mise task.
 run_host_paths() {
   local cluster="$1"
+  shift
+  local -a command=("$@")
+  [ "${#command[@]}" -gt 0 ] || command=(mise run host:paths)
   set +e
   env "${mise_dirs[@]}" "PATH=$scratch/bin:$PATH" "HOME=$scratch/home" "FAKE_CLUSTER=$cluster" \
     MISE_DISABLE_TOOLS=kubectl,gh KUBECONFIG=/nonexistent \
-    timeout --kill-after=5 60 mise run host:paths >"$scratch/stdout" 2>"$scratch/stderr"
+    timeout --kill-after=5 60 "${command[@]}" >"$scratch/stdout" 2>"$scratch/stderr"
   exit_code=$?
   set -e
 }
@@ -91,12 +95,13 @@ tree="$scratch/tree"
 mkdir -p "$tree/scripts" "$tree/host/k3s"
 cp "$(dirname "${BASH_SOURCE[0]}")/../../scripts/host_paths.sh" "$tree/scripts/host_paths.sh"
 cluster="$(new_cluster configured)"
-for line in 'data-dir: /srv/k3s-plain' 'data-dir: "/srv/k3s-quoted"' 'data-dir: /srv/k3s-commented # moved'; do
+for case in 'data-dir: /srv/k3s-plain|/srv/k3s-plain' 'data-dir: "/srv/k3s-quoted"|/srv/k3s-quoted' \
+  'data-dir: /srv/k3s-commented # moved|/srv/k3s-commented'; do
+  line="${case%|*}"
+  expected_dir="${case##*|}"
   printf 'write-kubeconfig-mode: "0644"\n%s\n' "$line" >"$tree/host/k3s/config.yaml"
-  expected_dir="$(sed 's/^data-dir: *"\{0,1\}\(\/[^"# ]*\).*/\1/' <<<"$line")"
-  env "PATH=$scratch/bin:$PATH" "HOME=$scratch/home" "FAKE_CLUSTER=$cluster" KUBECONFIG=/nonexistent \
-    "$tree/scripts/host_paths.sh" >"$scratch/stdout" 2>"$scratch/stderr" ||
-    fail "'$line': exited non-zero: $(cat "$scratch/stderr")"
+  run_host_paths "$cluster" "$tree/scripts/host_paths.sh"
+  [ "$exit_code" = 0 ] || fail "'$line': exited $exit_code: $(cat "$scratch/stderr")"
   grep -qxF "$expected_dir" "$scratch/stdout" || fail "'$line': $expected_dir is not listed: $(cat "$scratch/stdout")"
   ! grep -qxF /var/lib/rancher/k3s "$scratch/stdout" || fail "'$line': the default data directory is listed"
 done
