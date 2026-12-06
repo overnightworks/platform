@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eo pipefail
-# Usage: mise exec -- tests/bootstrap/bootstrap_hook_installs_the_wheel_set_of_the_pinned_tag_and_moves_with_the_pin.sh
+# Usage: tests/bootstrap/bootstrap_hook_installs_the_wheel_set_of_the_pinned_tag_and_moves_with_the_pin.sh
 # shellcheck source=release_support.sh
 source "$(dirname "${BASH_SOURCE[0]}")/release_support.sh"
 new_world pin
@@ -11,16 +11,18 @@ quality_directory="$home/.local/share/platform/quality"
 hooks_directory="$home/.local/share/platform/git-hooks"
 
 # An earlier uv tool install of quality, which the wheel set replaces.
-env "HOME=$home" uv tool install --quiet --python 3.14 "$world"/releases/v9.9.9/*.whl
-env "HOME=$home" uv tool list | grep -qF overnightworks-quality || fail "the earlier uv tool install is not in place"
+in_world uv tool install --quiet --python 3.14 "$world"/releases/v9.9.9/*.whl
+tools="$(in_world uv tool list)" || fail "uv cannot list its tools"
+grep -qF overnightworks-quality <<<"$tools" || fail "the earlier uv tool install is not in place"
 
 run_hook >"$scratch/first" || fail "bootstrap:hook failed on a fresh home: $(cat "$scratch/first")"
 [ "$(readlink "$home/.local/bin/quality")" = "$quality_directory/v9.9.9/venv/bin/quality" ] ||
   fail "~/.local/bin/quality does not link to the venv of v9.9.9"
 [ "$("$home/.local/bin/quality")" = "quality 9.9.9" ] || fail "the linked quality is not the one the wheel set holds"
 grep -qx 'v9.9.9 [0-9a-f]\{64\}' "$quality_directory/v9.9.9/receipt" || fail "the receipt names no tag and sha256 of requirements.txt"
-! env "HOME=$home" uv tool list | grep -qF overnightworks-quality || fail "the earlier uv tool install is still there"
-[ "$(env "HOME=$home" git config --global --get core.hooksPath)" = "$hooks_directory" ] || fail "core.hooksPath is not $hooks_directory"
+tools="$(in_world uv tool list)" || fail "uv cannot list its tools"
+! grep -qF overnightworks-quality <<<"$tools" || fail "the earlier uv tool install is still there"
+[ "$(in_world git config --global --get core.hooksPath)" = "$hooks_directory" ] || fail "core.hooksPath is not $hooks_directory"
 
 list_state() { find "$home" -path "$home/.cache" -prune -o \( -type d -printf '%y %p\n' \) -o \( -printf '%y %p %s %T@\n' \); }
 list_state | sort >"$scratch/before"

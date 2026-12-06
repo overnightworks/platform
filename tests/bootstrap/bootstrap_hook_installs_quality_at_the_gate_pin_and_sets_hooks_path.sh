@@ -15,5 +15,6 @@ venv="$(dirname "$(dirname "$(readlink -f "$HOME/.local/bin/quality")")")"
 "$venv/bin/python" -I -c 'import importlib.metadata; print(importlib.metadata.distribution("overnightworks-quality").read_text("direct_url.json"))' |
   grep -qF "https://github.com/overnightworks/quality/releases/download/$tag/" ||
   fail "the installer's record of quality does not name the release $tag"
-! uv tool list | grep -qF overnightworks-quality || fail "uv still holds an install of quality"
+tools="$(mise exec -- uv tool list)" || fail "uv cannot list its tools"
+! grep -qF overnightworks-quality <<<"$tools" || fail "uv still holds an install of quality"
 [ "$(git config --global --get core.hooksPath)" = "$hooks_directory" ] || fail "core.hooksPath does not name $hooks_directory"

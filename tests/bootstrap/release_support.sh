@@ -5,9 +5,14 @@
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 repository_root="$(git rev-parse --show-toplevel)"
-# mise's tools and uv's Pythons stay where they are while each world replaces the home.
+# mise's tools and uv's Pythons stay where they are while each world replaces the home. The cells run on a bare image with
+# no tool on its PATH but mise, so mise's tool directories join it, and uv never downloads a Python into the real home: the
+# Python the real cell leaves is the one these cells use.
 keep_mise_directories
-export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-$HOME/.local/share/uv/python}"
+PATH="$(mise bin-paths | paste -sd: -):$PATH"
+export PATH
+export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/uv/python}"
+export UV_PYTHON_DOWNLOADS=never
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 quality_url=https://github.com/overnightworks/quality
@@ -49,7 +54,7 @@ add_release() {
   printf '#!/bin/sh\necho gitleaks\n' >"$world/engine/gitleaks"
   chmod +x "$world/engine/gitleaks"
   wheel="$files/overnightworks_quality-$version-py3-none-any.whl"
-  python3 -I - "$wheel" "$version" "$world/engine" <<'PY'
+  uv run --no-project --python 3.14 python -I - "$wheel" "$version" "$world/engine" <<'PY'
 import sys
 import zipfile
 
@@ -82,9 +87,15 @@ pin_gate() {
     >"$world/repository/.github/workflows/ci.yml"
 }
 
-# run_hook <variable=value>...: `mise run bootstrap:hook` in the world, with the world's home, curl and the variables;
-# it prints the task's output and returns its status.
+# in_world <command>...: the command with the world's home and curl. The directories that XDG and uv derive from the home
+# are unset, so that none of them leads to the machine's own home.
+in_world() {
+  env -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_BIN_HOME -u UV_TOOL_DIR -u UV_TOOL_BIN_DIR \
+    -u UV_CACHE_DIR "HOME=$world/home" "PATH=$world/bin:$PATH" "$@"
+}
+
+# run_hook <variable=value>...: `mise run bootstrap:hook` in the world, with the variables; it prints the task's output and
+# returns its status.
 run_hook() {
-  (cd "$world/repository" && env "HOME=$world/home" "PATH=$world/bin:$PATH" "MISE_TRUSTED_CONFIG_PATHS=$world/repository" "$@" \
-    mise run bootstrap:hook 2>&1)
+  (cd "$world/repository" && in_world "MISE_TRUSTED_CONFIG_PATHS=$world/repository" "$@" mise run bootstrap:hook 2>&1)
 }
