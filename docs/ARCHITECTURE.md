@@ -130,10 +130,19 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - Postgres and Redis admit only their own namespace, and Garage admits only the web pods of presentator and songmaker
   and songmaker's backup pod, restore test and the loader of `db:load-dump`; Keycloak admits Traefik and its own namespace; backup repositories admit only a
   namespace's own user. The build worker's NetworkPolicy lets it send nothing.
+- The NetworkPolicy `public-https` (`infrastructure/network/public-https`, a component board and songmaker include) lets
+  a Pod that carries the label `hallucinai.de/public-https-egress` send to TCP 443 outside the private, shared-address,
+  loopback and link-local ranges, so no pod, node service or address of the PC's network is a target; it is the one
+  definition of those ranges, and a Pod's other policies add to it.
 - Board's NetworkPolicy lets Traefik's pods reach it, and Keycloak's pods too for the back-channel logout of its client,
-  and it send only to cluster DNS, its Postgres and TCP 443 outside the private, shared-address, loopback and link-local
-  ranges, so no pod, node service or address of the PC's network is a target; its Pod mounts no service-account token
-  and no Secret but its own and its Postgres' password.
+  and it send only to cluster DNS, its Postgres and, through `public-https`, that port; its Pod mounts no
+  service-account token and no Secret but its own and its Postgres' password.
+- songmaker's daily evidence anchor, the CronJob `anchor-evidence` of the music worker's image, takes `public-https` to
+  reach the OpenTimestamps calendars: its own NetworkPolicy lets it send only to cluster DNS and its Postgres, and
+  nothing reaches it. Its code asks only the hosts on the opentimestamps library's whitelist, with a timeout and a size
+  bound per answer, since a policy cannot name a host. songmaker's web and music worker carry no egress policy, so the
+  anchor is not the only pod of the namespace that reaches outside it; of the pods that have one, only the anchor opens
+  TCP 443.
 - The API server admits an image only as a vendor repository at a sha256 digest or a full app ref
   (`infrastructure/admission/image-vendors.yaml`). Kyverno's `app-attestations` admits an app ref only with the
   attestation quality's release workflow signed for that repository's main branch. A Pod's create and image change
