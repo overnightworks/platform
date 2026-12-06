@@ -54,7 +54,7 @@ add_release() {
   printf '#!/bin/sh\necho gitleaks\n' >"$world/engine/gitleaks"
   chmod +x "$world/engine/gitleaks"
   wheel="$files/overnightworks_quality-$version-py3-none-any.whl"
-  in_world uv run --no-project --python 3.14 python -I - "$wheel" "$version" "$world/engine" <<'PY'
+  in_world uv --no-config run --no-project --python 3.14 python -I - "$wheel" "$version" "$world/engine" <<'PY'
 import sys
 import zipfile
 
