@@ -1,6 +1,12 @@
 [gate]
-mandatory_jobs = ["checks", "cluster", "bootstrap", "opentofu", "images", "app-garage", "release-bump-scope"]
+mandatory_jobs = ["checks", "cluster", "bootstrap", "opentofu", "app-garage", "release-bump-scope"]
 legacy = "fail"
+
+[[gate.loosened]]
+what = 'mandatory job "images" removed'
+item = "#1269"
+date = 2026-12-06
+reason = "the operator ruled the in-cluster policies and the cluster job's release checks the one decider of which image may run"
 
 [[root.allow]]
 entry = "host/"

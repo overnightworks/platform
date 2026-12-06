@@ -3,19 +3,18 @@
 # admission controller, no hook, every image at a listed digest, bootstrap exclusion on, generation-label protection off,
 # no Namespace), the policy (fail closed, no rewrite, 30 seconds, no controller kind, its credential in Kyverno's
 # namespace), the live webhooks (the system namespaces excluded, both match conditions present, rules naming exactly the
-# Pod resources, no mutating webhook for Pods, the live replicas equal to the render's), the release checks in
-# scripts/verify_image_release.sh (issuer, ref, predicate type and signer, read from both files), the attestors against
-# the repositories of the live app refs, and the prefix the form rule shares with the policy.
-# Needs GITHUB_REPOSITORY_OWNER, ATTESTATION_LAYER, VENDOR_LIST, POLICY_FILE (the form rule), RELEASE_SCRIPT and
-# ADMISSION_SCRIPT, and kubectl on the cluster.
+# Pod resources, no mutating webhook for Pods, the live replicas equal to the render's), the attestors against the
+# repositories of the app refs the Flux inventories and ci.yml hold, and the prefix the form rule shares with the policy.
+# Needs GITHUB_REPOSITORY_OWNER, ATTESTATION_LAYER, VENDOR_LIST, POLICY_FILE (the form rule) and ADMISSION_SCRIPT, and
+# kubectl on the cluster.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
-owner="${GITHUB_REPOSITORY_OWNER,,}"
+# shellcheck source=live_pod_specs.sh
+source "$(dirname "${BASH_SOURCE[0]}")/live_pod_specs.sh"
 render="$ATTESTATION_LAYER/rendered.yaml"
 policy_file="$ATTESTATION_LAYER/app-attestations.yaml"
 policy() { yq "select(.kind == \"ImageValidatingPolicy\") | $1" "$policy_file"; }
-constant() { sed -n "s/^$1=\"\\(.*\\)\"\$/\\1/p" "$2"; }
 equal() { [ "$2" = "$3" ] || fail "$1: '$2', not '$3'"; }
 
 # The render.
@@ -69,31 +68,13 @@ equal "the live replicas" "$(kubectl --namespace "$kyverno_namespace" get deploy
   "$(yq 'select(.kind == "Deployment") | .spec.replicas' "$render")"
 echo "every live webhook of Kyverno that reaches Pods excludes the system namespaces, fails closed and carries both match conditions"
 
-# The release checks.
-issuer="$(constant RELEASE_OIDC_ISSUER "$RELEASE_SCRIPT")"
-signer_repository="$(constant SIGNER_REPOSITORY_NAME "$RELEASE_SCRIPT")"
-signer_workflow="$(constant SIGNER_WORKFLOW "$RELEASE_SCRIPT")"
-equal "the issuer of the first attestor" "$(policy '.spec.attestors[0].cosign.keyless.identities[0].issuer')" "$issuer"
-equal "the predicate type" "$(policy '.spec.attestations[0].intoto.type')" "$(constant RELEASE_PREDICATE_TYPE "$RELEASE_SCRIPT")"
-equal "the attestors' issuers" "$(policy '[.spec.attestors[].cosign.keyless.identities[].issuer] | unique | join(",")')" "$issuer"
-equal "the attestors' refs" "$(policy '[.spec.attestors[].cosign.keyless.additionalExtensions.githubWorkflowRef] | unique | join(",")')" \
-  "$(constant RELEASE_SOURCE_REF "$RELEASE_SCRIPT")"
-equal "the attestors' subjects" "$(policy '[.spec.attestors[].cosign.keyless.identities[].subjectRegExp] | unique | length')" 1
-subject="$(policy '.spec.attestors[0].cosign.keyless.identities[0].subjectRegExp')"
-sha="$(printf 'a%.0s' {1..40})"
-grep -qE "$subject" <<<"https://github.com/$owner/$signer_repository/$signer_workflow@$sha" ||
-  fail "the subject '$subject' refuses quality's $signer_workflow at a pinned SHA"
-! grep -qE "$subject" <<<"https://github.com/$owner/$signer_repository/.github/workflows/other.yml@$sha" ||
-  fail "the subject '$subject' admits another workflow file of quality"
-! grep -qE "$subject" <<<"https://github.com/$owner/other/$signer_workflow@$sha" || fail "the subject '$subject' admits another repository"
-echo "the policy's issuer, subject, ref and predicate type are the release script's"
-
-# The attestors against the live app refs.
-expected="$(kubectl get deployments,statefulsets,jobs --all-namespaces -o json | jq --raw-output --arg prefix "ghcr.io/$owner/" '
-  [.items[].spec.template.spec | (((.containers // []) + (.initContainers // []))[].image, ((.volumes // [])[] | .image.reference // empty))
-    | select(startswith($prefix)) | ltrimstr($prefix) | split("/")[0] | split(":")[0] | split("@")[0] | "'"$owner"'/" + .] | unique[]')"
+# The attestors against the app refs of the tree.
+objects="$(mktemp)"
+trap 'rm -f "$objects"' EXIT
+inventory_objects >"$objects"
+expected="$(app_repositories "$objects")"
 equal "the attestors' repositories" "$(policy '[.spec.attestors[].cosign.keyless.additionalExtensions.githubWorkflowRepository] | sort | .[]')" "$expected"
-echo "the attestors' repositories are those of the live app refs: ${expected//$'\n'/ }"
+echo "the attestors' repositories are those of the app refs of the tree: ${expected//$'\n'/ }"
 
 # The prefix.
 prefix="ghcr.io/$owner/"

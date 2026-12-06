@@ -1,9 +1,27 @@
 #!/usr/bin/env bash
+# The two image policies, probed by server-side dry-run: their settings, what each admits and refuses for the images the
+# tree and ci.yml hold, and the vendor list's filter on a throwaway copy of the first policy.
+# Needs POLICY_FILE, VENDOR_LIST, ATTESTATION_POLICY_FILE, PROBE_NAMESPACE, FLUX_CONTROLLER and FLUX_COMPONENTS, and
+# kubectl on the cluster.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=anonymous_reader.sh
 source "$(dirname "${BASH_SOURCE[0]}")/anonymous_reader.sh"
+# shellcheck source=live_pod_specs.sh
+source "$(dirname "${BASH_SOURCE[0]}")/live_pod_specs.sh"
+# The first policy's throwaway copy and its parameter, which the cell deletes on every exit.
+filter_name="vendor-filter-probe"
+objects="$(mktemp)"
+remove_throwaway_policy() {
+  local cell_status=$?
+  rm -f "$objects"
+  delete_object delete validatingadmissionpolicybinding "$filter_name" --ignore-not-found
+  delete_object delete validatingadmissionpolicy "$filter_name" --ignore-not-found
+  delete_object --namespace kube-system delete configmap "$filter_name" --ignore-not-found
+  end_deletions "$cell_status"
+}
+trap remove_throwaway_policy EXIT
 # The policy with the vendor list as its parameter, and the system namespaces' policy without one.
 policy="$(yq 'select(.kind == "ValidatingAdmissionPolicy" and .spec.paramKind != null) | .metadata.name' "$POLICY_FILE")"
 binding="$(yq 'select(.kind == "ValidatingAdmissionPolicyBinding" and .spec.paramRef != null) | .metadata.name' "$POLICY_FILE")"
@@ -30,21 +48,39 @@ shared_variables() {
 }
 [ "$(shared_variables "$policy")" = "$(shared_variables "$system_policy")" ] ||
   fail "the first three variables of $system_policy differ from those of $policy"
-# What flux-system admits follows the controllers that gotk-components.yaml runs.
-mapfile -t controller_refs < <(yq --no-doc 'select(.kind == "Deployment") | .spec.template.spec.containers[].image' \
-  "$FLUX_COMPONENTS_FILE")
+# What flux-system admits follows the controllers the locked flux2 exports, which flux-system runs exactly.
+mapfile -t controller_refs < <(flux install --export --components="$FLUX_COMPONENTS" |
+  yq --no-doc 'select(.kind == "Deployment") | .spec.template.spec.containers[].image')
 controller_repositories="$(printf '%s\n' "${controller_refs[@]%:*}" | sort -u)"
 admitted_repositories="$(kubectl get validatingadmissionpolicy "$system_policy" \
   -o jsonpath='{.spec.variables[?(@.name=="controllerRepositories")].expression}' | grep -oE "'[^']+'" | tr -d "'" | sort -u)"
 [ "$admitted_repositories" = "$controller_repositories" ] ||
-  fail "$system_policy admits '${admitted_repositories//$'\n'/ }', not the controllers of $FLUX_COMPONENTS_FILE"
-echo "$system_policy admits the ${#controller_refs[@]} controller repositories of $FLUX_COMPONENTS_FILE"
+  fail "$system_policy admits '${admitted_repositories//$'\n'/ }', not the controllers of flux install --export"
+echo "$system_policy admits the ${#controller_refs[@]} controller repositories of flux install --export"
+inventory_objects >"$objects"
+live_controller_refs="$(pod_specs <"$objects" | spec_images | awk -F "$FIELD_SEPARATOR" '$2 == "flux-system" { print $4 }' | sort -u)"
+[ "$live_controller_refs" = "$(printf '%s\n' "${controller_refs[@]}" | sort -u)" ] ||
+  fail "flux-system runs '${live_controller_refs//$'\n'/ }', not the images of flux install --export"
+echo "flux-system runs exactly the images of flux install --export"
 
+attestation_policy="$(yq 'select(.kind == "ImageValidatingPolicy") | .metadata.name' "$ATTESTATION_POLICY_FILE")"
 create_in() { kubectl --namespace "$1" create --dry-run=server -f -; }
+# The admission a refusal came from: a Pod spec that no Pod of its workload ran, since it has no replica or runs on a
+# schedule, may meet an admission other than the image rule.
+refused_by() {
+  case "$1" in
+    *"ValidatingAdmissionPolicy '"*) echo "an image rule" ;;
+    *"$attestation_policy"*) echo "the attestation policy" ;;
+    *PodSecurity*) echo "Pod Security" ;;
+    *RuntimeClass*) echo "a RuntimeClass" ;;
+    *quota*) echo "a resource quota" ;;
+    *) echo "an admission this cell does not name" ;;
+  esac
+}
 admitted() {
   local what="$1" output
   shift
-  output="$("$@" 2>&1)" || fail "$what was refused: $output"
+  output="$("$@" 2>&1)" || fail "$what was refused by $(refused_by "$output"): $output"
   echo "admitted: $what"
 }
 # refused <what> <text>... -- <command>...: the refusal names each of judged_by and each text.
@@ -86,7 +122,6 @@ template_containers='(.spec.template.spec.containers[], .spec.template.spec.init
 # loop build on the vendor refs among its images.
 # The attestation policy's prefix is the one app refs share with the form rule's pattern; its name is what refuses a ref
 # the form rule admits.
-attestation_policy="$(yq 'select(.kind == "ImageValidatingPolicy") | .metadata.name' "$ATTESTATION_POLICY_FILE")"
 app_prefix="$(yq 'select(.kind == "ImageValidatingPolicy") | .spec.matchImageReferences[0].glob | sub("[*]$"; "")' "$ATTESTATION_POLICY_FILE")"
 live_refs=() live_deployment="" live_pod=""
 while IFS='|' read -r namespace workload; do
@@ -124,24 +159,33 @@ for ref in "${live_refs[@]}"; do
   admitted "$repository:probe@$digest" pod "$repository:probe@$digest"
 done
 
-# Every app ref of every live Pod template, as a Pod of its own namespace without imagePullSecrets, is admitted on
-# Kyverno's own credential; an anonymous reader gets no manifest of hopin's package first, so the credential is what admits.
+# Every Pod spec of the inventories that holds an app ref, or of a kind the form rule does not match, and every env
+# reference of ci.yml, as a Pod, which the policies judge as they judge the Pods of a workload. The spec of an app ref
+# goes without imagePullSecrets into its own namespace and is admitted on Kyverno's own credential; an anonymous reader
+# gets no manifest of hopin's package first, so the credential is what admits.
 hopin_image="$(kubectl --namespace hopin get deployment hopin -o jsonpath='{.spec.template.spec.containers[0].image}')"
 hopin_repository="${hopin_image%%[:@]*}"
 anonymous_reader_is_refused "$hopin_repository" "${hopin_image##*@}"
-app_pods=0
-while IFS='|' read -r namespace workload; do
-  pod_copy="$(kubectl --namespace "$namespace" get "$workload" -o yaml | yq '{"apiVersion": "v1", "kind": "Pod",
-    "metadata": {"name": "attested-probe"}, "spec": (.spec.template.spec | del(.imagePullSecrets) | .restartPolicy = "Never")}')"
+probed_specs=0
+while IFS= read -r spec; do
+  object="$(jq --raw-output .object <<<"$spec")" namespace="$(jq --raw-output .namespace <<<"$spec")"
+  pod_copy="$(jq '{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "attested-probe"},
+    "spec": (.spec | del(.imagePullSecrets) | .restartPolicy = "Never")}' <<<"$spec")"
   started="$(date +%s.%N)"
-  admitted "a Pod built from $namespace/$workload without imagePullSecrets" create_in "$namespace" <<<"$pod_copy"
+  admitted "a Pod built from $object without imagePullSecrets" create_in "$namespace" <<<"$pod_copy"
   echo "the call took $(awk -v end="$(date +%s.%N)" -v start="$started" 'BEGIN { printf "%.1f", end - start }') of the 30 seconds the webhook has"
-  app_pods=$((app_pods + 1))
-done < <(kubectl get deployments,statefulsets,jobs --all-namespaces -o json | jq --raw-output --arg prefix "$app_prefix" '.items[]
-  | select([.spec.template.spec | (((.containers // []) + (.initContainers // []))[].image, ((.volumes // [])[] | .image.reference // empty))]
-    | any(startswith($prefix))) | .metadata.namespace + "|" + (.kind | ascii_downcase) + "/" + .metadata.name')
-[ "$app_pods" -gt 0 ] || fail "no live workload holds an app ref"
-echo "$app_pods live workload templates with app refs were admitted as Pods"
+  probed_specs=$((probed_specs + 1))
+done < <(pod_specs <"$objects" | jq --compact-output --arg prefix "$app_prefix" '
+  def images: [(.spec.containers // [])[], (.spec.initContainers // [])[], (.spec.ephemeralContainers // [])[] | .image // empty]
+    + [(.spec.volumes // [])[] | .image.reference // empty];
+  select(images | length > 0) | .kind as $kind
+  | select((["Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"] | index($kind) | not)
+    or (images | any(startswith($prefix))))')
+[ "$probed_specs" -gt 0 ] || fail "no Pod spec of the inventories holds an app ref or is of a kind the form rule does not match"
+echo "$probed_specs Pod specs with app refs or of kinds the form rule does not match were admitted as Pods"
+while IFS="$FIELD_SEPARATOR" read -r location reference; do
+  admitted "$reference of $location" pod "$reference"
+done < <(workflow_references)
 
 generated_digest="sha256:$(openssl rand -hex 32)"
 unlisted="docker.io/someone/hopin@$generated_digest"
@@ -174,6 +218,32 @@ refused "the full app ref in ${vendor_list%/*}" app "$app:v1.0.0@$generated_dige
   <<<"$(probe_object Pod probe "$(restricted_container app "$app:v1.0.0@$generated_digest")")"
 admitted "$ref in ${vendor_list%/*}" create_in "${vendor_list%/*}" <<<"$(probe_object Pod probe "$(restricted_container app "$ref")")"
 kubectl delete namespace "$PROBE_NAMESPACE" --wait --timeout=2m
+
+# The vendor list ignores every entry under the app namespace, in any case and with any port of the host: a throwaway
+# copy of the first policy, limited to kube-system, where only the list admits, reads a list of its own that holds such
+# entries and one vendor repository as the control. The copy changes the first policy's name, matchConstraints and paramRef.
+filtered_entries=(ghcr.io/overnightworks/probe GHCR.io/overnightworks/probe ghcr.io:443/overnightworks/probe ghcr.io/OvernightWorks/probe)
+control_repository=docker.io/library/busybox
+kubectl --namespace kube-system create configmap "$filter_name" --from-literal=control="$control_repository" \
+  --from-literal=bare="${filtered_entries[0]}" --from-literal=upper="${filtered_entries[1]}" \
+  --from-literal=port="${filtered_entries[2]}" --from-literal=mixed="${filtered_entries[3]}"
+{
+  FILTER_NAME="$filter_name" yq 'select(.kind == "ValidatingAdmissionPolicy" and .spec.paramKind != null) | .metadata.name = strenv(FILTER_NAME)
+    | .spec.matchConstraints.namespaceSelector = {"matchExpressions": [{"key": "kubernetes.io/metadata.name", "operator": "In", "values": ["kube-system"]}]}' "$POLICY_FILE"
+  echo ---
+  FILTER_NAME="$filter_name" yq 'select(.kind == "ValidatingAdmissionPolicyBinding" and .spec.paramRef != null) | .metadata.name = strenv(FILTER_NAME)
+    | .spec.policyName = strenv(FILTER_NAME)
+    | .spec.paramRef = {"name": strenv(FILTER_NAME), "namespace": "kube-system", "parameterNotFoundAction": "Deny"}' "$POLICY_FILE"
+} | kubectl create -f -
+kube_system_pod() { create_in kube-system <<<"$(probe_object Pod probe "$(one_container app "$1")")"; }
+binding_refuses_the_unlisted() { ! kube_system_pod "$unlisted" >/dev/null 2>&1; }
+until_true 60 "the throwaway binding $filter_name refuses an unlisted image in kube-system" binding_refuses_the_unlisted
+admitted "$control_repository@$generated_digest, the control entry of the throwaway list" kube_system_pod "$control_repository@$generated_digest"
+judged_by=("$filter_name" digest)
+for entry in "${filtered_entries[@]}"; do
+  refused "$entry@$generated_digest, an entry under the app namespace" app "$entry@$generated_digest" -- kube_system_pod "$entry@$generated_digest"
+done
+judged_by=("$policy" digest)
 
 # flux-system admits Flux's controller repositories by tag and nothing else.
 judged_by=("$system_policy")

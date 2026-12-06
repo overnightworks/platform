@@ -3,7 +3,9 @@ set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # The checks of the whole tree, run in the part core, which applies every layer, after
-# scoped_layers_reconcile_the_candidate.sh waited for them.
+# scoped_layers_reconcile_the_candidate.sh waited for them: the root's inventory and health checks, the two sources and
+# the Kustomizations on them, each Flux object in one inventory, the substitutions' ConfigMaps in an inventory, and the
+# Secret decrypted by Flux.
 inventory() {
   kubectl -n flux-system get kustomization flux-system \
     -o jsonpath='{range .status.inventory.entries[*]}{.id}{"\n"}{end}'
@@ -37,7 +39,8 @@ assert_controller_arguments() {
     -o jsonpath='{.spec.template.spec.containers[?(@.name=="manager")].args[*]}' | tr ' ' '\n')"
   [ "$rendered" != "$generated" ] || fail "the render of clusters/pc/flux-system sets the controller's arguments as the generated file does"
   [ "$live" = "$rendered" ] || fail "the live kustomize-controller arguments differ from the render of clusters/pc/flux-system"
-  echo "the live kustomize-controller arguments equal the render and differ from the generated file's"
+  grep -qxF -- --no-remote-bases=true <<<"$live" || fail "the live kustomize-controller runs without --no-remote-bases=true, so a Kustomization may build a remote base no check reads"
+  echo "the live kustomize-controller arguments equal the render, differ from the generated file's and refuse remote bases"
 }
 
 entries="$(inventory)"
@@ -79,6 +82,38 @@ sed 's/^/the root health-checks: /' <<<"$health_check_ids"
 
 assert_job_source
 assert_controller_arguments
+
+# The cluster reads two sources only, this repository's and platform-secrets, every Kustomization is on one of them, each
+# Flux Kustomization and source is in the inventory of exactly one Kustomization and the root is in none, and each
+# ConfigMap a Kustomization substitutes from is in an inventory; a Secret substitution is a named gap.
+assert_sources_and_inventories() {
+  local resources sources expected kustomizations foreign flux_ids duplicates substituted configmap
+  resources="$(kubectl api-resources --api-group=source.toolkit.fluxcd.io --verbs=list -o name | paste -sd,)"
+  [ -n "$resources" ] || fail "the cluster serves no Flux source kind"
+  sources="$(kubectl get "$resources" --all-namespaces -o json | jq --raw-output '.items[] | .kind + "/" + .metadata.namespace + "/" + .metadata.name' | sort)"
+  expected=$'GitRepository/flux-system/flux-system\nGitRepository/flux-system/platform-secrets'
+  [ "$sources" = "$expected" ] || fail "the cluster holds the Flux sources '${sources//$'\n'/ }', not '${expected//$'\n'/ }'"
+  kustomizations="$(kubectl get kustomizations.kustomize.toolkit.fluxcd.io --all-namespaces -o json)"
+  foreign="$(jq --raw-output '.items[] | (.spec.sourceRef.kind + "/" + (.spec.sourceRef.namespace // .metadata.namespace) + "/" + .spec.sourceRef.name) as $source
+    | select($source | IN("GitRepository/flux-system/flux-system", "GitRepository/flux-system/platform-secrets") | not)
+    | .metadata.namespace + "/" + .metadata.name + " on " + $source' <<<"$kustomizations")"
+  [ -z "$foreign" ] || fail "a Kustomization is on another source than this repository's and platform-secrets: ${foreign//$'\n'/, }"
+  flux_ids="$(jq --raw-output '.items[] | .metadata.name as $inventory | .status.inventory.entries[]?.id
+    | select(test("_kustomize[.]toolkit[.]fluxcd[.]io_Kustomization$") or test("_source[.]toolkit[.]fluxcd[.]io_"))
+    | . + " in " + $inventory' <<<"$kustomizations")"
+  duplicates="$(sed 's/ in .*//' <<<"$flux_ids" | sort | uniq -d)"
+  [ -z "$duplicates" ] || fail "a Flux object is in two inventories: ${duplicates//$'\n'/, }"
+  ! grep -q '^flux-system_flux-system_kustomize[.]toolkit[.]fluxcd[.]io_Kustomization in ' <<<"$flux_ids" ||
+    fail "an inventory holds the root Kustomization itself"
+  substituted="$(jq --raw-output '.items[] | .metadata.namespace as $namespace | (.spec.postBuild.substituteFrom // [])[]
+    | select(.kind == "ConfigMap") | $namespace + "_" + .name + "__ConfigMap"' <<<"$kustomizations" | sort -u)"
+  for configmap in $substituted; do
+    jq --raw-output '.items[].status.inventory.entries[]?.id' <<<"$kustomizations" | grep -qxF "$configmap" ||
+      fail "a Kustomization substitutes from $configmap, which no inventory holds"
+  done
+  echo "the cluster reads ${sources//$'\n'/ and }, every Kustomization is on one of them, no Flux object is in two inventories and the root in none, and every substituted ConfigMap is in an inventory"
+}
+assert_sources_and_inventories
 
 # allow-scraping only admits metrics scrapes; deleting allow-egress would cut the controllers off each other.
 kubectl -n flux-system delete networkpolicy allow-scraping

@@ -350,7 +350,7 @@ jobs:
       matrix:
         part: ${{ fromJSON(needs.scope.outputs.parts) }}
     runs-on: ubuntu-latest
-    # A part carries cells for about 14 minutes at most, so the reconcile's wait, which varies by more than a minute, leaves the limit three minutes away on a slow runner.
+    # The core leg, the longest, runs 11 to 16 minutes, the reconcile's wait 5 to 7 of them, so the limit leaves it about a minute on a slow runner.
     timeout-minutes: 17
     permissions:
       contents: read
@@ -547,9 +547,6 @@ jobs:
       - name: Dry-run the layer files on the API server
         run: kubectl apply --server-side --dry-run=server -f clusters/pc
 
-      - name: Check that the committed root and tunnel carry no spec.patches
-        run: tests/flux/root_and_tunnel_carry_no_spec_patches.sh
-
       - name: Serve the candidate commit and the job's platform-secrets stand-in to Flux
         run: |
           # Only the cluster's own network reaches the server: its gateway is that address.
@@ -564,12 +561,45 @@ jobs:
       - name: Assert that the part's layers are Ready and applied the candidate commit
         run: tests/flux/scoped_layers_reconcile_the_candidate.sh
 
+      - name: Assert that the applied root patches only layers that carry no spec.patches and no postBuild of their own
+        if: matrix.part == 'core'
+        run: tests/flux/root_and_overlay_patched_layers_carry_no_spec_patches.sh
+
+      # gh reads an image's digest from the registry with Docker's keychain; the token reaches it only through stdin.
+      - name: Log in to the registry
+        if: matrix.part == 'core'
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # The apps' tags, attestations and signers are the release checks no policy of the cluster can make.
+      - name: Assert that every app ref of the Flux inventories and of ci.yml passes its release checks and that each check turns red when its input is wrong
+        if: matrix.part == 'core'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTESTATION_POLICY_FILE: infrastructure/app-attestations/app-attestations.yaml
+          VENDOR_LIST: infrastructure/admission/image-vendors.yaml
+        run: tests/admission/live_app_refs_pass_their_release_checks.sh
+
+      - name: Probe the image policies by server-side dry-run
+        if: matrix.part == 'core'
+        env:
+          # The policy covers this namespace like every other one; the step deletes it after the probes.
+          PROBE_NAMESPACE: admission-probe
+          POLICY_FILE: infrastructure/admission/image-policy.yaml
+          VENDOR_LIST: infrastructure/admission/image-vendors.yaml
+          ATTESTATION_POLICY_FILE: infrastructure/app-attestations/app-attestations.yaml
+          FLUX_CONTROLLER: system:serviceaccount:flux-system:kustomize-controller
+        run: tests/admission/image_policies_by_dry_run.sh
+
       - name: Assert that the root's inventory and health checks hold, that Flux decrypted the dummy and that the root reverts a deleted NetworkPolicy
         if: matrix.part == 'core'
         run: tests/flux/flux_reconciled_the_candidate_and_decrypted_the_dummy.sh
 
-      - name: Assert that a GitRepository at the committed root's url and branch turns Ready
+      - name: Assert that the committed root reads this repository's default branch and platform-secrets the owner's repository, and that a GitRepository at the committed root's url and branch turns Ready
         if: matrix.part == 'core'
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: tests/flux/committed_source_url_turns_ready.sh
 
       # It scans every Service and Pod, so it runs where every layer is applied.
@@ -651,25 +681,12 @@ jobs:
           NAMESPACES_LAYER: flux-system/namespaces
         run: tests/workloads/layers_depend_on_admission.sh
 
-      - name: Probe the image policies by server-side dry-run
-        if: matrix.part == 'core'
-        env:
-          # The policy covers this namespace like every other one; the step deletes it after the probes.
-          PROBE_NAMESPACE: admission-probe
-          POLICY_FILE: infrastructure/admission/image-policy.yaml
-          VENDOR_LIST: infrastructure/admission/image-vendors.yaml
-          ATTESTATION_POLICY_FILE: infrastructure/app-attestations/app-attestations.yaml
-          FLUX_COMPONENTS_FILE: clusters/pc/flux-system/gotk-components.yaml
-          FLUX_CONTROLLER: system:serviceaccount:flux-system:kustomize-controller
-        run: tests/admission/image_policies_by_dry_run.sh
-
-      - name: Assert that the attestation check binds the release script's issuer, signer and predicate, its webhooks exclude the system namespaces and its attestors are the live app refs' repositories
+      - name: Assert that the attestation check's webhooks exclude the system namespaces, that it fails closed with its credential and that its attestors are the repositories of the app refs the Flux inventories hold
         if: matrix.part == 'core'
         env:
           ATTESTATION_LAYER: infrastructure/app-attestations
           VENDOR_LIST: infrastructure/admission/image-vendors.yaml
           POLICY_FILE: infrastructure/admission/image-policy.yaml
-          RELEASE_SCRIPT: scripts/verify_image_release.sh
           ADMISSION_SCRIPT: scripts/pause_or_resume_attestation_check.sh
         run: tests/admission/app_attestations_bind_the_release_checks.sh
 
@@ -1401,40 +1418,6 @@ jobs:
       - name: Check the Cloudflare root against its lock and mocked tests and that its token reaches no argument, environment or trace
         run: mise run cloudflare:test
 
-  images:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: read
-    env:
-      # The image the render runs in without network, by the digest of its multi-arch index; flux2 is a static binary,
-      # mounted from the lock and run as the container's entrypoint.
-      RENDER_IMAGE: ubuntu:26.04@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c
-      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install the pinned tools
-        uses: $/.github/actions/install-tools
-
-      # gh reads an image's digest from the registry with Docker's keychain; the token reaches it only through stdin.
-      - name: Log in to the registry
-        env:
-          REGISTRY_TOKEN: ${{ github.token }}
-        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-
-      - name: Render the tree and judge every image
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: mise exec -- scripts/verify_image_release.sh
-
-      - name: Run the fixture cases through the script
-        run: mise exec -- tests/images/run.sh
-
   app-garage:
     # The action an app's CI runs for its object store, driven the way an app drives it: a boto3 client with no endpoint,
     # region or key argument.
@@ -1530,7 +1513,7 @@ jobs:
   # A failed full run has no pull request to show it, so it comments on the standing item where the platform head reads it.
   report-failed-full-run:
     if: failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    needs: [checks, scope, cluster-result, bootstrap, opentofu, images, app-garage, keycloak-hold, release-bump-scope, quality]
+    needs: [checks, scope, cluster-result, bootstrap, opentofu, app-garage, keycloak-hold, release-bump-scope, quality]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1545,7 +1528,7 @@ jobs:
 
   quality:
     if: always()
-    needs: [checks, cluster-result, bootstrap, opentofu, images, app-garage, keycloak-hold, release-bump-scope]
+    needs: [checks, cluster-result, bootstrap, opentofu, app-garage, keycloak-hold, release-bump-scope]
     permissions:
       contents: read
       actions: read

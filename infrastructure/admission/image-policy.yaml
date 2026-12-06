@@ -1,7 +1,9 @@
 # Outside k3s's packaged components in kube-system and Flux's controllers in flux-system, the API server admits a Pod
 # or a workload only while each image is a listed vendor repository at a sha256 digest, with an optional tag before
-# it, or a full app ref; in the namespace of the vendor list it admits listed vendor refs only. It judges every create
-# and every update that changes the Pod spec, so an old ReplicaSet still scales down after its image left the list.
+# it, or a full app ref; in the namespace of the vendor list it admits listed vendor refs only. A list entry under
+# ghcr.io/overnightworks/ admits nothing, in any case or with any port of the host: an app ref passes only as a full ref,
+# which the attestation policy judges. It judges every create and every update that changes the Pod spec, so an old
+# ReplicaSet still scales down after its image left the list.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -51,7 +53,9 @@ spec:
         + (has(variables.podSpecs[0].volumes) ? variables.podSpecs[0].volumes.filter(v, has(v.image)).map(v,
             ['image volume', string(v.name), has(v.image.reference) ? string(v.image.reference) : '']) : [])
     - name: vendorRepositories
-      expression: "has(params.data) ? params.data.map(key, string(params.data[key])) : []"
+      expression: >-
+        has(params.data) ? params.data.map(key, string(params.data[key])).filter(repository,
+          !repository.lowerAscii().matches('^ghcr[.]io(:[0-9]+)?/overnightworks/')) : []
     - name: inVendorListNamespace
       expression: request.namespace == params.metadata.namespace
     # The tag follows the reference grammar of distribution/reference, and an app ref's path components too.

@@ -3,9 +3,10 @@ kind: Kustomization
 resources:
   - gotk-components.yaml
   - gotk-sync.yaml
-# kustomize-controller looks again at a Kustomization with an unready dependency every 5 s instead of 30 s and runs
-# ten reconciles at once instead of four. The patch's test operation fails the render when the first container is not
-# named manager, which a strategic merge would pass over by adding a container instead.
+# kustomize-controller looks again at a Kustomization with an unready dependency every 5 s instead of 30 s, runs ten
+# reconciles at once instead of four and refuses a remote base, which no check of the tree could read. The patch's test
+# operation fails the render when the first container is not named manager, which a strategic merge would pass over by
+# adding a container instead.
 patches:
   - target:
       kind: Deployment
@@ -21,3 +22,6 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/args/-
         value: --concurrent=10
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --no-remote-bases=true
