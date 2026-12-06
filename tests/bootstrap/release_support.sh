@@ -4,7 +4,8 @@
 # directory. Each world has its own home, so no cell touches the machine's quality, hook or git configuration.
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
-repository_root="$(git rev-parse --show-toplevel)"
+# Found from this file, not from git: the checkout may belong to another user, whose repository git refuses to open.
+repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # mise's tools and uv's Pythons stay where they are while each world replaces the home. The cells run on a bare image with
 # no tool on its PATH but mise, so mise's tool directories join it, and uv never downloads a Python into the real home: the
 # Python the real cell leaves is the one these cells use.
