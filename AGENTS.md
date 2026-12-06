@@ -5,16 +5,15 @@
 `mise tasks` lists every task; all need the locked tools: `scripts/bootstrap_pc.sh --only tools`.
 
 - `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `bootstrap:hook`.
-- `mise run github:test` and `cloudflare:test`: check `src/opentofu`'s roots; tools only.
-- `mise run legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
+- `github:test` and `cloudflare:test`: check `src/opentofu`'s roots.
+- `legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
 - `mise run keys:check`: keys ending within 30 days or refused; the PC.
-- The operator's: `secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
+- The operator's: `secrets:new-key` (the age key), `check:pod-logs`
   (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (the page password to his clipboard).
 - An agent runs `bootstrap:secrets` once the age key file is in place, `litellm:admin <username>` only for a person he
   names, `gpu:use <songs|speech>` only inside a window he named and `gpu:use free` for a prepared measurement at most
   once per day, 60 minutes, with the 1-minute load below 6 and no `speak.ended` or `hearing.measured` in the 15 minutes
-  before, at any hour; its only live reads: `db:read <namespace>` (Postgres, SQL on stdin), `logs:count` (log events,
-  counts only).
+  before, at any hour; its only live reads: `db:read <namespace>` (SQL on stdin), `logs:count`.
 - `offline`/`online` take the public names off and back: `docs/runbooks/take-the-platform-offline.md`.
 - `admission:pause` and `admission:resume` are the head's: suspend and restore the attestation check.
 
@@ -47,9 +46,9 @@
 
 - `docs/ARCHITECTURE.md`: read before changing a layer, a boundary or who reaches what.
 - `docs/app.md`: read when an app moves onto the platform or changes how it runs.
-- `docs/people.md`: read when an app answers the people routes.
-- `docs/personal-data.md`: read when a change touches a log, a store, a backup or what LiteLLM or speech admits.
-- `docs/operations.md`: read when a change touches an alert, a check, a page's reach, the PC's disk or the AI budgets.
+- `docs/people.md`: read for an app's people routes.
+- `docs/personal-data.md`: read for a log, a store, a backup or what LiteLLM or speech admits.
+- `docs/operations.md`: read for an alert, a check, a page's reach, the PC's disk or the AI budgets.
 - `docs/github-settings.md`: read before changing `src/opentofu/github`.
 - `docs/cloudflare-zone.md`: read before changing `src/opentofu/cloudflare`.
 - `docs/legal-sections.md`: read when an app's legal files or `legal:check` change.
