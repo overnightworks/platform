@@ -81,14 +81,16 @@ install_whose_record_names_a_missing_bin_file() {
   mkdir -p "$world/home/.local/share/platform/quality/v9.9.8"
   local real_uv
   real_uv="$(command -v uv)"
-  cat >"$world/bin/uv" <<UV
-#!/usr/bin/env bash
-"$real_uv" "\$@" || exit \$?
-if [ "\$1 \$2 \$3" = "--no-config pip install" ]; then
-  while [ "\$1" != --python ]; do shift; done
-  printf '../../../bin/ruff,,\n' >>"\$(dirname "\$2")"/../lib/python*/site-packages/*.dist-info/RECORD
+  {
+    printf '#!/usr/bin/env bash\nreal_uv=%q\n' "$real_uv"
+    cat <<'UV'
+"$real_uv" "$@" || exit $?
+if [ "$1 $2 $3" = "--no-config pip install" ]; then
+  while [ "$1" != --python ]; do shift; done
+  printf '../../../bin/ruff,,\n' >>"$(dirname "$2")"/../lib/python*/site-packages/*.dist-info/RECORD
 fi
 UV
+  } >"$world/bin/uv"
   chmod +x "$world/bin/uv"
   hook_environment=(MISE_DISABLE_TOOLS=aqua:astral-sh/uv)
 }

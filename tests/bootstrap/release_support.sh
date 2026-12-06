@@ -39,16 +39,18 @@ new_world() {
   quality_git -C "$world/quality" config user.email cell@example.invalid
   printf '[url "file://%s"]\n\tinsteadOf = %s\n' "$world/quality" "$quality_url" >"$world/home/.gitconfig"
   # Serves $world/releases/<tag>/<file> for the download address of quality's release, and refuses any other address.
-  cat >"$world/bin/curl" <<CURL
-#!/usr/bin/env bash
-while [ \$# -gt 1 ]; do
-  [ "\$1" = --output ] && output="\$2"
+  {
+    printf '#!/usr/bin/env bash\nreleases=%q\nrelease_url=%q\n' "$world/releases" "$quality_url/releases/download/"
+    cat <<'CURL'
+while [ $# -gt 1 ]; do
+  [ "$1" = --output ] && output="$2"
   shift
 done
-file="$world/releases/\${1#$quality_url/releases/download/}"
-[ "\$1" != "\${1#$quality_url/releases/download/}" ] && [ -f "\$file" ] || exit 22
-cp "\$file" "\$output"
+file="$releases/${1#"$release_url"}"
+[ "$1" != "${1#"$release_url"}" ] && [ -f "$file" ] || exit 22
+cp "$file" "$output"
 CURL
+  } >"$world/bin/curl"
   chmod +x "$world/bin/curl"
 }
 
