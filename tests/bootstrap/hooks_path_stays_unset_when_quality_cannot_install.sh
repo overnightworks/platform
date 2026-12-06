@@ -38,7 +38,8 @@ no_wheel_set() {
 }
 wheel_differs_from_its_hash() {
   released
-  echo changed >>"$world"/releases/v9.9.9/*.whl
+  sed -i 's/--hash=sha256:[0-9a-f]*/--hash=sha256:0000000000000000000000000000000000000000000000000000000000000000/' \
+    "$world/releases/v9.9.9/requirements.txt"
 }
 wheel_without_a_hash() {
   released
