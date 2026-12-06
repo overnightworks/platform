@@ -45,7 +45,8 @@ Impact: the platform does not run on the PC before step 6.
     lingers; after step 1, an agent: `scripts/bootstrap_pc.sh --only dotfiles,linux-systemd-units`.
 11. The live check's two user units and the boot unit of `gpu:use`, which need no file; after step 1, an agent, from `~/git/platform`:
     `scripts/bootstrap_pc.sh --only linux-systemd-units`. It ends 0, and `systemctl --user list-timers
-    dev.mise.live-check-nightly.timer` shows the next elapse at 01:30 UTC. Reading a night: `docs/operations.md` OPS-24.
+    dev.mise.live-check-nightly.timer` shows the next elapse at 01:30 UTC, and
+    `systemctl --user is-enabled dev.mise.gpu-use-return-at-boot` prints `enabled`. Reading a night: `docs/operations.md` OPS-24.
 
 Rollback: [remove a host part](remove-a-host-part.md), or [uninstall k3s](uninstall-k3s.md).
 
