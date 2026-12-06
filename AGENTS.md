@@ -5,17 +5,17 @@
 `mise tasks` lists every task; all need the locked tools: `scripts/bootstrap_pc.sh --only tools`.
 
 - `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `bootstrap:hook`.
-- `github:test` and `cloudflare:test`: check `src/opentofu`'s roots.
+- `github:test`/`cloudflare:test`: check `src/opentofu`'s roots; tools only.
 - `legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
 - `keys:check`: keys ending within 30 days or refused; the PC.
 - The operator's: `secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
   (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (the page password to his clipboard).
-- An agent runs `bootstrap:secrets` once the age key file is in place, `litellm:admin <username>` only for a person he
-  names, `gpu:use <songs|speech>` only inside a window he named and `gpu:use free` for a prepared measurement at most
-  once per day, 60 minutes, any hour, with the 1-minute load below 6 and no `speak.ended` or `hearing.measured` in
-  the 15 minutes before; its only live reads: `db:read <namespace>` (SQL on stdin), `logs:count`.
+- An agent runs `bootstrap:secrets` once the age key file exists, `litellm:admin <username>` only for a person he
+  names, `gpu:use <songs|speech>` only in a window he named and `gpu:use free` for a prepared measurement at most
+  daily, 60 minutes, any hour, 1-minute load below 6, no `speak.ended` or `hearing.measured` 15 minutes before;
+  only live reads: `db:read <namespace>` (Postgres, SQL on stdin), `logs:count` (log events, counts only).
 - `offline`/`online` take the public names off and back: `docs/runbooks/take-the-platform-offline.md`.
-- `admission:pause` and `admission:resume` are the head's: suspend and restore the attestation check.
+- `admission:pause`/`admission:resume` are the head's: suspend and restore the attestation check.
 
 ## Rules
 
