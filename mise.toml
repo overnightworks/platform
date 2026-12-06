@@ -283,13 +283,15 @@ unit = "live-check"
 # acestep-worker and speech-gpu both stand at 0, a state only a free window leaves, so at any other boot it changes
 # nothing. ExecStartPre waits for the API server, which timeout_start_sec bounds. The unit sets the PATH of mise's shims
 # and the kubeconfig the armed timer carries, because a run at boot starts before the desktop session gives the user
-# manager a PATH with them; `start = false` keeps an apply from running it inside a window. The path names the main
-# checkout, as the armed timer's does.
+# manager a PATH with them; `start = false` keeps an apply from running it inside a window. The working directory is the
+# main checkout, where mise's kubectl shim finds the pin, as the live check's; the script path names it too, as the armed
+# timer's does.
 [bootstrap.linux.systemd.units.gpu-use-return-at-boot]
 description = "Give the card back to speech after a reboot inside a gpu:use free window"
 type = "oneshot"
 exec_start_pre = ["/bin/bash -c 'until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 5; done'"]
 exec_start = "~/git/platform/scripts/gpu_use.sh return"
+working_directory = "~/git/platform"
 timeout_start_sec = "30min"
 environment = { PATH = "%h/.local/share/mise/shims:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", KUBECONFIG = "/etc/rancher/k3s/k3s.yaml" }
 start = false
