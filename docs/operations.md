@@ -23,9 +23,8 @@ Decided by the head: OPS-27 to OPS-39 and OPS-56 to OPS-60.
 
 - OPS-32: Cloudflare's token verify gives `status` and `expires_on`; no date is typed by hand.
 
-- OPS-33: `red`, with its reason: the issuer refuses the key or reports it as not active, its end date is within 30 days,
-  its file is missing, empty or unreadable, or its value (from the file or the Secret) is empty or holds a character no token
-  holds.
+- OPS-33: `red`, with its reason: the issuer refuses the key or reports it not active, its end date is within 30 days, its
+  file is missing, empty or unreadable, or its value is empty or holds a non-token character.
 
 - OPS-34: The run opens one step item on `overnightworks/platform` through aco's `step` tool, whose title, step line and paste
   the row fixes and whose purpose names the reason.
