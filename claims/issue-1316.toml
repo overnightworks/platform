@@ -1,0 +1,8 @@
+claim_id = "a8a9e0403d804f0fafc0ac8b53d98327"
+agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
+role = "builder"
+base = "18e0a52334708f3634751a486f02dc94cbcc6c68"
+branch = "claude/issue-1316-board-redis-cards-release"
+scope = ["apps/board", "tests/board"]
+opened_commit = "70f56cd48e4674c011d19d481fb4064a5bdb4e8b"
+whole_reason = "Redis, its URL, the egress line, the cards key table and the tag that needs them land together so the pod never runs the tag without its Redis."
