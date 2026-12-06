@@ -15,8 +15,9 @@
 # leaves the worker alone. The bound is armed before the first scale, so a failure or kill later still returns the card,
 # and an arm that fails refuses before any scale. `return` is the timer's, no choice of the task: it runs `speech` only
 # while the worker and the GPU image both stand at 0, else it returns nothing and ends 0, so it never takes the card
-# from songmaker nor restarts a restored voice. A reboot loses the timer, and the timer runs this script at the path it
-# was armed from.
+# from songmaker nor restarts a restored voice. A reboot loses the timer, so the user unit
+# gpu-use-return-at-boot of mise.toml runs `return` once at boot after the API server answers; the timer runs this script
+# at the path it was armed from.
 # Usage: scripts/gpu_use.sh <songs|speech|free>
 set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
