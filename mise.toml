@@ -1405,12 +1405,12 @@ raw = true
 run = 'scripts/keycloak_hold.sh --scratch "${usage_scratch?}"'
 
 [tasks."litellm:keys"]
-description = "Make LiteLLM's person budget, the agents' budgets and the app keys' limits equal to infrastructure/litellm/keys.yaml; --plan only lists the differences (exit 2 with changes)"
+description = "Make LiteLLM's person budget, the agents' budgets and the app keys follow infrastructure/litellm/keys.yaml, whose amounts only start new ones (an existing amount stays); --plan only lists the differences (exit 2 with changes)"
 quiet = true
 run = "scripts/litellm_keys.sh keys"
 
 [tasks."litellm:key"]
-description = "Register the litellm_key of Secret <app> as the key of the row <app> in infrastructure/litellm/keys.yaml; --replace first deletes another value's key under the alias"
+description = "Register the litellm_key of Secret <app> as the key of the row <app> in infrastructure/litellm/keys.yaml, with the row's budget as its starting amount; --replace first deletes another value's key under the alias and carries its amount, and refuses an alias without a key"
 quiet = true
 run = "scripts/litellm_keys.sh key"
 

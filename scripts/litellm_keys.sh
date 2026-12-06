@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # The commands behind `mise run litellm:keys`, `mise run litellm:key`, `mise run litellm:admin` and `mise run
-# litellm:reset-agent`: the first two make the budgets and the app keys of LiteLLM in namespace litellm equal to the table
-# infrastructure/litellm/keys.yaml, which the ConfigMap litellm-keys carries.
-#   scripts/litellm_keys.sh keys [--plan]  sends only the fields that differ; --plan writes nothing and exits 0 with no
-#                                          change, 2 with changes, 1 on a failure or a table row without a key; each member
-#                                          of the realm group /agents gets the budget named by its client id, made with the
-#                                          table's agent_budget only when it does not exist, and its customer row linked
-#                                          to it, by a change of budget_id alone
+# litellm:reset-agent`: the first two make the budgets and the app keys of LiteLLM in namespace litellm follow the table
+# infrastructure/litellm/keys.yaml, which the ConfigMap litellm-keys carries; its amounts are starting amounts, written
+# only when a budget or key is made, since the live ones are set in LiteLLM's own page.
+#   scripts/litellm_keys.sh keys [--plan]  sends only the fields that differ, never an amount of a budget or key that
+#                                          exists, which stays as the page has it and is listed beside the table's amount
+#                                          where they differ; --plan writes nothing and exits 0 with no change, 2 with
+#                                          changes, 1 on a failure or a table row without a key; each member of the realm
+#                                          group /agents gets the budget named by its client id, made with the table's
+#                                          agent_budget only when it does not exist, and its customer row linked to it, by a
+#                                          change of budget_id alone
 #   scripts/litellm_keys.sh key <app> [--replace]
 #                                          registers the value of key litellm_key in Secret <app> of namespace <app> as
 #                                          the key of the table's row <app>; another value under the alias is refused,
-#                                          and with --replace its one key is deleted first, by its hash, and the
-#                                          alias holds no key until the registration, which the same command completes
+#                                          and with --replace its one key is deleted first, by its hash; the new key carries
+#                                          the amount of the key it replaces; after a failed registration the alias holds no key,
+#                                          and the command without --replace makes it with the table's amount; --replace refuses an alias without a key.
 #   scripts/litellm_keys.sh admin <user>   puts the person on the unlimited admin budget and into the admin group of
 #                                          Keycloak, each step written and read back
 #   scripts/litellm_keys.sh reset-agent <agent>
@@ -258,10 +262,12 @@ read_table() {
   [ "$models" != "[]" ] || fail "LiteLLM lists no model"
 }
 
-# desired_key <app>: the key fields the table row and the shared settings make, as JSON; the table is checked.
+# desired_key <app> [<amount as JSON>]: the key fields the table row and the shared settings make, as JSON, with the amount
+# given in place of the row's budget; the table is checked.
 desired_key() {
-  APP="$1" PERIOD="$period" ROUTES="$routes" MODELS="$models" yq --output-format json --indent 0 '
-    .apps[strenv(APP)] as $row | {"max_budget": $row.budget, "budget_duration": strenv(PERIOD),
+  APP="$1" AMOUNT="${2-}" PERIOD="$period" ROUTES="$routes" MODELS="$models" yq --output-format json --indent 0 '
+    .apps[strenv(APP)] as $row | {"max_budget": (if strenv(AMOUNT) == "" then $row.budget else strenv(AMOUNT) | from_json end),
+    "budget_duration": strenv(PERIOD),
     "max_parallel_requests": $row.parallel, "models": (strenv(MODELS) | from_json),
     "allowed_routes": (strenv(ROUTES) | from_json),
     "enable_prompt_caching": (if $row | has("prompt_caching") then $row.prompt_caching else true end)}' <<<"$table"
@@ -309,6 +315,21 @@ read_budget() {
 }
 # key_hash: the stored hash of the key found_keys found.
 key_hash() { yq --input-format json '.token' <<<"$found_row"; }
+
+# The amounts of existing budgets and keys that differ from the table's starting amount.
+kept_amounts=0 kept_desired=""
+# keep_amount <kind> <subject> <desired JSON> <found JSON>: sets kept_desired to the desired object without its amount,
+# the only fields to compare, since an existing budget or key keeps its live amount; lists that amount beside the desired
+# object's starting amount when they differ, and counts it.
+keep_amount() {
+  local field live starting
+  kept_desired="$(yq --input-format json --output-format json --indent 0 'del(.max_budget)' <<<"$3")"
+  differences "$(yq --input-format json --output-format json --indent 0 'pick(["max_budget"])' <<<"$3")" "$4"
+  [ "$change_fields" != "{}" ] || return 0
+  read -r field live _ starting <<<"$change_text"
+  echo "litellm:keys: kept $1 $2 $field $live, keys.yaml $starting"
+  kept_amounts=$((kept_amounts + 1))
+}
 
 # Each change is one write: its kind, its subject and its body. The change in change_fields and change_text is added
 # after differences, and its lines are printed and counted.
@@ -382,38 +403,34 @@ plan_link() {
   link_path=""
   [ "$change_fields" = "{}" ] || if [ "$customer_row" = null ]; then link_path=/customer/new; else link_path=/customer/update; fi
 }
-# plan_agent <client id> <Keycloak id>: queues the agent's budget, made with the table's amount and period when it does not
-# exist and otherwise corrected in its period alone, so an amount set in LiteLLM's page stays, and then the link of the
-# agent's customer row to it.
-plan_agent() {
-  local desired kind
-  username="$1"
-  fingerprint_of "$2"
+# plan_budget <budget id> <table field>: queues the budget of the table field's amount (person_budget or agent_budget) and
+# the table's period, made with both when it does not exist and otherwise corrected in its period alone, so that an amount
+# set in LiteLLM's page stays.
+plan_budget() {
+  local desired kind=budget-new
+  desired="$(FIELD="$2" PERIOD="$period" yq --output-format json --indent 0 \
+    '{"max_budget": .[strenv(FIELD)], "budget_duration": strenv(PERIOD)}' <<<"$table")"
   read_budget "$1"
-  if [ "$found" = null ]; then
-    kind=budget-new
-    desired="$(PERIOD="$period" yq --output-format json --indent 0 '{"max_budget": .agent_budget, "budget_duration": strenv(PERIOD)}' <<<"$table")"
-  else
+  if [ "$found" != null ]; then
     kind=budget-update
-    desired="$(PERIOD="$period" yq --null-input --output-format json --indent 0 '{"budget_duration": strenv(PERIOD)}')"
+    keep_amount budget "$1" "$desired" "$found"
+    desired="$kept_desired"
   fi
   differences "$desired" "$found"
   add_change "$kind" "$1"
+}
+# plan_agent <client id> <Keycloak id>: queues the agent's budget, then the link of the agent's customer row to it.
+plan_agent() {
+  username="$1"
+  fingerprint_of "$2"
+  plan_budget "$1" agent_budget
   read_customer
   plan_link "$1"
   [ -z "$link_path" ] || add_change "customer-${link_path##*/}" "$1"
 }
 
-# plan_person_budget: queues the person budget, made or corrected to the table's amount and period.
-plan_person_budget() {
-  local desired kind
-  desired="$(PERIOD="$period" yq --output-format json --indent 0 '{"max_budget": .person_budget,
-    "budget_duration": strenv(PERIOD)}' <<<"$table")"
-  read_budget "$budget_id"
-  differences "$desired" "$found"
-  if [ "$found" = null ]; then kind=budget-new; else kind=budget-update; fi
-  add_change "$kind" "$budget_id"
-}
+# plan_person_budget: queues the person budget.
+plan_person_budget() { plan_budget "$budget_id" person_budget; }
 
 keys_command() {
   local plan=false app desired path index not_made_index missing=0 made="" not_made=""
@@ -442,10 +459,12 @@ keys_command() {
       continue
     fi
     desired="$(desired_key "$app")"
-    differences "$desired" "$found_row"
+    keep_amount key "$app" "$desired" "$found_row"
+    differences "$kept_desired" "$found_row"
     add_change key-update "$app"
   done
 
+  [ "$kept_amounts" = 0 ] || echo "litellm:keys: $kept_amounts amounts differ from keys.yaml and stay"
   if [ "$plan" = true ]; then
     echo "litellm:keys: $change_lines changes planned, nothing written"
     [ "$missing" = 0 ] || exit 1
@@ -483,11 +502,11 @@ replace_key() {
   ask "deleting the old key of $1" /key/delete "{\"keys\":[\"$(key_hash)\"]}" discard
   alias_state="the alias $1 now holds no key"
 }
-# register_key <app> <value> <hash>: makes the key with the table row's fields, then reads it back as the only key of
-# the alias, with the value's hash and those fields.
+# register_key <app> <value> <hash> [<amount as JSON>]: makes the key with the table row's fields, the amount given in place
+# of the row's budget, then reads it back as the only key of the alias, with the value's hash and those fields.
 register_key() {
   local app="$1" value="$2" desired body state_before="$alias_state"
-  desired="$(desired_key "$app")"
+  desired="$(desired_key "$app" "${4-}")"
   body="{\"key\":\"$(quote_inner "$value")\",\"key_alias\":\"$app\",${desired#\{}"
   attempted+=("registration of the key of $app")
   alias_state="the alias $app holds no key or the new one"
@@ -509,7 +528,7 @@ register_key() {
 }
 
 key_command() {
-  local app="${1-}" secret_data value value_hash table_app has_row=false replace=false verb=made
+  local app="${1-}" secret_data value value_hash table_app has_row=false replace=false verb=made carried=""
   case "$#:${2-}" in
     1:) ;;
     2:--replace) replace=true ;;
@@ -534,19 +553,23 @@ key_command() {
 
   found_keys "$app"
   case "$key_count" in
-    0) ;;
+    0)
+      [ "$replace" = false ] || fail "the alias $app holds no key, so --replace has no amount to carry; nothing changed; run without --replace to make it with the table's starting amount"
+      ;;
     1)
       if [ "$(key_hash)" = "$value_hash" ]; then
         echo "litellm:key: $app unchanged"
         return 0
       fi
       [ "$replace" = true ] || fail "another key value holds the alias $app; nothing changed; run again with --replace to replace it"
+      carried="$(yq --input-format json '.max_budget' <<<"$found_row")"
+      key_way_on="the same command again completes it while the alias holds a key; when it holds none, the command without --replace makes the key with keys.yaml's amount, and the old key's max_budget was $carried, set it again in LiteLLM's page"
       replace_key "$app"
       verb=replaced
       ;;
     *) fail "$key_count keys hold the alias $app; nothing changed" ;;
   esac
-  register_key "$app" "$value" "$value_hash"
+  register_key "$app" "$value" "$value_hash" "$carried"
   echo "litellm:key: $app $verb"
 }
 

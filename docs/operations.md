@@ -183,7 +183,7 @@ is not seen; a change of that file meets this sentence.
 
 ## AI budgets (`scripts/litellm_keys.sh`)
 
-Ruled by the operator: OPS-13 to OPS-15; decided by the head: OPS-16, OPS-26 and OPS-40 to OPS-42.
+Ruled by the operator: OPS-13 to OPS-15, OPS-43, OPS-44, OPS-46 to OPS-49 and OPS-55; decided by the head: OPS-16, OPS-26, OPS-40 to OPS-42, OPS-45 and OPS-50 to OPS-54.
 
 - OPS-13: `keys.yaml` is the table of the person budget, the agent budget and each app's budget, parallel limit and optional
   `prompt_caching`; a person has one budget for all apps together, and an agent has a budget of its own (below), so a
@@ -236,14 +236,28 @@ caller names the models, the probe reads no app's configuration, a name that is 
 before any key is made, as does a `--model` on any question other than 4, and without `--model` it asks the pair of the
 full run. It sends seven requests per model, after one small calibration request per model on `/v1/messages`.
 
-- OPS-14: `mise run litellm:keys [--plan]` makes the person budget (the id of `max_end_user_budget_id`), each agent's budget and
-  each row's key equal to it, sending only the fields that differ, so a pure budget change keeps the period's reset; it
-  prints the revision Flux applied to the table it read, which it refuses when absent or changed during the read, one line
-  per field with old and new, and a count; it refuses a table whose person budget, agent budget or a row's budget or
-  parallel limit is no number, or a row's `prompt_caching` no boolean, naming the row; a row without a key is named with
-  `run litellm:key <app>` and ends 1 after the rest; a failed write stops the rest and names what was made, the failed
-  write, whose outcome is unknown when its answer was lost, and what was not made;
-  `--plan` writes nothing and exits 0 with no change, 2 with changes, 1 on a failure.
+- OPS-14: `mise run litellm:keys [--plan]` makes the person budget (the id of `max_end_user_budget_id`), each agent's budget
+  and each row's key follow the table, sending only differing fields, so a change of any field but the period keeps the period's reset.
+
+- OPS-43: `max_budget` is written only when a budget or key is made, the table's amounts being starting amounts; the live ones
+  are set in LiteLLM's page and come back with its database backup.
+
+- OPS-44: `litellm:keys` prints the revision Flux applied to the table it read, which it refuses when absent or changed during
+  the read, one line per field with old and new, and a count.
+
+- OPS-45: Where an existing amount differs from the table's, `litellm:keys` prints both amounts and their count, as no change.
+
+- OPS-46: `litellm:keys` refuses a table whose person budget, agent budget or a row's budget or parallel limit is no number, or
+  a row's `prompt_caching` no boolean, naming the row.
+
+- OPS-47: A row without a key is named with `run litellm:key <app>`, and `litellm:keys` ends 1 after the rest.
+
+- OPS-48: A failed write stops the rest and names what was made, the failed write, whose outcome is unknown when its answer
+  was lost, and what was not made.
+
+- OPS-49: `--plan` writes nothing and exits 0 with no change, 2 with changes, 1 on a failure.
+
+- OPS-54: `--plan` names no page-made budget or key.
 
 - OPS-40: `mise run litellm:ui` forwards `service/litellm` to 127.0.0.1 at the Service's own port, opens `/ui`, prints the
   username and puts the password on the clipboard; Ctrl-C or one hour ends the forward and clears the clipboard.
@@ -261,8 +275,8 @@ LiteLLM's page is reached by that task alone: no route of the front, no tunnel l
 amount, and resets a key's spend, without a pull request or a deploy; it resets no customer's spend, since LiteLLM has no route for it (an agent's is
 `litellm:reset-agent`). The key's form sends the key's metadata with its amount (read in the v1.106.6 dashboard source), so the
 k3d cell drives that request and proves the key keeps `enable_prompt_caching`, its models, its routes, its period and its
-parallel limit. Until `litellm:keys` stops correcting amounts, its next run puts back an amount set in the page for the
-person budget and an app key, and leaves an agent's (OPS-26).
+parallel limit. `litellm:keys` keeps an amount set in the page for the person budget, an app key and an agent's budget
+(OPS-43, OPS-26).
 
 - OPS-26: Each member of the realm group `/agents` has its own LiteLLM budget, named by the agent's client id (`agent-leonardo`),
   with `agent_budget` USD per period; the personas key's own budget still bounds all its agents together. `litellm:keys`
@@ -288,14 +302,24 @@ person budget and an app key, and leaves an agent's (OPS-26).
   membership and the customer row, which is `/customer/new` under agent-runtime's `person_fingerprint` of issuer and
   person id or `/customer/update` of `budget_id` alone, so spend and other fields stay.
 
-- OPS-16: `mise run litellm:key <app> [--replace]` registers the value of the key `litellm_key` of the Secret `<app>` as the key of
-  the table's row `<app>`, with the row's budget and limits, read back; it prints `<app> made`, or `<app> unchanged` when
-  the alias already holds that value. Another value under the alias is refused, changing nothing, and the refusal names
-  `--replace`. With `--replace` the one key under the alias is deleted by its hash, which no other alias shares, and the
-  Secret's value is registered; it prints `<app> replaced`. LiteLLM binds spend to a key, so the replaced key's spend does
-  not carry over and the app's period starts anew. The alias holds no key between the two writes: a failure there says that
-  the alias holds no key (or may hold none or the new one, when an answer was lost), names the delete, and the same command
-  completes it.
+- OPS-16: `mise run litellm:key <app> [--replace]` registers the value of the key `litellm_key` of the Secret `<app>` as the key
+  of the table's row `<app>`, with the row's budget as its starting amount and its limits, read back.
+
+- OPS-50: `litellm:key` prints `<app> made`, or `<app> unchanged` when the alias already holds that value. Another value under
+  the alias is refused, changing nothing, and the refusal names `--replace`.
+
+- OPS-51: With `--replace` the one key under the alias is deleted by its hash, which no other alias shares, and the Secret's
+  value is registered; it prints `<app> replaced`.
+
+- OPS-55: `--replace` registers the Secret's value with the replaced key's live amount.
+
+- OPS-52: The alias holds no key between the two writes: a failure there says so (or that it may hold none or the new one,
+  when an answer was lost), names the delete, and names the replaced key's amount.
+
+- OPS-53: `--replace` finding no key under the alias is refused, changing nothing, as it has no amount to carry; the command
+  without it makes the key with the table's starting amount, which the operator then sets in LiteLLM's page.
+
+LiteLLM binds spend to a key, so a replaced key's spend does not carry over and the app's period starts anew.
 
 ## The live check (`scripts/live_check.sh`)
 

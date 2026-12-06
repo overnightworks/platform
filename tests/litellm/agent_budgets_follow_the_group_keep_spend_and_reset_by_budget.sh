@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-26.
+# Spec: OPS-26, OPS-43, OPS-45.
 # Drive `mise run litellm:keys` and `mise run litellm:reset-agent` against a fake kubectl, kcadm and curl, for what a
 # cluster cannot arrange cheaply: --plan lists, for each member of the realm group /agents, a budget named by the
 # agent's client id with the table's agent_budget and period and the link of its customer row, and writes nothing; a run
@@ -127,6 +127,7 @@ put_customer() {
   printf '{"user_id":"%s","spend":%s,"alias":"keep","budget_id":"%s"}\n' "${fingerprints[$1]}" "$2" "$3" \
     >"$FAKE_STATE/customers/${fingerprints[$1]}.json"
 }
+row_field() { field "$FAKE_STATE/key-$1.json" "$2"; }
 customer_field() { field "$FAKE_STATE/customers/${fingerprints[$1]}.json" "$2"; }
 # body_of <write path> <agent>: the body of the one write to the path that names the agent, as a sorted JSON list of its fields.
 body_of() {
@@ -181,8 +182,11 @@ grep -q ' 0 changes made$' <<<"$output" && ! grep -q '/customer\|/budget/.* agen
 echo "a run makes one budget per member of /agents under its client id and a row under the fingerprint on it, and a second run writes nothing"
 
 # An agent whose budget a hand made and whose row sits on the person budget with spend keeps its amount and its spend;
-# another budget with a wrong period gets the period alone.
+# another budget with a wrong period gets the period alone; the person budget and the app key, which exist, keep their
+# amounts too, and --plan lists each kept amount beside the table's, counts none of them as a change and ends 0.
+person_budget="$(yq '.person_budget' "$layer/keys.yaml")"
 seed adopt
+put_budget "$person_budget_id" 99 "$period"
 put_budget agent-leonardo 45 "$period"
 put_customer 0 10 "$person_budget_id"
 put_budget agent-mozart 12 1d
@@ -197,7 +201,17 @@ run_task 0 litellm:keys
   fail "adopt: the link did not keep the row's spend and alias"
 [ "$(body_of /customer/update "${fingerprints[0]}")" = '["budget_id","user_id"]' ] ||
   fail "adopt: the link sent more than the fingerprint and the budget"
-echo "an adopted budget keeps its amount, a wrong period is corrected alone, and a link changes the budget alone with spend and alias kept"
+[ "$(budget_field "$person_budget_id" .max_budget)" = 99 ] || fail "adopt: the person budget's amount was written over"
+[ "$(row_field test-a .max_budget)" = 1 ] || fail "adopt: the app key's amount was written over"
+for kept in "budget agent-leonardo max_budget 45, keys.yaml $agent_budget" "budget agent-mozart max_budget 12, keys.yaml $agent_budget" \
+  "budget $person_budget_id max_budget 99, keys.yaml $person_budget" "key test-a max_budget 1, keys.yaml 10"; do
+  grep -q "^litellm:keys: kept $kept\$" <<<"$output" || fail "adopt: no line says '$kept': $output"
+done
+grep -q '^litellm:keys: 4 amounts differ from keys.yaml and stay$' <<<"$output" || fail "adopt: the kept amounts are not counted: $output"
+run_task 0 litellm:keys --plan
+grep -q ' 0 changes planned, nothing written$' <<<"$output" && grep -q '^litellm:keys: 4 amounts differ from keys.yaml and stay$' <<<"$output" ||
+  fail "adopt: --plan counts a kept amount as a change or does not count them: $output"
+echo "an adopted budget keeps its amount, a wrong period is corrected alone, a link changes the budget alone with spend and alias kept, and kept amounts are listed, counted and no change"
 
 # A table whose agent_budget is no number is refused before any write.
 for edit in 'del(.agent_budget)' '.agent_budget = "thirty"'; do
