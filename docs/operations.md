@@ -183,7 +183,7 @@ is not seen; a change of that file meets this sentence.
 
 ## AI budgets (`scripts/litellm_keys.sh`)
 
-Ruled by the operator: OPS-13 to OPS-15, OPS-44 and OPS-46 to OPS-49; decided by the head: OPS-16, OPS-26, OPS-40 to OPS-43, OPS-45 and OPS-50 to OPS-53.
+Ruled by the operator: OPS-13 to OPS-15, OPS-43, OPS-44, OPS-46 to OPS-49 and OPS-55; decided by the head: OPS-16, OPS-26, OPS-40 to OPS-42, OPS-45 and OPS-50 to OPS-54.
 
 - OPS-13: `keys.yaml` is the table of the person budget, the agent budget and each app's budget, parallel limit and optional
   `prompt_caching`; a person has one budget for all apps together, and an agent has a budget of its own (below), so a
@@ -255,7 +255,9 @@ full run. It sends seven requests per model, after one small calibration request
 - OPS-48: A failed write stops the rest and names what was made, the failed write, whose outcome is unknown when its answer
   was lost, and what was not made.
 
-- OPS-49: `--plan` writes nothing and exits 0 with no change, 2 with changes, 1 on a failure; it names no page-made budget or key.
+- OPS-49: `--plan` writes nothing and exits 0 with no change, 2 with changes, 1 on a failure.
+
+- OPS-54: `--plan` names no page-made budget or key.
 
 - OPS-40: `mise run litellm:ui` forwards `service/litellm` to 127.0.0.1 at the Service's own port, opens `/ui`, prints the
   username and puts the password on the clipboard; Ctrl-C or one hour ends the forward and clears the clipboard.
@@ -307,7 +309,9 @@ parallel limit. `litellm:keys` keeps an amount set in the page for the person bu
   the alias is refused, changing nothing, and the refusal names `--replace`.
 
 - OPS-51: With `--replace` the one key under the alias is deleted by its hash, which no other alias shares, and the Secret's
-  value is registered with the replaced key's live amount; it prints `<app> replaced`.
+  value is registered; it prints `<app> replaced`.
+
+- OPS-55: `--replace` registers the Secret's value with the replaced key's live amount.
 
 - OPS-52: The alias holds no key between the two writes: a failure there says so (or that it may hold none or the new one,
   when an answer was lost), names the delete, and says the same command completes it.
