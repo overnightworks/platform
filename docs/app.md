@@ -102,14 +102,17 @@ Provided for an app's database: the app's role, named like its namespace, which 
   build worker passes `baseline`, and only its init container's `NET_ADMIN` exceeds it (#589).
 - **Readiness.** Each long-running process exposes a readiness check, an HTTP route or a command, that fails while it
   cannot serve. Flux reports a layer Ready only once its pods are, so a check that passes too early hides a broken start.
-- **Connections.** A Deployment that opens its Postgres declares the connections one pod may hold: the pool and overflow
-  variables its container sets (`DATABASE_POOL_SIZE` and `DATABASE_MAX_OVERFLOW`, counting one more for init-time
-  engines), or, where the app or its vendor fixes them, the annotation `hallucinai.de/postgres-connections-per-pod`.
-  The sum over the namespace's Deployments of their pods x that figure, plus the backup's dump and the connections of
-  the role `reader`, must stay within the base's `max_connections` less its reserved slots. A `Recreate` Deployment has
-  its replicas. A `RollingUpdate` has 2 x replicas + surge pods, since a pod being stopped is no part of the surge and
-  may hold its connections while the surge pods start, and each surge pod adds 1 connection where its init container
-  migrates the database.
+- **Connections.** A Deployment or CronJob that opens its Postgres declares the connections one pod may hold: the pool
+  and overflow variables its container sets (`DATABASE_POOL_SIZE` and `DATABASE_MAX_OVERFLOW`, counting one more for
+  init-time engines), or, where the app or its vendor fixes them, the annotation
+  `hallucinai.de/postgres-connections-per-pod`. The sum over the namespace's Deployments and CronJobs of their pods x
+  that figure, plus the backup's dump and the connections of the role `reader`, must stay within the base's
+  `max_connections` less its reserved slots. A `Recreate` Deployment has its replicas. A `RollingUpdate` has
+  2 x replicas + surge pods, since a pod being stopped is no part of the surge and may hold its connections while the
+  surge pods start, and each surge pod adds 1 connection where its init container migrates the database. A CronJob
+  counts as its Job's `parallelism` (one unless set) of pods at once and must set `concurrencyPolicy: Forbid`, so that
+  no run overlaps another; its Job sets `podReplacementPolicy: Failed`, so that a retry starts only once the failed pod
+  has ended.
 - **Configuration.** Live settings come from the manifest's environment, secrets from files `platform-secrets`
   supplies; no live secret is a plain environment value, since an environment value passes to every child process. How
   the app finds its files (`*_FILE`, a secrets directory) is the app's.
@@ -127,7 +130,7 @@ Provided for an app's database: the app's role, named like its namespace, which 
 | Image form (listed vendor at a digest, or a full app ref) on every Pod create or change | admission policy `app-and-vendor-images` |
 | An app ref carries a provenance attestation signed by quality's release workflow for its own repository, on every Pod create or image change | Kyverno's policy `app-attestations`; platform's `cluster` job proves a refusal by server-side dry-run and every live app ref admitted |
 | Namespace enforces `restricted` (presentator's warns and audits only); Deployment is `Recreate` or a `RollingUpdate` that never takes a pod away before its replacement is Ready, Available with all its replicas Ready, every container at the Deployment's digest | platform's `cluster` job, for each Deployment under `apps/` |
-| A Deployment's pods, with those still stopping in a rolling update, its surge, the backup and the role reader, stay within its Postgres' `max_connections` | the `checks` job, by rendering the layers of hopin, songmaker, personas, skat, board, presentator, Keycloak and LiteLLM |
+| A Deployment's pods, with those still stopping in a rolling update, its surge, a CronJob's pods (its concurrencyPolicy is `Forbid`), the backup and the role reader, stay within its Postgres' `max_connections` | the `checks` job, by rendering the layers of hopin, songmaker, personas, skat, board, presentator, Keycloak and LiteLLM |
 | A name a manifest under `apps/` hands under a `REALM_` key is a plain value, declared in `realm.yaml` as an object of that key's kind, and the layer's own app's or one of the fleet's; every key the realm file demands of the app is handed; no container there takes `envFrom` | the `checks` job, by rendering every layer under `apps/` that `clusters/pc/apps.yaml` names |
 | Every Service an Ingress routes to carries the same five sticky-cookie annotations | the `checks` job, by rendering every layer of `clusters/pc` |
 | A second request with the cookie reaches the same one of two pods, and the cookie is `Secure`, `HttpOnly` and host-only | the `cluster` job's part `ingress`, on a throwaway namespace |
