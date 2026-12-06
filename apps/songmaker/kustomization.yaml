@@ -15,6 +15,7 @@ components:
   - ../../infrastructure/postgres/backup/files
   # The Namespace's bucket, copied beside the claim and the dump with the read-only key of the Secret object-store-backup.
   - ../../infrastructure/postgres/backup/files/bucket
+  - ../../infrastructure/network/public-https
   - release
 configMapGenerator:
   - name: postgres

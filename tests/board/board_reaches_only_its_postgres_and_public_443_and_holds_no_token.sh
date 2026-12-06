@@ -4,8 +4,9 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=../client_pod.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
-# The ranges board's egress to port 443 must exclude: the private ranges, the shared (carrier-grade NAT) range, loopback
-# and the link-local range, where the node, the PC's network and the cloud's metadata service sit.
+# The ranges the NetworkPolicy public-https, which board's pod and songmaker's anchor take, must exclude on port 443:
+# the private ranges, the shared (carrier-grade NAT) range, loopback and the link-local range, where the node, the PC's
+# network and the cloud's metadata service sit.
 refused_ranges=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16)
 
 cleanup() {
@@ -61,9 +62,10 @@ IMAGE="$PROBE_IMAGE" yq --null-input '
 kubectl --namespace "$BOARD_NAMESPACE" wait pod/private-listener --for=condition=Ready --timeout=2m
 listener_target="$(kubectl --namespace "$BOARD_NAMESPACE" get pod private-listener -o jsonpath='{.status.podIP}'):443"
 
-# A Pod with board's labels reaches its Postgres and the public internet on 443, and neither the node, the API server
-# nor the listener; one without them reaches all five, so the probe proves the policy.
-board_labels="$(kubectl --namespace "$BOARD_NAMESPACE" get networkpolicy board -o jsonpath='{.spec.podSelector.matchLabels}')"
+# A Pod with board's labels reaches its Postgres and the public internet on 443, which its label for the policy
+# public-https opens, and neither the node, the API server nor the listener; one without them reaches all five, so the
+# probe proves the policies.
+board_labels="$(jq --compact-output '.items[0].metadata.labels' <<<"$pod_json")"
 targets=("$postgres_target" "$OUTSIDE_TARGET" "$node_target" "$api_address" "$listener_target")
 egress_probe "$BOARD_NAMESPACE" board-egress-probe "$board_labels" "${targets[@]}"
 [ "$probe_log" = "$postgres_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target closed"$'\n'"$api_address closed"$'\n'"$listener_target closed" ] ||
@@ -75,10 +77,10 @@ echo "a Pod with board's labels reaches its Postgres and $OUTSIDE_TARGET, neithe
 
 # The listener covers the private range the Pods sit in; the policy itself holds the rest of the ranges: every rule
 # that opens the internet on 443 excludes each.
-rules="$(kubectl --namespace "$BOARD_NAMESPACE" get networkpolicy board -o json |
+rules="$(kubectl --namespace "$BOARD_NAMESPACE" get networkpolicy public-https -o json |
   jq --compact-output '[.spec.egress[].to[]?.ipBlock | select(.cidr == "0.0.0.0/0") | (.except // [])]')"
 for range in "${refused_ranges[@]}"; do
   jq --exit-status --arg range "$range" 'length > 0 and all(.[]; index($range))' <<<"$rules" >/dev/null ||
-    fail "a rule of board's egress for the internet does not exclude $range: $rules"
+    fail "a rule of the policy public-https for the internet does not exclude $range: $rules"
 done
-echo "board's egress to the internet excludes ${refused_ranges[*]}"
+echo "the egress to the internet that board's pod takes excludes ${refused_ranges[*]}"
