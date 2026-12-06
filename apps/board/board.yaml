@@ -84,9 +84,9 @@ spec:
               value: postgresql://board@postgres:5432/board
             - name: BOARD_DATABASE_PASSWORD_FILE
               value: /run/secrets/postgres/password
-            # `board serve` reads the realm's discovery document at its start, so the public issuer must answer then.
             - name: BOARD_REDIS_URL
               value: redis://redis:6379/0
+            # `board serve` reads the realm's discovery document at its start, so the public issuer must answer then.
             - name: BOARD_OIDC_ISSUER
               value: https://auth.hallucinai.de/realms/hallucinai
             - name: BOARD_OIDC_CLIENT_SECRET_FILE

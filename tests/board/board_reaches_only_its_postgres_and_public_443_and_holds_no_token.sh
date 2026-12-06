@@ -71,7 +71,7 @@ board_labels="$(jq --compact-output '.items[0].metadata.labels | del(.["pod-temp
 targets=("$postgres_target" "$redis_target" "$OUTSIDE_TARGET" "$node_target" "$api_address" "$listener_target")
 egress_probe "$BOARD_NAMESPACE" board-egress-probe "$board_labels" "${targets[@]}"
 [ "$probe_log" = "$postgres_target open"$'\n'"$redis_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target closed"$'\n'"$api_address closed"$'\n'"$listener_target closed" ] ||
-  fail "a Pod with board's labels $board_labels does not reach exactly its Postgres and $OUTSIDE_TARGET"
+  fail "a Pod with board's labels $board_labels does not reach exactly its Postgres, its Redis and $OUTSIDE_TARGET"
 egress_probe "$BOARD_NAMESPACE" free-egress-probe '{}' "${targets[@]}"
 [ "$probe_log" = "$postgres_target open"$'\n'"$redis_target open"$'\n'"$OUTSIDE_TARGET open"$'\n'"$node_target open"$'\n'"$api_address open"$'\n'"$listener_target open" ] ||
   fail "a Pod without board's labels does not reach every target, so the probe proves no policy"
