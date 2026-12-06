@@ -785,31 +785,11 @@ release="$quality_repository/releases/download/$tag"
 curl --fail --silent --show-error --location --retry 4 --retry-all-errors --output "$download/requirements.txt" "$release/requirements.txt" ||
   fail "$release/requirements.txt cannot be downloaded; quality installs only from a release's wheel set"
 
-installed="$quality_directory/$tag"
-python="$installed/venv/bin/python"
-receipt="$tag $(sha256sum "$download/requirements.txt" | cut -d' ' -f1)"
-if [ -x "$quality_link" ] && [ "$(readlink "$quality_link")" = "$installed/venv/bin/quality" ] &&
-  [ "$(cat "$installed/receipt" 2>/dev/null)" = "$receipt" ]; then
-  echo "bootstrap:hook: quality $tag is installed"
-else
-  rm -rf "$installed"
-  uv --no-config venv --python "$quality_python" "$installed/venv" || fail "uv could not create quality's environment in $installed/venv"
-  uv --no-config pip install --python "$python" --no-deps --no-build --require-hashes --requirement "$download/requirements.txt" ||
-    fail "uv could not install quality $tag from the wheel set in $release"
-  [ "$("$python" -I -c 'import importlib.metadata; print(importlib.metadata.version("overnightworks-quality"))')" = "${tag#v}" ] ||
-    fail "the quality installed from $release is not version ${tag#v}"
-  echo "$receipt" >"$installed/receipt"
-  if [ -d "$(uv tool dir)/overnightworks-quality" ]; then
-    uv tool uninstall overnightworks-quality
-  fi
-  mkdir -p "$(dirname "$quality_link")"
-  ln -sfn "$installed/venv/bin/quality" "$quality_link"
-  find "$quality_directory" -mindepth 1 -maxdepth 1 ! -name "$tag" -exec rm -rf {} +
-fi
-
 # quality finds its engines through the RECORD of the distribution that ships them, never through PATH, so a file that a RECORD
 # names under bin/ (or as an unmoved wheel script) and the venv lacks makes every quality check refuse.
-missing_files="$("$python" -I - <<'PY'
+check_records() {
+  local missing_files
+  missing_files="$("$python" -I - <<'PY'
 import csv
 import os
 import pathlib
@@ -826,7 +806,32 @@ for record in sorted(site_packages.glob("*.dist-info/RECORD")):
                 print(named)
 PY
 )" || fail "quality's installation could not be checked against the RECORDs of its distributions"
-[ -z "$missing_files" ] || fail "a RECORD of quality's environment names files that are not installed: $missing_files"
+  [ -z "$missing_files" ] || fail "a RECORD of quality's environment names files that are not installed: $missing_files"
+}
+
+installed="$quality_directory/$tag"
+python="$installed/venv/bin/python"
+receipt="$tag $(sha256sum "$download/requirements.txt" | cut -d' ' -f1)"
+if [ -x "$quality_link" ] && [ "$(readlink "$quality_link")" = "$installed/venv/bin/quality" ] &&
+  [ "$(cat "$installed/receipt" 2>/dev/null)" = "$receipt" ]; then
+  echo "bootstrap:hook: quality $tag is installed"
+  check_records
+else
+  rm -rf "$installed"
+  uv --no-config venv --python "$quality_python" "$installed/venv" || fail "uv could not create quality's environment in $installed/venv"
+  uv --no-config pip install --python "$python" --no-deps --no-build --require-hashes --requirement "$download/requirements.txt" ||
+    fail "uv could not install quality $tag from the wheel set in $release"
+  [ "$("$python" -I -c 'import importlib.metadata; print(importlib.metadata.version("overnightworks-quality"))')" = "${tag#v}" ] ||
+    fail "the quality installed from $release is not version ${tag#v}"
+  check_records
+  echo "$receipt" >"$installed/receipt"
+  if [ -d "$(uv tool dir)/overnightworks-quality" ]; then
+    uv tool uninstall overnightworks-quality
+  fi
+  mkdir -p "$(dirname "$quality_link")"
+  ln -sfn "$installed/venv/bin/quality" "$quality_link"
+  find "$quality_directory" -mindepth 1 -maxdepth 1 ! -name "$tag" -exec rm -rf {} +
+fi
 
 package="$("$python" -I -c 'import importlib.util; print(importlib.util.find_spec("quality").origin)')"
 engines="$(dirname "$package")/mise"
