@@ -1,0 +1,8 @@
+claim_id = "a974bca237a1497cb83f133e89bd8f89"
+agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
+role = "builder"
+base = "5bf498711623d247cf72caeafa24e21a807f5553"
+branch = "claude/issue-1270-gpu-boot-return"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/operations.md", "mise.toml", "scripts/gpu_use.sh", "tests/bootstrap"]
+opened_commit = "a07530d7246443ea8a06db78bf9b4c93d2164a3a"
+whole_reason = "One rule and the unit that makes it safe: the boot unit, its proof cell and its CI step, the script comment, the doc and the AGENTS.md sentence change together."
