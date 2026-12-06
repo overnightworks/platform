@@ -3,6 +3,6 @@ agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
 role = "builder"
 base = "6f810c1b1c4da0da721279c8447912a089f2fc36"
 branch = "claude/issue-1335-coturn-masked"
-scope = [".github/workflows/fresh-machine.yml", "mise.toml", "tests/fresh-machine"]
+scope = [".github/workflows/fresh-machine.yml", "host/coturn/coturn.service", "mise.toml", "tests/fresh-machine"]
 opened_commit = "204551a87e4b8d7635fe5c44bdd56be15015296f"
 whole_reason = "One package with its mask, its fresh-machine proof and the cell that proves it."
