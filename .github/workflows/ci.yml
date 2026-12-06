@@ -1319,6 +1319,9 @@ jobs:
       - name: Check that mise run disk names its table and warns at 85 % and not at 84 %
         run: tests/disk/mise_disk_warns_from_85_percent.sh
 
+      - name: Check that mise run host:paths lists the cluster's host paths and the PC's stores sorted and fails whole on a failed read
+        run: tests/disk/host_paths_lists_every_owned_path_and_fails_whole.sh
+
       - name: Check that the journal's drop-in is read by systemd and its limits add up to under 30 days
         run: tests/journald/retention_drop_in_keeps_every_entry_under_30_days.sh
 
