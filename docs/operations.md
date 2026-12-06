@@ -162,7 +162,7 @@ small until `gpu:use speech`. The timer runs the script at the path it was armed
 
 ## The PC's disk and its bounds (`host/disk/` and the user units of `mise.toml`)
 
-Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61.
+Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 to OPS-63.
 
 - OPS-8: `mise run disk` runs without sudo and prints what fills the disk of the home directory by size and name (named
   directories of `$HOME`, the rest of `$HOME`, and what lies outside it, which is Docker's `/var/lib/docker` and the
@@ -183,13 +183,14 @@ Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61.
 
 - OPS-12: Claude's sessions, Docker's volumes and its build cache (bounded by the bootstrap's `daemon.json`) are never cleaned here.
 
-- OPS-61: `mise run host:paths` prints every host path the platform owns, which a deletion on the PC must never touch
-  (marketplace's `/pc-tidy` refuses a path that is, holds or lies under one): absolute paths, one per line, sorted and
-  unique, nothing else on stdout. It reads the live cluster, which holds what the manifests and the PC overlay add: each
-  PersistentVolume's `hostPath` and `local` path, each Pod's `hostPath` volume in every namespace and the local-path
-  provisioner's roots from its ConfigMap; it adds k3s's data directory (`host/k3s/config.yaml`'s `data-dir`, else k3s's
-  default) and `~/.local/share/platform`. It exits non-zero, with the reason on stderr and nothing on stdout, when a read
-  fails, the cluster lists no PersistentVolume and no Pod, or a path is not absolute; a caller refuses its whole batch then.
+- OPS-61: `mise run host:paths` prints the host paths the platform owns, which marketplace's `/pc-tidy` never deletes
+  or lies under: absolute, one per line, sorted, unique, nothing else on stdout.
+
+- OPS-62: `host:paths` reads the live cluster: each PersistentVolume's `hostPath` and `local` path, each Pod's `hostPath`
+  in every namespace and the local-path provisioner's roots; it adds k3s's data directory and `~/.local/share/platform`.
+
+- OPS-63: `host:paths` exits non-zero, with the reason on stderr and nothing on stdout, when a read fails, the cluster
+  lists no PersistentVolume and no Pod, or a path is not absolute.
 
 A Backup or a seed of a claim layer's copies (`backup:now`, docs/app.md) refuses, before any sync, a copy that would leave
 the staging volume less free than the kubelet's eviction line, which is the volume's size minus the node's allocatable

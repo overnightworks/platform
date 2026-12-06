@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Spec: OPS-61, OPS-62, OPS-63.
 set -eo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
