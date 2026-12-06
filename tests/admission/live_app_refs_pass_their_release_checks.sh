@@ -225,6 +225,7 @@ judge_patched_layers() {
 # with the number of its reds as its status: the checks run side by side.
 run_check() {
   local number="$1"
+  red_count=0
   work_directory="$scratch/check-$number"
   mkdir "$work_directory"
   {
@@ -286,7 +287,8 @@ for image in "${app_references[@]}"; do
   number=$((number + 1))
   # The first check alone, so that gh's caches are written once.
   if [ "$number" -eq 1 ]; then
-    (run_check "$number" "$image" "${app_reference_locations[$image]}")
+    run_check "$number" "$image" "${app_reference_locations[$image]}" &
+    wait "$!" || true
     continue
   fi
   while [ "$(jobs -rp | wc -l)" -ge "$PARALLEL_CHECKS" ]; do wait -n || true; done
