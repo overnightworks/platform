@@ -13,9 +13,9 @@
 #   scripts/litellm_keys.sh key <app> [--replace]
 #                                          registers the value of key litellm_key in Secret <app> of namespace <app> as
 #                                          the key of the table's row <app>; another value under the alias is refused,
-#                                          and with --replace its one key is deleted first, by its hash, and the
-#                                          alias holds no key until the registration, which the same command completes;
-#                                          the new key carries the amount of the key it replaces
+#                                          and with --replace its one key is deleted first, by its hash; the new key carries
+#                                          the amount of the key it replaces; after a failed registration the alias holds no key,
+#                                          and the command without --replace makes it with the table's amount; --replace refuses an alias without a key.
 #   scripts/litellm_keys.sh admin <user>   puts the person on the unlimited admin budget and into the admin group of
 #                                          Keycloak, each step written and read back
 #   scripts/litellm_keys.sh reset-agent <agent>

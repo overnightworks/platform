@@ -379,7 +379,7 @@ grep -q '^register .*"max_budget":10,' "$FAKE_STATE/bodies" || fail "failed-repl
 FAKE_TRANSPORT_FAILURE=1 FAKE_HOPIN_HOLDER=other run_task lost-registration 1 /key/generate litellm:key hopin --replace
 grep -q 'answered with status 000, not 200; the alias hopin holds no key or the new one; written or possibly written: delete of the old key of hopin, registration of the key of hopin; '"$replaced_way"'$' \
   <<<"$output" || fail "lost-registration: the output does not name the unknown state: $output"
-echo "a failure after the delete says the alias holds no key and the same command completes it, a lost answer that it may hold the new one"
+echo "a failure after the delete names the old amount, the rerun with --replace is refused, and the command without it makes the key; a lost answer names the unknown state"
 
 # Once the registration answered 200 the alias holds the new key, so a read-back that differs does not say that the
 # same command completes it; litellm:keys is the way on.
