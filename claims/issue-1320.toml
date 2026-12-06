@@ -1,0 +1,8 @@
+claim_id = "4215ea589502440fa441d81cfb7df9f8"
+agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
+role = "builder"
+base = "cdfd2194272b234ed508a69d877b1837b3254cce"
+branch = "claude/issue-1320-hook-drops-uv-tool-migration"
+scope = ["mise.toml", "tests/bootstrap"]
+opened_commit = "508218d0bb1b1b060541bf54c36c27ceff18b84c"
+whole_reason = "The hook's migration branch and the cell seed that drives it leave together."
