@@ -155,8 +155,10 @@ leaving `acestep-worker` at 0. When the timer fires it runs the script's `return
 `acestep-worker` and `speech-gpu` both stand at 0, so it never takes the card from songmaker and never
 restarts a voice already restored; otherwise it says that nothing returned. `mise run gpu:use speech` ends the window
 at once. The timer fires within a minute after its time; its journal is `journalctl --user -u gpu-use-return`, a
-failed return shows in `systemctl --user --failed`, and a reboot or a killed user manager loses the timer, after which the voice
-stays small until `gpu:use speech`. The timer runs the script at the path it was armed from, so run `free` from the main checkout.
+failed return shows in `systemctl --user --failed`. A reboot loses the timer, so the user unit `dev.mise.gpu-use-return-at-boot`
+(journal: `journalctl --user -u dev.mise.gpu-use-return-at-boot`) runs `return` once at boot, after the API server answers `/readyz`: after a reboot inside a window the voice comes back
+without anyone, and at every other boot it changes nothing; a killed user manager loses the timer and leaves the voice
+small until `gpu:use speech`. The timer runs the script at the path it was armed from, so run `free` from the main checkout.
 
 ## The PC's disk and its bounds (`host/disk/` and the user units of `mise.toml`)
 

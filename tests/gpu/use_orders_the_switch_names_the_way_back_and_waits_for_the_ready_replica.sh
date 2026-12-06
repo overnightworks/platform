@@ -22,29 +22,8 @@ fake_bin="$work_directory/bin"
 calls="$work_directory/calls"
 mkdir "$fake_bin"
 
-# One fake stands for kubectl, systemd-run and systemctl: it records each call as its program, subcommand and arguments
-# in one file, so the order across them is read, and fails the call that contains FAKE_FAILING_CALL. `kubectl get` answers
-# the replicas of a Deployment from a state file of its name, and fails without one; `systemctl is-active` reports
-# active once `systemd-run` armed a timer, until `systemctl stop` ended it. `systemctl --user stop` names the unit.
-cat >"$work_directory/fake" <<'FAKE'
-#!/usr/bin/env bash
-call="$(basename "$0") $*"
-echo "$call" >>"$FAKE_CALLS"
-if [ -n "${FAKE_FAILING_CALL:-}" ] && [[ "$call" == *"$FAKE_FAILING_CALL"* ]]; then
-  exit 1
-fi
-case "$(basename "$0") $*" in
-  "kubectl get "*)
-    for argument in "$@"; do
-      if [[ "$argument" == deployment/* ]]; then cat "$FAKE_STATE/${argument#deployment/}" || exit 1; fi
-    done
-    ;;
-  "systemd-run "*) : >"$FAKE_STATE/armed" ;;
-  "systemctl --user is-active"*) [ -e "$FAKE_STATE/armed" ] ;;
-  "systemctl --user stop"*) rm -f "$FAKE_STATE/armed" ;;
-esac
-FAKE
-chmod +x "$work_directory/fake"
+# tests/gpu/fake_cluster_tool.sh stands for kubectl, systemd-run and systemctl.
+cp "$repository_root/tests/gpu/fake_cluster_tool.sh" "$work_directory/fake"
 for program in kubectl systemd-run systemctl; do ln -s ../fake "$fake_bin/$program"; done
 state="$work_directory/state"
 mkdir "$state"

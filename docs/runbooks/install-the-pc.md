@@ -7,8 +7,8 @@ Impact: the platform does not run on the PC before step 6.
 
 1. An agent: `scripts/bootstrap_pc.sh --only tools`.
 2. The operator: `scripts/bootstrap_pc.sh plan --detailed-exitcode`. It lists only the entry state's changes,
-   which `/usr/local/bin/k3s` decides, and the pod-log parts and the timer until they are applied, and the live check's two
-   user units, `dev.mise.live-check` and `dev.mise.live-check-nightly`, until step 11 applies them:
+   which `/usr/local/bin/k3s` decides, and the pod-log parts and the timer until they are applied, and the user units
+   `dev.mise.live-check`, `dev.mise.live-check-nightly` and `dev.mise.gpu-use-return-at-boot`, until step 11 applies them:
    - absent, no `mise:` ufw rule, no `/var/lib/mise/bootstrap/firewall.json`: a first install; the plan lists
      `/etc/rancher/k3s`, its config file, the firewall and the rule;
    - absent, that rule and state file kept, `/etc/rancher` holding at most `node/password`: the uninstalled state;
@@ -43,9 +43,10 @@ Impact: the platform does not run on the PC before step 6.
    parts, steps 4, 7 and 8 follow.
 10. New user units that need a file of the dotfiles, such as the disk units, which run in the operator's user manager, which
     lingers; after step 1, an agent: `scripts/bootstrap_pc.sh --only dotfiles,linux-systemd-units`.
-11. The live check's two user units, which need no file; after step 1, an agent, from `~/git/platform`:
+11. The live check's two user units and the boot unit of `gpu:use`, which need no file; after step 1, an agent, from `~/git/platform`:
     `scripts/bootstrap_pc.sh --only linux-systemd-units`. It ends 0, and `systemctl --user list-timers
-    dev.mise.live-check-nightly.timer` shows the next elapse at 01:30 UTC. Reading a night: `docs/operations.md` OPS-24.
+    dev.mise.live-check-nightly.timer` shows the next elapse at 01:30 UTC, and
+    `systemctl --user is-enabled dev.mise.gpu-use-return-at-boot` prints `enabled`. Reading a night: `docs/operations.md` OPS-24.
 
 Rollback: [remove a host part](remove-a-host-part.md), or [uninstall k3s](uninstall-k3s.md).
 

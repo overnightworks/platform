@@ -279,6 +279,25 @@ on_calendar = "*-*-* 01:30 UTC"
 persistent = true
 unit = "live-check"
 
+# A reboot ends a gpu:use free window: `gpu_use.sh return` runs once at boot and gives the card back to speech only while
+# acestep-worker and speech-gpu both stand at 0, a state only a free window leaves, so at any other boot it changes
+# nothing. ExecStartPre waits at most 15 minutes for the API server; timeout_start_sec covers that wait and the 28 minutes
+# the script's own waits allow. The unit sets the PATH of mise's shims
+# and the kubeconfig the armed timer carries, because a run at boot starts before the desktop session gives the user
+# manager a PATH with them; `start = false` keeps an apply from running it inside a window. The working directory is the
+# main checkout, where mise's kubectl shim finds the pin, as the live check's; the script path names it too, as the armed
+# timer's does.
+[bootstrap.linux.systemd.units.gpu-use-return-at-boot]
+description = "Give the card back to speech after a reboot inside a gpu:use free window"
+type = "oneshot"
+exec_start_pre = ["/usr/bin/timeout 15m /bin/bash -c 'until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 5; done'"]
+exec_start = "~/git/platform/scripts/gpu_use.sh return"
+working_directory = "~/git/platform"
+timeout_start_sec = "45min"
+environment = { PATH = "%h/.local/share/mise/shims:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", KUBECONFIG = "/etc/rancher/k3s/k3s.yaml" }
+start = false
+wanted_by = ["default.target"]
+
 # The PC's ufw keeps its defaults and the operator's own rules (no exclusive, whose ufw reset would delete them).
 # The pods reach the API server and the kubelet on the host through cni0, which only pods sit on, so one rule on the
 # interface alone admits them. mise's ufw check reads the "/16" of a source CIDR as a protocol, so a rule with a

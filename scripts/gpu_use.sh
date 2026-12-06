@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `mise run gpu:use <songs|speech|free>`: gives the PC's one card to songmaker's music or to speech's GPU image, or
-# frees it for a measurement window. An agent switches inside a window the operator named; Git names no replica count
+# frees it for a measurement window (AGENTS.md says who may run which user). Git names no replica count
 # for a card's user, so Flux keeps what this sets. One card serves one user at a time only because the PC holds one:
 # each user requests one GPU, and with a second card both may run. `songs` starts speech's small image on the CPU at two
 # pods and waits until both are Ready, stops the GPU image and waits until its pod is gone, which frees the card, then
@@ -15,8 +15,9 @@
 # leaves the worker alone. The bound is armed before the first scale, so a failure or kill later still returns the card,
 # and an arm that fails refuses before any scale. `return` is the timer's, no choice of the task: it runs `speech` only
 # while the worker and the GPU image both stand at 0, else it returns nothing and ends 0, so it never takes the card
-# from songmaker nor restarts a restored voice. A reboot loses the timer, and the timer runs this script at the path it
-# was armed from.
+# from songmaker nor restarts a restored voice. A reboot loses the timer, so the user unit
+# gpu-use-return-at-boot of mise.toml runs `return` once at boot after the API server answers; the timer runs this script
+# at the path it was armed from.
 # Usage: scripts/gpu_use.sh <songs|speech|free>
 set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
