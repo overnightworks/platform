@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-18 to OPS-21, OPS-66 to OPS-81.
+# Spec: OPS-18, OPS-19, OPS-20, OPS-21, OPS-66, OPS-67, OPS-68, OPS-69, OPS-70, OPS-71, OPS-72, OPS-73, OPS-74, OPS-75, OPS-76, OPS-77, OPS-78, OPS-79, OPS-80, OPS-81, OPS-82, OPS-83, OPS-84, OPS-85, OPS-86.
 # Drive `mise run live:check <app>` against a fake kubectl, whose kcadm answers from a small model of the realm's test
 # person, and a fake curl, which models each app's sign-in routes and Keycloak's login form, for what the live stack
 # cannot arrange: that the per-run password stands in no argument, no output, no child's environment and no file of the

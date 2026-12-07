@@ -355,7 +355,7 @@ LiteLLM binds spend to a key, so a replaced key's spend does not carry over and 
 
 ## The live check (`scripts/live_check.sh`)
 
-Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25 and OPS-66 to OPS-81.
+Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25 and OPS-66 to OPS-86.
 
 `mise run live:check <app>` checks that a person can sign in to the app on the live stack, through one test person that
 `infrastructure/keycloak/realm.yaml` declares disabled, in `/apps/board`, `/apps/hopin`, `/apps/presentator`,
@@ -393,16 +393,18 @@ step on k3d. Each app's own routes are proven only by a live run.
   skat and board sign out through their own `POST /logout`.
 
 - OPS-67: An app that declares a `backchannel.logout.url` is signed in at its base host a second time, in a jar of its
-  own (`again-start`, `again-login-page`, `again-sign-in-form`, `again-callback`, `again-account`). Only the sign-in tier
-  does this; the journeys tier runs neither this nor the refusal probe.
+  own (`again-start`, `again-login-page`, `again-sign-in-form`, `again-callback`, `again-account`). Only the sign-in
+  tier does this.
 
 - OPS-68: The trap then ends the person's Keycloak sessions and reads the app's account route back as 401
   (`realm-logout=ended`, `account-after-realm-logout=401`; the step `realm-logout` or `account-after-realm-logout` when
   it fails), which only Keycloak's back-channel call into the app can cause.
 
 - OPS-69: It ends the person's Keycloak sessions again and reads the session check of a second host back as 401, as that
-  session ends through the back-channel of that call. A host that does not answer 401 is `step=<label>-sign-out` when no
-  step is set, and `may remain` names the person's `<label>` session.
+  session ends through the back-channel of that call.
+
+- OPS-82: A host that does not answer 401 is `step=<label>-sign-out` when no step is set, and `may remain` names the
+  person's `<label>` session.
 
 - OPS-70: It deletes every password credential, disables the person, reads each back, deletes the cookie jar and removes
   kcadm's sign-in file last. Each step runs whatever an earlier one did, and signs kcadm in again when its file is gone.
@@ -410,20 +412,25 @@ step on k3d. Each app's own routes are proven only by a live run.
 - OPS-71: A step that fails makes the run exit 1 and names what may remain.
 
 - OPS-72: An exit it cannot trap (SIGKILL, the cap's kill, power loss) leaves the person enabled with a credential, its
-  sessions and the 0600 cookie jar `cookies-<app>` in `$XDG_RUNTIME_DIR/live-check`. Kcadm's sign-in file stays in
-  Keycloak's container until its pod restarts, and no later run learns of it; the password died with the process.
+  sessions and the 0600 cookie jar `cookies-<app>` in `$XDG_RUNTIME_DIR/live-check`; the password died with the process.
+
+- OPS-83: Kcadm's sign-in file stays in Keycloak's container until its pod restarts, and no later run learns of it.
 
 - OPS-73: The next run, for any app, finds such a jar first and cleans it the same way, signing out at that app with the
   codes of the result line carrying its name (`skat-sign-out=… skat-account-after=…`), all inside that boundary.
 
-- OPS-74: The run exits 0 when green, 1 when red and 3 when skipped, after the cleanup and with no other write. Skipped is
-  the app's Deployment not being Available, or for the journeys tier the load gate's timeout or the app's exit 3 (OPS-25).
+- OPS-74: The run exits 0 when green, 1 when red and 3 when skipped, after the cleanup and with no other write.
+
+- OPS-84: Skipped is the app's Deployment not being Available, or for the journeys tier the load gate's timeout or the
+  app's exit 3 (OPS-25).
 
 - OPS-75: A run whose lock another run holds reads and writes nothing, prints the result `refused` and exits 4.
 
 - OPS-76: A red result line ends with `step=<step>` while the sign-in was under way: `start`, `login-page`,
-  `sign-in-form`, `callback`, `account`, or `sign-out` once it passed. A step of the cleanup never replaces one already
-  named, and the names that may remain survive a failed first cleanup.
+  `sign-in-form`, `callback`, `account`, or `sign-out` once it passed.
+
+- OPS-85: A step of the cleanup never replaces one already named, and the names that may remain survive a failed first
+  cleanup.
 
 - OPS-77: At a second host the step carries its label before it: `start`, `sso`, `callback`, `account` or `sign-out`. For
   the back-channel proof it is `backchannel-refusal`, `again-<step>` of the second sign-in, `realm-logout` or
@@ -438,8 +445,9 @@ step on k3d. Each app's own routes are proven only by a live run.
   finished is not.
 
 - OPS-80: A sign-out that fails, or a lost jar (power loss, a reboot, a cleared runtime directory), when Keycloak's
-  back-channel finds no pod either (skat, board and songmaker roll out by `Recreate`), leaves the person's session row in
-  that app until its own session lifetime.
+  back-channel finds no pod either, leaves the person's session row in that app until its own session lifetime.
+
+- OPS-86: Skat, board and songmaker roll out by `Recreate`, so Keycloak's back-channel finds no pod during a rollout.
 
 - OPS-81: The person has no credential by then, and its account row in each app's database is that app's own data and
   stays.
