@@ -63,6 +63,17 @@ phase = "pre-packages"
 "apt:docker-buildx" = "latest"
 "apt:docker-compose-v2" = "latest"
 "apt:nvidia-container-toolkit" = "latest"
+# Only the binary: video's probe-run starts a loopback relay per session. Ubuntu's postinst would enable and start
+# coturn.service on every interface, so the empty unit below masks it (systemd.unit(5)) before the package arrives.
+"apt:coturn" = "latest"
+
+# An empty unit file is a masked unit: the postinst's enable and start do nothing, and an upgrade leaves it.
+[bootstrap.files."/etc/systemd/system/coturn.service"]
+source = "host/coturn/coturn.service"
+owner = "root"
+group = "root"
+mode = "0644"
+phase = "pre-packages"
 
 # mise creates no missing parent of a file, and k3s's own directory exists only once k3s has run.
 [bootstrap.directories."/etc/rancher/k3s"]
