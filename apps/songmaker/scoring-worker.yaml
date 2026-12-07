@@ -40,6 +40,8 @@ spec:
         - name: scoring-worker
           image: ghcr.io/overnightworks/songmaker/scoring-worker
           env:
+            - name: WORKER_READINESS_FILE
+              value: /tmp/worker-readiness
             - name: DATABASE_URL
               value: postgresql://songmaker@postgres:5432/songmaker
             # songmaker's documented defaults, stated so that the connections this process may hold, pool + overflow + 1,
