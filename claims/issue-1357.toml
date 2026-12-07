@@ -1,7 +1,0 @@
-claim_id = "791e5ac3e72d4bf09b91df7da2f8344e"
-agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
-role = "builder"
-base = "e41af4df1d41951cc9320f19ed031bd1c81ea072"
-branch = "claude/issue-1357-songmaker-s-workers-get-their-readiness"
-scope = ["apps/songmaker/music-worker.yaml", "apps/songmaker/scoring-worker.yaml"]
-opened_commit = "bf0c87313aa163963e584cc318697651c3c3ab94"
