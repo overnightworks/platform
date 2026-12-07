@@ -1,8 +1,0 @@
-claim_id = "f6a4765b6a8846b4a73afe2fe2898840"
-agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
-role = "builder"
-base = "a2ab82025a8dd02adb12ddc1d7d6b80650e68df2"
-branch = "claude/issue-1350-personas-release-2026-12-07-1"
-scope = ["apps/personas/kustomization.yaml", "apps/personas/personas.toml", "apps/personas/personas.yaml", "docs/personal-data.md"]
-opened_commit = "5bbef18bb55ba68fa6eed1659fe828ee78796b6c"
-whole_reason = "The image pin, its asset URLs and the store lists a new migration may extend change together."
