@@ -1355,6 +1355,9 @@ jobs:
       - name: Check that the nightly live check's timer parses in UTC, starts the one service that runs live:report nightly, and that the service's start limit stays below the timer's period and its stop delay above live:check's kill delay
         run: tests/live-check/nightly_timer_parses_in_utc_and_its_start_limit_stays_below_its_period.sh
 
+      - name: Check that the daily key check's timer is persistent and starts the one oneshot service that runs keys:check, which no apply starts, so a run that ends 1 is a failed unit, and that the fresh machine's guard reads the timer
+        run: tests/keys/daily_timer_starts_the_one_service_that_runs_keys_check_and_a_failed_run_is_a_failed_unit.sh
+
       - name: Check that the dotfiles step writes both commit hooks as mode 755 and leaves core.hooksPath unset
         run: tests/bootstrap/dotfiles_write_both_hooks_with_mode_755.sh
 

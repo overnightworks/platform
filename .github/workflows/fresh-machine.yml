@@ -35,20 +35,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Refuse a start whose timeout window crosses the nightly live check
+      - name: Refuse a start whose timeout window crosses a timer that checks the real world
         run: |
-          # The guest installs the live-check-nightly timer, and live:check never runs from CI.
-          nightly="$(awk '/^\[bootstrap.linux.systemd.units.live-check-nightly\]/ { found = 1 } found && /^on_calendar/ { print; exit }' mise.toml |
-            sed -nE 's/.*([0-9]{2}):([0-9]{2}) UTC".*/\1:\2/p')"
+          # The guest installs the live-check-nightly and keys-check-daily timers, and neither live:check nor keys:check
+          # ever runs from CI. A daily timer elapses at 00:00 of the guest's clock, which is UTC.
           timeout_minutes="$(sed -nE 's/^    timeout-minutes: ([0-9]+)$/\1/p' .github/workflows/fresh-machine.yml)"
-          [ -n "$nightly" ] && [ -n "$timeout_minutes" ] || { echo "::error::mise.toml's nightly time or this job's timeout was not read"; exit 1; }
+          [ -n "$timeout_minutes" ] || { echo "::error::this job's timeout was not read"; exit 1; }
           minutes_of_day() { echo $((10#${1%:*} * 60 + 10#${1#*:})); }
           start="$(minutes_of_day "$(date -u +%H:%M)")"
-          nightly_minutes="$(minutes_of_day "$nightly")"
-          if [ "$(((nightly_minutes - start + 1440) % 1440))" -le "$timeout_minutes" ]; then
-            echo "::error::a start at $(date -u +%H:%M) UTC runs until it may cross the nightly live check at $nightly UTC; dispatch again after it"
-            exit 1
-          fi
+          for timer in live-check-nightly keys-check-daily; do
+            calendar="$(awk -v header="[bootstrap.linux.systemd.units.$timer]" '$0 == header { found = 1 } found && /^on_calendar/ { print; exit }' mise.toml)"
+            case "$calendar" in
+              'on_calendar = "daily"') elapse=00:00 ;;
+              *) elapse="$(sed -nE 's/.*([0-9]{2}):([0-9]{2}) UTC".*/\1:\2/p' <<<"$calendar")" ;;
+            esac
+            [ -n "$elapse" ] || { echo "::error::mise.toml's time of the $timer timer was not read"; exit 1; }
+            if [ "$((($(minutes_of_day "$elapse") - start + 1440) % 1440))" -le "$timeout_minutes" ]; then
+              echo "::error::a start at $(date -u +%H:%M) UTC runs until it may cross the $timer timer at $elapse UTC; dispatch again after it"
+              exit 1
+            fi
+          done
 
       - name: Install the pinned tools
         uses: $/.github/actions/install-tools
