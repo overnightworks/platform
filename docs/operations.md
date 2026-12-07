@@ -5,7 +5,7 @@ scrape job, the PC's disk, the AI budgets or the live check.
 
 ## The key check (`scripts/keys_check.sh`)
 
-Decided by the head: OPS-27 to OPS-39 and OPS-56 to OPS-60.
+Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64 and OPS-65.
 
 - OPS-27: `mise run keys:check` runs as the operator's user on the PC, without a model, and checks each key of
   `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC. It takes no key names.
@@ -56,6 +56,18 @@ Decided by the head: OPS-27 to OPS-39 and OPS-56 to OPS-60.
 
 - OPS-60: `not checked`: kubectl cannot read the Secret, GitHub did not answer, answered a status but 200 or 401 (a 403
   or 429 is a rate limit as often as a refusal) or names an end date that is no date.
+
+- OPS-64: The PC's user manager runs the check daily: the timer `dev.mise.keys-check-daily` (`daily`, `persistent`, so a day
+  the PC missed runs at its next boot or resume) starts the service `dev.mise.keys-check`, which runs `mise run keys:check`.
+
+- OPS-65: The service is a oneshot that no apply starts, so a run that ends 1 is a failed unit, which `systemctl --user
+  --failed` lists; `journalctl --user -u dev.mise.keys-check` holds each run's names and outcomes.
+
+The service runs in `~/git/platform` with its own `PATH` and `KUBECONFIG`. The operator's schedule is a drop-in of the timer:
+`systemctl --user edit dev.mise.keys-check-daily.timer` with a `[Timer]` section, an empty `OnCalendar=` to drop `daily` and his own
+`OnCalendar=`; a re-apply of `linux-systemd-units` rewrites and removes only the unit files, so the `.d` directory stays.
+`gh`'s token lies in the login keyring, which a run before he signs in after a boot cannot open: it ends 1 naming the step
+that failed, never silent. A check that stopped running signals nothing until alerting is taken up.
 
 ## The status page (`infrastructure/gatus/`)
 
