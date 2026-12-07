@@ -1,0 +1,7 @@
+claim_id = "255ab31693694783a10267c990389bc3"
+agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
+role = "builder"
+base = "54197772cda7c94b93fa8d4bee01226806a2250d"
+branch = "claude/issue-1366-the-live-check-starts-presentator-s-sign"
+scope = ["scripts/live_check_apps.sh", "tests/keycloak/live_check_fakes.sh"]
+opened_commit = "873620ba01e47e165e7c7f65c33c9017c8acf461"
