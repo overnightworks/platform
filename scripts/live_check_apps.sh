@@ -10,7 +10,7 @@ hopin        hopin        hopin   /auth/start  /api/account  /logout
 skat         skat         skat    /auth/start  /api/account  /logout
 board        board        board   /auth/start  /api/account  /logout
 presentator  presentator  web     /login/oidc  /api/account  /logout
-songmaker    songmaker    web     /login/oidc  /api/auth/me  /auth/logout
+songmaker    songmaker    web     /auth/start  /api/auth/me  /logout
 '
 # The hosts of a client other than the one of its baseUrl, which have no account route or sign-out: the app, the host's first
 # DNS label, its session check, the Accept header the check needs and the code it answers a session its gate accepted. The
