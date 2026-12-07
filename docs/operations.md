@@ -64,7 +64,7 @@ Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64 and OPS-65.
   --failed` lists; `journalctl --user -u dev.mise.keys-check` holds each run's names and outcomes.
 
 The service runs in `~/git/platform` with its own `PATH` and `KUBECONFIG`. The operator's schedule is a drop-in of the timer:
-`systemctl --user edit dev.mise.keys-check-daily` with a `[Timer]` section, an empty `OnCalendar=` to drop `daily` and his own
+`systemctl --user edit dev.mise.keys-check-daily.timer` with a `[Timer]` section, an empty `OnCalendar=` to drop `daily` and his own
 `OnCalendar=`; a re-apply of `linux-systemd-units` rewrites and removes only the unit files, so the `.d` directory stays.
 `gh`'s token lies in the login keyring, which a run before he signs in after a boot cannot open: it ends 1 naming the step
 that failed, never silent. A check that stopped running signals nothing until alerting is taken up.

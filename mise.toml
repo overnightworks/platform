@@ -291,7 +291,7 @@ persistent = true
 unit = "live-check"
 
 # The daily key check: `persistent` runs a day the PC missed at its next boot or resume, and the operator's own schedule is a
-# drop-in of the timer (`systemctl --user edit dev.mise.keys-check-daily`), which mise's apply keeps, since it rewrites and
+# drop-in of the timer (`systemctl --user edit dev.mise.keys-check-daily.timer`), which mise's apply keeps, since it rewrites and
 # removes only the unit files. The unit sets its own PATH (mise's directory for `mise run` and `aco`, then the shims) and the
 # kubeconfig that keys:check reads the registry Secret through, as the live check's and the boot unit's do, because a run at
 # boot starts before the desktop session gives the user manager a PATH with them. The start limit ends a stuck run; a failed

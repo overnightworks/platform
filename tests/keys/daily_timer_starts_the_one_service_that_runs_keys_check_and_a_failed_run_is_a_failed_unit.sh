@@ -24,6 +24,11 @@ systemd-analyze calendar "$calendar" >/dev/null || fail "systemd-analyze does no
 [ "$(unit_value "$service" type)" = oneshot ] || fail "the service $service is no oneshot, so a run that ends 1 is not a failed unit"
 [ "$(mise exec -- yq -p toml -oy "${units}[\"$service\"].start" mise.toml)" = false ] || fail "an apply starts the service $service"
 [ "$(mise exec -- yq -p toml -oy ".bootstrap.linux.systemd.units[\"$service\"].wanted_by | length" mise.toml)" = 0 ] || fail "the service $service is wanted by a target, so a boot runs it"
-grep -q "keys-check-daily" docs/operations.md || fail "docs/operations.md does not name the timer"
+exec_dir="$(dirname "$(unit_value "$service" exec_start)")"
+exec_dir="${exec_dir/#\~/%h}"
+case ":$(unit_value "$service" environment.PATH):" in *":$exec_dir:"*) ;; *) fail "the service $service's PATH lacks the directory of its exec_start, $exec_dir" ;; esac
+[ -n "$(unit_value "$service" environment.KUBECONFIG)" ] || fail "the service $service sets no KUBECONFIG, so a run at boot cannot reach the cluster"
+[ -n "$(unit_value "$service" working_directory)" ] || fail "the service $service sets no working_directory"
+grep -q "$timer" docs/operations.md || fail "docs/operations.md does not name the timer"
 grep -q "for timer in .*\b$timer\b" .github/workflows/fresh-machine.yml || fail "fresh-machine.yml's guard does not read the timer $timer"
 echo "the timer $timer starts $service at '$calendar', persistent, and a failed run is a failed unit"
