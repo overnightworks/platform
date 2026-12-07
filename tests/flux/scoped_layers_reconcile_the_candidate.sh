@@ -25,7 +25,7 @@ wait_status=0
 # songmaker's scoring worker pulls a 4 GB image while the other legs pull from GHCR at the same time. Its pull starts
 # after the layer's pull Job, at about 240 s, and took 324 s on 06.12.2026 (195 s with one pull layer fewer on
 # 01.12.2026); its startup probe passes only after that, so songmaker was not Ready at 600 s in three runs.
-kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout=15m ||
+kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout=25m ||
   wait_status=$?
 print_ready_times_once
 [ "$wait_status" -eq 0 ] || exit "$wait_status"

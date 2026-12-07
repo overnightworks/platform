@@ -83,7 +83,7 @@ cleanup() {
     KUBECONFIG="$kubeconfig" tests/flux/print_flux_state.sh || true
     print_postgres_evidence "at the failure" || true
     as_root_in_guest docker logs proof-postgres || true
-    as_root_in_guest sh -c 'uptime; free --mebi; vmstat 1 5' || true
+    as_root_in_guest sh -c 'uptime; free --mebi; vmstat 1 5; top -b -n 1 -c -w 200 | head -30' || true
     echo "::endgroup::"
   fi
   print_apparmor_counts || true
