@@ -28,7 +28,7 @@ contracts=(
   "skat /auth/start /api/account /logout skat/skat -"
   # board 2026.12.05.1: its sign-in start, account and sign-out are skat's
   "board /auth/start /api/account /logout board/board -"
-  # presentator 2026.12.07.1 on webauth v0.56.0: src/presentator/api/auth.py:110-115 serves the start at /auth/start (LOBBY_SIGN_IN), preference_api.py:27; /api/session answers 200 signed out
+  # presentator 2026.12.07.1 on webauth v0.57.0: src/presentator/api/auth.py:111-116 serves the start at /auth/start (LOBBY_SIGN_IN), preference_api.py:27; /api/session answers 200 signed out
   "presentator /auth/start /api/account /logout presentator/web /api/session"
   # songmaker v2026.12.06.3: sign-in at /auth/start and sign-out at /logout, no redirects; its head (songmaker#3447): the account route is GET /api/auth/me, any non-API path answers the page shell 200
   "songmaker /auth/start /api/auth/me /logout songmaker/web /auth/me"
