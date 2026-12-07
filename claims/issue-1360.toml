@@ -1,0 +1,8 @@
+claim_id = "bf159af4a87b447aa9966163f69999c7"
+agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
+role = "builder"
+base = "8ea0f5842e9708cb6bceb6dbc5c4a67d00741a24"
+branch = "release/hopin"
+scope = ["apps/hopin"]
+opened_commit = "9f602ed594712c3aecffa33b977289f447c7824a"
+whole_reason = "release:bump writes whatever hopin's directory needs for one release, which is one change."
