@@ -16,10 +16,8 @@ concurrency:
 jobs:
   fresh-machine:
     runs-on: ubuntu-26.04
-    # The slowest wait for every layer (25 minutes: a layer's failed health check and its retry 10 minutes later) plus the
-    # steps around it (about 7 minutes: LXD, the VM, the bootstrap runs and the later cases) and 13 minutes of slack for a
-    # slow download from Ubuntu's archive or from GHCR.
-    timeout-minutes: 45
+    # The slowest green run plus a third; a slow download from Ubuntu's archive is what makes a run slow.
+    timeout-minutes: 33
     env:
       FRESH_MACHINE_NAME: fresh-machine
       # LXD's recommended default track, the LTS. Renovate does not see it; docs/ARCHITECTURE.md names it.

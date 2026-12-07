@@ -22,7 +22,7 @@ trap print_ready_times_once EXIT
 kubectl -n flux-system wait gitrepository/flux-system --for=condition=Ready --timeout=3m
 kubectl -n flux-system wait kustomization/flux-system --for=condition=Ready --timeout=5m
 wait_status=0
-kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout="${READY_WAIT:-10m}" ||
+kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout=10m ||
   wait_status=$?
 print_ready_times_once
 [ "$wait_status" -eq 0 ] || exit "$wait_status"

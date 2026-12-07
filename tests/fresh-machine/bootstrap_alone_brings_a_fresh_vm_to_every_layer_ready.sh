@@ -174,10 +174,7 @@ existing_layers="$(kubectl get kustomizations.kustomize.toolkit.fluxcd.io --all-
 [ "$existing_layers" = "$expected_layers" ] || fail "the Kustomizations that exist differ from the layers and the root:
 $(diff <(echo "$expected_layers") <(echo "$existing_layers") || true)"
 echo "the Kustomizations that exist are the $(wc -l <<<"$expected_layers") layers and the root"
-# songmaker's scoring worker pulls a 4 GB image while the other legs pull from GHCR at the same time, and a guest whose
-# four vCPUs are all busy fails its workers' 5 s startup probes. A fast run has every layer Ready after about 370 s, but
-# 600 s is not enough on a slow runner, and a layer that fails its own 10 minute health check is retried 10 minutes later.
-CLUSTER_PART=core READY_WAIT=25m tests/flux/scoped_layers_reconcile_the_candidate.sh
+CLUSTER_PART=core tests/flux/scoped_layers_reconcile_the_candidate.sh
 tests/flux/flux_reconciled_the_candidate_and_decrypted_the_dummy.sh
 lap "every layer's Ready"
 echo "timing: from the overlay's apply to every layer Ready took $((SECONDS - overlay_applied_at)) s"
