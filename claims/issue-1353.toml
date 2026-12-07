@@ -3,6 +3,6 @@ agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
 role = "builder"
 base = "50ab5b15eed891e97b91e9c6595fec986b46ce64"
 branch = "claude/issue-1353-a-user-timer-runs-keys-check-daily"
-scope = [".github/workflows/fresh-machine.yml", "docs/operations.md", "docs/runbooks/install-the-pc.md", "mise.toml"]
+scope = [".github/workflows/ci.yml", ".github/workflows/fresh-machine.yml", "docs/operations.md", "docs/runbooks/install-the-pc.md", "mise.toml", "tests/keys/daily_timer_starts_the_one_service_that_runs_keys_check_and_a_failed_run_is_a_failed_unit.sh"]
 opened_commit = "d92a49717d52a53d5753eb5db492e7406aa797af"
 whole_reason = "The units, the guest's guard against them and the documents naming them change together, or the guest runs a real check or the docs name a unit that does not exist."
