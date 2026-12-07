@@ -12,6 +12,9 @@ metadata:
   name: acestep-worker
   namespace: songmaker
 spec:
+  # The rollout deadline counts from the rollout, so it covers the image pull: the startup probe's 600 s (60 x 10 s) plus a
+  # 600 s pull bound (the slowest measured pull, the scoring worker's 4 GB image, took 250 s) is 1200 s.
+  progressDeadlineSeconds: 1200
   strategy:
     type: Recreate
   selector:
