@@ -30,8 +30,8 @@ contracts=(
   "board /auth/start /api/account /logout board/board -"
   # presentator 2026.11.22.1 on webauth v0.42.0: src/presentator/api/auth.py:95-99, preference_api.py:27; /api/session answers 200 signed out
   "presentator /login/oidc /api/account /logout presentator/web /api/session"
-  # songmaker 2026.11.23.1 on webauth v0.44.0: src/songmaker_cli/constants.py:178-180; its head (songmaker#3447): the account route is GET /api/auth/me, any non-API path answers the page shell 200
-  "songmaker /login/oidc /api/auth/me /auth/logout songmaker/web /auth/me"
+  # songmaker v2026.12.06.3: sign-in at /auth/start and sign-out at /logout, no redirects; its head (songmaker#3447): the account route is GET /api/auth/me, any non-API path answers the page shell 200
+  "songmaker /auth/start /api/auth/me /logout songmaker/web /auth/me"
 )
 # A second host of an app's client, which has the app's start route and its callback but no sign-out. Per row: the app, the
 # host's first DNS label, the session check, the Accept header it needs and the code it answers a signed-in session.

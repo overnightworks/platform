@@ -6,7 +6,7 @@ apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
   - name: ghcr.io/overnightworks/hopin
-    newTag: 2026.12.06.5
-    digest: sha256:5e618b52c00b105ad6b2bd0f8b013d4ccba8f28348e877443ed016904060a6e7
+    newTag: 2026.12.07.1
+    digest: sha256:ed3e90fe628eed0398fe97c4d7617b7e7672758935678683d437b297b8767a2f
 configurations:
   - image-volume.yaml
