@@ -22,11 +22,7 @@ trap print_ready_times_once EXIT
 kubectl -n flux-system wait gitrepository/flux-system --for=condition=Ready --timeout=3m
 kubectl -n flux-system wait kustomization/flux-system --for=condition=Ready --timeout=5m
 wait_status=0
-# songmaker's scoring worker pulls a 4 GB image while the other legs pull from GHCR at the same time, and a guest whose
-# four vCPUs are all busy fails its workers' 5 s startup probes. Every layer was Ready after 356 to 370 s on 01.12.2026
-# and in the dispatched run of 07.12.2026, but not after 600 s in three runs of 06.12.2026, and in a fourth the layer
-# songmaker failed its own 10 minute health check at 843 s and Flux retried it 10 minutes later.
-kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout=25m ||
+kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout="${READY_WAIT:-10m}" ||
   wait_status=$?
 print_ready_times_once
 [ "$wait_status" -eq 0 ] || exit "$wait_status"
