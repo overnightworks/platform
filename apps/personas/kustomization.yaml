@@ -15,7 +15,7 @@ configMapGenerator:
     behavior: merge
     literals:
       # alembic_version, which personas migrate writes, comes first: the restore test fails on an empty first table.
-      - key-tables=alembic_version kept_entries people
+      - key-tables=alembic_version kept_entries people release_floor
       - backup-repository=http://rest-server.backup.svc.cluster.local:8000/personas/
 replacements:
   - source:
