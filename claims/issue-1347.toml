@@ -1,7 +1,0 @@
-claim_id = "c5a887ad50d842f7a50c31dc65220be6"
-agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
-role = "builder"
-base = "2b9e291a7fcca86201dca7efaf91e858c83eb7e9"
-branch = "release/hopin"
-scope = ["apps/hopin/release/kustomization.yaml"]
-opened_commit = "646bef28bf310d8666656525681cc96121b88585"
