@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Spec: OPS-40, OPS-41, OPS-42.
 # Drive `mise run litellm:ui` (scripts/litellm_ui.sh) against a fake kubectl, wl-copy and xdg-open, for what the cluster
-# cannot arrange: the task forwards service/litellm to 127.0.0.1 at the Service's own port for at most one hour, while the
-# password reaches neither the output (tracing included) nor any argument and the master key is never read; a busy port, a
-# LiteLLM whose Deployment is not Available (a Failed pod beside a Ready one does not refuse) and a username or password that is empty or longer than one line are refused before any
-# forward starts or anything reaches the clipboard. The page, the clipboard and the username are proven by the k3d cell
+# cannot arrange: the task forwards service/litellm to 127.0.0.1 at the Service's own port for at most one hour, while
+# the password reaches neither the output (tracing included) nor any argument and the master key is never read; a busy
+# port, a LiteLLM whose Deployment is not Available (a Failed pod beside a Ready one does not refuse) and a username or
+# password that is empty or longer than one line are refused before any forward starts or anything reaches the
+# clipboard. The page, the clipboard and the username are proven by the k3d cell
 # tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh.
 # Usage: mise exec -- tests/litellm/ui_task_forwards_the_services_port_on_the_loopback_keeps_the_password_unprinted_and_refuses_what_it_cannot_serve.sh
 set -euo pipefail

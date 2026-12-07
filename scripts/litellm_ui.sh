@@ -2,11 +2,11 @@
 # The command behind `mise run litellm:ui`: opens LiteLLM's own admin page on this PC. It forwards service/litellm to
 # 127.0.0.1 at the Service's own port, so the page keeps one address, refuses a port that is busy and a LiteLLM whose
 # Deployment is not Available, opens /ui in the browser and puts the page's password (key ui_password of the Secret
-# litellm) on the clipboard, where it stays until the forward ends. The forward is the only way to the page, which no route of the front,
-# tunnel or NetworkPolicy passes, and the master key never enters a browser. The username is printed; the password is
-# never printed, put in an argument or a child's environment, and reaches no file but wl-copy's own 0600 temporary file,
-# which wl-copy unlinks once opened and whose contents end with the clear at the end: it goes from kubectl's stdout through
-# a shell variable to wl-copy's stdin.
+# litellm) on the clipboard, where it stays until the forward ends. The forward is the only way to the page, which no
+# route of the front, tunnel or NetworkPolicy passes, and the master key never enters a browser. The username is
+# printed; the password is never printed, put in an argument or a child's environment, and reaches no file but wl-copy's
+# own 0600 temporary file, which wl-copy unlinks once opened and whose contents end with the clear at the end: it goes
+# from kubectl's stdout through a shell variable to wl-copy's stdin.
 # Tracing would print every decoded value, so it ends before any is read, without a line of its own.
 { set +x; } 2>/dev/null
 set -euo pipefail
