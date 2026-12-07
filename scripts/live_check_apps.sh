@@ -9,7 +9,7 @@ app_table='
 hopin        hopin        hopin   /auth/start  /api/account  /logout
 skat         skat         skat    /auth/start  /api/account  /logout
 board        board        board   /auth/start  /api/account  /logout
-presentator  presentator  web     /auth/start  /api/account  /logout
+presentator  presentator  web     /login/oidc  /api/account  /logout
 songmaker    songmaker    web     /auth/start  /api/auth/me  /logout
 '
 # The hosts of a client other than the one of its baseUrl, which have no account route or sign-out: the app, the host's first
