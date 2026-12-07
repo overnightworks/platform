@@ -122,6 +122,8 @@ the `[memory]` table of `personas.toml`, in these tables:
   Only `memory erase` clears it; the sweep never does.
 - `lines`: nothing is written or read; its rows were copied into `kept_entries`, and a release before the fold may still
   write it during a rollout. The sweep and `memory erase` clear it, until a later release drops it.
+- `release_floor`: one row holding the oldest database revision a release may still run against, no personal data. A
+  release below it refuses to start.
 - `read_marks`: for each place an agent read, its visit and the highest line number kept of it. A new visit replaces the
   mark; it stays across `memory erase` and the sweep.
 - Four tables hold an agent's working state: `history_entries` (lines, table states, calls, spoken sentences, skills and
