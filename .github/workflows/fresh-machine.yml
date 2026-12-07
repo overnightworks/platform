@@ -16,7 +16,8 @@ concurrency:
 jobs:
   fresh-machine:
     runs-on: ubuntu-26.04
-    # The slowest green run plus a third; a slow download from Ubuntu's archive is what makes a run slow.
+    # The slowest wait for every layer (25 minutes: a layer's failed health check and its retry 10 minutes later) with the
+    # steps around it; a slow download from Ubuntu's archive or from GHCR is what makes a run slow.
     timeout-minutes: 45
     env:
       FRESH_MACHINE_NAME: fresh-machine
