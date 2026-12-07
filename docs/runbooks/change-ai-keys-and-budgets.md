@@ -38,8 +38,8 @@ Impact: what the apps and the people may spend through LiteLLM.
    has its budget after the next `litellm:keys`.
 7. The operator, for an amount without a pull request or a deploy: `mise run litellm:ui` on the PC. It opens LiteLLM's
    own page on the loopback at the Service's port, prints the address and the username and puts the password on the
-   clipboard (`wl-copy`); Ctrl-C or one hour ends it and clears the clipboard. It refuses a busy port, a LiteLLM without
-   a Ready pod and a `ui_username` or `ui_password` of the Secret `litellm` (which `platform-secrets` holds) that is
+   clipboard (`wl-copy`); Ctrl-C or one hour ends it and clears the clipboard. It refuses a busy port, a Deployment `litellm` that is
+   not Available and a `ui_username` or `ui_password` of the Secret `litellm` (which `platform-secrets` holds) that is
    empty or not one printable line. In the page a budget row's amount and a key's amount change; the key's form sends
    the key's metadata, models, period and parallel limit with the amount, which the k3d cell proves LiteLLM keeps,
    `enable_prompt_caching` included. The page shows spend per customer under the `fp-` fingerprint, not a name, and
