@@ -3,6 +3,6 @@ agent = "Claude a4049904-3403-4893-95b1-5d608648bea6"
 role = "builder"
 base = "21abd64bc32105e4291f1bc76115a32b08c4d97b"
 branch = "claude/issue-1344-fresh-machine-ready-again"
-scope = [".github/workflows/fresh-machine.yml", "tests/fresh-machine"]
+scope = [".github/workflows/fresh-machine.yml", "tests/flux/scoped_layers_reconcile_the_candidate.sh", "tests/fresh-machine"]
 opened_commit = "92ee96cc3fdc1b2d830febd9384227ff42ba7d6d"
 whole_reason = "The cell and its workflow carry the wait; a layer fix found by the diagnosis widens the scope by name."
