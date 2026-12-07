@@ -3,5 +3,6 @@ agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
 role = "builder"
 base = "e41af4df1d41951cc9320f19ed031bd1c81ea072"
 branch = "claude/issue-1355-litellm-ui-waits-for-litellm-s-deploymen"
-scope = ["scripts/litellm_ui.sh", "tests/litellm/desktop_stand_ins.sh", "tests/litellm/ui_task_forwards_the_services_port_on_the_loopback_keeps_the_password_unprinted_and_refuses_what_it_cannot_serve.sh"]
+scope = ["docs/operations.md", "docs/runbooks/change-ai-keys-and-budgets.md", "scripts/litellm_ui.sh", "tests/litellm/desktop_stand_ins.sh", "tests/litellm/ui_task_forwards_the_services_port_on_the_loopback_keeps_the_password_unprinted_and_refuses_what_it_cannot_serve.sh"]
 opened_commit = "e9d4c9f2b8897749833b1106b1c26522cc37bcc8"
+whole_reason = "The script's refusal and the two texts that state it (OPS-41 and the runbook) change together, or the docs name a check the task no longer makes."
