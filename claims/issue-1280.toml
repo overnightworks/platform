@@ -1,0 +1,7 @@
+claim_id = "db2f27ad65be45fa8b7052248d6cefae"
+agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
+role = "builder"
+base = "e41af4df1d41951cc9320f19ed031bd1c81ea072"
+branch = "claude/issue-1280-board-answers-live-at-board-hallucinai-d"
+scope = ["docs/operations.md", "scripts/live_check.sh", "tests/keycloak/realm_route_and_policies.sh"]
+opened_commit = "d54a3f435ee694a8509a0f29b0825caf168fc00c"
