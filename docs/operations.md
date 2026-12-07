@@ -417,7 +417,7 @@ step on k3d. Each app's own routes are proven only by a live run.
 - OPS-83: Kcadm's sign-in file stays in Keycloak's container until its pod restarts, and no later run learns of it.
 
 - OPS-73: The next run, for any app, finds such a jar first and cleans it the same way, signing out at that app with the
-  codes of the result line carrying its name (`skat-sign-out=… skat-account-after=…`), all inside that boundary.
+  codes of the result line carrying its name (`skat-sign-out=… skat-account-after=…`).
 
 - OPS-74: The run exits 0 when green, 1 when red and 3 when skipped, after the cleanup and with no other write.
 
