@@ -26,7 +26,7 @@ person=live-check
 # Each call of the cluster or the app ends past this bound, as a hung one would hold the cleanup, which mise.toml's
 # timeout -k covers with its calls: 24 at most (kcadm's file lost, one credential, the read-back of a second host, the realm-logout pass of eight), the two
 # listings of the journeys drive's processes and their stop, which is cleanup_seconds (live_check_journeys.sh), the whole
-# budget of one pass. A cleanup pass meets at most one cookie jar, of hopin, skat, presentator or songmaker: a run makes its
+# budget of one pass. A cleanup pass meets at most one cookie jar, of hopin, skat, board, presentator or songmaker: a run makes its
 # own only after a heal that deleted every leftover, and a heal with leftovers ends the run.
 call_seconds=20
 
