@@ -3,7 +3,7 @@
 # Drive `mise run litellm:ui` (scripts/litellm_ui.sh) against a fake kubectl, wl-copy and xdg-open, for what the cluster
 # cannot arrange: the task forwards service/litellm to 127.0.0.1 at the Service's own port for at most one hour, while the
 # password reaches neither the output (tracing included) nor any argument and the master key is never read; a busy port, a
-# LiteLLM without a Ready pod and a username or password that is empty or longer than one line are refused before any
+# LiteLLM whose Deployment is not Available (a Failed pod beside a Ready one does not refuse) and a username or password that is empty or longer than one line are refused before any
 # forward starts or anything reaches the clipboard. The page, the clipboard and the username are proven by the k3d cell
 # tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh.
 # Usage: mise exec -- tests/litellm/ui_task_forwards_the_services_port_on_the_loopback_keeps_the_password_unprinted_and_refuses_what_it_cannot_serve.sh
@@ -26,14 +26,16 @@ password=fake-ui-password-0123456789
 real_sleep="$(command -v sleep)"
 real_timeout="$(command -v timeout)"
 
-# The fake cluster answers what the task reads and starts; every call's arguments are recorded.
+# The fake cluster answers what the task reads and starts; every call's arguments are recorded. It holds a Failed pod
+# beside the Ready one, so a wait on every pod never succeeds, and FAKE_READY says whether the Deployment is Available.
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
 echo "$*" >>"$FAKE_WORK/kubectl-arguments"
 case "$*" in
   *"get service litellm "*) printf '%s' "$FAKE_PORT" ;;
-  *" wait pod "*) [ "$FAKE_READY" = yes ] ;;
+  *" wait deployment/litellm "*"--for=condition=Available"*) [ "$FAKE_READY" = yes ] ;;
+  *" wait pod "*) exit 1 ;;
   *"get secret litellm "*"ui_username"*) printf '%s' "$FAKE_USERNAME" | base64 --wrap=0 ;;
   *"get secret litellm "*"ui_password"*) printf '%s' "$FAKE_PASSWORD" | base64 --wrap=0 ;;
   *port-forward*)
@@ -127,9 +129,9 @@ listen_on "$busy_port" "$work_directory/busy-listening"
 drive busy yes "$username" "$password" "$busy_port"
 refused busy "is busy"
 
-# No Ready pod.
+# A Deployment that is not Available.
 drive not-ready no "$username" "$password"
-refused not-ready "no pod of LiteLLM is Ready"
+refused not-ready "LiteLLM is not ready"
 
 # A username or password that is empty or more than one line.
 drive empty-password yes "$username" ""

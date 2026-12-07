@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The command behind `mise run litellm:ui`: opens LiteLLM's own admin page on this PC. It forwards service/litellm to
-# 127.0.0.1 at the Service's own port, so the page keeps one address, refuses a port that is busy and a LiteLLM without a
-# Ready pod, opens /ui in the browser and puts the page's password (key ui_password of the Secret litellm) on the
-# clipboard, where it stays until the forward ends. The forward is the only way to the page, which no route of the front,
+# 127.0.0.1 at the Service's own port, so the page keeps one address, refuses a port that is busy and a LiteLLM whose
+# Deployment is not Available, opens /ui in the browser and puts the page's password (key ui_password of the Secret
+# litellm) on the clipboard, where it stays until the forward ends. The forward is the only way to the page, which no route of the front,
 # tunnel or NetworkPolicy passes, and the master key never enters a browser. The username is printed; the password is
 # never printed, put in an argument or a child's environment, and reaches no file but wl-copy's own 0600 temporary file,
 # which wl-copy unlinks once opened and whose contents end with the clear at the end: it goes from kubectl's stdout through
@@ -56,8 +56,9 @@ port="$(service_port "$namespace")" || fail "reading the Service litellm failed"
 if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
   fail "port $port on 127.0.0.1 is busy; end what listens there and run the task again"
 fi
-kubectl --namespace "$namespace" wait pod --selector app.kubernetes.io/name=litellm --for=condition=Ready \
-  --timeout="${read_timeout_seconds}s" >/dev/null 2>&1 || fail "no pod of LiteLLM is Ready"
+# The Deployment decides whether LiteLLM serves; a Failed pod of an old ReplicaSet does not.
+kubectl --namespace "$namespace" wait deployment/litellm --for=condition=Available \
+  --timeout="${read_timeout_seconds}s" >/dev/null 2>&1 || fail "LiteLLM is not ready: its Deployment is not Available"
 read_key ui_username
 username="$value"
 read_key ui_password
