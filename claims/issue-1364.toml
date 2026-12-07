@@ -3,5 +3,5 @@ agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
 role = "builder"
 base = "61863e71054b29e31c6f539aabb7be1b1d73a1b5"
 branch = "release/presentator"
-scope = ["apps/presentator/release/kustomization.yaml", "scripts/live_check_apps.sh", "tests/keycloak/live_check_fakes.sh"]
+scope = ["apps/presentator/release/kustomization.yaml"]
 opened_commit = "b50a832ac44458095e6fe482667fcfed4fd1de02"
