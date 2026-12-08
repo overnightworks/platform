@@ -5,7 +5,7 @@
 # by tag from the registry through the docker login its caller made, sets newTag and digest on a fresh tree of main
 # (each image keeps its name, newName and the variant suffix its tag carries),
 # runs the legal step for an app whose legal texts the pages show and rebuilds the pages. It does not check
-# attestations: scripts/verify_image_release.sh, in CI, owns them. Settings are never guessed: a Component name it
+# attestations: the core leg of the cluster job, in CI, owns them. Settings are never guessed: a Component name it
 # cannot resolve, a changed page set or a version older than main's is refused and the release stays an ordinary lane.
 # Output: `outcome` (bump, current or waiting) and, with a bump, `version`, `patch` against main, `title` and `body`;
 # with current, `version` of main. Current means main already runs the release; waiting means the release is not

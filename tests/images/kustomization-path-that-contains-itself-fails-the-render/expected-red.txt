@@ -1,1 +1,0 @@
-red: Kustomization/flux-system/flux-system: '': the render did not end within * seconds, *

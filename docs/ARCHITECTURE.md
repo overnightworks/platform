@@ -91,7 +91,7 @@ sequenceDiagram
   participant API as API server
   participant Node as k3s node
   App->>Git: pull request that moves the app ref
-  Git->>CI: checks, images, cluster, quality gate
+  Git->>CI: checks, cluster, quality gate
   CI-->>Git: green
   Git->>Flux: merge to main, fetched by the GitRepository
   Flux->>API: apply the pull layer
@@ -197,13 +197,15 @@ chooses the parts of the cluster matrix from the changed paths (`tests/flux/part
 the part `core`, which reconciles the whole tree, and the parts its changed paths touch, and every part but the
 nightly-only one for a path no part claims. The nightly run on main and a run dispatched on demand execute every part,
 the nightly-only `ai-gateway-outage` among them, and `report-failed-full-run` comments a red one's link on the platform
-head's standing item. The `cluster-part` legs apply each part's layers to k3d and run its cells; `cluster` is the one
-job the gate reads under that name, red unless every leg the scope started succeeded; `bootstrap` runs the host step
-on a bare Ubuntu image; `opentofu` tests both roots; `images` renders the tree as Flux does and judges every image and
-Flux source; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls; `release-bump-scope` judges
-every `release/*` pull request of this repository with the base's `scripts/release_bump_scope.sh`, run on the merge
-commit read as data, so that a bump changes only one app's release Component, legal copies and their entries, and
-passes every other run; `quality` is the shared gate. A cell is a script under `tests/<area>/` named for what it proves.
+head's standing item. The `cluster-part` legs apply each part's layers to k3d and run its cells; the leg of `core`
+runs the cluster's admission policies, the one owner of which image may run, over every Pod spec the tree and ci.yml
+name, and adds the release checks the policies cannot make: each app ref's tag, attestation and signer commit. `cluster`
+is the one job the gate reads under that name, red unless every leg the scope started succeeded; `bootstrap` runs the
+host step on a bare Ubuntu image; `opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an
+app's own CI calls; `release-bump-scope` judges every `release/*` pull request of this repository with the base's
+`scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's release
+Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is a script
+under `tests/<area>/` named for what it proves.
 `fresh-machine.yml`, dispatched on demand and never by a pull request, boots a fresh Ubuntu VM in LXD on a hosted runner
 and plays the operator's moves from the runner (`tests/fresh-machine/`): a clone, two runs of `scripts/bootstrap_pc.sh`
 in logins of the guest, the throwaway age key and the candidate overlay in place of the deploy key. The runner's cells
@@ -258,7 +260,9 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
 - k3d proves neither the tunnel's edge, the token mount, `/ready`, the card nor the runtime handler
   (`docs/runbooks/gpu-runtime-handler-missing.md`), and no mail delivery; only the PC's synthetic alert does. A Pod
   that names the `nvidia` class without the limit might reach the card.
-- `images` does not render `platform-secrets`; a `substituteFrom` Secret's variables render empty or at their defaults.
+- k3d reads a stand-in for `platform-secrets`, so CI never sees an image ref the real `platform-secrets` or a
+  `substituteFrom` Secret holds; on the PC the admission layer judges its form and attestation, never its tag or signer
+  commit.
 - Scaling Kyverno to 0 opens the attestation check, since Kyverno deletes its webhooks then; only cluster-admin or
   Flux can. While ghcr.io or Sigstore's mirror is unreachable, a new or image-changed app Pod is refused until
   `admission:pause`; a forgotten pause raises no alert.

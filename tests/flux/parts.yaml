@@ -9,18 +9,20 @@
 # nightly_only runs only in a scheduled or dispatched run.
 core:
   layers: all
-  paths: [tests/generated/*, tests/admission/app_attestations_bind_the_release_checks.sh,
-    tests/admission/image_policies_by_dry_run.sh, tests/flux/committed_source_url_turns_ready.sh,
+  paths: [tests/generated/*, tests/admission/app_attestations_are_wired_fail_closed_to_the_app_repositories.sh,
+    tests/admission/image_policies_by_dry_run.sh, tests/admission/live_app_refs_pass_their_release_checks.sh,
+    tests/flux/committed_source_url_turns_ready.sh,
     tests/flux/flux_reconciled_the_candidate_and_decrypted_the_dummy.sh,
     tests/flux/no_binding_names_helm_controller.sh,
+    tests/flux/root_and_overlay_patched_layers_carry_no_spec_patches.sh,
     tests/ingress/the_cluster_exposes_only_traefik_and_trusts_the_pod_network.sh,
     tests/secrets/github_host_keys_pass_only_githubs_own.sh, tests/secrets/new_key_refuses_unsafe_key_paths.sh,
     tests/traefik/backchannel_logout_is_refused_at_the_edge.sh, tests/workloads/apps_run_at_their_full_ref.sh,
     tests/workloads/deployments_run_the_digests_they_name.sh, tests/workloads/layers_depend_on_admission.sh,
     tests/workloads/pull_layers_finish_before_their_app_rolls.sh, docs/*, "*.md", host/apparmor/*, tests/apparmor/*,
     tests/bootstrap/*, tests/docker/*, tests/journald/*, tests/nvidia-toolkit/*, tests/live-check/*, tests/gpu/*,
-    tests/keys/*, tests/renovate/*, tests/opentofu/*, tests/images/*, tests/cloudflare/*, tests/cloudflared/*,
-    tests/release_bump/*, tests/fresh-machine/*, scripts/release_bump*, scripts/verify_image_release.sh,
+    tests/keys/*, tests/renovate/*, tests/opentofu/*, tests/cloudflare/*, tests/cloudflared/*,
+    tests/release_bump/*, tests/fresh-machine/*, scripts/release_bump*,
     .github/workflows/release-bump.yml, .github/workflows/fresh-machine.yml, src/opentofu/*, src/legal/*]
 # The realm and its route; skat is the caller whose namespace and Service Keycloak's policies are probed against.
 access:

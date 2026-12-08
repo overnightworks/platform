@@ -30,12 +30,11 @@
 - A bump comes from Renovate's Dependency Dashboard, a release at least 7 days old unless it fixes a vulnerability.
   A Keycloak or LiteLLM bump proves itself on a restored copy; a Keycloak bump compares `realm.yaml`'s `profile` and
   `email` scopes and `default-user-profile.json` with its own; read the hooks of a chart rendered with `--no-hooks`.
-- A new PC-only source joins `PC_ONLY_SOURCE` in `scripts/verify_image_release.sh`.
 
 ## Owners
 
 - A GitHub setting `src/opentofu/github` holds changes only through that root and `scripts/apply_opentofu.sh github`.
-- `infrastructure/admission/image-vendors.yaml` is the one vendor list, which `images` and the admission layer read;
+- `infrastructure/admission/image-vendors.yaml` is the one vendor list, which the admission layer and the cluster job's release checks read;
   platform's head owns it. An entry changes only when a vendor is added or removed, with its first or last ref, in a
   pull request; its review checks the vendor's page and that the repository is no app of ours.
 - The tunnel's lines, the ConfigMap in `infrastructure/cloudflared/config.yaml`, change only in a pull request.
