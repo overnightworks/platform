@@ -24,7 +24,7 @@ overlay_patched_layers="$(dirname "${BASH_SOURCE[0]}")/../flux/overlay_patched_l
 SIGNER_REPOSITORY_NAME="quality"
 SIGNER_WORKFLOW=".github/workflows/image.yml"
 SIGNER_BRANCH="main"
-# The release checks the cell runs at once after the first one has warmed gh's caches.
+# The release checks the cell runs at once, after gh has written its Sigstore trusted-root cache once.
 PARALLEL_CHECKS=6
 
 policy() { yq "select(.kind == \"ImageValidatingPolicy\") | $1" "$ATTESTATION_POLICY_FILE"; }
@@ -282,15 +282,15 @@ judge_patched_layers
 [ "${#app_reference_locations[@]}" -gt 0 ] || fail "the tree holds no app ref"
 mapfile -t app_references < <(printf '%s\n' "${!app_reference_locations[@]}" | sort)
 
+# gh attestation verify refreshes the Sigstore TUF cache in its cache directory without a lock when it is missing or a
+# day old, and a process that cannot load a verifier from it goes on without the Public Good one, so side by side they
+# can fail with "public good verifier is not available". trusted-root refreshes the same cache of both verifiers, once
+# and loud; the checks then only read it.
+gh attestation trusted-root >/dev/null || fail "gh could not refresh the Sigstore trusted roots"
+
 number=0
 for image in "${app_references[@]}"; do
   number=$((number + 1))
-  # The first check alone, so that gh's caches are written once.
-  if [ "$number" -eq 1 ]; then
-    run_check "$number" "$image" "${app_reference_locations[$image]}" &
-    wait "$!" || true
-    continue
-  fi
   while [ "$(jobs -rp | wc -l)" -ge "$PARALLEL_CHECKS" ]; do wait -n || true; done
   run_check "$number" "$image" "${app_reference_locations[$image]}" &
 done
