@@ -1,0 +1,7 @@
+claim_id = "6a7ab3853f914a64b981089f574d1a0d"
+agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
+role = "builder"
+base = "b3d419e387fa14591adbd414433b42ab739b0736"
+branch = "claude/issue-1375-parallel-attestation-checks-no-longer-ra"
+scope = ["tests/admission/live_app_refs_pass_their_release_checks.sh"]
+opened_commit = "ca348bfcf03702f7db2d9dc73b0ad5c457205eaa"
