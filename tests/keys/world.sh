@@ -1,10 +1,11 @@
 # shellcheck shell=bash
 # Sourced by the cells under tests/keys/. It builds the world scripts/keys_check.sh runs in: fakes of mise (which prints
-# the token file's path), kubectl (which prints the registry Secret's data), curl (which keeps what it reads on stdin and
-# answers as Cloudflare or GitHub would by the host it is asked), gh (which lists the open items of the board) and aco
-# (whose `mcp` judges the step as aco's rules do and then opens its item on the board), with a planted value in the token
-# file and in the Secret. After every run it proves that the value is in no output, no trace, no argument
-# or environment of a child and no field of the step, whatever the scenario.
+# the token file's and the page's path), kubectl (which prints the registry Secret's data), curl (which keeps what it
+# reads on stdin and answers as Cloudflare or GitHub would by the host it is asked), gh (which lists the open items of the
+# board), aco (whose `mcp` judges the step as aco's rules do and then opens its item on the board) and date (which names a
+# fixed day), with a planted value in the token file and in the Secret. After every run it proves that the value is in no
+# output, no trace, no argument or environment of a child, no field of the step and not on the page, whatever the
+# scenario.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -18,6 +19,7 @@ state="$world/state"
 fake_bin="$world/bin"
 mkdir "$fake_bin" "$world/home"
 ln -s "$real_yq" "$fake_bin/yq"
+fake_day=2026-12-08
 planted_value="planted-token-$$-${RANDOM}${RANDOM}"
 
 # Each fake keeps its argv and its own environment under $state/records and appends its name to $state/calls; what curl
@@ -27,9 +29,17 @@ cat >"$fake_bin/mise" <<'FAKE'
 printf '%s\n' "$*" >>"$STATE/records/mise.argv"
 env >>"$STATE/records/mise.environment"
 echo "mise $*" >>"$STATE/calls"
-[ "$*" = "run cloudflare:token-file" ] || { echo "fake mise: unexpected $*" >&2; exit 2; }
-[ ! -e "$STATE/mise.fails" ] || { echo "fake mise: the task failed" >&2; exit 1; }
-echo "$TOKEN_FILE"
+case "$*" in
+  "run cloudflare:token-file")
+    [ ! -e "$STATE/mise.fails" ] || { echo "fake mise: the task failed" >&2; exit 1; }
+    echo "$TOKEN_FILE" ;;
+  "run keys:page-file") echo "$PAGE_FILE" ;;
+  *) echo "fake mise: unexpected $*" >&2; exit 2 ;;
+esac
+FAKE
+cat >"$fake_bin/date" <<'FAKE'
+#!/usr/bin/env bash
+if [ "$*" = "-u +%F" ]; then echo "$FAKE_DAY"; else exec /usr/bin/date "$@"; fi
 FAKE
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
@@ -116,6 +126,8 @@ fresh_world() {
   echo '[]' >"$state/open_items.json"
   echo ok >"$state/aco.mode"
   token_file="$world/token"
+  page_file="$world/data/platform/keys.html"
+  rm -rf "$world/data" "$world/home/git"
   printf '%s\n' "$planted_value" >"$token_file"
   cloudflare_says 200 true active ""
   secret_holds "$planted_value"
@@ -158,6 +170,11 @@ cloudflare_says_raw() {
 cloudflare_does_not_answer() { echo "$1" >"$state/cloudflare.mode"; }
 # days_from_now <n>: the timestamp Cloudflare names for a token that ends n days from now.
 days_from_now() { date -u -d "+$1 days" +%Y-%m-%dT%H:%M:%SZ; }
+# master_keys_file_holds <text>: the operator's master-key file in the checkout of platform-secrets the script reads.
+master_keys_file_holds() {
+  mkdir -p "$world/home/git/platform-secrets/docs"
+  printf '%s' "$1" >"$world/home/git/platform-secrets/docs/master-keys.md"
+}
 board_holds_item() { TITLE="$1" yq -i -p json -o json -I0 '. += [{"title": strenv(TITLE)}]' "$state/open_items.json"; }
 mise_fails() { : >"$state/mise.fails"; }
 forge_fails() { : >"$state/gh.fails"; }
@@ -171,7 +188,7 @@ row_value_of() { KEY="$1" yq -r ".keys[] | select(.name == strenv(KEY)) | .$2" "
 # key_under_test; the other rows are ok in the world fresh_world makes.
 run_keys_check() {
   run_status=0
-  env -i "PATH=$fake_bin:/usr/bin:/bin" "HOME=$world/home" "STATE=$state" "TOKEN_FILE=$token_file" \
+  env -i "PATH=$fake_bin:/usr/bin:/bin" "HOME=$world/home" "STATE=$state" "TOKEN_FILE=$token_file" "PAGE_FILE=$page_file" "FAKE_DAY=$fake_day" \
     "SECRET_NAMESPACE=$(row_value_of ghcr-pull secret_namespace)" "SECRET_NAME=$(row_value_of ghcr-pull secret_name)" \
     "KEYS_CHECK_READ_TIMEOUT_SECONDS=${read_timeout_seconds:-10}" "${extra_environment[@]}" \
     bash "${bash_options[@]}" "$repository_root/scripts/keys_check.sh" >"$world/output" 2>"$world/errors" || run_status=$?
@@ -189,7 +206,7 @@ key_under_test=cloudflare-zone-token
 expect_value_stays_out() {
   local scanned forbidden encoded_config
   encoded_config="$(<"$state/secret.data")"
-  for scanned in "$world/output" "$world/errors" "$state/calls" "$state"/records/*; do
+  for scanned in "$world/output" "$world/errors" "$state/calls" "$state"/records/* "$page_file"; do
     for forbidden in "$planted_value" "$encoded_config"; do
       [ ! -e "$scanned" ] || [ -z "$forbidden" ] || ! grep -qF -- "$forbidden" "$scanned" || fail "the value is in ${scanned#"$world"/}"
     done
@@ -215,7 +232,7 @@ ok_calls_of_row() {
   esac
 }
 # expect_calls <call>...: the children the run started, in order, as the fakes logged them: the given ones are those of
-# key_under_test, and every other row of the table, in its order, is ok.
+# key_under_test, every other row of the table, in its order, is ok, and the page's path is asked last.
 expect_calls() {
   local expected="" actual row
   while IFS= read -r row; do
@@ -225,7 +242,7 @@ expect_calls() {
       expected+="$(ok_calls_of_row "$row")"$'\n'
     fi
   done < <(yq -r '.keys[].name' "$key_table")
-  expected="${expected%$'\n'}"
+  expected+="mise run keys:page-file"
   actual="$(<"$state/calls")"
   [ "$actual" = "$expected" ] || fail "the calls were '${actual//$'\n'/ | }', not '${expected//$'\n'/ | }'"
 }

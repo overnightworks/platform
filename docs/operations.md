@@ -5,7 +5,7 @@ scrape job, the PC's disk, the AI budgets or the live check.
 
 ## The key check (`scripts/keys_check.sh`)
 
-Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64 and OPS-65.
+Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65 and OPS-87 to OPS-91.
 
 - OPS-27: `mise run keys:check` runs as the operator's user on the PC, without a model, and checks each key of
   `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC. It takes no key names.
@@ -62,6 +62,25 @@ Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64 and OPS-65.
 
 - OPS-65: The service is a oneshot that no apply starts, so a run that ends 1 is a failed unit, which `systemctl --user
   --failed` lists; `journalctl --user -u dev.mise.keys-check` holds each run's names and outcomes.
+
+- OPS-87: Every run of `keys:check` ends by writing the operator's key page, a HTML file at the path that `mise run
+  keys:page-file` prints (`keys.html` in `platform` under `$XDG_DATA_HOME`, else `~/.local/share`), mode 0600, replaced whole
+  through a temporary file beside it. The run prints its file link for a bookmark. The directory is the PC's own: no sync
+  client or mount reaches it, and a copy of anything off the PC is not provided, so the page never leaves the PC.
+
+- OPS-88: The page holds, per row of `scripts/keys_check.yaml`, what the key is for, where it is held, its issuer and its
+  renewal paste; then his master keys; then the day (UTC) and the outcome of the run, with each key's outcome and reason. It
+  holds no key value: its text comes from the table, the master-key file and the outcomes, which name no value.
+
+- OPS-89: The master keys are the text of one plaintext file of the platform-secrets checkout,
+  `~/git/platform-secrets/docs/master-keys.md`: the password manager, the age key's copy and the account behind each issuer,
+  naming accounts and never a value. The operator writes it, and platform-secrets lists it among its plaintext files; this
+  run never creates or edits it. A file that is missing, empty or unreadable is named on the page, and the run fails nothing
+  for it.
+
+- OPS-90: The same table, master-key file, outcomes and day give the same bytes, so a repeated run changes nothing.
+
+- OPS-91: A page that cannot be written is named on stderr and ends the run with 1, after every key was checked.
 
 The service runs in `~/git/platform` with its own `PATH` and `KUBECONFIG`. The operator's schedule is a drop-in of the timer:
 `systemctl --user edit dev.mise.keys-check-daily.timer` with a `[Timer]` section, an empty `OnCalendar=` to drop `daily` and his own

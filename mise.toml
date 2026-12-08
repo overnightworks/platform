@@ -519,10 +519,16 @@ description = "Check that no pod log on the PC is past its 30-day bound and that
 run = "sudo /usr/local/sbin/check-pod-logs"
 
 [tasks."keys:check"]
-description = "Check each key of scripts/keys_check.yaml at its issuer, print only names and outcomes, and open one step on platform's board for each red key"
+description = "Check each key of scripts/keys_check.yaml at its issuer, print only names and outcomes, open one step on platform's board for each red key, and write the key page that keys:page-file names"
 env = { KUBECONFIG = "/etc/rancher/k3s/k3s.yaml" }
 quiet = true
 run = "scripts/keys_check.sh"
+
+# The one owner of the key page's path: the check writes the page there and the operator reads its path from this task.
+[tasks."keys:page-file"]
+description = "Print the file that holds the key page, which keys:check writes on every run"
+quiet = true
+run = 'echo "${XDG_DATA_HOME:-$HOME/.local/share}/platform/keys.html"'
 
 [tasks.disk]
 description = "Show what fills the disk of the home directory and warn from 85 % use"

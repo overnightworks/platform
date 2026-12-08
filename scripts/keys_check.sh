@@ -11,6 +11,11 @@
 #   not checked  the issuer did not answer or answered nothing the check can judge, the task that names the key's file
 #                failed, or kubectl could not read its Secret; no step, and the run exits 1.
 # Exit 0 when every key is ok or red with its item open; 1 when a key is not checked or an item could not be written.
+# Every run then writes the operator's key page, 0600, at the path the task keys:page-file prints, and prints its file link: per
+# key what it is for, where it is held, its issuer and its renewal paste, then the master keys read from the one plaintext
+# file of the platform-secrets checkout (named on the page when it is missing, never a failure), then the day and the
+# outcome of the run. The same table, master-key file, outcomes and day give the same bytes. A page that cannot be written
+# ends the run with 1.
 # Output is names and outcomes, never a value. A value travels from its file or from kubectl's output through pipes and a
 # shell variable to curl's standard input only, so no argument, environment variable, file, step or trace holds it:
 # tracing and allexport, which an environment may switch on, end before it is read, and a key_value the environment
@@ -33,6 +38,9 @@ cloudflare_verify_url=https://api.cloudflare.com/client/v4/user/tokens/verify
 github_verify_url=https://api.github.com/user
 # The auths entry of the registry Secret that holds the GitHub token.
 github_registry=ghcr.io
+# The operator's master keys, written by him as plain text that names accounts and never a value, in the checkout of
+# platform-secrets that the renewal pastes use.
+master_keys_file="$HOME/git/platform-secrets/docs/master-keys.md"
 
 # row_optional_field <name> <field>: the field of the table's row of that name, empty when the row holds none.
 row_optional_field() {
@@ -49,6 +57,9 @@ row_field() {
   }
   echo "$value"
 }
+
+# Where the key being checked is held, for the page: the file once its task has named it, else the task or the Secret.
+held_at=
 
 # The verdict of one key: outcome is ok, red or unchecked; reason says why, without a value.
 outcome=
@@ -82,6 +93,7 @@ read_value_from_file() {
     verdict unchecked "the task that names its file failed"
     return 1
   }
+  held_at="the file $path"
   key_value=
   { IFS= read -r key_value <"$path"; } 2>/dev/null || true
   accept_value "the file $path"
@@ -241,6 +253,11 @@ check_key() {
   local name="$1" kind
   kind="$(row_field "$name" verify)"
   outcome=
+  if [ -n "$(row_optional_field "$name" path_task)" ]; then
+    held_at="the file that the task $(row_field "$name" path_task) prints"
+  else
+    held_at="the cluster's Secret $(row_field "$name" secret_namespace)/$(row_field "$name" secret_name)"
+  fi
   if read_value "$name"; then
     case "$kind" in
       cloudflare-token) verify_cloudflare_token ;;
@@ -263,9 +280,131 @@ check_key() {
   esac
 }
 
+# html_escape: standard input with the characters that HTML reads as markup replaced.
+html_escape() {
+  sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'
+}
+
+# escaped <text>: the text as HTML.
+escaped() {
+  printf '%s' "$1" | html_escape
+}
+
+# render_key_section <name>: the page's block for one key: what it is for, where it is held, its issuer and its paste.
+render_key_section() {
+  local name="$1"
+  printf '<section>\n<h3>%s</h3>\n<dl>\n' "$(escaped "$name")"
+  printf '<dt>What it is for</dt><dd>%s</dd>\n' "$(escaped "$(row_field "$name" used_for)")"
+  printf '<dt>Where it is held</dt><dd>%s</dd>\n' "$(escaped "${held_at_of[$name]}")"
+  printf '<dt>Issuer</dt><dd>%s</dd>\n' "$(escaped "$(row_field "$name" issuer)")"
+  printf '<dt>Renew it with</dt><dd><pre>%s</pre></dd>\n</dl>\n</section>\n' "$(escaped "$(row_field "$name" paste)")"
+}
+
+# render_master_keys: the page's master-key section: the operator's plaintext file, or the reason it cannot be read.
+render_master_keys() {
+  if [ -s "$master_keys_file" ] && [ -r "$master_keys_file" ]; then
+    printf '<pre>'
+    html_escape <"$master_keys_file"
+    printf '</pre>\n'
+  else
+    printf '<p>The file %s is missing, empty or unreadable, so no master key is listed here.</p>\n' "$(escaped "$master_keys_file")"
+  fi
+}
+
+# render_run: the page's last section: the day and the outcome of this run, and each key's outcome.
+render_run() {
+  local name
+  printf '<p>Day: %s. Outcome: %s.</p>\n<ul>\n' "$(date -u +%F)" "$(escaped "$run_outcome")"
+  for name in "${key_names[@]}"; do
+    printf '<li>%s: %s</li>\n' "$(escaped "$name")" "$(escaped "${result_of[$name]}")"
+  done
+  printf '</ul>\n'
+}
+
+# render_page: the whole page, which holds the table's facts, the master-key file and the run's outcomes, never a value.
+render_page() {
+  local name
+  cat <<'HEAD'
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The platform's keys</title>
+<style>
+body { font-family: sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+section { border-top: 1px solid #bbb; padding-top: 0.5rem; }
+dt { font-weight: bold; }
+dd { margin: 0 0 0.5rem 0; }
+pre { background: #eee; padding: 0.5rem; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>The platform's keys</h1>
+<h2>Keys the platform checks</h2>
+HEAD
+  for name in "${key_names[@]}"; do render_key_section "$name"; done
+  printf '<h2>Your master keys</h2>\n'
+  render_master_keys
+  printf '<h2>The last check</h2>\n'
+  render_run
+  printf '</body>\n</html>\n'
+}
+
+# file_link <path>: the path as a file URL.
+file_link() {
+  printf 'file://%s' "$(printf '%s' "$1" | sed -e 's/%/%25/g' -e 's/ /%20/g')"
+}
+
+# write_page: writes the page to the path of keys:page-file, 0600 since mktemp makes its file so, replacing the earlier
+# page whole, and prints its file link; returns 1, naming what failed, when it cannot.
+write_page() {
+  local page_file temporary
+  page_file="$(mise run keys:page-file)" || {
+    echo "keys:check: the page was not written: the task that names it failed" >&2
+    return 1
+  }
+  temporary="$(mkdir -p "$(dirname "$page_file")" && mktemp "$page_file.XXXXXX")" || {
+    echo "keys:check: the page was not written: $page_file cannot be created" >&2
+    return 1
+  }
+  render_page >"$temporary" && mv -f "$temporary" "$page_file" || {
+    rm -f "$temporary"
+    echo "keys:check: the page was not written: $page_file cannot be replaced" >&2
+    return 1
+  }
+  echo "keys:check: page $(file_link "$page_file")"
+}
+
+# summarize_run <red> <unchecked>: sets run_outcome from the counts of red and not checked keys.
+summarize_run() {
+  if [ "$1" = 0 ] && [ "$2" = 0 ]; then
+    run_outcome="every key is ok"
+  else
+    run_outcome="$1 red, $2 not checked"
+  fi
+}
+
 mapfile -t key_names < <(yq -r '.keys[].name' "$table")
+declare -A held_at_of result_of
 failed=false
+red_count=0
+unchecked_count=0
 for key_name in "${key_names[@]}"; do
-  check_key "$key_name" || failed=true
+  step_status=0
+  check_key "$key_name" || step_status=$?
+  held_at_of[$key_name]="$held_at"
+  case "$outcome" in
+    ok) result_of[$key_name]=ok ;;
+    red)
+      red_count=$((red_count + 1))
+      result_of[$key_name]="red: $reason"
+      [ "$step_status" = 0 ] || result_of[$key_name]+="; its step could not be written" ;;
+    *)
+      unchecked_count=$((unchecked_count + 1))
+      result_of[$key_name]="not checked: ${reason:-no verdict}" ;;
+  esac
+  [ "$step_status" = 0 ] || failed=true
 done
+summarize_run "$red_count" "$unchecked_count"
+write_page || failed=true
 [ "$failed" = false ]
