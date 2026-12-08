@@ -24,7 +24,7 @@ overlay_patched_layers="$(dirname "${BASH_SOURCE[0]}")/../flux/overlay_patched_l
 SIGNER_REPOSITORY_NAME="quality"
 SIGNER_WORKFLOW=".github/workflows/image.yml"
 SIGNER_BRANCH="main"
-# The release checks the cell runs at once after the first one has warmed gh's caches.
+# The release checks the cell runs at once.
 PARALLEL_CHECKS=6
 
 policy() { yq "select(.kind == \"ImageValidatingPolicy\") | $1" "$ATTESTATION_POLICY_FILE"; }
@@ -106,7 +106,11 @@ check_app_release() {
     report_red "${locations}" "${image}" "${release_failure}"
     return
   fi
-  if ! gh attestation verify "oci://${repository}@${image#*@}" --repo "${owner}/${repository_name}" \
+  # Every gh process rewrites its Sigstore TUF cache files in place on each start, even a fresh one, and a process that
+  # reads one half written goes on without the Public Good verifier ("public good verifier is not available"). So no two
+  # checks share a cache.
+  if ! XDG_CACHE_HOME="${work_directory}/cache" gh attestation verify "oci://${repository}@${image#*@}" \
+    --repo "${owner}/${repository_name}" \
     --signer-workflow "${signer_repository}/${SIGNER_WORKFLOW}" --source-digest "${tag_commit}" \
     --source-ref "${RELEASE_SOURCE_REF}" --predicate-type "${RELEASE_PREDICATE_TYPE}" \
     --cert-oidc-issuer "${RELEASE_OIDC_ISSUER}" --deny-self-hosted-runners \
@@ -285,12 +289,6 @@ mapfile -t app_references < <(printf '%s\n' "${!app_reference_locations[@]}" | s
 number=0
 for image in "${app_references[@]}"; do
   number=$((number + 1))
-  # The first check alone, so that gh's caches are written once.
-  if [ "$number" -eq 1 ]; then
-    run_check "$number" "$image" "${app_reference_locations[$image]}" &
-    wait "$!" || true
-    continue
-  fi
   while [ "$(jobs -rp | wc -l)" -ge "$PARALLEL_CHECKS" ]; do wait -n || true; done
   run_check "$number" "$image" "${app_reference_locations[$image]}" &
 done
