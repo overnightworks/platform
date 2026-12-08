@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: #1050 The page: the same table, master-key file, outcomes and day give the same bytes.
+# Spec: OPS-91: the same bytes.
 # Drive scripts/keys_check.sh twice in the same world, once with every key ok and once with a red key whose item the first
 # run opened: each pair of pages is byte for byte the same, and a page of another day differs.
 # Usage: tests/keys/the_same_inputs_and_day_give_the_same_page_bytes.sh

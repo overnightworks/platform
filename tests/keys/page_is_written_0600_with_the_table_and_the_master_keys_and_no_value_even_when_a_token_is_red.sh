@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: #1050 The page: every run writes the operator's key page, 0600.
+# Spec: OPS-87, OPS-88, OPS-89: the page.
 # Drive scripts/keys_check.sh with a Cloudflare that refuses the token, a master-key file of the operator's and an earlier
 # page that anyone could read: the page is replaced and lies 0600 at the path the page task prints, holds per key what it
 # is for, its issuer and its renewal paste, the master-key file's text, the day and the red outcome, holds no value, and the

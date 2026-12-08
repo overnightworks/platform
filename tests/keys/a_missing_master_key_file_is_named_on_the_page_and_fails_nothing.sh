@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: #1050 The page: a missing master-key file is named on the page and fails nothing.
+# Spec: OPS-90: a missing master-key file.
 # Drive scripts/keys_check.sh with a master-key file that is missing and with one that is empty: the exit is 0, the page is
 # written and names the file as missing, empty or unreadable, and every key's section is there.
 # Usage: tests/keys/a_missing_master_key_file_is_named_on_the_page_and_fails_nothing.sh

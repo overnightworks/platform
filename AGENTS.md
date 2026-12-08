@@ -7,7 +7,7 @@
 - `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `bootstrap:hook`.
 - `github:test`/`cloudflare:test`: check `src/opentofu`'s roots; tools only.
 - `legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
-- `keys:check`: keys ending within 30 days or refused, and writes the operator's key page (`keys:page-file` prints its path); the PC.
+- `keys:check`: keys ending within 30 days or refused, and writes his key page (`keys:page-file`); the PC.
 - The operator's: `secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
   (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (the page password to his clipboard).
 - An agent runs `bootstrap:secrets` once the age key file exists, `litellm:admin <username>` only for a person he
