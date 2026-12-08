@@ -128,6 +128,7 @@ fresh_world() {
   token_file="$world/token"
   page_file="$world/data/platform/keys.html"
   rm -rf "$world/data" "$world/home/git"
+  master_keys_path="$world/home/git/platform-secrets/docs/master-keys.md"
   printf '%s\n' "$planted_value" >"$token_file"
   cloudflare_says 200 true active ""
   secret_holds "$planted_value"
@@ -172,8 +173,8 @@ cloudflare_does_not_answer() { echo "$1" >"$state/cloudflare.mode"; }
 days_from_now() { date -u -d "+$1 days" +%Y-%m-%dT%H:%M:%SZ; }
 # master_keys_file_holds <text>: the operator's master-key file in the checkout of platform-secrets the script reads.
 master_keys_file_holds() {
-  mkdir -p "$world/home/git/platform-secrets/docs"
-  printf '%s' "$1" >"$world/home/git/platform-secrets/docs/master-keys.md"
+  mkdir -p "$(dirname "$master_keys_path")"
+  printf '%s' "$1" >"$master_keys_path"
 }
 board_holds_item() { TITLE="$1" yq -i -p json -o json -I0 '. += [{"title": strenv(TITLE)}]' "$state/open_items.json"; }
 mise_fails() { : >"$state/mise.fails"; }
