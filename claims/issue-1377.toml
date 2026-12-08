@@ -1,0 +1,8 @@
+claim_id = "dedc5196ed5147efa385a51c4a240211"
+agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
+role = "builder"
+base = "6c5aa8e3f61829e2b562dc70b7e2795279820765"
+branch = "claude/issue-1377-keys-check-writes-the-operator-s-key-pag"
+scope = ["AGENTS.md", "docs/operations.md", "mise.toml", "scripts/keys_check.sh", "scripts/keys_check.yaml", "tests/keys"]
+opened_commit = "e1127c4868302dee89c747b5fd8b92fa704865f9"
+whole_reason = "the page is written by keys:check from its table, so script, table, task, cells and the docs naming them change together"
