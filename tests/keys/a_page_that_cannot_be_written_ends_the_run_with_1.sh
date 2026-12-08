@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-92: a page that cannot be written.
+# Spec: OPS-92: a page that cannot be written ends the run with 1.
 # Drive scripts/keys_check.sh with a page path below a regular file: every key is still checked and printed, the run names
 # the page as not written, prints no file link and exits 1.
 # Usage: tests/keys/a_page_that_cannot_be_written_ends_the_run_with_1.sh
