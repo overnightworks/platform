@@ -1,8 +1,0 @@
-claim_id = "451719ca43974292929d85c4ec408954"
-agent = "Claude af686d81-0ba1-472e-b397-a264172c4c81"
-role = "builder"
-base = "4429df0a062281c707f56417a005d407bce4f376"
-branch = "release/skat"
-scope = ["apps/skat"]
-opened_commit = "e1bc604a511e59b3717f5146a9965fc86eed2a9f"
-whole_reason = "release:bump writes whatever skat's directory needs for one release, which is one change."
