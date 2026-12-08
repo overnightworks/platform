@@ -58,7 +58,8 @@ row_field() {
   echo "$value"
 }
 
-# Where the key being checked is held, for the page: the file once its task has named it, else the task or the Secret.
+# Where the key being checked is held, for the page: set by the reader of its value, the file once its task has named it,
+# else the task or the Secret.
 held_at=
 
 # The verdict of one key: outcome is ok, red or unchecked; reason says why, without a value.
@@ -88,8 +89,10 @@ accept_value() {
 # read_value_from_file <name>: sets key_value to the first line of the file the row's path task prints; a verdict of
 # unchecked, and a failure, when the task that names the file fails.
 read_value_from_file() {
-  local path
-  path="$(mise run "$(row_field "$1" path_task)")" || {
+  local task path
+  task="$(row_field "$1" path_task)"
+  held_at="the file that the task $task prints"
+  path="$(mise run "$task")" || {
     verdict unchecked "the task that names its file failed"
     return 1
   }
@@ -106,6 +109,7 @@ read_value_from_secret() {
   local namespace secret encoded_config
   namespace="$(row_field "$1" secret_namespace)"
   secret="$(row_field "$1" secret_name)"
+  held_at="the cluster's Secret $namespace/$secret"
   encoded_config="$(timeout --foreground "$read_timeout_seconds" kubectl --namespace "$namespace" get secret "$secret" \
     --output 'jsonpath={.data.\.dockerconfigjson}' 2>/dev/null)" || {
     encoded_config=
@@ -253,11 +257,6 @@ check_key() {
   local name="$1" kind
   kind="$(row_field "$name" verify)"
   outcome=
-  if [ -n "$(row_optional_field "$name" path_task)" ]; then
-    held_at="the file that the task $(row_field "$name" path_task) prints"
-  else
-    held_at="the cluster's Secret $(row_field "$name" secret_namespace)/$(row_field "$name" secret_name)"
-  fi
   if read_value "$name"; then
     case "$kind" in
       cloudflare-token) verify_cloudflare_token ;;
