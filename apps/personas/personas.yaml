@@ -52,7 +52,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: migrate
-          image: ghcr.io/overnightworks/personas:2026.12.07.2@sha256:f68da62819ad224eee1d48d1a379b39206d4e371d50386b3b182e740cf73c6a3
+          image: ghcr.io/overnightworks/personas:2026.12.08.1@sha256:fa639fd6c59662e5cc0cacb65790b56c30f8d40f5109311ccef34b943e7fd3cd
           args: [personas, migrate]
           # The command reads the whole configuration, so it mounts what the runner does.
           env:
@@ -77,7 +77,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: personas
-          image: ghcr.io/overnightworks/personas:2026.12.07.2@sha256:f68da62819ad224eee1d48d1a379b39206d4e371d50386b3b182e740cf73c6a3
+          image: ghcr.io/overnightworks/personas:2026.12.08.1@sha256:fa639fd6c59662e5cc0cacb65790b56c30f8d40f5109311ccef34b943e7fd3cd
           env:
             - name: PERSONAS_CONFIG
               value: /etc/personas/personas.toml
