@@ -528,7 +528,7 @@ run = "scripts/keys_check.sh"
 [tasks."keys:page-file"]
 description = "Print the file that holds the key page, which keys:check writes on every run"
 quiet = true
-run = 'echo "${XDG_DATA_HOME:-$HOME/.local/share}/platform/keys.html"'
+run = 'echo "$HOME/.local/share/platform/keys.html"'
 
 [tasks.disk]
 description = "Show what fills the disk of the home directory and warn from 85 % use"

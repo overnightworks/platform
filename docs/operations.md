@@ -78,8 +78,8 @@ Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65 and OPS-
 
 - OPS-92: A page that cannot be written is named on stderr and ends the run with 1, after every key was checked.
 
-The page lies at `keys.html` in `platform` under `$XDG_DATA_HOME`, else `~/.local/share`, and replaces the earlier page whole.
-That directory is the PC's own: no sync client or mount reaches it, and a copy of anything off the PC is not provided.
+The page lies at `keys.html` in `~/.local/share/platform`, the directory `host:paths` protects, and replaces the earlier page
+whole. Platform copies nothing in that directory off the PC.
 
 The service runs in `~/git/platform` with its own `PATH` and `KUBECONFIG`. The operator's schedule is a drop-in of the timer:
 `systemctl --user edit dev.mise.keys-check-daily.timer` with a `[Timer]` section, an empty `OnCalendar=` to drop `daily` and his own

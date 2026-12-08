@@ -257,6 +257,7 @@ check_key() {
   local name="$1" kind
   kind="$(row_field "$name" verify)"
   outcome=
+  reason=
   if read_value "$name"; then
     case "$kind" in
       cloudflare-token) verify_cloudflare_token ;;
@@ -290,20 +291,22 @@ escaped() {
 }
 
 # render_key_section <name>: the page's block for one key: what it is for, where it is held, its issuer and its paste.
+# The page is rendered where errexit is off, so a row without a field returns 1 and the page is never moved into place.
 render_key_section() {
-  local name="$1"
+  local name="$1" used_for issuer paste
+  used_for="$(row_field "$name" used_for)" && issuer="$(row_field "$name" issuer)" && paste="$(row_field "$name" paste)" || return 1
   printf '<section>\n<h3>%s</h3>\n<dl>\n' "$(escaped "$name")"
-  printf '<dt>What it is for</dt><dd>%s</dd>\n' "$(escaped "$(row_field "$name" used_for)")"
+  printf '<dt>What it is for</dt><dd>%s</dd>\n' "$(escaped "$used_for")"
   printf '<dt>Where it is held</dt><dd>%s</dd>\n' "$(escaped "${held_at_of[$name]}")"
-  printf '<dt>Issuer</dt><dd>%s</dd>\n' "$(escaped "$(row_field "$name" issuer)")"
-  printf '<dt>Renew it with</dt><dd><pre>%s</pre></dd>\n</dl>\n</section>\n' "$(escaped "$(row_field "$name" paste)")"
+  printf '<dt>Issuer</dt><dd>%s</dd>\n' "$(escaped "$issuer")"
+  printf '<dt>Renew it with</dt><dd><pre>%s</pre></dd>\n</dl>\n</section>\n' "$(escaped "$paste")"
 }
 
 # render_master_keys: the page's master-key section: the operator's plaintext file, or the reason it cannot be read.
 render_master_keys() {
   if [ -s "$master_keys_file" ] && [ -r "$master_keys_file" ]; then
     printf '<pre>'
-    html_escape <"$master_keys_file"
+    html_escape <"$master_keys_file" || return 1
     printf '</pre>\n'
   else
     printf '<p>The file %s is missing, empty or unreadable, so no master key is listed here.</p>\n' "$(escaped "$master_keys_file")"
@@ -341,9 +344,9 @@ pre { background: #eee; padding: 0.5rem; white-space: pre-wrap; }
 <h1>The platform's keys</h1>
 <h2>Keys the platform checks</h2>
 HEAD
-  for name in "${key_names[@]}"; do render_key_section "$name"; done
+  for name in "${key_names[@]}"; do render_key_section "$name" || return 1; done
   printf '<h2>Your master keys</h2>\n'
-  render_master_keys
+  render_master_keys || return 1
   printf '<h2>The last check</h2>\n'
   render_run
   printf '</body>\n</html>\n'
@@ -368,7 +371,7 @@ write_page() {
   }
   render_page >"$temporary" && mv -f "$temporary" "$page_file" || {
     rm -f "$temporary"
-    echo "keys:check: the page was not written: $page_file cannot be replaced" >&2
+    echo "keys:check: the page was not written: $page_file cannot be rendered or replaced" >&2
     return 1
   }
   echo "keys:check: page $(file_link "$page_file")"
