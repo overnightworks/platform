@@ -304,7 +304,7 @@ render_key_section() {
 
 # render_master_keys: the page's master-key section: the operator's plaintext file, or the reason it cannot be read.
 render_master_keys() {
-  if [ -s "$master_keys_file" ] && [ -r "$master_keys_file" ]; then
+  if [ -f "$master_keys_file" ] && [ -s "$master_keys_file" ] && [ -r "$master_keys_file" ]; then
     printf '<pre>'
     html_escape <"$master_keys_file" || return 1
     printf '</pre>\n'

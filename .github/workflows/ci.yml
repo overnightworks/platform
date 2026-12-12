@@ -250,16 +250,16 @@ jobs:
       - name: Check that the table of keys:check names no host and that each key's one request goes over TLS to its issuer's API host with the token on curl's stdin
         run: mise exec -- tests/keys/table_names_no_host_and_each_issuer_is_asked_only_at_its_api_host.sh
 
-      - name: Check that keys:check writes the key page 0600 with each key's use, issuer and paste, the master-key file and the run's outcome, replaces an earlier page, prints its file link and keeps every token value off it even when a token is red
+      - name: Check that keys:check writes the key page 0600 with each key's use, where it is held, issuer and paste, the master-key file's text and every key's outcome, replaces an earlier page, leaves the master-key file unchanged, prints the page's file link and keeps every token value off it even when a token is red
         run: mise exec -- tests/keys/page_is_written_0600_with_the_table_and_the_master_keys_and_no_value_even_when_a_token_is_red.sh
 
       - name: Check that keys:check writes the same page bytes for the same inputs and day, with every key ok and with a red key, and another page for another day
         run: mise exec -- tests/keys/the_same_inputs_and_day_give_the_same_page_bytes.sh
 
-      - name: Check that keys:check names a missing or empty master-key file on the page and fails nothing
+      - name: Check that keys:check names a missing, empty or unreadable master-key file, or a master-key path that is a directory, on the page, fails nothing and neither creates nor changes it
         run: mise exec -- tests/keys/a_missing_master_key_file_is_named_on_the_page_and_fails_nothing.sh
 
-      - name: Check that keys:check exits 1, naming the page, when the page cannot be written, after it printed every key
+      - name: Check that keys:check exits 1, naming the page, when the page path lies below a file, after it printed every key and without a file link
         run: mise exec -- tests/keys/a_page_that_cannot_be_written_ends_the_run_with_1.sh
 
       - name: Check that the gateway probe answers on both routes and models, keeps its port-forward through its waits, deletes its keys on every exit and judges its budget, cache and cost answers by their evidence
