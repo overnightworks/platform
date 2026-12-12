@@ -491,6 +491,11 @@ jobs:
             --registry-config "$RUNNER_TEMP/registries.yaml" \
             --wait --timeout 3m
 
+      # No part looks up one of our public names outside the cluster: the names answer the tunnel stand-in's Service, and
+      # NXDOMAIN where the part runs none.
+      - name: Resolve the tunnel's public names to the tunnel stand-in inside the cluster
+        run: tests/flux/resolve_the_public_names_to_the_tunnel_stand_in.sh
+
       - name: Apply the Flux controllers from the committed components
         run: |
           # The directory's render, as the PC applies it, so the controller starts with its patched arguments; its
@@ -557,6 +562,10 @@ jobs:
 
       - name: Reconcile the candidate tree
         run: tests/flux/reconcile_the_candidate_tree.sh
+
+      # Where the part runs Traefik and an app that names a public name, the stand-in answers them while the layers start.
+      - name: Serve the public names from the tunnel stand-in under a throwaway authority where the part runs an app that names one
+        run: tests/flux/serve_the_public_names_from_the_tunnel_stand_in.sh
 
       - name: Assert that the part's layers are Ready and applied the candidate commit
         run: tests/flux/scoped_layers_reconcile_the_candidate.sh
@@ -988,6 +997,14 @@ jobs:
           BOARD_NAMESPACE: board
           OUTSIDE_TARGET: github.com:443
         run: tests/board/board_reaches_only_its_postgres_and_public_443_and_holds_no_token.sh
+
+      - name: Assert that board starts on the realm inside the cluster and not without it, and that its image's public trust stays beside the stand-in's authority
+        if: matrix.part == 'board'
+        env:
+          BOARD_NAMESPACE: board
+          KEYCLOAK_NAMESPACE: keycloak
+          OUTSIDE_TARGET: github.com:443
+        run: tests/board/board_starts_on_the_realm_inside_the_cluster_and_not_without_it.sh
 
       - name: Assert that Keycloak's container gets 400 for a malformed logout token at each back-channel URL the realm holds and a Pod beside it without its labels gets no answer
         if: matrix.part == 'apps'
