@@ -5,7 +5,7 @@ scrape job, the PC's disk, the AI budgets or the live check.
 
 ## The key check (`scripts/keys_check.sh`)
 
-Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64 and OPS-65.
+Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65 and OPS-87 to OPS-92.
 
 - OPS-27: `mise run keys:check` runs as the operator's user on the PC, without a model, and checks each key of
   `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC. It takes no key names.
@@ -62,6 +62,24 @@ Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64 and OPS-65.
 
 - OPS-65: The service is a oneshot that no apply starts, so a run that ends 1 is a failed unit, which `systemctl --user
   --failed` lists; `journalctl --user -u dev.mise.keys-check` holds each run's names and outcomes.
+
+- OPS-87: Every run of `keys:check` writes the key page, an HTML file of mode 0600, at the path `mise run keys:page-file`
+  prints, and prints its file link.
+
+- OPS-88: The page holds per key what it is for, where it is held, its issuer and its renewal paste, and no key value.
+
+- OPS-89: Then it holds the master keys: the text of the one plaintext file `~/git/platform-secrets/docs/master-keys.md`,
+  which the operator writes, naming accounts and never a value. This run never writes it.
+
+- OPS-90: A master-key file that is missing, empty or unreadable is named on the page, and the run fails nothing for it.
+
+- OPS-91: The page ends with the day (UTC) and the outcome of the run, each key's included; the same table, master-key file,
+  outcomes and day give the same bytes.
+
+- OPS-92: A page that cannot be written is named on stderr and ends the run with 1, after every key was checked.
+
+The page lies at `keys.html` in `~/.local/share/platform`, the directory `host:paths` protects, and replaces the earlier page
+whole. Platform copies nothing in that directory off the PC.
 
 The service runs in `~/git/platform` with its own `PATH` and `KUBECONFIG`. The operator's schedule is a drop-in of the timer:
 `systemctl --user edit dev.mise.keys-check-daily.timer` with a `[Timer]` section, an empty `OnCalendar=` to drop `daily` and his own

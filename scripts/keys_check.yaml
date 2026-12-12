@@ -3,7 +3,8 @@
 # name: the key's name in the output. The key's value is held in one of two places: path_task names the mise task that
 # prints the file holding it, or secret_namespace and secret_name name the cluster's copy of a registry Secret.
 # used_for: what the key is for. step_title and step: the title of the item and the line of the step that renew the key;
-# paste: the one command that renews it; expected: what the operator sees when it worked.
+# paste: the one command that renews it; expected: what the operator sees when it worked. The key page shows each row's
+# name, used_for, issuer and paste, and where the key is held.
 keys:
   - name: cloudflare-zone-token
     path_task: cloudflare:token-file
