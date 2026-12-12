@@ -1,0 +1,8 @@
+claim_id = "62ca00f794a74e4f8d2dbd6ec934a07b"
+agent = "Claude 94f4f5e9-3186-4f87-b9ef-1bfdadcf1bf1"
+role = "builder"
+base = "6c5aa8e3f61829e2b562dc70b7e2795279820765"
+branch = "claude/issue-1383-logs-count-passes-a-uuid-group-value-tha"
+scope = ["scripts/logs_count.sh", "tests/loki"]
+opened_commit = "64df7e2f9c73a39ffd8cfb38b570cc5eb951557f"
+whole_reason = "One script and its cells under tests/loki."
