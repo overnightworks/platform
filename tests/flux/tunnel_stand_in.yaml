@@ -1,0 +1,136 @@
+# The cluster job's stand-in for the tunnel (tests/flux/serve_the_public_names_from_the_tunnel_stand_in.sh): where the
+# tunnel ends TLS at the edge and forwards to Traefik's web port, this Deployment ends it under the job's throwaway
+# authority and forwards to the same Service, keeping the Host. @IMAGE@ is Traefik's image of its own layer and @SERVICE@
+# the Service the tunnel's ingress lines name; the Secret tunnel-stand-in-tls holds the leaf the job signs. The
+# namespace cloudflared is the one that Traefik's NetworkPolicy admits.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tunnel-stand-in
+  namespace: cloudflared
+data:
+  dynamic.yaml: |
+    tls:
+      stores:
+        default:
+          defaultCertificate:
+            certFile: /tls/tls.crt
+            keyFile: /tls/tls.key
+    http:
+      routers:
+        tunnel:
+          rule: PathPrefix(`/`)
+          entryPoints: [websecure]
+          service: tunnel
+          tls: {}
+      services:
+        tunnel:
+          loadBalancer:
+            servers:
+              - url: "@SERVICE@"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tunnel-stand-in
+  namespace: cloudflared
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tunnel-stand-in
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tunnel-stand-in
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: traefik
+          image: "@IMAGE@"
+          args:
+            - --global.checkNewVersion=false
+            - --global.sendAnonymousUsage=false
+            - --entryPoints.traefik.address=:8080/tcp
+            - --entryPoints.websecure.address=:8443/tcp
+            - --entryPoints.websecure.http.tls=true
+            - --ping=true
+            - --providers.file.filename=/etc/traefik/dynamic.yaml
+            - --log.format=json
+            - --accesslog=true
+            - --accesslog.format=json
+          ports:
+            - name: websecure
+              containerPort: 8443
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8080
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            - name: dynamic
+              mountPath: /etc/traefik
+              readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: dynamic
+          configMap:
+            name: tunnel-stand-in
+        - name: tls
+          secret:
+            secretName: tunnel-stand-in-tls
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tunnel-stand-in
+  namespace: cloudflared
+spec:
+  selector:
+    app.kubernetes.io/name: tunnel-stand-in
+  ports:
+    - name: websecure
+      port: 443
+      targetPort: websecure
+---
+# The tunnel layer's deny-all-ingress shuts every port of the namespace; the apps' pods of every namespace reach the
+# stand-in's port, as they reach the public edge through the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tunnel-stand-in-from-every-namespace
+  namespace: cloudflared
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: tunnel-stand-in
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - port: 8443
+          protocol: TCP

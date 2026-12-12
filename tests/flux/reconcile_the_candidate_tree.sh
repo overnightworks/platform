@@ -5,11 +5,56 @@ set -euo pipefail
 # CLUSTER_PART names applies its own layers and what they depend on (tests/flux/parts.yaml); the root's patches delete
 # every other layer's Kustomization, and the part core deletes none. SPEECH_GPU_STAND_IN, when set, leaves speech's GPU
 # Deployment at the count Git gives it instead of patching it to none: the cell that rolls it commits a CPU stand-in for
-# it (tests/speech/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh).
+# it (tests/speech/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh). Where the part serves the public names
+# (tests/flux/public_names.sh --serves), each container of an app layer that names one trusts the job's throwaway authority,
+# which tests/flux/serve_the_public_names_from_the_tunnel_stand_in.sh makes. WITHOUT_TUNNEL_STAND_IN, when set, patches no
+# container: the caller runs no stand-in, so the authority's ConfigMap would never exist (the fresh-machine test).
 part_closure="$(dirname "${BASH_SOURCE[0]}")/part_closure.sh"
 : "${CLUSTER_PART:?the part of the cluster job, one of tests/flux/parts.yaml}"
+public_names="$(dirname "${BASH_SOURCE[0]}")/public_names.sh"
 applied_layers="$("$part_closure" "$CLUSTER_PART")"
 mapfile -t layers_outside_the_part < <(comm -13 <(printf '%s\n' "$applied_layers") <("$part_closure" --layers))
+# emit_layer_patches <layer> <entries>: the root's patch that adds the entries as the layer's one spec.patches, since a
+# second add of /spec/patches would replace the first.
+emit_layer_patches() {
+  cat <<YAML
+          - target: {group: kustomize.toolkit.fluxcd.io, kind: Kustomization, name: $1}
+            patch: |
+              - op: add
+                path: /spec/patches
+                value:
+$(sed 's/^/                  /' <<<"$2")
+YAML
+}
+# The trust patch of one container of a Deployment: the authority's directory beside the image's own trust.
+trust_entry() {
+  local namespace="$1" name="$2" container="$3"
+  cat <<YAML
+- target: {group: apps, kind: Deployment, name: $name}
+  patch: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: $name, namespace: $namespace}
+    spec:
+      template:
+        spec:
+          containers:
+            - name: $container
+              env:
+                - {name: SSL_CERT_DIR, value: $TUNNEL_STAND_IN_TRUST_DIRECTORY}
+              volumeMounts:
+                - {name: $TUNNEL_STAND_IN_AUTHORITY, mountPath: $TUNNEL_STAND_IN_TRUST_DIRECTORY, readOnly: true}
+          volumes:
+            - name: $TUNNEL_STAND_IN_AUTHORITY
+              configMap: {name: $TUNNEL_STAND_IN_AUTHORITY}
+YAML
+}
+declare -A trust_entries_of_layer=()
+if [ -z "${WITHOUT_TUNNEL_STAND_IN:-}" ] && [ "$("$public_names" --serves "$CLUSTER_PART")" = yes ]; then
+  while read -r layer namespace name container; do
+    trust_entries_of_layer[$layer]+="$(trust_entry "$namespace" "$name" "$container")"$'\n'
+  done < <("$public_names" --containers "$CLUSTER_PART")
+fi
 overlay="$RUNNER_TEMP/candidate-root"
 mkdir "$overlay"
 printf 'resources:\n  - %s\n' "$(realpath --relative-to="$overlay" clusters/pc/flux-system)" \
@@ -39,19 +84,19 @@ patches:
                       - op: replace
                         path: /spec/replicas
                         value: 0
-          # k3d has no card: a pod of the acestep-worker would stay Pending on nvidia.com/gpu, and the Kustomization
-          # songmaker, which waits, would never turn Ready; the Deployment applies and runs no pod.
-          - target: {group: kustomize.toolkit.fluxcd.io, kind: Kustomization, name: songmaker}
-            patch: |
-              - op: add
-                path: /spec/patches
-                value:
-                  - target: {group: apps, kind: Deployment, name: acestep-worker}
-                    patch: |
-                      - op: replace
-                        path: /spec/replicas
-                        value: 0
 YAML
+# k3d has no card: a pod of the acestep-worker would stay Pending on nvidia.com/gpu, and the Kustomization songmaker, which
+# waits, would never turn Ready; the Deployment applies and runs no pod.
+songmaker_entries="$(cat <<'YAML'
+- target: {group: apps, kind: Deployment, name: acestep-worker}
+  patch: |
+    - op: replace
+      path: /spec/replicas
+      value: 0
+YAML
+)"
+emit_layer_patches songmaker "$songmaker_entries"$'\n'"${trust_entries_of_layer[songmaker]-}" >> "$overlay/kustomization.yaml"
+unset 'trust_entries_of_layer[songmaker]'
 if [ -z "${SPEECH_GPU_STAND_IN:-}" ]; then
   cat >> "$overlay/kustomization.yaml" <<'YAML'
           # k3d has no card: a pod of speech's GPU image would stay Pending on nvidia.com/gpu, and the Kustomization
@@ -101,8 +146,9 @@ cat >> "$overlay/kustomization.yaml" <<'YAML'
                                 $patch: delete
                               - name: scoring-worker
                                 $patch: delete
-          # k3d resolves the public MCP URLs of hopin and skat to the live apps, so a pod of the personas runner would
-          # either never turn Ready or call the PC's apps with a dummy secret; the Deployment applies and runs no pod.
+          # The personas container takes no authority, and the public MCP URLs of hopin and skat live in personas.toml, a
+          # ConfigMap, so its pod could not trust the tunnel stand-in's certificate and would never turn Ready; the
+          # Deployment applies and runs no pod.
           - target: {group: kustomize.toolkit.fluxcd.io, kind: Kustomization, name: personas}
             patch: |
               - op: add
@@ -124,6 +170,12 @@ cat >> "$overlay/kustomization.yaml" <<'YAML'
                       - op: add
                         path: /spec/template/spec/nodeSelector
                         value: {nvidia.com/gpu.present: "true"}
+YAML
+# The other layers whose containers trust the authority; songmaker's entries went with its own above.
+for layer in "${!trust_entries_of_layer[@]}"; do
+  emit_layer_patches "$layer" "${trust_entries_of_layer[$layer]}" >> "$overlay/kustomization.yaml"
+done
+cat >> "$overlay/kustomization.yaml" <<'YAML'
       # The overlay's build drops the root, which a machine that applied the committed sync first already lists in its
       # inventory; the annotation keeps the pruning of that stale entry from deleting the root and, with it, every layer.
       - op: add
