@@ -209,7 +209,7 @@ expect_value_stays_out() {
   encoded_config="$(<"$state/secret.data")"
   for scanned in "$world/output" "$world/errors" "$state/calls" "$state"/records/* "$page_file"; do
     for forbidden in "$planted_value" "$encoded_config"; do
-      [ ! -e "$scanned" ] || [ -z "$forbidden" ] || ! grep -qF -- "$forbidden" "$scanned" || fail "the value is in ${scanned#"$world"/}"
+      [ ! -f "$scanned" ] || [ -z "$forbidden" ] || ! grep -qF -- "$forbidden" "$scanned" || fail "the value is in ${scanned#"$world"/}"
     done
   done
 }

@@ -354,11 +354,15 @@ HEAD
 
 # file_link <path>: the path as a file URL.
 file_link() {
-  printf 'file://%s' "$(printf '%s' "$1" | sed -e 's/%/%25/g' -e 's/ /%20/g')"
+  printf 'file://%s' "$(printf '%s' "$1" | sed -e 's/%/%25/g' -e 's/ /%20/g' -e 's/#/%23/g' -e 's/?/%3F/g')"
 }
 
+# The page's temporary file while it is written; the exit trap removes it when the run ends or is stopped before the
+# page replaces the earlier one.
+page_temporary=
+
 # write_page: writes the page to the path of keys:page-file, 0600 since mktemp makes its file so, replacing the earlier
-# page whole, and prints its file link; returns 1, naming what failed, when it cannot.
+# page whole, and prints its file link; returns 1, naming what failed, when it cannot, a directory at the path included.
 write_page() {
   local page_file temporary
   page_file="$(mise run keys:page-file)" || {
@@ -369,7 +373,9 @@ write_page() {
     echo "keys:check: the page was not written: $page_file cannot be created" >&2
     return 1
   }
-  render_page >"$temporary" && mv -f "$temporary" "$page_file" || {
+  page_temporary="$temporary"
+  trap 'rm -f "$page_temporary"' EXIT
+  render_page >"$temporary" && mv -fT "$temporary" "$page_file" || {
     rm -f "$temporary"
     echo "keys:check: the page was not written: $page_file cannot be rendered or replaced" >&2
     return 1
