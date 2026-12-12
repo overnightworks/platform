@@ -7,7 +7,8 @@ set -euo pipefail
 # Deployment at the count Git gives it instead of patching it to none: the cell that rolls it commits a CPU stand-in for
 # it (tests/speech/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh). Where the part serves the public names
 # (tests/flux/public_names.sh --serves), each container of an app layer that names one trusts the job's throwaway authority,
-# which tests/flux/serve_the_public_names_from_the_tunnel_stand_in.sh makes.
+# which tests/flux/serve_the_public_names_from_the_tunnel_stand_in.sh makes. WITHOUT_TUNNEL_STAND_IN, when set, patches no
+# container: the caller runs no stand-in, so the authority's ConfigMap would never exist (the fresh-machine test).
 part_closure="$(dirname "${BASH_SOURCE[0]}")/part_closure.sh"
 : "${CLUSTER_PART:?the part of the cluster job, one of tests/flux/parts.yaml}"
 public_names="$(dirname "${BASH_SOURCE[0]}")/public_names.sh"
@@ -49,7 +50,7 @@ trust_entry() {
 YAML
 }
 declare -A trust_entries_of_layer=()
-if [ "$("$public_names" --serves "$CLUSTER_PART")" = yes ]; then
+if [ -z "${WITHOUT_TUNNEL_STAND_IN:-}" ] && [ "$("$public_names" --serves "$CLUSTER_PART")" = yes ]; then
   while read -r layer namespace name container; do
     trust_entries_of_layer[$layer]+="$(trust_entry "$namespace" "$name" "$container")"$'\n'
   done < <("$public_names" --containers "$CLUSTER_PART")
@@ -145,8 +146,9 @@ cat >> "$overlay/kustomization.yaml" <<'YAML'
                                 $patch: delete
                               - name: scoring-worker
                                 $patch: delete
-          # k3d resolves the public MCP URLs of hopin and skat to the live apps, so a pod of the personas runner would
-          # either never turn Ready or call the PC's apps with a dummy secret; the Deployment applies and runs no pod.
+          # The personas container takes no authority, and the public MCP URLs of hopin and skat live in personas.toml, a
+          # ConfigMap, so its pod could not trust the tunnel stand-in's certificate and would never turn Ready; the
+          # Deployment applies and runs no pod.
           - target: {group: kustomize.toolkit.fluxcd.io, kind: Kustomization, name: personas}
             patch: |
               - op: add

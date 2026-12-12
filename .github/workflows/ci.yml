@@ -63,10 +63,11 @@ jobs:
       - name: Install the pinned tools
         uses: $/.github/actions/install-tools
 
-      - name: Check that part_closure.sh follows dependsOn and refuses an unknown part and a missing layer, and that the reconcile script refuses an unset or unknown CLUSTER_PART
+      - name: Check that part_closure.sh follows dependsOn and refuses an unknown part and a missing layer, and that the reconcile script refuses an unset or unknown CLUSTER_PART and mounts the stand-in's authority only where a stand-in runs
         run: |
           mise exec -- tests/flux/part_closure_follows_dependson.sh
           mise exec -- tests/flux/reconcile_refuses_an_unset_or_unknown_part.sh
+          mise exec -- tests/flux/reconcile_trusts_the_stand_in_only_where_it_runs.sh
 
       - name: Check that the failure report names what each Pod that is not Ready waits on and the node's state, and reads no Secret
         run: mise exec -- tests/flux/print_flux_state_names_what_each_not_ready_pod_waits_on.sh

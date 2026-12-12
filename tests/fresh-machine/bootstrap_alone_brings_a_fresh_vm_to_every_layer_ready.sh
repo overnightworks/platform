@@ -149,7 +149,8 @@ set -a
 # shellcheck source=/dev/null
 source "$server_environment"
 set +a
-CLUSTER_PART=core tests/flux/reconcile_the_candidate_tree.sh >/dev/null
+# The fresh machine runs no tunnel stand-in, so no container trusts its authority.
+WITHOUT_TUNNEL_STAND_IN=1 CLUSTER_PART=core tests/flux/reconcile_the_candidate_tree.sh >/dev/null
 overlay_applied_at=$SECONDS
 # One reading while the layers start, to set beside the one at a failure.
 { sleep 180; print_postgres_evidence "3 minutes after the overlay"; } &
