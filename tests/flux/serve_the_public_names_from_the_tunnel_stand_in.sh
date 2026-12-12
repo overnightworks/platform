@@ -36,7 +36,7 @@ rm -f "$pki/authority.key"
 
 # The authority's file name is its subject hash, which OpenSSL looks it up by in a trust directory.
 authority_file="$(openssl x509 -in "$pki/authority.pem" -noout -subject_hash).0"
-kubectl --namespace "$TUNNEL_NAMESPACE" create secret tls tunnel-stand-in-tls --cert="$pki/leaf.pem" --key="$pki/leaf.key"
+kubectl --namespace "$TUNNEL_NAMESPACE" create secret tls "$("$public_names" --stand-in-secret)" --cert="$pki/leaf.pem" --key="$pki/leaf.key"
 rm -f "$pki/leaf.key"
 
 image="$(yq --no-doc 'select(.kind == "Deployment") | .spec.template.spec.containers[0].image' infrastructure/traefik/rendered.yaml)"
@@ -45,18 +45,21 @@ manifest="$(<"$here/tunnel_stand_in.yaml")"
 manifest="${manifest//@IMAGE@/${image}}"
 printf '%s\n' "${manifest//@SERVICE@/${service}}" | kubectl apply -f -
 
+read -r stand_in_namespace stand_in_name < <("$public_names" --stand-in-deployment)
+stand_in_label="$("$public_names" --stand-in-label)"
+stand_in_port="$("$public_names" --stand-in-port)"
 # Each namespace of a patched container reads the authority; the pods that take the policy public-https send only to the
 # internet's 443, so the policy beside it opens the stand-in's port, to the pods that policy selects.
 public_https_selector="$(yq 'select(.kind == "NetworkPolicy") | .spec.podSelector' infrastructure/network/public-https/public-https.yaml)"
 while read -r namespace; do
   kubectl --namespace "$namespace" create configmap "$TUNNEL_STAND_IN_AUTHORITY" --from-file="$authority_file=$pki/authority.pem"
-  SELECTOR="$public_https_selector" NAMESPACE="$namespace" yq --null-input '
+  SELECTOR="$public_https_selector" NAMESPACE="$namespace" LABEL="$stand_in_label" PORT="$stand_in_port" yq --null-input '
     {"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
      "metadata": {"name": "public-https-to-the-tunnel-stand-in", "namespace": strenv(NAMESPACE)},
      "spec": {"podSelector": (strenv(SELECTOR) | from_yaml), "policyTypes": ["Egress"],
        "egress": [{"to": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": strenv(TUNNEL_NAMESPACE)}},
-         "podSelector": {"matchLabels": {"app.kubernetes.io/name": "tunnel-stand-in"}}}],
-         "ports": [{"port": 8443, "protocol": "TCP"}]}]}}' | kubectl apply -f -
+         "podSelector": {"matchLabels": {(strenv(LABEL) | sub("=.*"; "")): (strenv(LABEL) | sub("^[^=]*="; ""))}}}],
+         "ports": [{"port": (strenv(PORT) | tonumber), "protocol": "TCP"}]}]}}' | kubectl apply -f -
 done < <("$public_names" --containers "$CLUSTER_PART" | cut -d' ' -f2 | sort -u)
-kubectl --namespace "$TUNNEL_NAMESPACE" wait deployment/tunnel-stand-in --for=condition=Available --timeout=3m
+kubectl --namespace "$stand_in_namespace" wait "deployment/$stand_in_name" --for=condition=Available --timeout=3m
 echo "the tunnel stand-in answers ${hostnames[*]} for $("$public_names" --containers "$CLUSTER_PART" | wc -l) containers"

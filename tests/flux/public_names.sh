@@ -4,6 +4,10 @@
 #   --hostnames        one public name per line.
 #   --service          the one URL every line forwards to; fails when the lines name more than one.
 #   --stand-in         the cluster DNS name of the tunnel stand-in's Service, which tunnel_stand_in.yaml names.
+#   --stand-in-deployment
+#                      `<namespace> <name>` of the stand-in's Deployment, --stand-in-label its pod label as `key=value`,
+#                      --stand-in-port the port it listens on and --stand-in-secret the Secret that holds its certificate,
+#                      all of tunnel_stand_in.yaml.
 #   --containers <part>
 #                      the containers of the Deployments of the app layers (Kustomizations whose spec.path lies under
 #                      ./apps/) in the part's closure that hold an env value which is a URL on a public name, one
@@ -32,6 +36,11 @@ service() {
 
 stand_in() {
   yq --no-doc 'select(.kind == "Service") | .metadata.name + "." + .metadata.namespace + ".svc.cluster.local"' "$here/tunnel_stand_in.yaml"
+}
+
+# stand_in_deployment <yq expression>: the expression on the stand-in's Deployment in tunnel_stand_in.yaml.
+stand_in_deployment() {
+  yq --no-doc "select(.kind == \"Deployment\") | $1" "$here/tunnel_stand_in.yaml"
 }
 
 # render_closure <part> <directory>: each layer of the part's closure that the job's own repository holds, rendered to
@@ -92,7 +101,11 @@ case "${1:-}" in
   --hostnames) hostnames ;;
   --service) service ;;
   --stand-in) stand_in ;;
+  --stand-in-deployment) stand_in_deployment '.metadata.namespace + " " + .metadata.name' ;;
+  --stand-in-label) stand_in_deployment '.spec.selector.matchLabels | to_entries | .[0] | .key + "=" + .value' ;;
+  --stand-in-port) stand_in_deployment '.spec.template.spec.containers[0].ports[0].containerPort' ;;
+  --stand-in-secret) stand_in_deployment '.spec.template.spec.volumes[] | select(.secret) | .secret.secretName' ;;
   --containers) containers "${2:?the part}" ;;
   --serves) serves "${2:?the part}" ;;
-  *) fail "usage: public_names.sh --hostnames | --service | --stand-in | --containers <part> | --serves <part>" ;;
+  *) fail "usage: public_names.sh --hostnames | --service | --stand-in | --stand-in-deployment | --stand-in-label | --stand-in-port | --stand-in-secret | --containers <part> | --serves <part>" ;;
 esac

@@ -10,10 +10,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
 public_names="$(dirname "${BASH_SOURCE[0]}")/../flux/public_names.sh"
 probe_name=board-realm-probe
+read -r stand_in_namespace stand_in < <("$public_names" --stand-in-deployment)
+stand_in_label="$("$public_names" --stand-in-label)"
 stand_in_dns="$("$public_names" --stand-in)"
-stand_in="${stand_in_dns%%.*}"
-stand_in_namespace="${stand_in_dns#*.}"
-stand_in_namespace="${stand_in_namespace%%.*}"
 stand_in_replicas="$(kubectl --namespace "$stand_in_namespace" get deployment "$stand_in" -o jsonpath='{.spec.replicas}')"
 
 # Whatever ran, the stand-in runs again and board is Available when the cell ends, so a later step starts from both.
@@ -79,7 +78,7 @@ jq --arg name "$probe_name" --arg script "$probe_script" --arg host "$issuer_hos
 kubectl --namespace "$BOARD_NAMESPACE" wait "pod/$probe_name" --for=jsonpath='{.status.phase}'=Succeeded --timeout=3m
 probe_log="$(kubectl --namespace "$BOARD_NAMESPACE" logs "pod/$probe_name")"
 printf '%s\n' "$probe_log"
-stand_in_address="$(kubectl --namespace "$stand_in_namespace" get service "$stand_in" -o jsonpath='{.spec.clusterIP}')"
+stand_in_address="$(kubectl --namespace "$stand_in_namespace" get service "${stand_in_dns%%.*}" -o jsonpath='{.spec.clusterIP}')"
 [ "$(grep '^addresses ' <<<"$probe_log")" = "addresses $stand_in_address" ] ||
   fail "$issuer_host did not answer exactly the stand-in's address $stand_in_address: $(grep '^addresses ' <<<"$probe_log")"
 [ "$(grep '^status ' <<<"$probe_log")" = "status 200 $issuer" ] ||
@@ -97,7 +96,7 @@ with ssl.create_default_context().wrap_socket(socket.create_connection((host, in
 
 # Without the stand-in the new pod fails its discovery and is never Ready; with it back the next start succeeds.
 kubectl --namespace "$stand_in_namespace" scale deployment "$stand_in" --replicas=0
-kubectl --namespace "$stand_in_namespace" wait --for=delete pod --selector app.kubernetes.io/name="$stand_in" --timeout=2m
+kubectl --namespace "$stand_in_namespace" wait --for=delete pod --selector "$stand_in_label" --timeout=2m
 kubectl --namespace "$BOARD_NAMESPACE" delete pod --selector app.kubernetes.io/name=board --wait --timeout=2m
 board_has_failed_and_was_never_ready() {
   local pods
