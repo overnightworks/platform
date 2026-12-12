@@ -1,0 +1,8 @@
+claim_id = "625726989dc746e8a3c6af114d818271"
+agent = "Claude 94f4f5e9-3186-4f87-b9ef-1bfdadcf1bf1"
+role = "builder"
+base = "6c5aa8e3f61829e2b562dc70b7e2795279820765"
+branch = "claude/issue-1382-ci-s-cluster-parts-answer-the-apps-oidc"
+scope = [".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "docs/app.md", "tests/board", "tests/flux/parts.yaml", "tests/flux/public_names.sh", "tests/flux/reconcile_the_candidate_tree.sh", "tests/flux/resolve_the_public_names_to_the_tunnel_stand_in.sh", "tests/flux/serve_the_public_names_from_the_tunnel_stand_in.sh", "tests/flux/tunnel_stand_in.yaml"]
+opened_commit = "5f752daa90eab7ca68c52fe90c316c5f87baeaf8"
+whole_reason = "One CI boundary: the DNS rewrite, the stand-in, the trust overlay, the parts that need them and the cell that proves them, with the two documents that state it."
