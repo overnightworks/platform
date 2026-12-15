@@ -63,10 +63,6 @@ expect_calls "speech" \
   "wait --namespace speech deployment/speech-gpu --for=jsonpath={.status.readyReplicas}=1" \
   "scale --namespace speech deployment/speech --replicas=0"
 
-# The wait for a pod to go leaves out the pods that ended, which a reboot leaves behind and which hold no card.
-grep -E -- '--for=delete pod .*--field-selector status\.phase!=Failed,status\.phase!=Succeeded' "$calls" >/dev/null ||
-  fail "the wait for the worker's pod to go still waits for a Failed or Succeeded pod: $(tr '\n' ';' <"$calls")"
-
 switch_to songs
 [ "$status" -eq 0 ] || fail "songs ended $status: $output"
 expect_calls "songs" \
@@ -91,6 +87,27 @@ FAKE_FAILING_CALL="wait --namespace speech deployment/speech-gpu" switch_to spee
 if grep -q 'deployment/speech --replicas=0' "$calls"; then
   fail "a failed wait for the GPU image still stopped the small image"
 fi
+
+# The wait for a pod to go leaves out the pods that ended, which a reboot leaves behind and which hold no card, and waits
+# for a pod that can still hold it: speech waits in songmaker for the worker's, songs and free in speech for the GPU voice's.
+for pod_case in "speech songmaker acestep-worker" "songs speech speech-gpu" "free speech speech-gpu"; do
+  read -r user pod_namespace pod_name <<<"$pod_case"
+  for ended_phase in Failed Succeeded; do
+    set_replicas 0 1
+    printf '%s\n' "$ended_phase" >"$state/pods-$pod_namespace"
+    switch_to "$user"
+    [ "$status" -eq 0 ] || fail "$user waited for a $ended_phase pod: $output"
+  done
+  for live_phase in Running Pending; do
+    set_replicas 0 1
+    printf '%s\n' Failed "$live_phase" >"$state/pods-$pod_namespace"
+    switch_to "$user"
+    [ "$status" -ne 0 ] || fail "$user ended 0 although a $live_phase pod was still there"
+    [[ "$output" == *"$pod_name"* && "$output" == *"3 minutes"* ]] ||
+      fail "$user's wait for a $live_phase pod named no Deployment and bound: $output"
+  done
+  rm -f "$state/pods-$pod_namespace"
+done
 
 # A failed wait for the worker's pod to go ends before the GPU image starts.
 FAKE_FAILING_CALL="wait --namespace songmaker" switch_to speech
