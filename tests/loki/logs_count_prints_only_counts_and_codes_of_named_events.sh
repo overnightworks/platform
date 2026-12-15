@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Spec: PD-12: mise run logs:count, run as on the PC against this cluster, prints only counts,
-# number statistics and code values of one named event from a writer Pod's lines in Loki, buckets a value that is no
-# code under `other`, refuses a person or denied field by name in every option, a field of more than 20 values, a bad
-# name, time or injection-shaped value, answers zero counts for no match and names the step when Loki cannot be reached;
+# number statistics and code values of one named event from a writer Pod's lines in Loki, passes a group value of 1 to 40
+# characters of the rule's set unchanged (a UUID too), buckets a value that is no code under `other`, refuses a person or
+# denied field by name in every option, a field of more than 20 values, a bad name, time or injection-shaped value,
+# answers zero counts for no match and names the step when Loki cannot be reached;
 # and that Loki answers a bare log selector at the instant path with 400. Needs LOKI_NAMESPACE, ALLOY_NAMESPACE and the
 # throwaway SOURCE_NAMESPACE, which the cluster job sets.
 set -euo pipefail
@@ -36,6 +37,8 @@ kubectl -n "$ALLOY_NAMESPACE" wait deployment/alloy --for=condition=Available --
 # The writer's lines: known events, numbers and codes, and what must never be printed, a sentence, an e-mail, a
 # 32-hex token, a sub and an ip, and a line that is no JSON.
 secret="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+uuid=123e4567-e89b-12d3-a456-426614174000
+forty_characters="$(printf 'a%.0s' $(seq 40))"
 lines="$(
   for row in "agent_a ok 10" "agent_a ok 20" "agent_a failed 30" "agent_b ok 40" "agent_b ok 50"; do
     read -r agent outcome bytes <<<"$row"
@@ -47,6 +50,10 @@ lines="$(
   printf '{"event":"session.opened","token":"%s","sub":"%s","ip":"192.0.2.7"}\n' "$secret" "$secret"
   echo 'plain text line with a sentence and no JSON'
   for item in $(seq -w 21); do printf '{"event":"item.seen","item_id":"item_%s"}\n' "$item"; done
+  for source in "$uuid" "$uuid" "$forty_characters" "${forty_characters}a" 'A9._:/+-z' 'a@b'; do
+    printf '{"event":"source.fetched","source_id":"%s"}\n' "$source"
+  done
+  echo '{"event":"source.fetched"}'
 )"
 from="$(date -u -d '-5 minutes' +%Y-%m-%dT%H:%M:%SZ)"
 writer_pod "$SOURCE_NAMESPACE" "$writer_name" "$lines"
@@ -87,7 +94,11 @@ arrived() {
   logs_count item.seen
   [ "$output" = count=21 ] || return 1
   logs_count loop.suspended
-  [ "$output" = count=5 ] && logs_count turn.ended && [ "$output" = count=5 ]
+  [ "$output" = count=5 ] || return 1
+  logs_count turn.ended
+  [ "$output" = count=5 ] || return 1
+  logs_count source.fetched
+  [ "$output" = count=7 ]
 }
 until_true "$arrival_deadline_seconds" "the writer's lines are in Loki" arrived
 
@@ -108,6 +119,10 @@ expect_output "--number per group" \
 # 4. A sentence and an e-mail are counted under other and never printed.
 expect_output "a sentence and an e-mail are counted under other and a missing value under absent" \
   $'absent count=1\nbudget count=2\nother count=2' loop.suspended --by reason
+# 4b. A group value of 1 to 40 characters from the rule's set passes unchanged, whichever character of the set it holds.
+expect_output "a UUID, a value of 40 characters and every character of the set pass; one of 41 characters or with an at sign is other; a missing one is absent" \
+  "$uuid count=2"$'\nA9._:/+-z count=1\n'"$forty_characters count=1"$'\nabsent count=1\nother count=2' \
+  source.fetched --by source_id
 # 5. A person or denied field is refused by name in every option, a value of it never tested.
 for field in token sub ip; do
   expect_refusal "--where refuses $field" "field $field is refused" session.opened --where "$field=$secret"
@@ -126,7 +141,6 @@ expect_refusal "an option given with an equals sign names the next-argument form
 (from=yesterday && expect_refusal "a bad time is refused" "no RFC 3339 UTC time" turn.ended)
 # 8. An injection-shaped value is refused before any query.
 expect_refusal "an injection-shaped --where value is refused" "no code" turn.ended --where 'outcome=ok" or 1=1 #'
-forty_characters="$(printf 'a%.0s' $(seq 40))"
 expect_output "a value of 40 characters is accepted" count=0 turn.ended --where "outcome=$forty_characters"
 expect_refusal "a value of 41 characters is refused" "no code" turn.ended --where "outcome=${forty_characters}a"
 expect_refusal "a value with an at sign is refused" "no code" turn.ended --where 'outcome=a@b'
