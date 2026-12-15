@@ -1,0 +1,8 @@
+claim_id = "09b582de780e46a2a7757b12d3e689f2"
+agent = "Claude 57f6369a-428f-4a99-a0c8-78042afa8de4"
+role = "builder"
+base = "27607a55851590d52de91c62fdae4f451cb4f650"
+branch = "claude/issue-1396-a-runner-runs-each-part-s-cells-from-par"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "tests/admission", "tests/flux"]
+opened_commit = "682788c2f305d60853a73b6943719d4362f3a9c1"
+whole_reason = "The runner, the schema, its readers and the eight parts it first carries change together; a runner without parts would be code ahead of its caller."
