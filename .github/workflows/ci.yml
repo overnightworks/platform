@@ -386,6 +386,7 @@ jobs:
       TEST_AGENTS_BY_PART: '{"presentator": "agent-humboldt agent-curie", "agents": "agent-lovelace agent-hildegard"}'
       # The k3s configuration the PC and this cluster share.
       K3S_CONFIG_SOURCE: host/k3s/config.yaml
+      K3S_KUBELET_SOURCE: host/k3s/kubelet.yaml
       # The client Pods' image: each sends its requests and is deleted after them.
       CLIENT_IMAGE: docker.io/curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
       # The image of the egress probe Pods and of B3's throwaway target; local-path's helper runs busybox too.
@@ -494,14 +495,17 @@ jobs:
         id: create-cluster
         run: |
           # k3d only warns about a missing volume source, and k3s would start on its defaults.
-          [ -f "$K3S_CONFIG_SOURCE" ] || { echo "::error::$K3S_CONFIG_SOURCE is missing"; exit 1; }
+          for source in "$K3S_CONFIG_SOURCE" "$K3S_KUBELET_SOURCE"; do
+            [ -f "$source" ] || { echo "::error::$source is missing"; exit 1; }
+          done
           # The apps' images fill this disk: the app step prints it again after their pulls.
           df --human-readable /
-          # The file alone at k3s's default path, the one the PC uses: k3d writes registries.yaml beside it.
+          # The two files alone at k3s's default paths, the ones the PC uses: k3d writes registries.yaml beside them.
           # k3d's DNS fix DNATs pod DNS to Docker's 127.0.0.11, which the kernel drops unless route_localnet is 1: the
           # shared file's iptables-localhost-nodeports=false keeps it 0, so CoreDNS would answer SERVFAIL.
           K3D_FIX_DNS=0 k3d cluster create "$CLUSTER_NAME" --image "rancher/k3s:${K3S_VERSION//+/-}" \
             --volume "$PWD/$K3S_CONFIG_SOURCE:/etc/rancher/k3s/config.yaml:ro@server:0" \
+            --volume "$PWD/$K3S_KUBELET_SOURCE:/etc/rancher/k3s/kubelet.yaml:ro@server:0" \
             --registry-config "$RUNNER_TEMP/registries.yaml" \
             --wait --timeout 3m
 
@@ -546,6 +550,10 @@ jobs:
       - name: Assert that k3s runs with host/k3s/config.yaml
         if: matrix.part == 'objectstore'
         run: tests/k3s/k3s_runs_with_the_host_config.sh
+
+      - name: Assert that a container that exits while its dependency is down restarts within the kubelet's crash-loop cap and turns Ready within it once the dependency answers
+        if: matrix.part == 'objectstore'
+        run: tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh
 
       - name: Assert that the kubelet keeps the configured log files, reopens a deleted pod log and never compresses one
         if: matrix.part == 'objectstore'

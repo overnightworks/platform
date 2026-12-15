@@ -11,9 +11,9 @@ Impact: the platform does not run on the PC before step 6.
    `dev.mise.live-check`, `dev.mise.live-check-nightly`, `dev.mise.keys-check`, `dev.mise.keys-check-daily` and
    `dev.mise.gpu-use-return-at-boot`, until step 11 applies them:
    - absent, no `mise:` ufw rule, no `/var/lib/mise/bootstrap/firewall.json`: a first install; the plan lists
-     `/etc/rancher/k3s`, its config file, the firewall and the rule;
+     `/etc/rancher/k3s`, its two config files, the firewall and the rule;
    - absent, that rule and state file kept, `/etc/rancher` holding at most `node/password`: the uninstalled state;
-     the plan lists only `/etc/rancher/k3s` and its config file;
+     the plan lists only `/etc/rancher/k3s` and its two config files;
    - present, with `k3s-uninstall.sh` beside it: an existing install, which goes on at step 9.
 
 - On a PC that runs Docker the plan lists every Docker row as unchanged: the three packages, `/etc/docker/daemon.json`

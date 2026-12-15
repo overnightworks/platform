@@ -31,7 +31,7 @@ settings and the zone's lookups, and `src/legal`, which validates the legal page
 
 ## 2. Building Block View
 
-The host parts (`host/`) hold k3s's config, Docker's engine from Ubuntu's archive with its `daemon.json`, NVIDIA's container toolkit from NVIDIA's apt source, the pod-log bounds, journald's retention, the inotify limits, a copy of containerd's container profile that an exit check ends, the tmpfiles rule that ages out Codex's session files
+The host parts (`host/`) hold k3s's config, Docker's engine from Ubuntu's archive with its `daemon.json`, NVIDIA's container toolkit from NVIDIA's apt source, the kubelet's crash-loop cap, the pod-log bounds, journald's retention, the inotify limits, a copy of containerd's container profile that an exit check ends, the tmpfiles rule that ages out Codex's session files
 and the global git hook that runs quality. Flux's three controllers (source, kustomize, notification; no Helm controller) apply one Kustomization per
 layer, listed in `clusters/pc/`. Each layer is a directory of manifests under `infrastructure/` or `apps/`. A base is
 a directory a layer includes and that is no layer: `infrastructure/postgres`, `infrastructure/redis`,
@@ -244,6 +244,16 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
   its annotation. A namespace that joins the backup joins its component, its `rest-users` entry and the rest-server's
   NetworkPolicy, and the rest-server needs `kubectl -n backup rollout restart deployment/rest-server`, since it builds
   its users at its start.
+- The kubelet caps its crash-loop back-off at 30 s for every container on the node (`host/k3s/kubelet.yaml`, loaded by
+  `kubelet-arg: config=` in `host/k3s/config.yaml`), where the default doubles from 10 s to 300 s. After a reboot Keycloak
+  answers later than the apps start, and an app that reads its discovery at start exits until it answers, so the cap is
+  what bounds the app's outage: it serves at most 1.5 times the cap (the pod worker's jitter) after Keycloak answers,
+  plus its own start, after an outage of any length. A wrong issuer stays in CrashLoopBackOff with the app's own refusal
+  at every restart. The cost is that every broken container restarts every 30 to 45 s, so more log lines and about 80
+  to 120 restarts an hour per looping pod; `PodRestarting` fires with or without it. k3s copies the file into its own
+  drop-in directory and keeps the copy after the line goes, so `bootstrap:k3s` deletes the copy before every k3s start
+  it causes, and restarts k3s while a copy exists and the config loads no kubelet file. The removal is `docs/runbooks/remove-a-host-part.md`; `tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh`
+  proves the cap on k3d.
 - Postgres passwords use `A-Z a-z 0-9 - _`, as LiteLLM reads one unescaped in a URL.
 - cloudflared reads its lines once at start, so the Deployment carries the annotation checksum/config.
 - Alloy is a plain manifest, since the chart's ClusterRole grants `secrets`, `configmaps` and `nodes`. It drops a line
@@ -257,6 +267,10 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
 - Alloy from its chart: no value narrows the ClusterRole. Reopens when one does.
 - Time-slicing the card: one unit, one holder, chosen by `gpu:use`. Reopens when two GPU users must run together.
 - Redis that persists: what must last lives in the app's Postgres. Reopens when an app needs a queue that survives.
+- An init container per app that waits for Keycloak's discovery: it needs a bound, and an outage past the bound puts it
+  into the same growing back-off; a wrong issuer fails only after the bound, with curl's text; and each app names its
+  issuer setting differently. The node's crash-loop cap bounds every app's wait at once. Reopens when an app must not
+  restart at all while Keycloak is down.
 
 ## 8. Risks and Technical Debt
 
