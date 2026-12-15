@@ -63,6 +63,10 @@ expect_calls "speech" \
   "wait --namespace speech deployment/speech-gpu --for=jsonpath={.status.readyReplicas}=1" \
   "scale --namespace speech deployment/speech --replicas=0"
 
+# The wait for a pod to go leaves out the pods that ended, which a reboot leaves behind and which hold no card.
+grep -E -- '--for=delete pod .*--field-selector status\.phase!=Failed,status\.phase!=Succeeded' "$calls" >/dev/null ||
+  fail "the wait for the worker's pod to go still waits for a Failed or Succeeded pod: $(tr '\n' ';' <"$calls")"
+
 switch_to songs
 [ "$status" -eq 0 ] || fail "songs ended $status: $output"
 expect_calls "songs" \
