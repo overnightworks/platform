@@ -1,8 +1,0 @@
-claim_id = "7562cbaa40d547c2815d2fcfdf5a4c9e"
-agent = "Claude 57f6369a-428f-4a99-a0c8-78042afa8de4"
-role = "builder"
-base = "f4dae010fc792b37e91c458e7c8a298c949f2b9b"
-branch = "claude/issue-1374-an-app-waits-for-keycloak-s-discovery-in"
-scope = [".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "docs/app.md", "docs/runbooks/remove-a-host-part.md", "host/k3s/config.yaml", "host/k3s/kubelet.yaml", "mise.toml", "scripts/host_paths.sh", "scripts/k3s_data_dir.sh", "tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh", "tests/k3s/k3s_runs_with_the_host_config.sh"]
-opened_commit = "c3ea2679c974bba0b5d9ea61e8d4841f2f47cc45"
-whole_reason = "The cap, its bootstrap entry and drop-in deletion, k3d's mount, the cell proving it and the documents stating it are one host setting that is wrong if any part is missing."
