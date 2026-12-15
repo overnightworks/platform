@@ -1,8 +1,0 @@
-claim_id = "7c1ebe2928f04e349608eda8f1fa0af8"
-agent = "Claude 57f6369a-428f-4a99-a0c8-78042afa8de4"
-role = "builder"
-base = "6606f8e1f71c5611dd358f0b342134c2c7a2c5d0"
-branch = "claude/issue-1398-every-other-cluster-part-runs-its-cells"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "docs/runbooks/remove-a-host-part.md", "tests/flux", "tests/presentator/namespace_warns_at_restricted_and_no_template_takes_its_uids.sh"]
-opened_commit = "22fa2b2af35280f756577ae6d96d6492dfa90721"
-whole_reason = "The remaining parts move together so the claim cell, which guards the unmoved ones, can go in the same change."
