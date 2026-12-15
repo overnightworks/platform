@@ -22,6 +22,9 @@ api_port=6443
 # bootstrap:secrets waits up to 15 minutes for the deploy key, and k3s's installer and Flux's first pulls come before it.
 bootstrap_timeout_seconds=2400
 cue_timeout_seconds=900
+# Every layer Ready: the 4 GB scoring-worker image pulls on the 4-vCPU guest took 222 to 331 s, and every layer was Ready
+# at 505 s on 07.12.2026 but not within 600 s on 15.12.2026; 1200 s keeps a margin above that 2x slowdown.
+all_layers_ready_timeout_seconds=1200
 scratch="$RUNNER_TEMP/fresh-machine-driver"
 mkdir "$scratch"
 kubeconfig="$scratch/kubeconfig"
@@ -175,7 +178,8 @@ existing_layers="$(kubectl get kustomizations.kustomize.toolkit.fluxcd.io --all-
 [ "$existing_layers" = "$expected_layers" ] || fail "the Kustomizations that exist differ from the layers and the root:
 $(diff <(echo "$expected_layers") <(echo "$existing_layers") || true)"
 echo "the Kustomizations that exist are the $(wc -l <<<"$expected_layers") layers and the root"
-CLUSTER_PART=core tests/flux/scoped_layers_reconcile_the_candidate.sh
+CLUSTER_PART=core ALL_LAYERS_READY_TIMEOUT_SECONDS="$all_layers_ready_timeout_seconds" \
+  tests/flux/scoped_layers_reconcile_the_candidate.sh
 tests/flux/flux_reconciled_the_candidate_and_decrypted_the_dummy.sh
 lap "every layer's Ready"
 echo "timing: from the overlay's apply to every layer Ready took $((SECONDS - overlay_applied_at)) s"

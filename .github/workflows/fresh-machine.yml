@@ -16,8 +16,9 @@ concurrency:
 jobs:
   fresh-machine:
     runs-on: ubuntu-26.04
-    # The slowest green run plus a third; a slow download from Ubuntu's archive is what makes a run slow.
-    timeout-minutes: 33
+    # The red runs of 15.12.2026 used 19 minutes with a 10-minute wait for every layer; the cell now waits up to 20
+    # minutes, so this is 19 + 10 plus a third; a slow download from Ubuntu's archive is what makes a run slow.
+    timeout-minutes: 40
     env:
       FRESH_MACHINE_NAME: fresh-machine
       # LXD's recommended default track, the LTS. Renovate does not see it; docs/ARCHITECTURE.md names it.
