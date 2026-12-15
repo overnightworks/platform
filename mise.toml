@@ -87,6 +87,13 @@ owner = "root"
 group = "root"
 mode = "0644"
 
+# The kubelet's configuration that config.yaml's `config=` loads; k3s's first start fails without it.
+[bootstrap.files."/etc/rancher/k3s/kubelet.yaml"]
+source = "host/k3s/kubelet.yaml"
+owner = "root"
+group = "root"
+mode = "0644"
+
 # The 30-day bound on the kubelet's pod logs: the tmpfiles line, its daily clean and the check run after each clean.
 [bootstrap.files."/etc/tmpfiles.d/pod-logs.conf"]
 source = "host/pod-logs/pod-logs.conf"
@@ -928,15 +935,24 @@ env = { KUBECONFIG = "/etc/rancher/k3s/k3s.yaml" }
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-config=/etc/rancher/k3s/config.yaml
-committed_config=host/k3s/config.yaml
+config_files=(config.yaml kubelet.yaml)
 installer_url="https://raw.githubusercontent.com/k3s-io/k3s/${K3S_VERSION}/install.sh"
 fail() { echo "bootstrap:k3s: $1" >&2; exit 1; }
 
-# Without this file k3s's first start takes its defaults: Secrets unencrypted, the hostname as node name, and the
-# bundled Traefik on servicelb's host ports.
-cmp --silent "$committed_config" "$config" ||
-  fail "$config is missing or differs from $committed_config; run scripts/bootstrap_pc.sh --only files,firewall first"
+# Without these files k3s's first start takes its defaults: Secrets unencrypted, the hostname as node name, and the
+# bundled Traefik on servicelb's host ports; without kubelet.yaml it does not start.
+for file in "${config_files[@]}"; do
+  cmp --silent "host/k3s/$file" "/etc/rancher/k3s/$file" ||
+    fail "/etc/rancher/k3s/$file is missing or differs from host/k3s/$file; run scripts/bootstrap_pc.sh --only files,firewall first"
+done
+
+# k3s copies the kubelet's file into its drop-in directory at each start and keeps the copy after config.yaml's line
+# goes, so a removed setting would stay; every start this task causes, the installer's included, first deletes the copy.
+drop_kubelet_copy() {
+  local data_dir
+  data_dir="$(scripts/k3s_data_dir.sh)"
+  sudo rm --force "$data_dir/agent/etc/kubelet.conf.d/10-cli-config.conf"
+}
 
 installed_version=""
 if [ -x /usr/local/bin/k3s ]; then
@@ -950,6 +966,7 @@ if [ "$installed_version" != "$K3S_VERSION" ]; then
   echo "${K3S_INSTALLER_SHA256}  ${staging}" | sha256sum --check --status ||
     fail "$installer_url does not match the pinned sha256 $K3S_INSTALLER_SHA256; the installer did not run"
   echo "bootstrap:k3s: $installer_url matches the pinned sha256; running it"
+  drop_kubelet_copy
   # sudo resets the environment, so only these two reach the installer, which copies every K3S_, CONTAINERD_, KINE_
   # and proxy variable it sees into k3s's env file.
   sudo INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_SYMLINK=skip sh "$staging"
@@ -957,16 +974,21 @@ else
   # k3s reads its config only when it starts, and the installer restarts it only for a new binary, unit or env file.
   started="$(systemctl show k3s.service --property=ExecMainStartTimestamp --value --timestamp=unix)"
   [[ $started =~ ^@[0-9]+$ ]] || fail "k3s.service reports no start time"
-  if [ "$(stat --format=%Y "$config")" -ge "${started#@}" ]; then
-    echo "bootstrap:k3s: $config changed after k3s started; restarting k3s.service"
+  restart=false
+  for file in "${config_files[@]}"; do
+    [ "$(stat --format=%Y "/etc/rancher/k3s/$file")" -lt "${started#@}" ] || restart=true
+  done
+  if [ "$restart" = true ]; then
+    echo "bootstrap:k3s: a file of /etc/rancher/k3s changed after k3s started; restarting k3s.service"
+    drop_kubelet_copy
     sudo systemctl restart k3s.service
   else
-    echo "bootstrap:k3s: k3s $K3S_VERSION started after the last change of $config; nothing to do"
+    echo "bootstrap:k3s: k3s $K3S_VERSION started after the last change of its files in /etc/rancher/k3s; nothing to do"
   fi
 fi
 
-node="$(sed -n 's/^node-name: *//p' "$config")"
-[ -n "$node" ] || fail "$config sets no node-name"
+node="$(sed -n 's/^node-name: *//p' /etc/rancher/k3s/config.yaml)"
+[ -n "$node" ] || fail "/etc/rancher/k3s/config.yaml sets no node-name"
 kubectl wait "node/$node" --for=create --timeout=3m
 kubectl wait "node/$node" --for=condition=Ready --timeout=3m
 '''
