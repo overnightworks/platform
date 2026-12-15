@@ -121,10 +121,8 @@ the `[memory]` table of `personas.toml`, in these tables:
   too. `keep_days = 30` is stated in `personas.toml` so that a new default of a release does not change it.
 - `people`: the account (issuer and subject) the party records of an agent's rows name, one row per agent and account.
   Only `memory erase` clears it; the sweep never does.
-- `lines`: empty since its rows were copied into `kept_entries`; no release reads, writes or clears it until a later
-  release drops it.
 - `release_floor`: one row holding the oldest database revision a release may still run against, no personal data. A
-  release below it refuses to start.
+  release below it refuses to start; the oldest release it admits is v2026.12.08.1.
 - `read_marks`: for each place an agent read, its visit and the highest line number kept of it. A new visit replaces the
   mark; it stays across `memory erase` and the sweep.
 - Four tables hold an agent's working state: `history_entries` (lines, table states, calls, spoken sentences, skills and
@@ -132,6 +130,8 @@ the `[memory]` table of `personas.toml`, in these tables:
   before `keep_days`, with the answered turns they ended. The cut past `history_bytes` and `memory erase` clear
   `history_entries`; `answered_turns` goes when the entries it told leave or at `memory erase`; `agent_turns` is
   overwritten by the next write; `agent_owner` is renewed at every takeover and every erase.
+  `history_entries` is still written and cut, but no turn loads his history from it and the age cut no longer reads it;
+  only `memory erase` deletes and counts it.
 
 - PD-9: The Postgres admits only the namespace's own pods, and the runner sends to it alone of the platform's stores. The weekly
   backup of the component above copies the whole database, so every table above, into the repository `personas` on the
