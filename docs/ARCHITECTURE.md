@@ -200,8 +200,10 @@ chooses the parts of the cluster matrix from the changed paths (`tests/flux/part
 the part `core`, which reconciles the whole tree, and the parts its changed paths touch, and every part but the
 nightly-only one for a path no part claims. The nightly run on main and a run dispatched on demand execute every part,
 the nightly-only `ai-gateway-outage` among them, and `report-failed-full-run` comments a red one's link on the platform
-head's standing item. The `cluster-part` legs apply each part's layers to k3d and run its cells (a part that lists
-`cells` in `tests/flux/parts.yaml` runs them through `tests/flux/run_part_cells.sh`); the leg of `core` runs the
+head's standing item. The `cluster-part` legs apply each part's layers to k3d and run its cells: each part lists
+them, with their arguments, env and phase, in `tests/flux/parts.yaml`, the one owner, and three generic steps of the job
+run them through `tests/flux/run_part_cells.sh`, so that a run page shows one step per phase with a header line per cell
+and a summary table; `ci.yml` holds a `matrix.part ==` condition only on a setup step. The leg of `core` runs the
 cluster's admission policies, the one owner of which image may run, over every Pod spec the tree names and every
 image reference in the env of ci.yml and of the cells in `tests/flux/parts.yaml`, and adds the release checks the
 policies cannot make: each app ref's tag, attestation and signer commit. `cluster` is the one job the gate reads under

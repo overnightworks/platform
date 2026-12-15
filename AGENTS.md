@@ -25,8 +25,8 @@
 - On the PC run only the bootstrap parts and sub-tasks a slice names, never `mise bootstrap` or
   `scripts/bootstrap_pc.sh` without `--only` (`plan --detailed-exitcode` aside), as others share the PC.
 - On the PC `secrets:age-secret` runs only through `bootstrap:secrets`, since a bare run reads `~/.kube/config`.
-- A cell is a script under `tests/<area>/` named for what it proves, run by `ci.yml` or `fresh-machine.yml`;
-  it joins the part of `tests/flux/parts.yaml` declaring its layers, in its `cells:`.
+- A cell is a script under `tests/<area>/` named for what it proves, run by `ci.yml` or `fresh-machine.yml`; a
+  cluster cell is an entry in `cells:` of its part in `tests/flux/parts.yaml`.
 - A bump comes from Renovate's Dependency Dashboard, a release at least 7 days old unless it fixes a vulnerability.
   A Keycloak or LiteLLM bump proves itself on a restored copy; a Keycloak bump compares `realm.yaml`'s `profile` and
   `email` scopes and `default-user-profile.json` with its own; read the hooks of a chart rendered with `--no-hooks`.
