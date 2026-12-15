@@ -53,11 +53,11 @@ stand_in_port="$("$public_names" --stand-in-port)"
 public_https_selector="$(yq 'select(.kind == "NetworkPolicy") | .spec.podSelector' infrastructure/network/public-https/public-https.yaml)"
 while read -r namespace; do
   kubectl --namespace "$namespace" create configmap "$TUNNEL_STAND_IN_AUTHORITY" --from-file="$authority_file=$pki/authority.pem"
-  SELECTOR="$public_https_selector" NAMESPACE="$namespace" LABEL="$stand_in_label" PORT="$stand_in_port" yq --null-input '
+  SELECTOR="$public_https_selector" NAMESPACE="$namespace" STAND_IN_NAMESPACE="$stand_in_namespace" LABEL="$stand_in_label" PORT="$stand_in_port" yq --null-input '
     {"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
      "metadata": {"name": "public-https-to-the-tunnel-stand-in", "namespace": strenv(NAMESPACE)},
      "spec": {"podSelector": (strenv(SELECTOR) | from_yaml), "policyTypes": ["Egress"],
-       "egress": [{"to": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": strenv(TUNNEL_NAMESPACE)}},
+       "egress": [{"to": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": strenv(STAND_IN_NAMESPACE)}},
          "podSelector": {"matchLabels": {(strenv(LABEL) | sub("=.*"; "")): (strenv(LABEL) | sub("^[^=]*="; ""))}}}],
          "ports": [{"port": (strenv(PORT) | tonumber), "protocol": "TCP"}]}]}}' | kubectl apply -f -
 done < <("$public_names" --containers "$CLUSTER_PART" | cut -d' ' -f2 | sort -u)
