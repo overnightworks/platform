@@ -36,7 +36,8 @@ rm -f "$pki/authority.key"
 
 # The authority's file name is its subject hash, which OpenSSL looks it up by in a trust directory.
 authority_file="$(openssl x509 -in "$pki/authority.pem" -noout -subject_hash).0"
-kubectl --namespace "$TUNNEL_NAMESPACE" create secret tls "$("$public_names" --stand-in-secret)" --cert="$pki/leaf.pem" --key="$pki/leaf.key"
+read -r stand_in_namespace stand_in_name < <("$public_names" --stand-in-deployment)
+kubectl --namespace "$stand_in_namespace" create secret tls "$("$public_names" --stand-in-secret)" --cert="$pki/leaf.pem" --key="$pki/leaf.key"
 rm -f "$pki/leaf.key"
 
 image="$(yq --no-doc 'select(.kind == "Deployment") | .spec.template.spec.containers[0].image' infrastructure/traefik/rendered.yaml)"
@@ -45,7 +46,6 @@ manifest="$(<"$here/tunnel_stand_in.yaml")"
 manifest="${manifest//@IMAGE@/${image}}"
 printf '%s\n' "${manifest//@SERVICE@/${service}}" | kubectl apply -f -
 
-read -r stand_in_namespace stand_in_name < <("$public_names" --stand-in-deployment)
 stand_in_label="$("$public_names" --stand-in-label)"
 stand_in_port="$("$public_names" --stand-in-port)"
 # Each namespace of a patched container reads the authority; the pods that take the policy public-https send only to the
