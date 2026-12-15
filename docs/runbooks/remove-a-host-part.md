@@ -59,13 +59,13 @@ is red, which happens in the pull request that moves `K3S_VERSION` to a k3s whos
     steps in `ci.yml` and their two globs in `tests/flux/parts.yaml` go.
 
 The crash-loop cap, whose quick change is the same two operator steps after a pull request that sets
-`maxContainerRestartPeriod` to `300s`, k3s's default, and removes the cell with its `ci.yml` step, since the cell
-fails loud for a cap that no restart tells from the default:
+`maxContainerRestartPeriod` to `300s`, k3s's default, and removes the cell with its entry in `tests/flux/parts.yaml`,
+since the cell fails loud for a cap that no restart tells from the default:
 
 17. An agent, pull request: `/etc/rancher/k3s/kubelet.yaml` gets `state = "absent"`; `host/k3s/config.yaml` drops its
     `config=` line; `bootstrap:k3s` drops the file from its list; the cell
-    `tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh` and its `ci.yml` step go with the file's
-    mount and the `K3S_KUBELET_SOURCE` env in `ci.yml` and the drop-in assertion in
+    `tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh` and its entry in `tests/flux/parts.yaml` go
+    with the file's mount and the `K3S_KUBELET_SOURCE` env in `ci.yml` and the drop-in assertion in
     `tests/k3s/k3s_runs_with_the_host_config.sh`.
 18. The operator: `scripts/bootstrap_pc.sh --only files`.
 19. The operator: `mise run bootstrap:k3s`. It restarts k3s, also after a restart for another reason, and deletes k3s's

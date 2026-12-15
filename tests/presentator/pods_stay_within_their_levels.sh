@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# pods_stay_within_their_levels.sh <rendered manifest> [<rendered pull layer>]: holds presentator's pods to the levels
+# pods_stay_within_their_levels.sh [<rendered manifest> [<rendered pull layer>]]: holds presentator's pods to the levels
 # they may run at, on any cluster with `kubectl` and `yq` and no layer of ours. The first argument is `kubectl kustomize`
 # of apps/presentator, or of an overlay that changes only its images or class. The second, which presentator's own
 # call at a pinned commit does not pass, is that of apps/presentator/pull, whose Job is judged at restricted as the
-# Namespace enforces no level for it. Each Pod template of the render becomes a Pod, created with
+# Namespace enforces no level for it. Without an argument it renders both from this repository's directories. Each Pod template of the render becomes a Pod, created with
 # --dry-run=server in throwaway Namespaces that enforce the level: every template but the build worker's at
 # restricted, the worker's at baseline once the init container's NET_ADMIN is removed from the copy. The rest of the
 # contract is read from the render, where a value two objects must agree on is read from both, and each rule is proven
@@ -12,11 +12,9 @@ set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 
-if [ $# -lt 1 ] || [ $# -gt 2 ] || [ ! -f "$1" ] || { [ $# -eq 2 ] && [ ! -f "$2" ]; }; then
-  fail "usage: $0 <rendered manifest> [<rendered pull layer>]"
+if [ $# -gt 2 ] || { [ $# -ge 1 ] && [ ! -f "$1" ]; } || { [ $# -eq 2 ] && [ ! -f "$2" ]; }; then
+  fail "usage: $0 [<rendered manifest> [<rendered pull layer>]]"
 fi
-rendered="$1"
-pull_rendered="${2:-}"
 restricted_namespace=presentator-levels-restricted
 baseline_namespace=presentator-levels-baseline
 
@@ -31,6 +29,15 @@ remove_objects() {
   end_deletions "$cell_status"
 }
 trap remove_objects EXIT
+
+if [ $# -eq 0 ]; then
+  root="$(dirname "${BASH_SOURCE[0]}")/../.."
+  kubectl kustomize "$root/apps/presentator" >"$work/presentator.yaml"
+  kubectl kustomize "$root/apps/presentator/pull" >"$work/presentator-pull.yaml"
+  set -- "$work/presentator.yaml" "$work/presentator-pull.yaml"
+fi
+rendered="$1"
+pull_rendered="${2:-}"
 
 # A Pod of every template: a Deployment, StatefulSet or other workload, a CronJob or a Pod itself; k8up's PodConfig is a
 # partial template merged over its Job pods, with a container and no image, so it is none.

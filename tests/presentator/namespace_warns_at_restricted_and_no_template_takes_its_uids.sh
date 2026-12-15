@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The Namespace and the uid census read this repository's own files, which
-# pods_stay_within_their_levels.sh, called by presentator at a pinned commit, does not see: the Namespace presentator
-# enforces nothing and warns and audits at restricted, and no Pod template of a layer names the build or wire uid.
+# The Namespace and the uid census read this repository's own files, which pods_stay_within_their_levels.sh, called by
+# presentator at a pinned commit with its own render, does not see: the Namespace presentator enforces nothing and warns
+# and audits at restricted, and no Pod template of a layer names the build or wire uid.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 # shellcheck source=../failure.sh
