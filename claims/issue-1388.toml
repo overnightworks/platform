@@ -1,0 +1,7 @@
+claim_id = "f1218aec578d406b890a1dce584ce024"
+agent = "Claude 57f6369a-428f-4a99-a0c8-78042afa8de4"
+role = "builder"
+base = "3cd379171ecb235e8b1df5d4547aaf99d4b82421"
+branch = "claude/issue-1388-gpu-use-free-gives-up-while-speech-gpu-s"
+scope = ["scripts/gpu_use.sh", "tests/gpu/use_orders_the_switch_names_the_way_back_and_waits_for_the_ready_replica.sh"]
+opened_commit = "3d4cb3bb3826bdd24b8ec13a7700245c27f43bc1"
