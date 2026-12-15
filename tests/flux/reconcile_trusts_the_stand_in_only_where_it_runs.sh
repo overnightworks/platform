@@ -40,6 +40,6 @@ without="$(overlay_of "$scratch/without" WITHOUT_TUNNEL_STAND_IN=1)"
 if grep -qF "$TUNNEL_STAND_IN_AUTHORITY" <<<"$without"; then fail "the overlay mounts the authority although WITHOUT_TUNNEL_STAND_IN is set"; fi
 echo "the overlay mounts no authority with WITHOUT_TUNNEL_STAND_IN"
 # A second add of /spec/patches on one layer replaces the first, so each layer takes exactly one.
-repeated_layers="$(yq '.patches[] | select(.patch | test("path: /spec/patches\n")) | .target.name' "$scratch/with/candidate-root/kustomization.yaml" | sort | uniq -d)"
+repeated_layers="$(yq '.patches[] | select(.target.name == "flux-system") | .patch | from_yaml | .[] | select(.path == "/spec/patches") | .value[] | select(.patch | test("path: /spec/patches\n")) | .target.name' "$scratch/with/candidate-root/kustomization.yaml" | sort | uniq -d)"
 [ -z "$repeated_layers" ] || fail "the overlay adds /spec/patches more than once to: $repeated_layers"
 echo "the overlay adds /spec/patches once per layer"
