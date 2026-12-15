@@ -447,7 +447,10 @@ jobs:
           # gh reads the apps' release checks with this token.
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: tests/flux/run_part_cells.sh before-cluster
+        run: |
+          # Spec: OPS-6, OPS-9, OPS-23, PD-9
+          # The specs of the cells that tests/flux/parts.yaml lists for before-cluster, which the runner starts and quality reads only here.
+          tests/flux/run_part_cells.sh before-cluster
 
       # Before the cluster exists, so a stale generated file fails here and never reaches Flux.
       - name: Compare the generated files with a fresh regeneration
@@ -586,7 +589,10 @@ jobs:
           # gh reads the apps' release checks with this token.
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: tests/flux/run_part_cells.sh after-reconcile
+        run: |
+          # Spec: OPS-2, OPS-3, OPS-17, OPS-23, OPS-47
+          # The specs of the cells that tests/flux/parts.yaml lists for after-reconcile, which the runner starts and quality reads only here.
+          tests/flux/run_part_cells.sh after-reconcile
 
       - name: Assert that the applied root patches only layers that carry no spec.patches and no postBuild of their own
         if: matrix.part == 'core'
