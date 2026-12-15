@@ -3,11 +3,12 @@
 # they may run at, on any cluster with `kubectl` and `yq` and no layer of ours. The first argument is `kubectl kustomize`
 # of apps/presentator, or of an overlay that changes only its images or class. The second, which presentator's own
 # call at a pinned commit does not pass, is that of apps/presentator/pull, whose Job is judged at restricted as the
-# Namespace enforces no level for it. Without an argument it renders both from this repository's directories. Each Pod template of the render becomes a Pod, created with
-# --dry-run=server in throwaway Namespaces that enforce the level: every template but the build worker's at
-# restricted, the worker's at baseline once the init container's NET_ADMIN is removed from the copy. The rest of the
-# contract is read from the render, where a value two objects must agree on is read from both, and each rule is proven
-# by mutants: a copy of the render changed to break exactly that rule must make the check name it, or the script fails.
+# Namespace enforces no level for it. Without an argument it renders both from this repository's directories. Each Pod
+# template of the render becomes a Pod, created with --dry-run=server in throwaway Namespaces that enforce the level:
+# every template but the build worker's at restricted, the worker's at baseline once the init container's NET_ADMIN is
+# removed from the copy. The rest of the contract is read from the render, where a value two objects must agree on is
+# read from both, and each rule is proven by mutants: a copy of the render changed to break exactly that rule must
+# make the check name it, or the script fails.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
