@@ -252,7 +252,7 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
   at every restart. The cost is that every broken container restarts every 30 to 45 s, so more log lines and about 80
   to 120 restarts an hour per looping pod; `PodRestarting` fires with or without it. k3s copies the file into its own
   drop-in directory and keeps the copy after the line goes, so `bootstrap:k3s` deletes the copy before every k3s start
-  it causes. The removal is `docs/runbooks/remove-a-host-part.md`; `tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh`
+  it causes, and restarts k3s while a copy exists and the config loads no kubelet file. The removal is `docs/runbooks/remove-a-host-part.md`; `tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh`
   proves the cap on k3d.
 - Postgres passwords use `A-Z a-z 0-9 - _`, as LiteLLM reads one unescaped in a URL.
 - cloudflared reads its lines once at start, so the Deployment carries the annotation checksum/config.
