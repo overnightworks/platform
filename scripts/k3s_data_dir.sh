@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The one owner of where k3s keeps its data: the data-dir that host/k3s/config.yaml sets, plain, quoted or with a
-# comment, else k3s's default. bootstrap:k3s deletes a file under it and host:paths lists it, so both read it here.
+# comment, else k3s's default. host:paths lists it and scripts/k3s_kubelet_drop_in.sh builds a path under it, so both
+# read it here.
 # stdout: the absolute directory, nothing else; an unreadable config exits non-zero with the reason on stderr.
 # Usage: scripts/k3s_data_dir.sh
 set -euo pipefail

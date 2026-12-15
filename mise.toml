@@ -949,9 +949,9 @@ done
 # k3s copies the kubelet's file into its drop-in directory at each start and keeps the copy after config.yaml's line
 # goes, so a removed setting would stay; every start this task causes, the installer's included, first deletes the copy.
 drop_kubelet_copy() {
-  local data_dir
-  data_dir="$(scripts/k3s_data_dir.sh)"
-  sudo rm --force "$data_dir/agent/etc/kubelet.conf.d/10-cli-config.conf"
+  local drop_in
+  drop_in="$(scripts/k3s_kubelet_drop_in.sh)"
+  sudo rm --force "$drop_in"
 }
 
 installed_version=""
