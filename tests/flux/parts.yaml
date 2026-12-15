@@ -7,6 +7,8 @@
 # claims is unknown, so a helper that several cells share, a workflow, mise.toml and a layer's shared base select every part.
 # The paths of core are those that select no other part, since no cell of another part reads them. A part marked
 # nightly_only runs only in a scheduled or dispatched run.
+# A part that applies an app which reads the realm's discovery at start (board, skat) applies keycloak and traefik too:
+# the tunnel stand-in forwards the app's issuer to Traefik's web, which routes it to Keycloak (tests/flux/public_names.sh).
 core:
   layers: all
   paths: [tests/generated/*, tests/admission/app_attestations_are_wired_fail_closed_to_the_app_repositories.sh,
@@ -86,7 +88,7 @@ load-1:
     tests/songmaker/postgres_is_ready_non_root_and_closed.sh, tests/songmaker/route_reaches_the_web.sh,
     tests/songmaker/web_serves_closed_and_holds_its_audio.sh]
 load-2:
-  layers: [songmaker, hopin, skat]
+  layers: [songmaker, hopin, skat, keycloak, traefik]
   paths: [tests/redis/app_url_names_the_redis_service_in_its_namespace.sh,
     tests/redis/instance_runs_non_root_evicts_nothing_forgets_on_restart_and_answers_only_its_namespace.sh]
 # The loader's interrupt cells and the reader's refusal cell run on litellm's Postgres alone, which takes most of a
@@ -103,7 +105,7 @@ load-3:
 # litellm is, the Keycloak table check where keycloak is, songmaker's dump cell and personas' cells in the part that
 # applies their layer.
 backup-1:
-  layers: [backup, prometheus, keycloak, litellm, personas]
+  layers: [backup, prometheus, keycloak, litellm, personas, board, skat, traefik]
   paths: [tests/backup/backup_restores_keeps_repositories_apart_and_prunes_by_the_rule.sh,
     tests/personas/migrate_through_the_runners_policy_fills_the_key_tables.sh,
     tests/personas/two_pods_are_ready_and_a_rollout_keeps_both_available.sh,
@@ -119,7 +121,7 @@ backup-2:
     tests/backup/staging_syncs_fail_whole_when_full_and_free_a_replaced_tree_first.sh,
     tests/disk/docuum_deletes_the_least_recently_used_unprotected_image.sh, infrastructure/litellm/litellm.yaml]
 backup-3:
-  layers: [backup, prometheus, board, hopin, presentator, skat, songmaker]
+  layers: [backup, prometheus, hopin, presentator, songmaker]
   paths: [tests/backup/backup_restores_keeps_repositories_apart_and_prunes_by_the_rule.sh,
     tests/backup/songmaker_dump_comes_from_the_pre_backup_pod_and_every_restore_test_reads_it_by_path.sh,
     tests/prometheus/backup_alerts_read_every_schedule_and_namespace.sh, scripts/backup_now.sh]
@@ -141,9 +143,10 @@ backup-5:
   layers: [backup, songmaker]
   paths: [tests/backup/load_restores_dump_claim_and_bucket_of_one_snapshot.sh, scripts/load_snapshot.*,
     infrastructure/litellm/litellm.yaml]
-# board's cell probes the egress its NetworkPolicy leaves it, from Pods of its own namespace.
+# board's cells probe the egress its NetworkPolicy leaves it, from Pods of its own namespace, and its start on the realm
+# that the tunnel stand-in forwards to.
 board:
-  layers: [board]
+  layers: [board, keycloak, traefik]
   paths: [tests/board/*]
 # The test agents' cells drive Keycloak.
 presentator:

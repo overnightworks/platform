@@ -108,7 +108,10 @@ Flow: a new app release. Sources: `.github/workflows/ci.yml`, `infrastructure/pu
 One node. `scripts/bootstrap_pc.sh` installs the host parts, k3s and Flux; Flux then reads this repository's main
 branch at `clusters/pc` and the private repository `platform-secrets`. The PC's own steps are the runbooks'.
 GitHub Actions runs a copy: the `cluster-part` legs apply the layers a part declares to a k3d cluster, whose
-`platform-secrets` source serves dummy Secrets.
+`platform-secrets` source serves dummy Secrets, and whose cluster DNS answers every public name the tunnel's config
+holds inside the cluster. Where a part runs Traefik and an app that names one, a job stand-in for the tunnel in
+`cloudflared` ends TLS under a throwaway authority that those containers trust through `SSL_CERT_DIR`, and forwards to
+Traefik's `web`. No leg reaches a public name.
 
 ## 5. Crosscutting Concepts
 
