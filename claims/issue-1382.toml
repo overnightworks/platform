@@ -1,5 +1,5 @@
 claim_id = "625726989dc746e8a3c6af114d818271"
-agent = "Claude 94f4f5e9-3186-4f87-b9ef-1bfdadcf1bf1"
+agent = "Claude 57f6369a-428f-4a99-a0c8-78042afa8de4"
 role = "builder"
 base = "6c5aa8e3f61829e2b562dc70b7e2795279820765"
 branch = "claude/issue-1382-ci-s-cluster-parts-answer-the-apps-oidc"
