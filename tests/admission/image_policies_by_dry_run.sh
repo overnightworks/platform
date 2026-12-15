@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The two image policies, probed by server-side dry-run: their settings, what each admits and refuses for the images the
-# tree and ci.yml hold, and the vendor list's filter on a throwaway copy of the first policy.
+# tree, ci.yml and the cells of tests/flux/parts.yaml hold, and the vendor list's filter on a throwaway copy of the first policy.
 # Needs POLICY_FILE, VENDOR_LIST, ATTESTATION_POLICY_FILE, PROBE_NAMESPACE, FLUX_CONTROLLER and FLUX_COMPONENTS, and
 # kubectl on the cluster.
 set -euo pipefail
@@ -166,7 +166,7 @@ for ref in "${live_refs[@]}"; do
 done
 
 # Every Pod spec of the inventories that holds an app ref, or of a kind the form rule does not match, and every env
-# reference of ci.yml, as a Pod, which the policies judge as they judge the Pods of a workload. The spec of an app ref
+# reference of ci.yml and of the cells in tests/flux/parts.yaml, as a Pod, which the policies judge as they judge the Pods of a workload. The spec of an app ref
 # goes without imagePullSecrets into its own namespace and is admitted on Kyverno's own credential; an anonymous reader
 # gets no manifest of hopin's package first, so the credential is what admits.
 hopin_image="$(kubectl --namespace hopin get deployment hopin -o jsonpath='{.spec.template.spec.containers[0].image}')"
@@ -189,7 +189,7 @@ done < <(pod_specs <"$objects" | jq --compact-output --arg prefix "$app_prefix" 
 echo "$probed_specs Pod specs with app refs or of kinds the form rule does not match were admitted as Pods"
 while IFS="$FIELD_SEPARATOR" read -r location reference; do
   admitted "$reference of $location" pod "$reference"
-done < <(workflow_references)
+done < <(env_references)
 
 generated_digest="sha256:$(openssl rand -hex 32)"
 unlisted="docker.io/someone/hopin@$generated_digest"

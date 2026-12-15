@@ -3,7 +3,9 @@
 # PARTS_FILE, which is the matrix the job takes. `--all` is every part, what a scheduled or dispatched run executes. Given
 # two commits, the part core plus every part a changed path selects: a path under a layer's directory selects the parts
 # whose closure holds the layer (part_closure.sh owns that graph), and a path that matches a glob of a part's `paths` in
-# PARTS_FILE selects that part (a bash pattern, in which * also crosses /). A path no glob and no layer claims is unknown,
+# PARTS_FILE selects that part (a bash pattern, in which * also crosses /); a cell a part lists in `cells` claims its own
+# path for it. A change of PARTS_FILE selects the parts whose entry differs from the one at <base>, and every part but the
+# nightly-only ones when no entry differs (a removed part, a comment). A path no glob and no layer claims is unknown,
 # and so is a zero <base> or a failing `git diff`; either selects every part. The parts marked `nightly_only` are chosen
 # by --all alone.
 set -euo pipefail
@@ -20,6 +22,25 @@ case " ${parts[*]} " in *" core "*) ;; *) echo "::error::$parts_file lists no pa
 declare -A nightly_only=() selected=()
 while read -r part; do nightly_only["$part"]=1; done < <(yq 'to_entries | .[] | select(.value.nightly_only == true) | .key' "$parts_file")
 
+# changed_parts_of_the_parts_file <base>: the parts whose entry in PARTS_FILE differs from the entry at <base>, one per
+# line; none when the file did not exist there, no entry differs or a part was removed, since the change is then not one
+# of entries.
+changed_parts_of_the_parts_file() {
+  local relative base_file part
+  relative="$(git ls-files --full-name -- "$parts_file")"
+  base_file="$(mktemp)"
+  if [ -n "$relative" ] && git show "$1:$relative" >"$base_file" 2>/dev/null; then
+    mapfile -t base_parts < <(yq 'keys | .[]' "$base_file")
+    for part in "${base_parts[@]}"; do
+      [[ " ${parts[*]} " == *" $part "* ]] || { rm -f "$base_file"; return 0; }
+    done
+    for part in "${parts[@]}"; do
+      [ "$(PART="$part" yq -o=json -I=0 '.[strenv(PART)]' "$parts_file")" = "$(PART="$part" yq -o=json -I=0 '.[strenv(PART)]' "$base_file")" ] ||
+        echo "$part"
+    done
+  fi
+  rm -f "$base_file"
+}
 print_selection() {
   local part names=()
   for part in "${parts[@]}"; do
@@ -72,10 +93,18 @@ globs=()
 while read -r part glob; do
   glob_parts+=("$part")
   globs+=("$glob")
-done < <(yq 'to_entries | .[] | .key as $part | (.value.paths // [])[] | $part + " " + .' "$parts_file")
+done < <(yq 'to_entries | .[] | .key as $part | ((.value.paths // []) + ((.value.cells // []) | map(.run)))[] | $part + " " + .' "$parts_file")
 
+parts_file_path="$(git ls-files --full-name -- "$parts_file")"
+mapfile -t entry_changed_parts < <(changed_parts_of_the_parts_file "$base")
 while IFS= read -r path; do
   [ -n "$path" ] || continue
+  if [ "$path" = "$parts_file_path" ] && [ "${#entry_changed_parts[@]}" -gt 0 ]; then
+    for part in "${entry_changed_parts[@]}"; do
+      [ -n "${nightly_only[$part]:-}" ] || selected["$part"]=1
+    done
+    continue
+  fi
   known=0
   for index in "${!globs[@]}"; do
     [[ $path == ${globs[$index]} ]] || continue

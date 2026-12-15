@@ -1,12 +1,13 @@
 # shellcheck shell=bash
 # Sourced by the cells of tests/admission, after tests/failure.sh, with the working directory at the repository root.
 # The owner of what the cluster runs: the objects of every Flux Kustomization's inventory, the Pod spec of each, the
-# images of each spec, the image references of ci.yml's env values and the reference grammar that tells an image from any
-# other string.
+# images of each spec, the image references of the env values of ci.yml and of the cells in tests/flux/parts.yaml, and the
+# reference grammar that tells an image from any other string.
 
 owner="${GITHUB_REPOSITORY_OWNER,,}"
 
 CI_WORKFLOW=.github/workflows/ci.yml
+CELL_PARTS_FILE=tests/flux/parts.yaml
 # Separates the fields of the records the functions print; unlike a tab, `read` keeps an empty field before it.
 FIELD_SEPARATOR=$'\x1f'
 
@@ -65,6 +66,12 @@ WORKFLOW_ENV_VALUES='(["", .], ((.jobs // {}) | to_entries[] | .key as $job | (
   | .[0] as $owner | (.[1].env // {}) | to_entries[] | select((.value | type) == "string" and (.value | test("^\\S+$")))
   | [$owner + ".env." + .key, .value] | join("\u001f")'
 
+# Part, cell index, field path and string value of every env value of every cell of every part of the parts file, for the
+# values without whitespace.
+CELL_ENV_VALUES='to_entries[] | .key as $part | (.value.cells // []) | to_entries[] | .key as $index
+  | (.value.env // {}) | to_entries[] | select((.value | type) == "string" and (.value | test("^\\S+$")))
+  | [$part + ".cells[" + ($index | tostring) + "].env." + .key, .value] | join("\u001f")'
+
 # inventory_objects: the objects of every Flux Kustomization's inventory, one JSON object per line. A cluster that holds
 # no inventory fails.
 inventory_objects() {
@@ -117,25 +124,33 @@ in_app_namespace() {
   [[ ${1,,} =~ ^ghcr\.io(:[0-9]+)?/${owner}/ ]]
 }
 
-# workflow_references: the location and the value of each env value of the CI workflow that is a host-qualified reference,
-# separated by the field separator. A candidate that breaks the grammar is printed too, for the cell that judges it.
-workflow_references() {
+# file_references <file> <jq filter>: the location and the value of each string the filter prints from the file read as
+# JSON that is a host-qualified reference, separated by the field separator. A candidate that breaks the grammar is
+# printed too, for the cell that judges it.
+file_references() {
   local location value status
   while IFS="$FIELD_SEPARATOR" read -r location value; do
     status=0
     parse_host_qualified_reference "$value" || status=$?
-    [ "$status" -eq 1 ] || printf '%s%s%s\n' "${CI_WORKFLOW} ${location}" "$FIELD_SEPARATOR" "$value"
-  done < <(yq --output-format json "$CI_WORKFLOW" | jq --raw-output "$WORKFLOW_ENV_VALUES")
+    [ "$status" -eq 1 ] || printf '%s%s%s\n' "$1 ${location}" "$FIELD_SEPARATOR" "$value"
+  done < <(yq --output-format json "$1" | jq --raw-output "$2")
+}
+
+# env_references: the location and the value of each env value of the CI workflow and of each cell of the parts file that
+# is a host-qualified reference.
+env_references() {
+  file_references "$CI_WORKFLOW" "$WORKFLOW_ENV_VALUES"
+  file_references "$CELL_PARTS_FILE" "$CELL_ENV_VALUES"
 }
 
 # tree_images <objects file>: the location and the image of every Pod spec of the objects and of every env reference of
-# the CI workflow, separated by the field separator.
+# the CI workflow and the cells, separated by the field separator.
 tree_images() {
   local object field image
   while IFS="$FIELD_SEPARATOR" read -r object _ field image; do
     printf '%s%s%s\n' "${object} ${field}" "$FIELD_SEPARATOR" "$image"
   done < <(pod_specs <"$1" | spec_images)
-  workflow_references
+  env_references
 }
 
 # app_repositories <objects file>: the owner/repository of each app ref the tree holds, once.

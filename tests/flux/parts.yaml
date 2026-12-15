@@ -5,6 +5,11 @@
 # of `paths` (a bash pattern, in which * also crosses /), and every part but the nightly-only ones when a path is unknown.
 # `paths` holds the cells and scripts a part reads that no layer of its closure holds; a path that no layer and no glob
 # claims is unknown, so a helper that several cells share, a workflow, mise.toml and a layer's shared base select every part.
+# A part that lists `cells` is run by run_part_cells.sh instead of by steps of ci.yml: each entry is one run of a cell,
+# in this order, as {run, args, env, after}: `run` is the tracked script, which claims its own path; `args` its argument
+# list; `env` the variables only that run sees, a multi-line value included; `after` the phase it runs in, one of
+# cell_phases.sh and by default the last. A cell that runs in several parts or with several env sets is listed once per
+# run. A change of one part's entry selects that part alone.
 # The paths of core are those that select no other part, since no cell of another part reads them. A part marked
 # nightly_only runs only in a scheduled or dispatched run.
 # A part that applies an app which reads the realm's discovery at start (board, skat) applies keycloak and traefik too:
@@ -40,16 +45,59 @@ access:
 # legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride along.
 ingress:
   layers: [traefik, legal]
-  paths: [tests/grafana/grafana_renders_with_update_checks_analytics_plugin_preinstall_and_its_own_alerting_off.sh,
-    tests/ingress/a_second_request_with_the_cookie_reaches_the_same_pod.sh,
-    tests/postgres/postgres_admits_its_namespace_and_the_runner_sends_to_it_alone_of_the_stores.sh,
-    tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh,
-    tests/prometheus/rules_pass_promtool_and_their_tests.sh, infrastructure/grafana/rendered.yaml,
-    infrastructure/prometheus/rendered.yaml, infrastructure/prometheus/rules.yaml, apps/personas/*]
+  paths: [infrastructure/grafana/rendered.yaml, infrastructure/prometheus/rendered.yaml,
+    infrastructure/prometheus/rules.yaml, apps/personas/*]
+  cells:
+    - {run: tests/prometheus/rules_pass_promtool_and_their_tests.sh, after: before-cluster}
+    - {run: tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh, after: before-cluster}
+    - {run: tests/grafana/grafana_renders_with_update_checks_analytics_plugin_preinstall_and_its_own_alerting_off.sh,
+      after: before-cluster}
+    - {run: tests/postgres/postgres_admits_its_namespace_and_the_runner_sends_to_it_alone_of_the_stores.sh,
+      after: before-cluster}
+    # It runs two nginx pods of legal's image in a throwaway namespace, so it needs only Traefik's layer.
+    - run: tests/ingress/a_second_request_with_the_cookie_reaches_the_same_pod.sh
+      env: {STICKY_NAMESPACE: sticky-cookie-proof}
+# The agents' runs of the P2 cells: the access part's time limit holds no second run, and a run of the four test agents
+# takes about two minutes each, so they stand in the parts agents and presentator, none with more than two.
 agents:
   layers: [keycloak]
-  paths: [tests/keycloak/agent_client_tokens_and_groups.sh,
-    tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh]
+  cells:
+    - run: tests/keycloak/agent_client_tokens_and_groups.sh
+      env: &leonardo
+        KEYCLOAK_NAMESPACE: keycloak
+        REALM_FILE: infrastructure/keycloak/realm.yaml
+        AGENT_CLIENT: agent-leonardo
+        AGENT_GROUPS: &agent_groups /agents /apps/hopin /apps/hopin/mcp /apps/skat/mcp /apps/songmaker/mcp /agent-owners /services/speech-service /services/video-service
+        EXCHANGING_CLIENT: hopin
+        EXCHANGE_SCOPES: &exchange_scopes speech-service-audience video-service-audience
+        REFUSED_CLIENT: presentator
+        BASE_REF: origin/main
+    - run: tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh
+      env: *leonardo
+    - run: tests/keycloak/agent_client_tokens_and_groups.sh
+      env: &lovelace
+        KEYCLOAK_NAMESPACE: keycloak
+        REALM_FILE: infrastructure/keycloak/realm.yaml
+        AGENT_CLIENT: agent-lovelace
+        AGENT_GROUPS: *agent_groups
+        EXCHANGING_CLIENT: hopin
+        EXCHANGE_SCOPES: *exchange_scopes
+        REFUSED_CLIENT: presentator
+        BASE_REF: origin/main
+    - run: tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh
+      env: *lovelace
+    - run: tests/keycloak/agent_client_tokens_and_groups.sh
+      env: &hildegard
+        KEYCLOAK_NAMESPACE: keycloak
+        REALM_FILE: infrastructure/keycloak/realm.yaml
+        AGENT_CLIENT: agent-hildegard
+        AGENT_GROUPS: *agent_groups
+        EXCHANGING_CLIENT: hopin
+        EXCHANGE_SCOPES: *exchange_scopes
+        REFUSED_CLIENT: presentator
+        BASE_REF: origin/main
+    - run: tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh
+      env: *hildegard
 litellm:
   layers: [litellm, keycloak]
   paths: [tests/keycloak/agent_client_tokens_and_groups.sh,
@@ -58,9 +106,16 @@ litellm:
     tests/litellm/front_key_check_routing_and_provider_egress.sh,
     tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh, infrastructure/traefik/values.yaml]
 # P9c's cells alone: the step takes about 11 minutes, which with the others would pass the part's 17-minute limit.
+# The cell suspends the Kustomization litellm, which would otherwise restore the table it changes.
 litellm-2:
   layers: [litellm, keycloak]
-  paths: [tests/litellm/keys_table_drives_budgets_and_the_app_key.sh]
+  cells:
+    - run: tests/litellm/keys_table_drives_budgets_and_the_app_key.sh
+      env:
+        LITELLM_NAMESPACE: litellm
+        KEYCLOAK_NAMESPACE: keycloak
+        REALM_FILE: infrastructure/keycloak/realm.yaml
+        APP_NAMESPACE: hopin
 # Prometheus scrapes songmaker's web and Gatus, and reads litellm's CronJob; Grafana's cell reads a Loki stream, which only alloy ships.
 observability:
   layers: [prometheus, grafana, loki, alloy, gatus, speech, songmaker, litellm]
@@ -68,9 +123,19 @@ observability:
     tests/prometheus/alertmanager_mails_by_a_finished_file_and_answers_only_its_readers.sh,
     tests/prometheus/prometheus_sees_every_layer_and_answers_only_its_readers.sh]
 # Gatus probes every endpoint of its configuration.
+# The cell stops a service and restores it, by its Namespace, Deployment and Gatus endpoint, and a namespace holds the
+# Pod that must get no answer; TUNNEL_ENDPOINT asks cloudflared's readiness.
 observability-2:
   layers: [gatus, traefik, hopin, skat, board, keycloak, speech, loki, prometheus, grafana, litellm, songmaker]
-  paths: [tests/gatus/*]
+  cells:
+    - run: tests/gatus/gatus_shows_each_service_and_only_the_pc_reaches_it.sh
+      env:
+        STOPPED_NAMESPACE: speech
+        STOPPED_DEPLOYMENT: speech
+        STOPPED_ENDPOINT: speech
+        TUNNEL_ENDPOINT: tunnel
+        OTHER_NAMESPACE: gatus-client
+        PROMETHEUS_NAMESPACE: prometheus
 apps:
   layers: [presentator, songmaker, keycloak, hopin, skat, board, legal, traefik, tunnel, loki, alloy]
   paths: [tests/alloy/*, tests/loki/*, tests/keycloak/backchannel_reaches_only_its_apps.sh,
@@ -113,13 +178,17 @@ backup-1:
 # backup-2, backup-4 and backup-5 fill songmaker's bucket from a client Pod that the objectstore cell's helper builds from litellm's image.
 backup-2:
   layers: [backup, songmaker]
-  paths: [tests/backup/bucket_count_cannot_hide_a_key_the_copy_dropped.sh,
-    tests/backup/bucket_role_frees_a_replaced_tree_before_it_writes.sh,
-    tests/backup/room_role_ends_non_zero_on_a_term_and_never_reads_as_a_fit.sh,
-    tests/backup/stager_fit_refuses_a_copy_by_what_it_still_writes_beside_the_eviction_margin.sh,
-    tests/backup/staging_snapshot_holds_the_files_the_bucket_and_the_dump_of_one_run.sh,
-    tests/backup/staging_syncs_fail_whole_when_full_and_free_a_replaced_tree_first.sh,
-    tests/disk/docuum_deletes_the_least_recently_used_unprotected_image.sh, infrastructure/litellm/litellm.yaml]
+  paths: [infrastructure/litellm/litellm.yaml]
+  cells:
+    - {run: tests/disk/docuum_deletes_the_least_recently_used_unprotected_image.sh, after: before-cluster}
+    - {run: tests/backup/staging_syncs_fail_whole_when_full_and_free_a_replaced_tree_first.sh, after: before-cluster}
+    - {run: tests/backup/stager_fit_refuses_a_copy_by_what_it_still_writes_beside_the_eviction_margin.sh,
+      after: before-cluster}
+    - {run: tests/backup/bucket_count_cannot_hide_a_key_the_copy_dropped.sh, after: before-cluster}
+    - {run: tests/backup/room_role_ends_non_zero_on_a_term_and_never_reads_as_a_fit.sh, after: before-cluster}
+    - {run: tests/backup/bucket_role_frees_a_replaced_tree_before_it_writes.sh, after: before-cluster}
+    - run: tests/backup/staging_snapshot_holds_the_files_the_bucket_and_the_dump_of_one_run.sh
+      env: {SONGMAKER_NAMESPACE: songmaker, APP_MANIFEST: apps/songmaker/web.yaml}
 backup-3:
   layers: [backup, prometheus, hopin, presentator, songmaker]
   paths: [tests/backup/backup_restores_keeps_repositories_apart_and_prunes_by_the_rule.sh,
@@ -147,7 +216,11 @@ backup-5:
 # that the tunnel stand-in forwards to.
 board:
   layers: [board, keycloak, traefik]
-  paths: [tests/board/*]
+  cells:
+    - run: tests/board/board_reaches_only_its_postgres_and_public_443_and_holds_no_token.sh
+      env: {BOARD_NAMESPACE: board, OUTSIDE_TARGET: "github.com:443"}
+    - run: tests/board/board_starts_on_the_realm_inside_the_cluster_and_not_without_it.sh
+      env: {BOARD_NAMESPACE: board, KEYCLOAK_NAMESPACE: keycloak, OUTSIDE_TARGET: "github.com:443"}
 # The test agents' cells drive Keycloak.
 presentator:
   layers: [presentator, keycloak]
@@ -169,7 +242,8 @@ presentator-2:
 # layer's two images start about five times.
 speech:
   layers: [speech]
-  paths: [tests/speech/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh]
+  cells:
+    - run: tests/speech/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh
 # The object store's cell drives Garage and its Job from client Pods in each app's Namespace, which holds no layer here;
 # it reads each app's directory for the web's env contract and credentials projection and for the other workloads, and
 # litellm's manifest for the client image.
@@ -184,4 +258,14 @@ objectstore:
 ai-gateway-outage:
   layers: [litellm, gatus, prometheus]
   nightly_only: true
-  paths: [tests/prometheus/ai_gateway_probe_failure_fires_the_alert_to_the_mail_receiver_and_clears.sh]
+  # The part holds only this cell, beside no other. It stops and restores the gateway, by its Namespace, Deployment and
+  # Gatus endpoint, and suspends the Kustomization of the gateway's layer and that of the layer holding the rule it shortens.
+  cells:
+    - run: tests/prometheus/ai_gateway_probe_failure_fires_the_alert_to_the_mail_receiver_and_clears.sh
+      env:
+        PROMETHEUS_NAMESPACE: prometheus
+        GATEWAY_NAMESPACE: litellm
+        GATEWAY_DEPLOYMENT: litellm-front
+        GATEWAY_ENDPOINT: litellm
+        GATEWAY_KUSTOMIZATION: litellm
+        PROMETHEUS_KUSTOMIZATION: prometheus

@@ -38,7 +38,9 @@ origin="$(kubectl --namespace "$KEYCLOAK_NAMESPACE" get deployment keycloak -o j
   jq --raw-output '.spec.template.spec.containers[] | select(.name == "keycloak") | .env[] | select(.name == "KC_HOSTNAME") | .value')"
 [[ $issuer == "$origin/"* ]] || fail "board's issuer '$issuer' does not start with Keycloak's origin '$origin/'"
 issuer_host="${origin#https://}"
-"$public_names" --hostnames | grep -qxF "$issuer_host" || fail "Keycloak's host $issuer_host is no hostname of the tunnel's ingress"
+# The names are read whole first: grep -q ends at its match and would fail the pipe by SIGPIPE under pipefail.
+tunnel_hostnames="$("$public_names" --hostnames)"
+grep -qxF "$issuer_host" <<<"$tunnel_hostnames" || fail "Keycloak's host $issuer_host is no hostname of the tunnel's ingress"
 trust_directory="$(jq --raw-output '.spec.template.spec.containers[] | select(.name == "board") | .env[] | select(.name == "SSL_CERT_DIR") | .value' <<<"$board_json")"
 [ -n "$trust_directory" ] || fail "board's container carries no SSL_CERT_DIR"
 echo "board's issuer $issuer is on the tunnel's name $issuer_host"
