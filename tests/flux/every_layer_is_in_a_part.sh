@@ -2,7 +2,7 @@
 # Every layer Kustomization of LAYERS_DIRECTORY is in the closure of a part other than core, so a scoped part applies it;
 # every layer a part of PARTS_FILE names exists; core applies all layers; every glob of `paths` in PARTS_FILE matches a
 # file the git repository at TREE_DIRECTORY tracks; and every cell of `cells` is such a file and runs in a phase of
-# cell_phases.sh. Names each breach and fails after the last.
+# cell_phases.sh, with `args` a list and `env` a map. Names each breach and fails after the last.
 set -euo pipefail
 export PARTS_FILE="${PARTS_FILE:-$(dirname "${BASH_SOURCE[0]}")/parts.yaml}"
 export LAYERS_DIRECTORY="${LAYERS_DIRECTORY:-clusters/pc}"
@@ -39,6 +39,10 @@ while read -r part cell phase; do
   [[ " ${CELL_PHASES[*]} " == *" $phase "* ]] ||
     breach "the cell $cell of the part $part in $PARTS_FILE runs after $phase, which is none of ${CELL_PHASES[*]}"
 done < <(DEFAULT="$DEFAULT_CELL_PHASE" yq 'to_entries | .[] | .key as $part | (.value.cells // [])[] | $part + " " + .run + " " + (.after // strenv(DEFAULT))' "$PARTS_FILE")
+
+while read -r part cell; do
+  breach "the cell $cell of the part $part in $PARTS_FILE has no list as args or no map as env"
+done < <(yq 'explode(.) | to_entries | .[] | .key as $part | (.value.cells // [])[] | select(((.args // []) | tag) != "!!seq" or ((.env // {}) | tag) != "!!map") | $part + " " + .run' "$PARTS_FILE")
 
 declare -A in_a_scoped_part=()
 for part in "${parts[@]}"; do
