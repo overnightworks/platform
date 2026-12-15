@@ -27,6 +27,9 @@ case "$(basename "$0") $*" in
         --namespace) namespace="$argument" ;;
         --field-selector) selector="$argument" ;;
       esac
+      case "$argument" in
+        --field-selector=*) selector="${argument#--field-selector=}" ;;
+      esac
       previous="$argument"
     done
     [ -s "$FAKE_STATE/pods-$namespace" ] || exit 0
