@@ -59,7 +59,8 @@ is red, which happens in the pull request that moves `K3S_VERSION` to a k3s whos
     steps in `ci.yml` and their two globs in `tests/flux/parts.yaml` go.
 
 The crash-loop cap, whose quick change is the same two operator steps after a pull request that sets
-`maxContainerRestartPeriod` to `300s`, k3s's default:
+`maxContainerRestartPeriod` to `300s`, k3s's default, and removes the cell with its `ci.yml` step, since the cell
+fails loud for a cap that no restart tells from the default:
 
 17. An agent, pull request: `/etc/rancher/k3s/kubelet.yaml` gets `state = "absent"`; `host/k3s/config.yaml` drops its
     `config=` line; `bootstrap:k3s` drops the file from its list; the cell

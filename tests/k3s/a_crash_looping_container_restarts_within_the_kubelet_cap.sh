@@ -23,16 +23,20 @@ reported="$(seconds_of_timespan "$(kubectl get --raw "/api/v1/nodes/$node/proxy/
 echo "the kubelet of $node caps the crash-loop back-off at ${reported}s, as $K3S_KUBELET_SOURCE declares"
 
 # A container that exits while its dependency has no ready endpoint restarts within the bound after its last exit: one
-# and a half caps for the kubelet's jitter, and a start margin. The default back-off doubles from 10 s, so the first
-# restart n whose default gap exceeds that bound tells a capped kubelet from an uncapped one.
+# and a half caps for the kubelet's jitter, and a start margin. The default back-off doubles from 10 s up to the
+# kubelet's own maximum, so the first restart n whose default gap exceeds that bound tells a capped kubelet from an
+# uncapped one; a cap at or above the default maximum leaves no such restart.
+default_maximum_gap=300
 start_margin=10
 bound=$((cap * 3 / 2 + start_margin))
 discriminating=2
 default_gap=10
 total_default_gaps=10
 while [ "$default_gap" -le "$bound" ]; do
+  [ "$default_gap" -lt "$default_maximum_gap" ] ||
+    fail "no restart tells the ${cap}s cap from the kubelet's default: its gaps stop at ${default_maximum_gap}s, within the ${bound}s bound"
   discriminating=$((discriminating + 1))
-  default_gap=$((default_gap * 2))
+  default_gap=$((default_gap * 2 > default_maximum_gap ? default_maximum_gap : default_gap * 2))
   total_default_gaps=$((total_default_gaps + default_gap))
 done
 echo "restart $discriminating waits at least ${default_gap}s by default, more than the ${bound}s bound"
