@@ -16,8 +16,8 @@ concurrency:
 jobs:
   fresh-machine:
     runs-on: ubuntu-26.04
-    # The red runs of 15.12.2026 used 19 minutes with a 10-minute wait for every layer; the cell now waits up to 20
-    # minutes, so this is 19 + 10 plus a third; a slow download from Ubuntu's archive is what makes a run slow.
+    # The job covers about 9 minutes of earlier steps, the 20-minute wait for every layer and the steps after it;
+    # a third on top is the margin.
     timeout-minutes: 40
     env:
       FRESH_MACHINE_NAME: fresh-machine

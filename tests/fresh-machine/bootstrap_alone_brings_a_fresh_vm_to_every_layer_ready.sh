@@ -22,8 +22,8 @@ api_port=6443
 # bootstrap:secrets waits up to 15 minutes for the deploy key, and k3s's installer and Flux's first pulls come before it.
 bootstrap_timeout_seconds=2400
 cue_timeout_seconds=900
-# Every layer Ready: the 4 GB scoring-worker image pulls on the 4-vCPU guest took 222 to 331 s, and every layer was Ready
-# at 505 s on 07.12.2026 but not within 600 s on 15.12.2026; 1200 s keeps a margin above that 2x slowdown.
+# Every layer Ready: the 4 GB scoring-worker image pull on the 4-vCPU guest takes 222 to 331 s, and the layers need more
+# than 600 s when pulls run slow, so the bound is 1200 s.
 all_layers_ready_timeout_seconds=1200
 scratch="$RUNNER_TEMP/fresh-machine-driver"
 mkdir "$scratch"
