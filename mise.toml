@@ -978,9 +978,9 @@ else
   for file in "${config_files[@]}"; do
     [ "$(stat --format=%Y "/etc/rancher/k3s/$file")" -lt "${started#@}" ] || restart=true
   done
-  # A restart for another reason after the config dropped its `config=` line leaves k3s running on its kept copy.
-  if ! grep -q '^[[:space:]]*-[[:space:]]*config=' /etc/rancher/k3s/config.yaml &&
-    sudo test -e "$(scripts/k3s_kubelet_drop_in.sh)"; then
+  # A restart for another reason after the config dropped its kubelet `config=` argument leaves k3s running on its kept copy.
+  kubelet_file_argument="$(yq '(.kubelet-arg // [])[] | select(test("^config="))' /etc/rancher/k3s/config.yaml)"
+  if [ -z "$kubelet_file_argument" ] && sudo test -e "$(scripts/k3s_kubelet_drop_in.sh)"; then
     restart=true
   fi
   if [ "$restart" = true ]; then
