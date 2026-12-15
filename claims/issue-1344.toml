@@ -1,0 +1,8 @@
+claim_id = "d9ccfc9336a347a39846b9187fe5fa96"
+agent = "Claude 57f6369a-428f-4a99-a0c8-78042afa8de4"
+role = "builder"
+base = "9fa37499ba3968ab102aae19934b7dbcef84739c"
+branch = "claude/issue-1344-fresh-machine-brings-a-fresh-vm-to-every"
+scope = [".github/workflows/fresh-machine.yml", "tests/flux/scoped_layers_reconcile_the_candidate.sh", "tests/flux/scoped_layers_reconcile_the_candidate_prints_the_peaks_on_every_exit.sh", "tests/fresh-machine/bootstrap_alone_brings_a_fresh_vm_to_every_layer_ready.sh"]
+opened_commit = "eb4464ec2f7e73c7fe42502fe594c1e28bdfb184"
+whole_reason = "The wait's bound, its caller's value, the job timeout that must cover it and the cell that drives the wait change together."
