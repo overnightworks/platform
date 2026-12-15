@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Every layer Kustomization of LAYERS_DIRECTORY is in the closure of a part other than core, so a scoped part applies it;
-# every layer a part of PARTS_FILE names exists; core applies all layers; and every glob of `paths` in PARTS_FILE matches a
-# file the git repository at TREE_DIRECTORY tracks. Names each breach and fails after the last.
+# every layer a part of PARTS_FILE names exists; core applies all layers; every glob of `paths` in PARTS_FILE matches a
+# file the git repository at TREE_DIRECTORY tracks; and every cell of `cells` is such a file and runs in a phase of
+# cell_phases.sh. Names each breach and fails after the last.
 set -euo pipefail
 export PARTS_FILE="${PARTS_FILE:-$(dirname "${BASH_SOURCE[0]}")/parts.yaml}"
 export LAYERS_DIRECTORY="${LAYERS_DIRECTORY:-clusters/pc}"
 tree_directory="${TREE_DIRECTORY:-.}"
+# shellcheck source=cell_phases.sh
+source "$(dirname "${BASH_SOURCE[0]}")/cell_phases.sh"
 part_closure="$(dirname "${BASH_SOURCE[0]}")/part_closure.sh"
 
 breaches=0
@@ -30,6 +33,13 @@ while read -r part glob; do
   [ "$matched" -eq 1 ] || breach "the glob $glob of the part $part in $PARTS_FILE matches no tracked file"
 done < <(yq 'to_entries | .[] | .key as $part | (.value.paths // [])[] | $part + " " + .' "$PARTS_FILE")
 
+while read -r part cell phase; do
+  git -C "$tree_directory" ls-files --error-unmatch -- "$cell" >/dev/null 2>&1 ||
+    breach "the cell $cell of the part $part in $PARTS_FILE is no tracked file"
+  [[ " ${CELL_PHASES[*]} " == *" $phase "* ]] ||
+    breach "the cell $cell of the part $part in $PARTS_FILE runs after $phase, which is none of ${CELL_PHASES[*]}"
+done < <(DEFAULT="$DEFAULT_CELL_PHASE" yq 'to_entries | .[] | .key as $part | (.value.cells // [])[] | $part + " " + .run + " " + (.after // strenv(DEFAULT))' "$PARTS_FILE")
+
 declare -A in_a_scoped_part=()
 for part in "${parts[@]}"; do
   [ "$part" != core ] || continue
@@ -48,4 +58,4 @@ for layer in "${layers[@]}"; do
 done
 
 [ "$breaches" -eq 0 ] || exit 1
-echo "every one of ${#layers[@]} layers is in a part's closure, and every glob of the ${#parts[@]} parts matches a tracked file"
+echo "every one of ${#layers[@]} layers is in a part's closure, and every glob and cell of the ${#parts[@]} parts is a tracked file"

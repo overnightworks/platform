@@ -4,7 +4,7 @@
 # no Namespace), the policy (fail closed, no rewrite, 30 seconds, no controller kind, its credential in Kyverno's
 # namespace), the live webhooks (the system namespaces excluded, both match conditions present, rules naming exactly the
 # Pod resources, no mutating webhook for Pods, the live replicas equal to the render's), the attestors against the
-# repositories of the app refs the Flux inventories and ci.yml hold, and the prefix the form rule shares with the policy.
+# repositories of the app refs the Flux inventories, ci.yml and tests/flux/parts.yaml hold, and the prefix the form rule shares with the policy.
 # Needs GITHUB_REPOSITORY_OWNER, ATTESTATION_LAYER, VENDOR_LIST, POLICY_FILE (the form rule) and ADMISSION_SCRIPT, and
 # kubectl on the cluster.
 set -euo pipefail

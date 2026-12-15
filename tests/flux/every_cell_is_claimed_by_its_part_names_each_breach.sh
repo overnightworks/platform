@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # every_cell_is_claimed_by_its_part.sh passes on a workflow whose every cell a part runs is claimed by a glob of that
 # part's paths, and names a cell that a step runs for a part by `matrix.part ==` and one that a step runs for the test
-# agents' parts, when no glob of the part claims it.
+# agents' parts, when no glob of the part claims it, and a step that runs a cell for a part that lists `cells`.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -45,3 +45,13 @@ fresh unclaimed_by_agents
 yq --inplace '.single.paths = ["tests/chain-cells/*"]' "$PARTS_FILE"
 expect_breach "a cell of the test agents that no glob of their part claims" \
   "the part single runs tests/shared-cells/agents.sh, which no glob of its paths in $PARTS_FILE claims" "$check"
+
+fresh moved_by_name
+yq --inplace '.chain.cells = [{"run": "tests/chain-cells/cell.sh"}]' "$PARTS_FILE"
+expect_breach "a step that runs a cell for a part named by matrix.part that lists cells" \
+  "the part chain lists its cells in $PARTS_FILE, and a step of $WORKFLOW_FILE runs tests/chain-cells/cell.sh for it" "$check"
+
+fresh moved_by_agents
+yq --inplace '.single.cells = [{"run": "tests/shared-cells/agents.sh"}]' "$PARTS_FILE"
+expect_breach "a step that runs the test agents' cell for a part that lists cells" \
+  "the part single lists its cells in $PARTS_FILE, and a step of $WORKFLOW_FILE runs tests/shared-cells/agents.sh for it" "$check"

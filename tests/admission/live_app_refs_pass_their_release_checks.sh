@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Every distinct app ref of every Pod spec in the Flux inventories and of every env value of ci.yml passes its release
-# checks: the tag v<version> of its repository names a commit, gh verifies an attestation of the ref's digest whose
+# Every distinct app ref of every Pod spec in the Flux inventories and of every env value of ci.yml and of the cells in
+# tests/flux/parts.yaml passes its release checks: the tag v<version> of its repository names a commit, gh verifies an attestation of the ref's digest whose
 # source digest is that commit, and every verified attestation's signer commit lies on quality's main. The cell is red
 # on a vendor entry that no Pod spec or env value uses, on an object of a kind that runs no Pod and still carries an
 # image key or a host-qualified reference, and on a ref that a committed layer holds and the overlay-patched cluster does
@@ -175,7 +175,7 @@ judge_vendor_entries() {
     fi
     key_of_repository["$repository"]="$key"
     [ -n "${used_vendor_repositories[$repository]+used}" ] ||
-      report_red "$1 entry $key" "$repository" "a vendor entry no Pod spec or ci.yml env value uses"
+      report_red "$1 entry $key" "$repository" "a vendor entry no Pod spec, ci.yml env value or parts.yaml cell env value uses"
   done < <(SEPARATOR="$FIELD_SEPARATOR" yq --no-doc '.data | to_entries[] | .key + strenv(SEPARATOR) + .value' "$1")
 }
 
