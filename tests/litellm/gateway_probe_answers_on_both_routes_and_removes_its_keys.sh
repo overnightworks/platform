@@ -251,6 +251,7 @@ run_probe doubtful
 has doubtful 'Q9 \[O4\] messages text/haiku-fast: no;'
 has doubtful 'Q2 \[O3\] messages text/sonnet-medium: no read'
 has doubtful 'Q15 \[O12 F12\] messages text/sonnet-medium: no;.*max_tokens 1: status 200.*spend log row of the last keep-alive request, which the budget counts: spend 0\.001, completion 1,'
+count_of doubtful 'Q19 \[agents#1467\] chat text/(sonnet-medium|haiku-fast): .*the next turn read the marked prefix: no;' 2
 has doubtful 'the total cost is incomplete'
 ended_cleanly doubtful
 echo "an unnamed refusal, a short read, a refused keep-alive and a missing row are each answered as what they are"

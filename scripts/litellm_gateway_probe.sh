@@ -483,7 +483,7 @@ flow_mixed_result() {
 # adds a turn after it, so the provider places a tail beyond the prefix, and the third adds one tool round, which reads the
 # prefix and that tail. Only the usage counts are printed.
 flow_client_marked() {
-  local marked_turn tail_turns first_status first_cached first_write second_cached second_status
+  local marked_turn tail_turns first_status first_cached first_write second_read second_cached second_status
   local ping_call ping_result
   fresh_system "client-marked-$route-$model" "$small_prefix_tokens"
   cache_mark=""
@@ -495,12 +495,12 @@ flow_client_marked() {
   tail_turns="$(conversation "$marked_turn" "$(assistant_turn ok)" "$(user_turn 'Now call the ping tool.')")"
   messages_json="$tail_turns"
   exchange 64 "" "$mark_5m"
-  second_status=$call_status second_cached=$((n_write + n_read))
+  second_status=$call_status second_read=$n_read second_cached=$((n_write + n_read))
   ping_call="$(tool_call_turn toolu_probe_ping ping '{}')" ping_result="$(tool_result_turn toolu_probe_ping '"pong"')"
   messages_json="$(conversation "$tail_turns" "$ping_call" "$ping_result")"
   exchange 64 "" "$mark_5m"
-  answer 19 agents#1467 "$(where)" "$(gated "$first_status" "first request wrote: $(yes_no test "$first_write" -gt 0); a tail was placed beyond the marked prefix: $(gated "$second_status" "$(yes_no test "$second_cached" -gt "$first_cached")"); the tool round read all of it: $(gated "$call_status" "$(yes_no covers "$second_cached" "$n_read")")")" \
-    "first request wrote $first_write, cached $first_cached tokens; the second cached $second_cached; the tool round read $n_read, wrote $n_write"
+  answer 19 agents#1467 "$(where)" "$(gated "$first_status" "first request wrote: $(yes_no test "$first_write" -gt 0); a tail was placed beyond the marked prefix: $(gated "$second_status" "$(yes_no test "$second_cached" -gt "$first_cached")"); the next turn read the marked prefix: $(gated "$second_status" "$(yes_no covers "$first_cached" "$second_read")"); the tool round read all of it: $(gated "$call_status" "$(yes_no covers "$second_cached" "$n_read")")")" \
+    "first request wrote $first_write, cached $first_cached tokens; the second read $second_read, cached $second_cached; the tool round read $n_read, wrote $n_write"
 }
 
 # Question 7 and the time to first token of question 10 that follows an activation.
