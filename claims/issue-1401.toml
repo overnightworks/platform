@@ -1,8 +1,0 @@
-claim_id = "c0ab66a115764c0ca6a3ef53e100c4d0"
-agent = "Claude 00f7c313-9baf-4a3e-9ff8-3329d7e7d5f9"
-role = "builder"
-base = "c5efaadb57f372b82d33f8f4c3749090c0fdfde7"
-branch = "claude/issue-1401-a-client-marked-request-keeps-only-its-o"
-scope = ["docs/operations.md", "mise.toml", "scripts/litellm_gateway_probe.sh", "tests/litellm/gateway_probe_answers_on_both_routes_and_removes_its_keys.sh", "tests/litellm/key_caching_marks_the_provider_request.sh"]
-opened_commit = "ac100bac02a3f749de126f8a15c6aad2367d3c08"
-whole_reason = "the offline case, the live probe question, its mise task and the operations sentence state one behaviour and land together"
