@@ -408,7 +408,7 @@ fetch() {
   echo "$2  $3" | sha256sum --check --status || fail "$1 does not match its pinned sha256"
 }
 
-traefik_chart=oci://ghcr.io/traefik/helm/traefik:42.3.1@sha256:a702a4316735397ecd1c3ed5287cccf87cdbc69abb0451c0b2d371408473bc33
+traefik_chart=oci://ghcr.io/traefik/helm/traefik:43.3.1@sha256:efd10ce6ddca62bc94c947769229f10b880071e0130592e75d5ce087b5b2c37e
 render traefik "$traefik_chart" traefik "$traefik_chart"
 prometheus_chart=oci://ghcr.io/prometheus-community/charts/prometheus:29.45.1@sha256:ace364ad75a797a8eedbb4d515446ce0a01df4f794060c8114c95d962b085310
 render prometheus "$prometheus_chart" prometheus "$prometheus_chart"
