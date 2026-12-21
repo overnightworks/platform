@@ -1,7 +1,0 @@
-claim_id = "494766d61cd74e0285168bc34756d0b5"
-agent = "Claude 00f7c313-9baf-4a3e-9ff8-3329d7e7d5f9"
-role = "builder"
-base = "c5efaadb57f372b82d33f8f4c3749090c0fdfde7"
-branch = "claude/issue-1409-hopin-runs-release-2026-12-15-1"
-scope = ["apps/hopin/release/kustomization.yaml", "tests/flux/parts.yaml"]
-opened_commit = "0caa2660047eba387313d2f68f13183275c5cd51"
