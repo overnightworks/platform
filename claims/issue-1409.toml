@@ -3,5 +3,5 @@ agent = "Claude 00f7c313-9baf-4a3e-9ff8-3329d7e7d5f9"
 role = "builder"
 base = "81c2fa246215cd31313a69a7770bc569478380e6"
 branch = "release/hopin"
-scope = ["apps/hopin/release/kustomization.yaml"]
+scope = ["apps/hopin/release/kustomization.yaml", "tests/flux/parts.yaml"]
 opened_commit = "90fba5e4405d220634a7f51d6460c98797aca14e"
