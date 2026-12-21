@@ -9,7 +9,8 @@
 # its port-forward, deletes its keys and its scratch directory; `--remove` deletes the probe keys of every page of the key
 # list and no other; question 18 answers from the call, the arguments and the billed prompt counts the gateway showed, on each
 # model, a refusal or a reference that loads nothing is its own answer, and a run of that question alone sends only the
-# requests it needs and deletes its key on every exit, an unknown question making none; question 4 alone asks the models
+# requests it needs and deletes its key on every exit, an unknown question making none; question 19 answers on each model, in
+# a full run and alone, and a next turn that read less than the marked prefix is answered no; question 4 alone asks the models
 # given as arguments and no others, answers a refusing model as no, and ends 1 before any key for a model that is not a text
 # name the gateway lists; and no key's value or hash reaches the argument of any command.
 # Usage: mise exec -- tests/litellm/gateway_probe_answers_on_both_routes_and_removes_its_keys.sh
@@ -148,6 +149,7 @@ start_probe remove "" 120 --remove
 start_probe alone "" 0 --question 18
 start_probe alone_ignored "reference_ignored" 0 --question 18
 start_probe alone_refused "mixed_refused" 0 --question 18
+start_probe alone_marked "" 0 --question 19
 # Question 18's pass rule, one run alone for each way the evidence may fall short: <id> <faults> <the verdict with its evidence>.
 alone_cases=(
   "alone_token_without_lane_billed_yes|lane_omitted|yes; status 200; the next reply called: vq_zeta, token in its arguments: yes, definition-only parameter used: no;"
@@ -195,6 +197,11 @@ for model in text/sonnet-medium text/haiku-fast; do
   has healthy "Q18 \[agents#1104\] chat $model: yes; status 200; the next reply called: [a-z_]+, token in its arguments: yes, definition-only parameter used: yes; billed prompt tokens: [0-9]+ with the reference, [0-9]+ for the control \(status 200, called: no tool\)"
 done
 count_of healthy 'Q18 \[' 2
+marked_yes='first request wrote: yes; a tail was placed beyond the marked prefix: yes; the next turn read the marked prefix: yes; the tool round read all of it: yes;'
+for model in text/sonnet-medium text/haiku-fast; do
+  has healthy "Q19 \[agents#1467\] chat $model: $marked_yes"
+done
+count_of healthy 'Q19 \[' 2
 has healthy '^litellm:gateway-probe: total cost [0-9.]+ USD from [0-9]+ spend log rows'
 echo "a healthy run answers on both routes and models, deletes both keys and prints the cost"
 # The forward outlives every wait of the run; the limit is read in minutes.
@@ -280,6 +287,14 @@ count_of alone '^litellm:gateway-probe: the probe key gateway-probe-[0-9]+-[0-9]
 has alone '^litellm:gateway-probe: total cost [0-9.]+ USD from 5 spend log rows of the probe keys \(5 calls answered 200\)'
 echo "question 18 alone asks only what it needs and deletes its key"
 
+run_probe alone_marked
+[ "$status" = 0 ] || fail "alone_marked: the probe ended $status: $(tail -n 20 <<<"$output")"
+ended_cleanly alone_marked
+count_of alone_marked 'Q[0-9]+ \[' 2
+count_of alone_marked "Q19 \[agents#1467\] chat text/(sonnet-medium|haiku-fast): $marked_yes" 2
+count_of alone_marked '^litellm:gateway-probe: the probe key gateway-probe-[0-9]+-[0-9]+-main is gone$' 1
+echo "question 19 alone shows the marked prefix read by the next turn and the tool round"
+
 # A reference that loads nothing and a refusal of the mixed result are answered as no, each with its evidence.
 run_probe alone_ignored
 [ "$status" = 0 ] || fail "alone_ignored: the probe ended $status: $(tail -n 20 <<<"$output")"
@@ -307,7 +322,7 @@ count_of alone_failed '^litellm:gateway-probe: the probe key gateway-probe-[0-9]
 ended_cleanly alone_failed
 run_probe alone_unknown
 [ "$status" = 1 ] || fail "alone_unknown: the probe ended $status, not 1"
-has alone_unknown 'question 3 does not run alone; those that do: 4 18'
+has alone_unknown 'question 3 does not run alone; those that do: 4 18 19'
 lacks alone_unknown 'the probe key'
 ended_cleanly alone_unknown
 for case in alone_bare alone_bogus; do
