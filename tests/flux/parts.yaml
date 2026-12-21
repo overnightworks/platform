@@ -14,8 +14,9 @@
 # DEFAULT_BRANCH from the environment of ci.yml's run steps.
 # The paths of core are those that select no other part, since no cell of another part reads them. A part marked
 # nightly_only runs only in a scheduled or dispatched run.
-# A part that applies an app which reads the realm's discovery at start (board, skat) applies keycloak and traefik too:
-# the tunnel stand-in forwards the app's issuer to Traefik's web, which routes it to Keycloak (tests/flux/public_names.sh).
+# A part that applies an app which reads the realm's discovery at start (board, hopin, skat) applies keycloak and traefik
+# too: the tunnel stand-in forwards the app's issuer to Traefik's web, which routes it to Keycloak
+# (tests/flux/public_names.sh).
 core:
   layers: all
   paths: [tests/generated/*, docs/*, "*.md", host/apparmor/*, tests/apparmor/*, tests/bootstrap/*, tests/docker/*,
@@ -386,7 +387,7 @@ load-3:
 # litellm is, the Keycloak table check where keycloak is, songmaker's dump cell and personas' cells in the part that
 # applies their layer.
 backup-1:
-  layers: [backup, prometheus, keycloak, litellm, personas, board, skat, traefik]
+  layers: [backup, prometheus, keycloak, litellm, personas, board, hopin, skat, traefik]
   paths: [scripts/backup_now.sh]
   cells:
     - run: tests/personas/migrate_through_the_runners_policy_fills_the_key_tables.sh
@@ -424,7 +425,7 @@ backup-2:
     - run: tests/backup/staging_snapshot_holds_the_files_the_bucket_and_the_dump_of_one_run.sh
       env: {SONGMAKER_NAMESPACE: songmaker, APP_MANIFEST: apps/songmaker/web.yaml}
 backup-3:
-  layers: [backup, prometheus, hopin, presentator, songmaker]
+  layers: [backup, prometheus, presentator, songmaker]
   paths: [scripts/backup_now.sh]
   cells:
     - run: tests/backup/backup_restores_keeps_repositories_apart_and_prunes_by_the_rule.sh
