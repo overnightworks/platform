@@ -1,5 +1,5 @@
 claim_id = "c0ab66a115764c0ca6a3ef53e100c4d0"
-agent = "Claude 57f6369a-428f-4a99-a0c8-78042afa8de4"
+agent = "Claude 00f7c313-9baf-4a3e-9ff8-3329d7e7d5f9"
 role = "builder"
 base = "c5efaadb57f372b82d33f8f4c3749090c0fdfde7"
 branch = "claude/issue-1401-a-client-marked-request-keeps-only-its-o"
