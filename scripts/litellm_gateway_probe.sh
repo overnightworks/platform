@@ -2,7 +2,8 @@
 # The command behind `mise run litellm:gateway-probe`: answers on the live gateway the 17 questions of platform#799 that
 # serve personas' plan (inline tools, deferred tools, compaction, the keep-alive, the cache lifetime and the prices), on
 # LiteLLM's chat route and on /v1/messages, each on text/sonnet-medium and text/haiku-fast unless a question names one,
-# and question 18 (a tool result that mixes text with a tool reference), on the chat route.
+# and question 18 (a tool result that mixes text with a tool reference) and question 19 (a history message the client marked
+# for the cache, beside the top-level automatic mark), on the chat route.
 #   scripts/litellm_gateway_probe.sh           makes a key of its own with the master key (every text name, a budget of
 #                                              5 USD, prompt caching on, an alias new to the run), sends synthetic
 #                                              requests under one test person, each prompt new to the run so that the first
@@ -477,6 +478,31 @@ flow_mixed_result() {
     "status $with_status; the next reply called: $with_called, token in its arguments: $token_used, definition-only parameter used: $lane_used; billed prompt tokens: $with_prompt with the reference, $control_prompt for the control (status $control_status, called: $control_called)"
 }
 
+# Question 19: a chat request whose one history message carries the client's cache_control and which carries the top-level
+# automatic cache_control. LiteLLM keeps the client's marks alone, so the first request writes the marked prefix. The second
+# adds a turn after it, so the provider places a tail beyond the prefix, and the third adds one tool round, which reads the
+# prefix and that tail. Only the usage counts are printed.
+flow_client_marked() {
+  local marked_turn tail_turns first_status first_cached first_write second_read second_cached second_status
+  local ping_call ping_result
+  fresh_system "client-marked-$route-$model" "$small_prefix_tokens"
+  cache_mark=""
+  tools_json="[$(tool_def ping 'Answers with pong.')]"
+  marked_turn="$(cache_mark=$mark_5m user_turn 'Reply with the single word ok.' last)"
+  messages_json="$marked_turn"
+  exchange 64 "" "$mark_5m"
+  first_status=$call_status first_cached=$((n_write + n_read)) first_write=$n_write
+  tail_turns="$(conversation "$marked_turn" "$(assistant_turn ok)" "$(user_turn 'Now call the ping tool.')")"
+  messages_json="$tail_turns"
+  exchange 64 "" "$mark_5m"
+  second_status=$call_status second_read=$n_read second_cached=$((n_write + n_read))
+  ping_call="$(tool_call_turn toolu_probe_ping ping '{}')" ping_result="$(tool_result_turn toolu_probe_ping '"pong"')"
+  messages_json="$(conversation "$tail_turns" "$ping_call" "$ping_result")"
+  exchange 64 "" "$mark_5m"
+  answer 19 agents#1467 "$(where)" "$(gated "$first_status" "first request wrote: $(yes_no test "$first_write" -gt 0); a tail was placed beyond the marked prefix: $(gated "$second_status" "$(yes_no test "$second_cached" -gt "$first_cached")"); the next turn read the marked prefix: $(gated "$second_status" "$(yes_no covers "$first_cached" "$second_read")"); the tool round read all of it: $(gated "$call_status" "$(yes_no covers "$second_cached" "$n_read")")")" \
+    "first request wrote $first_write, cached $first_cached tokens; the second read $second_read, cached $second_cached; the tool round read $n_read, wrote $n_write"
+}
+
 # Question 7 and the time to first token of question 10 that follows an activation.
 flow_skill() {
   local question='Activate the skill named reply, then follow it.' first_cached call result second_status second_ms second_read
@@ -823,8 +849,9 @@ probe_end() {
 
 # The questions that run alone, each the routes of its flow, the flow and where its models come from: "pair" is probe_models,
 # "arguments" the --model names when there are any, and whether its models are calibrated first; their setup is the key, the
-# plain check and that calibration. A full run asks question 18 through run_question too.
-declare -A alone_questions=([4]="chat flow_deferred arguments calibrate" [18]="chat flow_mixed_result pair plain")
+# plain check and that calibration. A full run asks questions 18 and 19 through run_question too.
+declare -A alone_questions=([4]="chat flow_deferred arguments calibrate" [18]="chat flow_mixed_result pair plain"
+  [19]="chat flow_client_marked pair calibrate")
 alone_numbers() { printf '%s\n' "${!alone_questions[@]}" | sort -n | paste -sd' '; }
 # run_question <number>: asks the question on its routes, as a full run and a run alone both do.
 run_question() {
@@ -844,6 +871,7 @@ probe_command() {
   each_target flow_inline
   each_target flow_deferred
   run_question 18
+  run_question 19
   each_target flow_skill
   each_target flow_write_split
   each_target flow_marks

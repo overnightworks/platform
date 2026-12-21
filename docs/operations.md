@@ -250,6 +250,10 @@ cache writes and reads LiteLLM's spend log holds for the key since the run began
 cache, each later round read at least what the round before cached and the log counts those reads. It writes the test
 person's customer row and three spend log rows; `mise run litellm:cache-probe --remove` deletes the row.
 
+A request that carries its own `cache_control` keeps only those marks on a caching key: LiteLLM adds none of its own.
+The offline cell `tests/litellm/key_caching_marks_the_provider_request.sh` pins that for a marked history message together
+with the top-level mark, and question 19 of `mise run litellm:gateway-probe` shows the write and the reads live.
+
 Besides `text/sonnet`, `text/haiku` and `text/opus`, LiteLLM names `text/sonnet-medium`, `text/sonnet-low`,
 `text/haiku-medium` and `text/haiku-low`: each is its family's model with Anthropic's effort set by `output_config` in
 `litellm-config.yaml`, so an app tries one by its name alone; `text/sonnet-fast` and `text/haiku-fast` are sonnet and
