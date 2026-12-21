@@ -1,0 +1,8 @@
+claim_id = "eb4d45eed2e342fbbf563f72fcfe4916"
+agent = "Claude 00f7c313-9baf-4a3e-9ff8-3329d7e7d5f9"
+role = "builder"
+base = "c5efaadb57f372b82d33f8f4c3749090c0fdfde7"
+branch = "claude/issue-1140-traefik-runs-3-8-on-the-chart-that-ships"
+scope = ["infrastructure/litellm/kustomization.yaml", "infrastructure/traefik/rendered.yaml", "infrastructure/traefik/values.yaml", "mise.toml"]
+opened_commit = "be95816b6e9e4037b6834ec064c41888b56c368a"
+whole_reason = "The image, its second user, the chart pin and the chart's render change together in one bump."
