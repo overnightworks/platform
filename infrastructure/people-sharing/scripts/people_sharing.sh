@@ -7,7 +7,6 @@ set -eu
 # Each of these comes from the container's env, which jq reads as env.<name>.
 : "${KEYCLOAK_URL:?}" "${REALM:?}" "${CLIENT_ID:?}" "${CLIENT_SECRET_FILE:?}" "${AGENTS_ATTRIBUTE:?}" "${LIST_FILE:?}"
 
-page_size=100
 renew_at=0
 printed=""
 # As PID 1 the shell ignores a TERM it does not trap, and the pod's stop would wait out its grace period.
@@ -43,21 +42,16 @@ sign_in() {
   renew_at=$((signed_in_at + lifetime - 30))
 }
 
-# listing <path> <further query> <jq filter of one page>: the filter's lines of every page of the listing, read until a
-# page is short.
+# listing <path and query> <jq filter>: the filter's lines of a whole listing, asked for in one answer, since pages skip
+# an entry that stays throughout when the realm changes between two of them. max=-1 lifts Keycloak's default of 100.
 listing() {
-  first=0
-  while :; do
-    page=$(get "$1?first=$first&max=$page_size$2") || return 1
-    printf '%s' "$page" | jq --compact-output "$3" 2>/dev/null || return 1
-    entries=$(field length "$page") || return 1
-    [ "$entries" -eq "$page_size" ] || return 0
-    first=$((first + page_size))
-  done
+  answer=$(get "$1&max=-1") || return 1
+  field 'type == "array"' "$answer" >/dev/null || return 1
+  printf '%s' "$answer" | jq --compact-output "$2" 2>/dev/null
 }
 
 # read_realm: one read of the realm, written to LIST_FILE only when the profile holds the served attribute, the listing
-# holds as many distinct accounts as the count, each with exactly yes, and every page of /agents' members answered.
+# holds as many distinct accounts as the count, each with exactly yes, and /agents' members were listed.
 read_realm() {
   started=$(date +%s)
   sign_in || { say "the sign-in failed"; return 1; }
@@ -67,9 +61,9 @@ read_realm() {
   # The listing and its count take the same search, so the names of accounts without a yes are never fetched.
   search="q=$AGENTS_ATTRIBUTE:yes"
   count=$(get "users/count?$search") || { say "the accounts at yes were not counted"; return 1; }
-  listed=$(listing users "&$search&briefRepresentation=false" '.[] | {id, choice: .attributes[env.AGENTS_ATTRIBUTE]}') ||
+  listed=$(listing "users?$search&briefRepresentation=false" '.[] | {id, choice: .attributes[env.AGENTS_ATTRIBUTE]}') ||
     { say "the accounts at yes were not listed"; return 1; }
-  members=$(listing "groups/$agents_group/members" "&briefRepresentation=true" '.[] | .id') ||
+  members=$(listing "groups/$agents_group/members?briefRepresentation=true" '.[] | .id') ||
     { say "the members of /agents were not listed"; return 1; }
   # A text in place of the list names what is wrong with the read.
   list=$(printf '%s\n%s\n' "$listed" "$members" | jq --null-input --compact-output --arg issuer "$issuer" \

@@ -6,10 +6,12 @@ Usage: fake_keycloak.py <state file> <request log>
 Writes the loopback port it listens on as its first line, then serves until it is ended. It reads the state file anew for
 every request: realm, client_id, client_secret, issuer, profile_attributes, users (id, username, email, enabled,
 attributes), agent_members (user ids) and fault. It logs one line per request, the method and the path with its query.
-The attribute search ignores case, as Keycloak's does, and a listing pages by first and max.
+The attribute search ignores case, as Keycloak's does, and a listing pages by first and max as Keycloak's does: 100
+entries unless max says otherwise, and every entry for a negative max.
 
-Faults: second_user_page_fails, user_page_repeats (the second page holds the first page's accounts again),
-count_is_one_higher, second_member_page_fails, token_refused (the sign-in and every read answer 401).
+Faults: user_listing_fails, user_listing_repeats (one account stands in the answer twice, in place of another),
+count_is_one_higher, member_listing_fails, member_listing_is_no_list, token_refused (the sign-in and every read answer
+401), user_switches_between_pages and member_leaves_between_pages (the realm changes before a listing's second page).
 """
 
 import base64
@@ -37,9 +39,13 @@ def holding(state, query):
     return [user for user in state["users"] if any(value.lower() == wanted.lower() for value in user["attributes"].get(attribute, []))]
 
 
+def first_of(query):
+    return int(query.get("first", ["0"])[0])
+
+
 def page(entries, query):
-    first, size = int(query["first"][0]), int(query["max"][0])
-    return entries[first : first + size]
+    first, size = first_of(query), int(query.get("max", ["100"])[0])
+    return entries[first:] if size < 0 else entries[first : first + size]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -92,22 +98,29 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(404, {"error": "no such path"})
 
     def users(self, state, query):
-        second = int(query["first"][0]) > 0
-        if second and state["fault"] == "second_user_page_fails":
+        if state["fault"] == "user_listing_fails":
             self.answer(500, {"error": "unknown_error"})
             return
         found = holding(state, query)
+        if first_of(query) > 0 and state["fault"] == "user_switches_between_pages":
+            found = found[1:] + [dict(found[0], id="id-yes-new")]
         answered = page(found, query)
-        if second and state["fault"] == "user_page_repeats":
-            answered = found[: len(answered)]
+        if state["fault"] == "user_listing_repeats":
+            answered = answered[:-1] + answered[:1]
         self.answer(200, answered)
 
     def members(self, state, query):
-        if int(query["first"][0]) > 0 and state["fault"] == "second_member_page_fails":
+        if state["fault"] == "member_listing_fails":
             self.answer(500, {"error": "unknown_error"})
             return
+        if state["fault"] == "member_listing_is_no_list":
+            self.answer(200, {})
+            return
+        members = state["agent_members"]
+        if first_of(query) > 0 and state["fault"] == "member_leaves_between_pages":
+            members = members[1:]
         by_id = {user["id"]: user for user in state["users"]}
-        self.answer(200, page([by_id[member] for member in state["agent_members"]], query))
+        self.answer(200, page([by_id[member] for member in members], query))
 
 
 server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

@@ -2,7 +2,8 @@
 # the_list_holds_only_a_whole_read_of_the_realm.sh: runs the poll loop of infrastructure/people-sharing with the values of
 # its Deployment against a fake Keycloak (fake_keycloak.py) and a fake sleep that holds the loop between two reads, so
 # each read is one step. A whole read lists every account whose choice is yes, a disabled one included, and every member
-# of /agents; a read any part of which failed, came up short or answered a choice other than exactly yes writes no list;
+# of /agents, also when the realm holds more than one page of them and changes meanwhile; a read any part of which
+# failed, came up short or answered a choice other than exactly yes writes no list;
 # the token is reused between reads, no choice but yes is ever asked for, and the log holds no id, username or e-mail.
 # Needs yq, jq, curl and python3, and no cluster.
 set -euo pipefail
@@ -38,8 +39,8 @@ issuer="https://auth.example.invalid/realms/$realm"
 
 mkdir "$steps" "$work/list" "$work/bin"
 printf '%s' "fake-client-secret" >"$work/client-secret"
-# 150 accounts at yes, one of them disabled, one at no and 101 agent accounts, one of them disabled: two pages of each
-# listing.
+# 150 accounts at yes, one of them disabled, one at no and 101 agent accounts, one of them disabled: more of each than
+# the 100 entries of one page by Keycloak's default.
 jq --null-input --arg realm "$realm" --arg client_id "$client_id" --arg issuer "$issuer" --arg attribute "$attribute" \
   --rawfile client_secret "$work/client-secret" '
   def account($kind; $number; $choice): {id: "id-\($kind)-\($number)", username: "user-\($kind)-\($number)",
@@ -141,14 +142,30 @@ refused() {
   echo "$1: no new list"
 }
 
-refused "a page of the user listing fails" '.fault = "second_user_page_fails"'
-refused "the listing returns fewer distinct ids than the count" '.fault = "user_page_repeats"'
+refused "the user listing fails" '.fault = "user_listing_fails"'
+refused "the listing returns fewer distinct ids than the count" '.fault = "user_listing_repeats"'
 refused "the count is higher than the listing" '.fault = "count_is_one_higher"'
 refused "an answered account holds Yes, not exactly yes" '(.users[] | select(.id == "id-yes-2") | .attributes[$attribute]) = ["Yes"]'
-refused "a page of the /agents members fails" '.fault = "second_member_page_fails"'
+refused "the /agents member listing fails" '.fault = "member_listing_fails"'
+refused "the /agents member listing answers no list" '.fault = "member_listing_is_no_list"'
 : >"$log"
 refused "the realm's user profile lacks the served attribute" '.profile_attributes = ["username"]'
 grep -qF "lacks the attribute $attribute" "$log" || fail "the missing attribute is not named: $(<"$log")"
+
+# whole_or_none <what happens> <fault> <list key> <id that holds the whole time>: the next list, if one is written, holds it.
+whole_or_none() {
+  cp "$state" "$work/state.before"
+  change ".fault = \"$2\""
+  rm -f -- "$list"
+  next_read
+  [ ! -e "$list" ] || jq --exit-status --arg id "$4" ".$3 | index(\$id) != null" "$list" >/dev/null ||
+    fail "$1: the written list omits $4"
+  cp "$work/state.before" "$state"
+  next_read
+  echo "$1: whole or none"
+}
+whole_or_none "a switch each way between two user pages" user_switches_between_pages agents id-yes-102
+whole_or_none "a member leaves between two member pages" member_leaves_between_pages agent_accounts id-agent-101
 
 # The token of the earlier read is still held, so the first read meets the refusal at a read and the second at sign-in.
 change '.fault = "token_refused"'
