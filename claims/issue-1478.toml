@@ -1,0 +1,8 @@
+claim_id = "44e1f26f4df14c8c9bcde9a29ca1975f"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "b5a24ee0f326d48a0c56d41b7fdacb0100597f0c"
+branch = "claude/issue-1478-skat-runs-as-two-pods-and-a-rollout-take"
+scope = ["apps/skat/skat.yaml", "docs/app.md", "docs/operations.md", "tests/flux/parts.yaml"]
+opened_commit = "65a61171627b98a1c6b48cf4d8898c87efc35476"
+whole_reason = "The two pods, the cell that proves them and the two sentences they change."
