@@ -37,8 +37,8 @@ plain_secret "$PROOF_SECRET_NAME" "$PROOF_SECRET_NAMESPACE" Opaque
 
 # Each app's files as dummies, one per key the PC's Secret holds, for an app that mounts a Secret; hex meets
 # the TURN files' grammar, and 64 characters the session secret's minimum; operator_account_id is an account id that
-# names no person. skat refuses a web-push key that is no key, so that one is a P-256 key in PEM: it goes straight to its
-# file, and each of its lines is masked on its own, as add-mask hides one line.
+# names no person. web_push_key is a P-256 key in PEM, as the PC's Secret holds it: it goes straight to its file, and
+# each of its lines is masked on its own, as add-mask hides one line.
 auth="$(printf '%s:%s' "$PULL_USER" "$PULL_TOKEN" | base64 --wrap=0)"
 echo "::add-mask::$auth"
 for manifest in $APP_MANIFESTS; do
