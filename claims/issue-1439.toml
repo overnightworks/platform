@@ -3,6 +3,6 @@ agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
 role = "builder"
 base = "4f22893dd7e0c3deaf836a6e7552597391161010"
 branch = "claude/issue-1439-people-sharing-serves-who-says-yes-to-ag"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "apps/board", "clusters/pc/infrastructure.yaml", "docs/ARCHITECTURE.md", "docs/people-sharing.md", "docs/personal-data.md", "docs/runbooks/restore-a-database.md", "infrastructure/k8up/image", "infrastructure/keycloak", "infrastructure/people-sharing", "tests/flux/parts.yaml", "tests/people-sharing"]
+scope = [".github/workflows/ci.yml", "AGENTS.md", "apps/board", "clusters/pc/infrastructure.yaml", "docs/ARCHITECTURE.md", "docs/people-sharing.md", "docs/personal-data.md", "docs/runbooks/restore-a-database.md", "infrastructure/k8up/image", "infrastructure/keycloak", "infrastructure/people-sharing", "tests/client_pod.sh", "tests/flux/parts.yaml", "tests/keycloak", "tests/people-sharing"]
 opened_commit = "8f60c270da7cb9a9d9c5c426d97810a91307866a"
 whole_reason = "The attribute, the service that lists it and its one reader prove one path end to end; none is provable alone."
