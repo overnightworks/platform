@@ -1623,9 +1623,9 @@ run = "mise run page:forward grafana grafana:open"
 description = "Dump keycloak to a new file, add every member of one group to another and verify it; only --delete-old then deletes the old group"
 usage = '''
 flag "--delete-old" help="After the verified copy, delete <old>; refused for a group with subgroups or one realm.yaml declares"
-arg "<old>" help="The path of the group whose members are copied, for example /agent-adders"
-arg "<new>" help="The path of the group they are added to"
-arg "<file>" help="A new file for the custom-format dump of keycloak, mode 0600, with <file>.dump.log beside it for the messages of pg_dump and pg_restore; db:load-dump keycloak <file> rolls back"
+arg "<old>" help="The path of the group whose members are copied, starting with /, for example /agent-adders"
+arg "<new>" help="The path of the group they are added to, starting with /"
+arg "<file>" help="A new file outside the repository's checkout, a relative one in the caller's directory, for the custom-format dump of keycloak, mode 0600, with <file>.dump.log beside it for the messages of pg_dump and pg_restore; db:load-dump keycloak <file> rolls back"
 '''
 quiet = true
 run = "scripts/keycloak_move_members.sh"
@@ -1676,6 +1676,8 @@ account_id="$(kcadm get "clients/$client_id/service-account-user" --target-realm
 account="$(kcadm get "users/$account_id" --target-realm "$realm")" || fail "$unreadable"
 owner="$(yq -p json '.attributes.agent_owner // [] | join(",")' <<<"$account")"
 [ -z "$owner" ] || [ "$owner" = "$person_id" ] || fail "$client's agent_owner names someone else"
+# Read before the first write: without the parent the realm declares, no run can complete.
+find_callers_group
 
 if [ -z "$owner" ]; then
   attempted+=("agent_owner of $client")
@@ -1685,7 +1687,6 @@ if [ -z "$owner" ]; then
     fail "$client's agent_owner could not be written"
 fi
 ensure_member "$owners_group"
-find_callers_group
 if [ "$callers_group_exists" = false ]; then
   attempted+=("the group $callers_group")
   printf '{"name": "%s"}' "$person_id" |

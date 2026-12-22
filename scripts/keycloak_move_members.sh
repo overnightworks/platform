@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # keycloak:move-members <old> <new> <file> [--delete-old]: dumps keycloak to the new file, adds every member of the group
 # <old> to the group <new>, verifies that none is missing and, only with --delete-old, deletes <old>. It prints counts,
-# never a member; db:load-dump keycloak <file> rolls back.
+# never a member; db:load-dump keycloak <file> rolls back. A relative <file> is the caller's, and one inside the
+# repository's checkout is refused.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
@@ -17,6 +18,14 @@ fail() {
   else echo "$task_name: $1; mise run db:load-dump keycloak $file rolls back" >&2; fi
   exit 1
 }
+for group in "$old_group" "$new_group"; do
+  [[ $group == /* ]] || fail "$group is no group path, which starts with /"
+done
+# mise runs the task in the repository's root, so the caller's relative path is resolved where the caller stands. A dump
+# of the whole database must not lie in the checkout of this public repository.
+file="$(cd "${MISE_ORIGINAL_CWD?}" && realpath --canonicalize-missing -- "$file")" || fail "<file> cannot be resolved"
+checkout="$(realpath -- "$(dirname "${BASH_SOURCE[0]}")/..")"
+[[ $file != "$checkout"/* ]] || fail "$file lies inside the repository's checkout"
 # shellcheck source=keycloak_kcadm.sh
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_kcadm.sh"
 # shellcheck source=keycloak_realm_groups.sh
@@ -24,7 +33,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/keycloak_realm_groups.sh"
 # kcadm's messages can quote a member's id.
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
 trap remove_config EXIT
-trap 'exit 143' TERM INT
+# An interrupt says what every failure says, on the task's own stderr, as it can come while a call's redirection holds
+# stderr. mise sends a Ctrl-C twice, so further signals are ignored and remove_config runs to its end.
+exec {task_stderr_fd}>&2
+trap 'trap "" HUP INT TERM; exec 2>&"$task_stderr_fd"; fail interrupted' HUP INT TERM
 sign_in_kcadm
 
 find_group "$old_group"

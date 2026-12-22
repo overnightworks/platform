@@ -4,7 +4,7 @@
 # another user's email carries are refused with nothing changed, a person whose username starts like a service
 # account's is taken, the secret stands in no argument and the sign-in file goes on every exit, a membership write or a
 # callers group's creation that fails, or a later read back, names what was written and does not claim that nothing
-# changed, and a line its caller wrote to the same file before the task survives.
+# changed, a missing /agent-callers is refused with nothing changed, and a line its caller wrote to the same file before the task survives.
 # Usage: mise exec -- tests/keycloak/agent_owner_names_what_a_failed_write_left.sh
 set -euo pipefail
 
@@ -18,7 +18,7 @@ trap 'rm -rf "$work_directory"' EXIT
 
 # The answers are what the task asks kcadm. Its user search behaves like Keycloak's: a quoted value matches a username
 # or an email exactly, case-insensitively, and a service account never answers. FAKE_OWNER_SET is "yes" when the
-# agent's account already names the person; FAKE_FAILS is the step that fails: join, create or read-back.
+# agent's account already names the person; FAKE_FAILS is the step that fails: parent, join, create or read-back.
 cat >"$work_directory/answers" <<'ANSWERS'
 answer() {
   case "$kcadm_arguments" in
@@ -48,7 +48,7 @@ USERS
     "get users/person-id/groups "*"--fields id "*) ;;
     "get users/person-id/groups "*"--fields path "*) [ "$FAKE_FAILS" = read-back ] || echo /agent-owners ;;
     "update users/person-id/groups/owners-group-id "*) [ "$FAKE_FAILS" != join ] || exit 1 ;;
-    "get group-by-path/agent-callers "*) echo callers-id,/agent-callers ;;
+    "get group-by-path/agent-callers "*) [ "$FAKE_FAILS" != parent ] || exit 1; echo callers-id,/agent-callers ;;
     "get groups/callers-id/children "*"--offset 0 "*) [ ! -e "$FAKE_STATE/group-created" ] || echo person-id ;;
     "get groups/callers-id/children "*) ;;
     "create groups/callers-id/children "*)
@@ -90,6 +90,13 @@ refused_unchanged unknown-user nobody "an unknown username"
 refused_unchanged email-only ghost "a name only another user's email carries"
 refused_unchanged service-account service-account-agent-mozart "a service account"
 refused_unchanged service-account-upper SERVICE-ACCOUNT-AGENT-MOZART "a service account in upper case"
+
+run_task parent-missing service-account-someone no parent
+[ "$status" != 0 ] || { show_output; fail "a missing /agent-callers exited 0"; }
+grep -qF "holds no /agent-callers or Keycloak cannot be read; nothing changed" "$output_file" ||
+  { show_output; fail "a missing /agent-callers does not end in nothing changed"; }
+[ ! -e "$FAKE_STATE/owner-written" ] || fail "a missing /agent-callers changed agent_owner"
+echo "a missing /agent-callers is refused before any write, nothing changed"
 
 run_task person service-account-someone no join
 [ "$status" != 0 ] || { show_output; fail "a failing membership write exited 0"; }
