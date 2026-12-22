@@ -33,11 +33,12 @@ cat >"$work_directory/fake_lib.sh" <<'FAKE'
 log_event() { echo "$1" >>"$FAKE_STATE/log"; }
 violate() { echo "$1" >>"$FAKE_STATE/violation"; }
 scan_arguments_and_environment() {
-  local name="$1" token
+  local name="$1" token environment
   shift
   token="$(<"$FAKE_STATE/token")"
   if [[ "$*" == *"$token"* ]]; then violate "$name: the token in an argument"; fi
-  if env | grep -qF -- "$token"; then violate "$name: the token in the environment"; fi
+  environment="$(env)"
+  if grep -qF -- "$token" <<<"$environment"; then violate "$name: the token in the environment"; fi
 }
 FAKE
 
