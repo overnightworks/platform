@@ -159,7 +159,10 @@ refused_at_once file-inside tests/keycloak /old-group /new-group "${inside##*/}"
 echo "a relative file is the caller's and, inside the checkout, refused before anything is written"
 refused_at_once missing-directory . /old-group /new-group "$work_directory/no-such-dir/x.dump" \
   "no-such-dir/x.dump exists or cannot be created"
-echo "a file in a missing directory is refused as one that cannot be created"
+refused_at_once missing-directory-outside . /old-group /new-group \
+  "$(realpath --relative-to="$repository_root" "$work_directory")/no-such-dir/x.dump" "no-such-dir/x.dump exists or cannot be created"
+refused_at_once empty-name . /old-group /new-group "" "move-members:  exists or cannot be created"
+echo "a file in a missing directory, one the name leads out of the checkout to included, and an empty name are refused as ones that cannot be created"
 outside="$work_directory/no-slash.dump"
 refused_at_once old-without-slash . old-group /new-group "$outside" "old-group is no group path, which starts with /"
 refused_at_once new-without-slash . /old-group new-group "$outside" "new-group is no group path, which starts with /"

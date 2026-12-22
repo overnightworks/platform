@@ -276,7 +276,8 @@ cell_relative_dump_is_the_callers_and_one_inside_the_checkout_is_refused() {
 cell_unresolvable_dump_name_is_refused_as_unreadable() {
   cell=unresolvable-dump-name-is-refused-as-unreadable
   local name
-  for name in "$work_directory/no-such-dir/x.dump" "$dump/"; do
+  for name in "$work_directory/no-such-dir/x.dump" "$dump/" \
+    "$(realpath --relative-to="$repository_root" "$work_directory")/no-such-dir/x.dump"; do
     run_loader x "$name"
     [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output != *realpath* ]] &&
       [[ $output == *"db:load-dump: no readable dump file given; nothing changed"* ]] ||
