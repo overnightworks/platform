@@ -133,16 +133,21 @@ keeps_values_out served
 echo "served: the forward is $port:$port at 127.0.0.1 for one hour, the password is in no traced output or argument, and the master key is never asked for"
 
 # A signal ends the forward and clears the clipboard: one to the `mise run` process alone with a second one while the
-# task ends, and one repeated to the task's script until it is gone.
+# task ends, one repeated to the task's script until it is gone, and one that comes while wl-copy takes the password.
 runner=("${in_own_session[@]}" mise --cd "$repository_root" run litellm:ui)
 for signalled in INT:130 TERM:143; do
   signal_name="${signalled%:*}"
-  for arrival in to-mise-run repeated; do
-    name="$arrival-$signal_name" again=""
-    [ "$arrival" != to-mise-run ] || again="$signal_name"
-    FAKE_SIGNAL_AGAIN="$again" drive "$name" yes "$username" "$password"
-    until [ -f "$directory/address" ] || ! kill -0 "$task_pid" 2>/dev/null; do "$real_sleep" 0.1; done
-    [ -s "$directory/clipboard" ] || fail "$name: the task never signed in: $(cat "$directory/output")"
+  for arrival in to-mise-run repeated during-copy; do
+    name="$arrival-$signal_name" again="" at_copy=""
+    case "$arrival" in
+      to-mise-run) again="$signal_name" ;;
+      during-copy) at_copy="$signal_name" ;;
+    esac
+    FAKE_SIGNAL_AGAIN="$again" STAND_IN_SIGNAL_AT_COPY="$at_copy" drive "$name" yes "$username" "$password"
+    if [ "$arrival" != during-copy ]; then
+      until [ -f "$directory/address" ] || ! kill -0 "$task_pid" 2>/dev/null; do "$real_sleep" 0.1; done
+      [ -s "$directory/clipboard" ] || fail "$name: the task never signed in: $(cat "$directory/output")"
+    fi
     case "$arrival" in
       to-mise-run) kill "-$signal_name" "$task_pid" ;;
       repeated) repeat_signal "$signal_name" "$(pgrep -P "$task_pid")" || fail "$name: the task's script did not end" ;;
@@ -150,7 +155,8 @@ for signalled in INT:130 TERM:143; do
     wait_for_session "$task_pid" || fail "$name: a process of the task outlived the signal"
     finish
     [ "$status" = "${signalled#*:}" ] || fail "$name: mise run ended $status, not ${signalled#*:}: $(cat "$directory/output")"
-    [ ! -s "$directory/clipboard" ] || fail "$name: the password is still on the clipboard"
+    [ -f "$directory/clipboard" ] && [ ! -s "$directory/clipboard" ] ||
+      fail "$name: the password is still on the clipboard, or never reached it"
     keeps_values_out "$name"
     echo "$name: the signal ends the forward and clears the clipboard"
   done
