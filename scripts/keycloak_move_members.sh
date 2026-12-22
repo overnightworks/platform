@@ -11,11 +11,19 @@ realm_file=infrastructure/keycloak/realm.yaml
 realm="$(yq '.realm' "$realm_file")"
 task_name=keycloak:move-members
 say() { echo "$task_name: $1"; }
+# The dump this run created and pg_restore has not listed yet. A partial one must not look like the backup this task
+# promises, so a failure, an interrupt included, deletes it.
+unlisted_dump=""
 # A failure before the first write to Keycloak ends in "nothing moved"; after one it names the way back.
 attempted=()
 fail() {
-  if [ -z "${attempted[*]:-}" ]; then echo "$task_name: $1; nothing moved" >&2
-  else echo "$task_name: $1; mise run db:load-dump keycloak $file rolls back" >&2; fi
+  local reason="$1"
+  if [ -n "$unlisted_dump" ]; then
+    rm -f -- "$unlisted_dump"
+    reason+=", so $unlisted_dump is deleted"
+  fi
+  if [ -z "${attempted[*]:-}" ]; then echo "$task_name: $reason; nothing moved" >&2
+  else echo "$task_name: $reason; mise run db:load-dump keycloak $file rolls back" >&2; fi
   exit 1
 }
 for group in "$old_group" "$new_group"; do
@@ -36,14 +44,10 @@ trap remove_config EXIT
 # An interrupt says what every failure says, on the task's own stderr, as it can come while a call's redirection holds
 # stderr. mise sends a Ctrl-C twice, so further signals are ignored and remove_config runs to its end.
 exec {task_stderr_fd}>&2
-# The dump this run created and pg_restore has not listed yet.
-unlisted_dump=""
 interrupted() {
   trap "" HUP INT TERM
   exec 2>&"$task_stderr_fd"
-  [ -n "$unlisted_dump" ] || fail interrupted
-  rm -f -- "$unlisted_dump"
-  fail "interrupted, so $unlisted_dump is deleted"
+  fail interrupted
 }
 trap interrupted HUP INT TERM
 sign_in_kcadm
@@ -66,12 +70,10 @@ unlisted_dump="$file"
 # Their messages can quote a row, so they go to the log beside the dump, never to the terminal.
 log="$file.dump.log"
 : >"$log" && chmod 0600 "$log"
-# A partial dump must not look like the backup this task promises, so a failed or interrupted one is deleted.
 kubectl --namespace keycloak exec postgres-0 --container postgres -- pg_dump --format=custom >>"$file" 2>"$log" ||
-  { rm -f -- "$file"; fail "pg_dump failed with $(grep -c . "$log") lines in $log, so $file is deleted"; }
+  fail "pg_dump failed with $(grep -c . "$log") lines in $log"
 kubectl --namespace keycloak exec --stdin postgres-0 --container postgres -- pg_restore --list >/dev/null <"$file" \
-  2>>"$log" ||
-  { rm -f -- "$file"; fail "pg_restore cannot list the dump, with $(grep -c . "$log") lines in $log, so $file is deleted"; }
+  2>>"$log" || fail "pg_restore cannot list the dump, with $(grep -c . "$log") lines in $log"
 unlisted_dump=""
 say "keycloak dumped to $file; pg_dump's and pg_restore's messages, $(grep -c . "$log") lines, are in $log"
 
