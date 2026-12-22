@@ -12,7 +12,7 @@ configMapGenerator:
   # A changed script or configuration changes the name, so Flux rolls the pod.
   - name: people-sharing-script
     files:
-      - people_sharing.sh
+      - scripts/people_sharing.sh
   - name: people-sharing-nginx
     files:
       - default.conf

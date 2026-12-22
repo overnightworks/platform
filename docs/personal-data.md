@@ -161,12 +161,15 @@ The promise: [keycloak](../infrastructure/legal/sections/keycloak/datenschutz.ht
 
 Decided by the head.
 
-- PD-17: `people-sharing` reads the realm every 5 seconds through the client `people-sharing`, whose one admin role is
-  realm-management's `view-users`. That right opens every account's profile, groups, roles, sessions with IP address,
-  linked logins, consents and credential metadata, never a password. The poll asks only for the accounts whose choice is
-  yes and for the members of `/agents`, keeps their ids and flags in memory and writes no copy to disk, and its log
-  holds counts only. The wired readers get the ids and no name, so each learns every listed account's id and flags.
-  Each read leaves access lines of Keycloak, about 70,000 a day in Loki, an accepted cost, and none holds a `sub`.
+`people-sharing` reads the realm every 5 seconds through a client of its own. Its one admin role,
+realm-management's `view-users`, opens every account's profile, groups, roles, sessions with IP address, linked logins,
+consents and credential metadata, never a password. The poll asks only for the accounts whose choice is yes and for the
+members of `/agents`, and keeps their ids and flags in memory. The wired readers get the ids and no name, so each learns
+every listed account's id and flags. Each read leaves access lines of Keycloak, about 70,000 a day in Loki, an accepted
+cost, and none holds a `sub`.
+
+- PD-17: `people-sharing` holds `view-users` as its one admin role, serves only the wired readers, writes no copy of the
+  list to disk and logs only counts.
 
 The promise: none yet; the privacy text is written at the pre-launch check.
 

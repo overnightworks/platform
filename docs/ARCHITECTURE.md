@@ -64,7 +64,7 @@ NetworkPolicies.
 - Edge: `infrastructure/cloudflared` (the tunnel's lines, one host each) and `infrastructure/traefik`, whose file
   provider holds Keycloak's routers; hopin, skat, board, songmaker, presentator and the legal pages route by Ingress.
 - Identity: `infrastructure/keycloak`, the realm `hallucinai` and master, applied by the Job `config-cli`, and
-  `infrastructure/people-sharing`, which serves the apps who said yes to agents, read from the realm
+  `infrastructure/people-sharing`, which serves the apps the list of who says yes to agents, read from the realm
   (`docs/people-sharing.md`).
 - AI: `infrastructure/litellm`, three parts: the gateway with keys and budgets in its Postgres, its front, and
   `agent-egress`, the one path to the providers. `apps/speech` runs a CPU Deployment and a GPU one behind one

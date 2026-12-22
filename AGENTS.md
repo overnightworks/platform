@@ -2,11 +2,11 @@
 
 ## Commands
 
-`mise tasks` lists every task; all need the locked tools: `scripts/bootstrap_pc.sh --only tools`.
+`mise tasks` lists every task; all need locked tools: `scripts/bootstrap_pc.sh --only tools`.
 
-- `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `bootstrap:hook`.
+- `quality check`: the repository's rules; needs `ci.yml`'s quality pin, installed by `bootstrap:hook`.
 - `github:test`/`cloudflare:test`: check `src/opentofu`'s roots; tools only.
-- `legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
+- `legal:test`: tests `src/legal`; `legal:check <key> <dir>` checks an app's legal files in its checkout.
 - `keys:check`: keys ending within 30 days or refused, and writes his key page (`keys:page-file`); the PC.
 - The operator's: `secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
   (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (the page password to his clipboard).
@@ -37,19 +37,19 @@
 - `infrastructure/admission/image-vendors.yaml` is the one vendor list, which the admission layer and the cluster job's release checks read;
   platform's head owns it. An entry changes only when a vendor is added or removed, with its first or last ref, in a
   pull request; its review checks the vendor's page and that the repository is no app of ours.
-- The tunnel's lines, the ConfigMap in `infrastructure/cloudflared/config.yaml`, change only in a pull request.
-- The sections under `infrastructure/legal/sections/` stand word for word: a changed sentence is the operator's.
-- quality owns the gate, its workflows and its docs; the jobs and pins here follow its README and `docs/`.
+- The tunnel's lines in `infrastructure/cloudflared/config.yaml` change only in a pull request.
+- Sections under `infrastructure/legal/sections/` stand word for word: a changed sentence is the operator's.
+- quality owns the gate, its workflows and docs; jobs and pins here follow its README and `docs/`.
 
 ## Documents
 
 - `docs/ARCHITECTURE.md`: read before changing a layer, a boundary or who reaches what.
 - `docs/app.md`: read for an app's move onto the platform or how it runs.
 - `docs/people.md`: read for an app's people routes.
-- `docs/people-sharing.md`: read for who says yes to agents or an app that reads that list.
+- `docs/people-sharing.md`: read for the yes to agents.
 - `docs/personal-data.md`: read for a log, a store, a backup or what LiteLLM or speech admits.
-- `docs/operations.md`: read for an alert, a check, a page's reach, the PC's disk or the AI budgets.
+- `docs/operations.md`: read for an alert, a check, a page's reach, the PC's disk or AI budgets.
 - `docs/github-settings.md`: read before changing `src/opentofu/github`.
 - `docs/cloudflare-zone.md`: read before changing `src/opentofu/cloudflare`.
 - `docs/legal-sections.md`: read for an app's legal files or `legal:check`.
-- `docs/runbooks/`: read before a PC step, a host check, a restore or a change of AI keys, budgets or group.
+- `docs/runbooks/`: read before a PC step, a host check, a restore or changing AI keys, budgets or group.

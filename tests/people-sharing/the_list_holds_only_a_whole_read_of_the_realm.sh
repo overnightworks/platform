@@ -90,7 +90,7 @@ next_read() {
 before="$(date +%s)"
 env PATH="$work/bin:$PATH" STEPS="$steps" KEYCLOAK_URL="http://127.0.0.1:$(<"$work/port")" REALM="$realm" \
   CLIENT_ID="$client_id" CLIENT_SECRET_FILE="$work/client-secret" AGENTS_ATTRIBUTE="$attribute" LIST_FILE="$list" \
-  sh "$layer/people_sharing.sh" >"$log" 2>&1 &
+  sh "$layer/scripts/people_sharing.sh" >"$log" 2>&1 &
 loop_pid=$!
 read_ended
 after="$(date +%s)"

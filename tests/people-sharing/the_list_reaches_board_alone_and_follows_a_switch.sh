@@ -79,7 +79,7 @@ echo "the served list names the realm's issuer, the $(jq length <<<"$agent_accou
 # Before the first read: nginx alone, as the Deployment runs it, over a volume no poll writes.
 kubectl --namespace "$namespace" get deployment people-sharing -o json | jq --arg name "$before_first_read" '
   .spec.template.spec | {apiVersion: "v1", kind: "Pod", metadata: {name: $name},
-    spec: (. as $pod | [.containers[] | select(.name == "nginx")] as $nginx
+    spec: ([.containers[] | select(.name == "nginx")] as $nginx
       | {automountServiceAccountToken, enableServiceLinks, securityContext, containers: $nginx,
          volumes: [.volumes[] | select(.name as $volume | [$nginx[].volumeMounts[].name] | index($volume))]})}' |
   kubectl --namespace "$namespace" create -f -
