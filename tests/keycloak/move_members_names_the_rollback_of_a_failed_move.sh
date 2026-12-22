@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Drive `mise run keycloak:move-members --delete-old` against a fake kubectl whose kcadm answers from a small model of
 # two groups, for the outcomes the cluster cannot arrange: a join that fails, a join that reports success and does not
-# take and a signal to the mise run alone after a join leave the old group in place and name the rollback, a failed dump
-# or one during which the run is signalled deletes its file and moves nothing, and no secret stands in an argument. A
-# join that takes deletes the old group, so the cases that keep it can tell. It also proves that a relative <file> is the
-# caller's and named absolute, and that a file inside the checkout and a path without a leading slash are refused before
-# anything is written.
+# take and a signal to the mise run alone after a join leave the old group in place and name the rollback, a failed dump,
+# one pg_restore cannot list or one during which the run is signalled deletes its file and moves nothing, and no secret
+# stands in an argument. A join that takes deletes the old group, so the cases that keep it can tell. It also proves that
+# a relative <file> is the caller's and named absolute, and that a file inside the checkout and a path without a leading
+# slash are refused before anything is written.
 # Usage: mise exec -- tests/keycloak/move_members_names_the_rollback_of_a_failed_move.sh
 set -euo pipefail
 
@@ -18,7 +18,8 @@ work_directory="$(realpath "$(mktemp -d)")"
 trap 'rm -rf "$work_directory"' EXIT
 
 # FAKE_JOIN is takes, fails, is-ignored (reported as done, nobody joins) or signal-<name> (joins, then sends the mise
-# run alone that signal); FAKE_DUMP is works, fails or signal-<name> (writes part of the dump, then sends the same).
+# run alone that signal); FAKE_DUMP is works, fails, unlisted (pg_restore refuses to list it) or signal-<name> (writes
+# part of the dump, then sends the same).
 cat >"$work_directory/answers" <<'ANSWERS'
 # interrupt_run <signal>: sends it to the mise run alone, as a supervisor that knows only its child does, and returns
 # once it reached the task. The task, this call's parent, sleeps in its wait for the call, so only a signal wakes it and
@@ -39,12 +40,15 @@ answer() {
     *" pg_dump "*)
       echo "a partial or whole dump"
       case "$FAKE_DUMP" in
-        works) return 0 ;;
+        works | unlisted) return 0 ;;
         fails) echo "pg_dump: error: a row of the realm" >&2 ;;
         signal-*) interrupt_run "${FAKE_DUMP#signal-}" ;;
       esac
       exit 1 ;;
-    *" pg_restore --list "*) cat >/dev/null; return 0 ;;
+    *" pg_restore --list"*)
+      cat >/dev/null
+      [ "$FAKE_DUMP" != unlisted ] || { echo "pg_restore: error: a row of the realm" >&2; exit 1; }
+      return 0 ;;
   esac
   case "$kcadm_arguments" in
     "get group-by-path/old-group "*) echo old-id,/old-group ;;
@@ -134,6 +138,11 @@ run_task dump-fails takes fails
 nothing_moved "a failed dump" "nothing moved"
 if grep -qF "a row of the realm" "$output_file"; then show_output; fail "pg_dump's message is printed"; fi
 echo "a failed dump deletes its file, moves nothing and keeps pg_dump's message in its log"
+
+run_task dump-unlisted takes unlisted
+nothing_moved "a dump pg_restore cannot list" "pg_restore cannot list the dump"
+if grep -qF "a row of the realm" "$output_file"; then show_output; fail "pg_restore's message is printed"; fi
+echo "a dump pg_restore cannot list is deleted and moves nothing"
 
 run_task dump-interrupted takes signal-INT
 nothing_moved "an interrupted dump" "interrupted, so $dump_file is deleted; nothing moved"
