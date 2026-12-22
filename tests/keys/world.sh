@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Sourced by the cells under tests/keys/. It builds the world scripts/keys_check.sh runs in: fakes of mise (which prints
-# the token file's and the page's path), kubectl (which prints the registry Secret's data), curl (which keeps what it
+# the token file's and the page's path), kubectl (which prints the registry Secret's data and Flux's
+# GitRepository), curl (which keeps what it
 # reads on stdin and answers as Cloudflare or GitHub would by the host it is asked), gh (which lists the open items of the
 # board), aco (whose `mcp` judges the step as aco's rules do and then opens its item on the board) and date (which names a
 # fixed day), with a planted value in the token file and in the Secret. After every run it proves that the value is in no
@@ -46,9 +47,18 @@ cat >"$fake_bin/kubectl" <<'FAKE'
 printf '%s\n' "$*" >>"$STATE/records/kubectl.argv"
 env >>"$STATE/records/kubectl.environment"
 echo kubectl >>"$STATE/calls"
-[ "$*" = "--namespace $SECRET_NAMESPACE get secret $SECRET_NAME --output jsonpath={.data.\\.dockerconfigjson}" ] || { echo "fake kubectl: unexpected $*" >&2; exit 2; }
-[ ! -e "$STATE/kubectl.fails" ] || { echo "fake kubectl: the API server is unreachable" >&2; exit 1; }
-cat "$STATE/secret.data"
+case "$*" in
+  "--namespace $SECRET_NAMESPACE get secret $SECRET_NAME --output jsonpath={.data.\\.dockerconfigjson}")
+    [ ! -e "$STATE/kubectl.fails" ] || { echo "fake kubectl: the API server is unreachable" >&2; exit 1; }
+    cat "$STATE/secret.data" ;;
+  "--namespace $SOURCE_NAMESPACE get gitrepository $SOURCE_NAME --output json")
+    case "$(<"$STATE/gitrepository.mode")" in
+      fail) echo "fake kubectl: the API server is unreachable" >&2; exit 1 ;;
+      hang) exec sleep 600 ;;
+    esac
+    cat "$STATE/gitrepository.json" ;;
+  *) echo "fake kubectl: unexpected $*" >&2; exit 2 ;;
+esac
 FAKE
 cat >"$fake_bin/curl" <<'FAKE'
 #!/usr/bin/env bash
@@ -118,7 +128,8 @@ FAKE
 chmod +x "$fake_bin"/*
 
 # fresh_world: the defaults of every scenario: a token file and a registry Secret holding the planted value, no open item,
-# a Cloudflare and a GitHub that answer an active token without an end date, a kubectl, a gh and an aco that work.
+# a Cloudflare and a GitHub that answer an active token without an end date, a GitRepository that is Ready, a kubectl, a gh
+# and an aco that work.
 fresh_world() {
   rm -rf "$state"
   mkdir -p "$state/records" "$state/received"
@@ -133,7 +144,23 @@ fresh_world() {
   cloudflare_says 200 true active ""
   secret_holds "$planted_value"
   github_says 200 ""
+  source_is True Succeeded "stored artifact for revision 'main@sha1:0123456789'"
 }
+
+# source_is <status> <reason> <message>: the Ready condition of the GitRepository Flux reads, beside another condition.
+source_is() {
+  echo answer >"$state/gitrepository.mode"
+  STATUS="$1" REASON="$2" MESSAGE="$3" yq -n -o json '.status.conditions = [
+    {"type": "ArtifactInStorage", "status": "True", "reason": "Succeeded", "message": "another condition"},
+    {"type": "Ready", "status": strenv(STATUS), "reason": strenv(REASON), "message": strenv(MESSAGE)}]' >"$state/gitrepository.json"
+}
+# source_says <json>: the GitRepository kubectl prints is the given text.
+source_says() {
+  echo answer >"$state/gitrepository.mode"
+  printf '%s' "$1" >"$state/gitrepository.json"
+}
+# source_does_not_answer <fail|hang>: kubectl ends with an error on the GitRepository, or runs until a signal ends it.
+source_does_not_answer() { echo "$1" >"$state/gitrepository.mode"; }
 
 # secret_holds <token>: the registry Secret's .dockerconfigjson as kubectl prints it, a token for ghcr.io under auths.
 secret_holds() {
@@ -182,7 +209,7 @@ forge_fails() { : >"$state/gh.fails"; }
 aco_answers() { echo "$1" >"$state/aco.mode"; }
 # row_value <field>: the field of the row of key_under_test, which the script reads from the same file.
 row_value() { row_value_of "$key_under_test" "$1"; }
-row_value_of() { KEY="$1" yq -r ".keys[] | select(.name == strenv(KEY)) | .$2" "$key_table"; }
+row_value_of() { KEY="$1" yq -r ".keys[] | select(.name == strenv(KEY)) | .$2 // \"\"" "$key_table"; }
 
 # run_keys_check: runs the script, which checks every row of the table, in an environment of synthetic values only, apart
 # from the fakes' state; sets run_status, run_output and run_errors, and proves the value stayed out. A cell asserts the row
@@ -191,6 +218,8 @@ run_keys_check() {
   run_status=0
   env -i "PATH=$fake_bin:/usr/bin:/bin" "HOME=$world/home" "STATE=$state" "TOKEN_FILE=$token_file" "PAGE_FILE=$page_file" "FAKE_DAY=$fake_day" \
     "SECRET_NAMESPACE=$(row_value_of ghcr-pull secret_namespace)" "SECRET_NAME=$(row_value_of ghcr-pull secret_name)" \
+    "SOURCE_NAMESPACE=$(row_value_of platform-secrets-deploy-key source_namespace)" \
+    "SOURCE_NAME=$(row_value_of platform-secrets-deploy-key source_name)" \
     "KEYS_CHECK_READ_TIMEOUT_SECONDS=${read_timeout_seconds:-10}" "${extra_environment[@]}" \
     bash "${bash_options[@]}" "$repository_root/scripts/keys_check.sh" >"$world/output" 2>"$world/errors" || run_status=$?
   run_output="$(<"$world/output")"
@@ -229,6 +258,7 @@ ok_calls_of_row() {
   case "$1" in
     cloudflare-zone-token) printf '%s\n' "mise run cloudflare:token-file" curl ;;
     ghcr-pull) printf '%s\n' kubectl curl ;;
+    platform-secrets-deploy-key) printf '%s\n' kubectl ;;
     *) fail "the world holds no fakes for the row $1" ;;
   esac
 }
