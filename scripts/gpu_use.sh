@@ -63,7 +63,7 @@ replicas_of() {
   local replicas
   replicas="$(kubectl get --namespace "$1" "deployment/$2" --output jsonpath='{.spec.replicas}')" &&
     [[ "$replicas" =~ ^[0-9]+$ ]] ||
-    fail "could not read $1's $2 replicas; check that the kubeconfig $KUBECONFIG reaches the cluster, then run 'mise run gpu:use speech' or 'mise run gpu:use songs'"
+    fail "could not read $1's $2 replicas; check that the kubeconfig $KUBECONFIG reaches the cluster, then run it again"
   echo "$replicas"
 }
 
