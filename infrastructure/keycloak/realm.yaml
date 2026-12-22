@@ -33,8 +33,8 @@ adminEventsEnabled: true
 attributes:
   adminEventsExpiration: "31536000"   # admin events: 1 year
   userProfileEnabled: "true"          # config-cli applies userProfile only with this attribute set
-# Keycloak's default profile and agent_owner, which only an administrator reads and writes. config-cli sends this
-# block as the realm's whole profile, so a console change to the profile is reset on the next apply.
+# Keycloak's default profile, and agent_owner and share_with_agents, which only an administrator reads and writes.
+# config-cli sends this block as the realm's whole profile, so a console change to the profile is reset on the next apply.
 userProfile:
   attributes:
     - name: username
@@ -71,6 +71,14 @@ userProfile:
       displayName: agent_owner
       multivalued: false
       permissions: {view: [admin], edit: [admin]}
+    # A person's yes or no for agents, which people-sharing serves (docs/people-sharing.md). Unset counts as no, so it is
+    # not required: a required attribute is asked for at sign-in. Only an administrator reads and writes it.
+    - name: share_with_agents
+      displayName: share_with_agents
+      multivalued: false
+      permissions: {view: [admin], edit: [admin]}
+      validations:
+        options: {options: ["yes", "no"]}
   groups:
     - name: user-metadata
       displayHeader: User metadata
@@ -551,6 +559,13 @@ users:
       - /apps/skat
       - /apps/songmaker
       - /services/speech-service
+  # The one admin right of people-sharing, whose client gets no other role (clientScopeMappings).
+  - username: service-account-people-sharing
+    enabled: true
+    serviceAccountClientId: people-sharing
+    clientRoles:
+      realm-management:
+        - view-users
   - username: service-account-presentator
     enabled: true
     serviceAccountClientId: presentator
@@ -634,6 +649,11 @@ users:
     groups:
       - /agents
       - /apps/board/mcp
+# A client without fullScopeAllowed gets a role only from its scope mappings.
+clientScopeMappings:
+  realm-management:
+    - client: people-sharing
+      roles: [view-users]
 clients:
   # Audience only: the speech service accepts tokens issued for it and never signs anyone in.
   - clientId: speech-service
@@ -657,6 +677,27 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: false
     frontchannelLogout: false
+  # people-sharing reads who says yes to agents (docs/people-sharing.md): a service account only, every sign-in flow off.
+  # It gets realm-management's view-users alone. The scope basic adds sub and auth_time, without which every
+  # admin read answers 401, and the Admin API asks a custom client for kc-admin-api. view-users opens every account's
+  # profile, groups, roles, sessions with IP address, linked logins, consents and credential metadata. Withdraw it in this
+  # order, since the apply deletes nothing: `enabled: false` here, then remove this declaration, then delete the client in
+  # the admin console.
+  - clientId: people-sharing
+    name: people-sharing
+    enabled: true
+    publicClient: false
+    secret: $(env:PEOPLE_SHARING_CLIENT_SECRET)
+    standardFlowEnabled: false
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: true
+    frontchannelLogout: false
+    fullScopeAllowed: false
+    defaultClientScopes:
+      - basic
+      - kc-admin-api
+    optionalClientScopes: []
   # songmaker signs people in with the authorization code and PKCE, and has no service account. A
   # sign-out in Keycloak calls songmaker's back-channel logout at its web Service, under the one Host
   # songmaker's route answers; the NetworkPolicies decide whether the call arrives. songmaker ignores

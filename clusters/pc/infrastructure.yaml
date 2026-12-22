@@ -208,6 +208,25 @@ spec:
     kind: GitRepository
     name: flux-system
 ---
+# A layer of its own, so that a faulty people-sharing never holds the layer keycloak not Ready.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: people-sharing
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: admission
+    - name: keycloak
+  interval: 10m0s
+  path: ./infrastructure/people-sharing
+  prune: true
+  wait: true
+  timeout: 5m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:

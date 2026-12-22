@@ -9,7 +9,7 @@
 - `legal:test`: `src/legal`; `legal:check <key> <dir>`: an app's legal files; needs its checkout.
 - `keys:check`: keys ending within 30 days or refused, and writes his key page (`keys:page-file`); the PC.
 - The operator's: `secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
-  (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (the page password to his clipboard).
+  (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (page password to his clipboard).
 - An agent runs `bootstrap:secrets` once the age key file exists, `litellm:admin <username>` only for a person he
   names, `gpu:use <songs|speech>` only in a window he named and `gpu:use free` for a prepared measurement at most
   daily, 60 minutes, any hour, 1-minute load below 6, no `speak.ended` or `hearing.measured` 15 minutes before,
@@ -25,7 +25,7 @@
 - helm runs only in `charts:render`, never on the PC.
 - On the PC run only the bootstrap parts and sub-tasks a slice names, never `mise bootstrap` or
   `scripts/bootstrap_pc.sh` without `--only` (`plan --detailed-exitcode` aside), as others share the PC.
-- On the PC `secrets:age-secret` runs only through `bootstrap:secrets`, since a bare run reads `~/.kube/config`.
+- On the PC `secrets:age-secret` runs only through `bootstrap:secrets`, as a bare run reads `~/.kube/config`.
 - A cell is a script under `tests/<area>/` named for what it proves, run by `ci.yml` or `fresh-machine.yml`; a
   cluster cell is an entry in `cells:` of its part in `tests/flux/parts.yaml`.
 - A bump comes from Renovate's Dependency Dashboard, a release at least 7 days old unless it fixes a vulnerability.
@@ -35,21 +35,22 @@
 ## Owners
 
 - A GitHub setting `src/opentofu/github` holds changes only through that root and `scripts/apply_opentofu.sh github`.
-- `infrastructure/admission/image-vendors.yaml` is the one vendor list, which the admission layer and the cluster job's release checks read;
+- `infrastructure/admission/image-vendors.yaml` is the one vendor list, read by admission and the cluster job's release checks;
   platform's head owns it. An entry changes only when a vendor is added or removed, with its first or last ref, in a
   pull request; its review checks the vendor's page and that the repository is no app of ours.
-- The tunnel's lines, the ConfigMap in `infrastructure/cloudflared/config.yaml`, change only in a pull request.
-- The sections under `infrastructure/legal/sections/` stand word for word: a changed sentence is the operator's.
-- quality owns the gate, its workflows and its docs; the jobs and pins here follow its README and `docs/`.
+- The tunnel's lines in `infrastructure/cloudflared/config.yaml` change only in a pull request.
+- Sections under `infrastructure/legal/sections/` stand word for word: a changed sentence is the operator's.
+- quality owns the gate, its workflows and docs; jobs and pins here follow its README and `docs/`.
 
 ## Documents
 
 - `docs/ARCHITECTURE.md`: read before changing a layer, a boundary or who reaches what.
 - `docs/app.md`: read for an app's move onto the platform or how it runs.
 - `docs/people.md`: read for an app's people routes.
+- `docs/people-sharing.md`: read for the yes to agents.
 - `docs/personal-data.md`: read for a log, a store, a backup or what LiteLLM or speech admits.
-- `docs/operations.md`: read for an alert, a check, a page's reach, the PC's disk or the AI budgets.
+- `docs/operations.md`: read for an alert, a check, a page's reach, the PC's disk or AI budgets.
 - `docs/github-settings.md`: read before changing `src/opentofu/github`.
 - `docs/cloudflare-zone.md`: read before changing `src/opentofu/cloudflare`.
 - `docs/legal-sections.md`: read for an app's legal files or `legal:check`.
-- `docs/runbooks/`: read before a PC step, a host check, a restore or a change of AI keys, budgets or group.
+- `docs/runbooks/`: read before a PC step, a host check, a restore or changing AI keys, budgets or group.

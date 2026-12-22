@@ -77,7 +77,6 @@ mask_secret "$(<"$password_file")"
 
 client_uuid="$(admin GET "$realm/clients?clientId=$client" | jq --raw-output '.[0].id')"
 account_id="$(admin GET "$realm/clients/$client_uuid/service-account-user" | jq --raw-output .id)"
-person_id() { admin GET "$realm/users?exact=true&username=$1" | jq --raw-output '.[0].id'; }
 agent_owner() { admin GET "$realm/users/$account_id" | jq --raw-output '.attributes.agent_owner // [] | join(",")'; }
 # callers_groups: the names of the owners' groups under /agent-callers, sorted, space-separated.
 callers_groups() {
@@ -94,24 +93,10 @@ agent_owners_before="$(sorted_words "${agent_accounts[@]}")"
 echo "before the command /agent-adders is empty and /agent-owners holds $agent_owners_before alone"
 callers_expected="$(callers_groups)"
 
-# create_person <username> <attributes as JSON>: a person with the probe password, no required action and every profile
-# field set; the body with the password goes through a file.
-create_person() {
-  jq --null-input --arg username "$1" --argjson attributes "$2" --rawfile password "$password_file" \
-    '{username: $username, enabled: true, email: ($username + "@example.invalid"), emailVerified: true,
-      firstName: "Probe", lastName: "Person", attributes: $attributes,
-      credentials: [{type: "password", value: $password, temporary: false}]}' >"$scratch/body"
-  admin POST "$realm/users" "@$scratch/body" >/dev/null
-  rm -f -- "$scratch/body"
-  # A create adds the realm's default actions whatever it names, so only an update clears the terms.
-  admin PUT "$realm/users/$(person_id "$1")" '{"requiredActions": []}' >/dev/null
-}
 create_person "$stand_in" '{}'
 create_person "$other_owner" '{}'
 create_person "$person_control" '{"agent_owner": ["admin-set"]}'
-admin POST "$realm/clients" "$(jq --null-input --arg id "$password_client" '{clientId: $id, publicClient: true,
-  directAccessGrantsEnabled: true, standardFlowEnabled: false,
-  defaultClientScopes: ["basic", "profile", "email", "roles", "groups"], optionalClientScopes: []}')" >/dev/null
+create_password_client "$password_client"
 # A confidential client with a service account and agent-identity, which only the declaration check can refuse.
 admin POST "$realm/clients" "$(jq --null-input --arg id "$undeclared_client" '{clientId: $id, publicClient: false,
   serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false,
@@ -203,11 +188,6 @@ agent_token() {
     --data-urlencode "client_id=$client" --data-urlencode "client_secret@$client_secret_file" "$@" "$token_endpoint")"
   token_status="${response##*$'\n'}"
   token_body="${response%$'\n'*}"
-}
-# person_token <username>: a person's password grant through the throwaway client; prints the access token.
-person_token() {
-  curl --silent --show-error --fail --data grant_type=password --data-urlencode "client_id=$password_client" \
-    --data-urlencode "username=$1" --data-urlencode "password@$password_file" "$token_endpoint" | jq --raw-output .access_token
 }
 access_token() { jq --raw-output .access_token <<<"$token_body"; }
 
@@ -304,14 +284,9 @@ esac
 [ "$(agent_owner)" = "$stand_in_id" ] || fail "the agent's own token changed agent_owner"
 echo "R2: the agent's own token gets $account_status at the account API and $admin_status at the admin user PUT; agent_owner stays"
 
-control_token="$(person_token "$person_control")"
+control_token="$(person_token "$password_client" "$person_control")"
 control_id="$(person_id "$person_control")"
-account_body() { jq --null-input --arg username "$person_control" --arg first "$1" --argjson attributes "$2" \
-  '{username: $username, email: ($username + "@example.invalid"), firstName: $first, lastName: "Person", attributes: $attributes}'; }
-person_post() {
-  http_status "$control_token" --request POST --header 'Content-Type: application/json' \
-    --data "$(account_body "$1" "$2")" "$local_url/realms/$realm/account/"
-}
+person_post() { account_write "$control_token" "$person_control" "$1" "$2" "$scratch/answer"; }
 control_value() { admin GET "$realm/users/$control_id" | jq --raw-output '.attributes.agent_owner // [] | join(",")'; }
 attacked="$(person_post Probe '{"agent_owner": ["attacker"]}')"
 [ "$attacked" = 400 ] && [ "$(jq --raw-output .errorMessage "$scratch/answer")" = error-user-attribute-read-only ] ||
@@ -321,14 +296,13 @@ renamed="$(person_post Renamed '{}')"
 [ "$renamed" = 204 ] || fail "changing only firstName answered $renamed, not 204"
 [ "$(admin GET "$realm/users/$control_id" | jq --raw-output .firstName)" = Renamed ] || fail "changing only firstName did not change it"
 [ "$(control_value)" = admin-set ] || fail "changing only firstName changed a person's agent_owner"
-metadata="$(bearer_curl "$control_token" --silent --show-error --fail --header 'Accept: application/json' \
-  "$local_url/realms/$realm/account/?userProfileMetadata=true")"
+metadata="$(account_of "$control_token")"
 [ "$(jq '([.userProfileMetadata.attributes[].name] | (index("email") != null and index("agent_owner") == null))
   and (.attributes.agent_owner == null)' <<<"$metadata")" = true ] ||
   fail "a person's account metadata lists agent_owner or lists no attributes"
 echo "R2: a person writing agent_owner gets 400 error-user-attribute-read-only, firstName alone 204, the value stays and the metadata does not list it"
 
-stand_in_groups="$(jwt_part 2 "$(person_token "$stand_in")" | jq --raw-output '.groups | sort | join(" ")')"
+stand_in_groups="$(jwt_part 2 "$(person_token "$password_client" "$stand_in")" | jq --raw-output '.groups | sort | join(" ")')"
 [ "$stand_in_groups" = "/agent-owners" ] || fail "the stand-in's own token carries '$stand_in_groups'"
 echo "the stand-in's own token carries $stand_in_groups"
 

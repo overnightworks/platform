@@ -176,9 +176,9 @@ spec:
                   number: 8080
 ---
 # Traefik's pods reach board on its port and no other pod does, and Keycloak's pods reach it for its back-channel
-# logout; the kubelet's probe comes from the node, which a NetworkPolicy never blocks. It sends to cluster DNS and its
-# Postgres and Redis here, and to the public internet on TCP 443 through the NetworkPolicy public-https, which its label
-# hallucinai.de/public-https-egress takes.
+# logout; the kubelet's probe comes from the node, which a NetworkPolicy never blocks. It sends to cluster DNS, its
+# Postgres, its Redis and people-sharing here, and to the public internet on TCP 443 through the NetworkPolicy
+# public-https, which its label hallucinai.de/public-https-egress takes.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -235,4 +235,15 @@ spec:
               app.kubernetes.io/name: redis
       ports:
         - port: 6379
+          protocol: TCP
+    # The list of who says yes to agents (docs/people-sharing.md), which admits board's pods in turn.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keycloak
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: people-sharing
+      ports:
+        - port: http
           protocol: TCP

@@ -46,6 +46,7 @@ flowchart TB
     end
     traefik --> apps[apps: hopin, skat, board, songmaker, presentator; personas has no port]; apps --> speech[speech]
     traefik --> keycloak[Keycloak]
+    apps --> sharing[people-sharing] --> keycloak
     traefik --> legal[legal pages]
     apps --> front[litellm-front] --> litellm[LiteLLM] --> egress[agent-egress]
     apps --> data[(Postgres per namespace, Redis, Garage)]
@@ -62,7 +63,9 @@ NetworkPolicies.
 
 - Edge: `infrastructure/cloudflared` (the tunnel's lines, one host each) and `infrastructure/traefik`, whose file
   provider holds Keycloak's routers; hopin, skat, board, songmaker, presentator and the legal pages route by Ingress.
-- Identity: `infrastructure/keycloak`, the realm `hallucinai` and master, applied by the Job `config-cli`.
+- Identity: `infrastructure/keycloak`, the realm `hallucinai` and master, applied by the Job `config-cli`, and
+  `infrastructure/people-sharing`, which serves the apps the list of who says yes to agents, read from the realm
+  (`docs/people-sharing.md`).
 - AI: `infrastructure/litellm`, three parts: the gateway with keys and budgets in its Postgres, its front, and
   `agent-egress`, the one path to the providers. `apps/speech` runs a CPU Deployment and a GPU one behind one
   Service, and its layer `speech-bridge` holds the Job that raises the CPU Deployment before a GPU release rolls;
@@ -139,8 +142,12 @@ Facts of today's boundaries, each held by a manifest or a cell:
   is the one definition of those ranges, and a Pod's other policies add to it.
 - The NetworkPolicies of board and skat each let Traefik's pods reach their app, and Keycloak's pods too for the
   back-channel logout of its client, and each app's pod sends only to cluster DNS, its Postgres, its Redis and, through
-  `public-https`, that port. Board's Pod mounts no service-account token and no Secret but its own and its Postgres'
-  password.
+  `public-https`, that port; board's also to `people-sharing`. Board's Pod mounts no service-account token and no Secret
+  but its own and its Postgres' password.
+- `people-sharing` reads the realm through a client of its own, which holds realm-management's `view-users` and no other
+  admin role; that opens every account's profile, groups, roles, sessions with IP address, linked logins, consents and
+  credential metadata, never a password. Its key is mounted in the poll container alone, its pod sends only to cluster
+  DNS and Keycloak, and the ingress rule of its NetworkPolicy admits exactly the apps wired to read the list, board.
 - songmaker's daily evidence anchor, the CronJob `anchor-evidence` of the music worker's image, takes `public-https` to
   reach the OpenTimestamps calendars: its own NetworkPolicy lets it send only to cluster DNS and its Postgres, and
   nothing reaches it. Its code asks only the hosts on the opentimestamps library's whitelist, with a timeout and a size
