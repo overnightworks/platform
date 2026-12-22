@@ -9,8 +9,9 @@
 # Deployment and the way back and makes none of the later calls; `free` runs only while speech holds the card, arms the
 # user timer before its first scale, runs the voice half `songs` runs and leaves the worker alone, and a repeated `free`
 # stops the timer it armed; the guarded `return`, the timer's and the early one, acts only while nobody took the card
-# since, stops the armed timer once the card is back and leaves it armed when the return failed; `songs` and `speech` make
-# no systemd call; an unknown user is refused before any call.
+# since and the voice is not back, finishes a return that failed after it scaled the GPU voice up, stops the armed timer
+# once the card is back and leaves it armed when the return failed; `songs` and `speech` make no systemd call; an unknown
+# user is refused before any call.
 # Usage: mise exec -- tests/gpu/use_orders_the_switch_names_the_way_back_and_waits_for_the_ready_replica.sh
 set -euo pipefail
 
@@ -29,10 +30,11 @@ for program in kubectl systemd-run systemctl; do ln -s ../fake "$fake_bin/$progr
 state="$work_directory/state"
 mkdir "$state"
 
-# set_replicas <worker> <GPU voice>: the replicas the fake cluster reports.
+# set_replicas <worker> <GPU voice> [<small image>]: the replicas the fake cluster reports.
 set_replicas() {
   echo "$1" >"$state/acestep-worker"
   echo "$2" >"$state/speech-gpu"
+  echo "${3:-0}" >"$state/speech"
 }
 
 # switch_to <user>: runs the task's script and leaves its status in `status` and its lines in `output`.
@@ -230,13 +232,30 @@ switch_to return
 [[ "$output" != *"nothing returned"* ]] || fail "return said the card is not free for an unreadable state: $output"
 if grep -qE 'scale|systemd-run|systemctl' "$calls"; then fail "return acted on an unreadable state"; fi
 
-# return acts only while nobody took the card: it makes no scale call and ends 0 when the worker or the GPU voice runs.
-for state_case in "1 0" "0 1" "1 1"; do
-  set_replicas $state_case
+# A return that failed after it scaled the GPU voice up is finished by the next one, which then ends the bound.
+for failing_call in "wait --namespace speech deployment/speech-gpu" "scale --namespace speech deployment/speech --replicas=0"; do
+  set_replicas 0 0 2
+  : >"$state/armed"
+  FAKE_FAILING_CALL="$failing_call" switch_to return
+  [[ "$status" -ne 0 && -e "$state/armed" ]] || fail "a return that failed at '$failing_call' ended $status or stopped the bound"
+  # What that return left: the GPU voice scaled up, the small image still at its two pods.
+  set_replicas 0 1 2
+  switch_to return
+  [ "$status" -eq 0 ] || fail "the return after one that failed at '$failing_call' ended $status: $output"
+  grep -q 'scale --namespace speech deployment/speech --replicas=0' "$calls" ||
+    fail "the return after one that failed at '$failing_call' did not finish it: $output"
+  [ ! -e "$state/armed" ] || fail "the return that finished left the bound armed"
+done
+
+# return acts only while nobody took the card and the voice is not back: it makes no scale call and ends 0 when the worker
+# runs, when the GPU voice is back, and when a GPU release raised one small pod beside it.
+for state_case in "1 0 2" "0 1 0" "0 1 1" "1 1 0"; do
+  read -r worker gpu small <<<"$state_case"
+  set_replicas "$worker" "$gpu" "$small"
   switch_to return
   [ "$status" -eq 0 ] || fail "return ended $status from '$state_case': $output"
   if grep -qE 'scale|systemd-run|systemctl' "$calls"; then fail "return acted from '$state_case'"; fi
-  [[ "$output" == *"nothing returned"* && "$output" == *"acestep-worker stands at ${state_case% *} and speech-gpu at ${state_case#* }"* ]] ||
+  [[ "$output" == *"nothing returned"* && "$output" == *"acestep-worker stands at $worker, speech-gpu at $gpu and speech at $small"* ]] ||
     fail "return from '$state_case' did not say it returned nothing and what it found: $output"
 done
 # A return that fails leaves the bound armed, so the timer still gives the card back.
@@ -270,6 +289,7 @@ switch_to return
 expect_calls "return" \
   "kubectl get --namespace songmaker deployment/acestep-worker" \
   "kubectl get --namespace speech deployment/speech-gpu" \
+  "kubectl get --namespace speech deployment/speech --output" \
   "kubectl scale --namespace songmaker deployment/acestep-worker --replicas=0" \
   "kubectl wait --namespace songmaker --for=delete pod" \
   "kubectl scale --namespace speech deployment/speech-gpu --replicas=1" \

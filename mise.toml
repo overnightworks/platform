@@ -319,9 +319,9 @@ on_calendar = "daily"
 persistent = true
 unit = "keys-check"
 
-# A reboot ends a gpu:use free window: `gpu_use.sh return` runs once at boot and gives the card back to speech only while
-# acestep-worker and speech-gpu both stand at 0, a state only a free window leaves, so at any other boot it changes
-# nothing. ExecStartPre waits at most 15 minutes for the API server; timeout_start_sec covers that wait and the 28 minutes
+# A reboot ends a gpu:use free window: `gpu_use.sh return` runs once at boot and gives the card back to speech only after
+# a free window or a switch to speech that stopped halfway (the script's header says how it tells), so at any other boot
+# it changes nothing. ExecStartPre waits at most 15 minutes for the API server; timeout_start_sec covers that wait and the 28 minutes
 # the script's own waits allow. The unit sets the PATH of mise's shims
 # and the kubeconfig the armed timer carries, because a run at boot starts before the desktop session gives the user
 # manager a PATH with them; `start = false` keeps an apply from running it inside a window. The working directory is the
