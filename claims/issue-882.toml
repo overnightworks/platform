@@ -1,0 +1,7 @@
+claim_id = "1da0c3f9477742619efb665925da4738"
+agent = "Claude 00f7c313-9baf-4a3e-9ff8-3329d7e7d5f9"
+role = "builder"
+base = "9876cf823e304e7003c432a9183156809bb0ae4a"
+branch = "claude/issue-882-docs-app-md-and-docs-vision-md-hold-the"
+scope = ["docs/VISION.md", "docs/app.md"]
+opened_commit = "81da98a45e337a0b5c073e7b168d5cb4d9fd4bd0"
