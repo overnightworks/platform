@@ -6,10 +6,11 @@
 # write_fake_kubectl <path>: writes an executable fake kubectl there, made of the caller's own lines from stdin and then
 # the end every fake shares, which follows how kcadm() in scripts/keycloak_kcadm.sh calls kcadm. That end answers
 # kcadm's sign-in and the removal of its file itself (FAKE_STATE/signed-in and config-removed; the removal first calls
-# at_removal where the answers file defines it), refuses a kcadm call without the sign-in file, and takes every other call to the file FAKE_ANSWERS, which defines
-# `answer <kubectl argument>...`: it prints its answer, ends the call itself to fail it, or returns 1 for a call it does
-# not know; it finds the kcadm arguments as kcadm_arguments (empty for any other call). The caller's lines see the
-# kubectl arguments as arguments. An answer can call interrupt_run <signal> in a run of run_in_terminal.
+# at_removal where the answers file defines it), refuses a kcadm call without the sign-in file, and takes every other
+# call to the file FAKE_ANSWERS, which defines `answer <kubectl argument>...`: it prints its answer, ends the call
+# itself to fail it, or returns 1 for a call it does not know; it finds the kcadm arguments as kcadm_arguments (empty for
+# any other call). The caller's lines see the kubectl arguments as arguments. An answer can call interrupt_run <signal>
+# in a run of run_in_terminal.
 write_fake_kubectl() {
   {
     cat <<'FAKE'
