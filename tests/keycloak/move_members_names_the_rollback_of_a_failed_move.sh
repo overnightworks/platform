@@ -76,6 +76,14 @@ rolled_back() {
     { show_output; fail "$1 does not name the rollback"; }
   [ -s "$dump_file" ] || { show_output; fail "$1 left no dump to roll back to"; }
 }
+# nothing_moved <what failed> <expected message>: the run failed, left no dump, moved and deleted nothing and said so.
+nothing_moved() {
+  [ "$status" != 0 ] || { show_output; fail "$1 exited 0"; }
+  [ ! -e "$dump_file" ] || { show_output; fail "$1 left its file"; }
+  [ ! -e "$FAKE_STATE/joined" ] && [ ! -e "$FAKE_STATE/old-group-deleted" ] ||
+    { show_output; fail "$1 moved or deleted something"; }
+  grep -qF "$2" "$output_file" || { show_output; fail "$1 does not say '$2'"; }
+}
 
 run_task takes takes works
 [ "$status" = 0 ] && [ -e "$FAKE_STATE/old-group-deleted" ] ||
@@ -99,21 +107,12 @@ grep -qF "not every member of /old-group is in /new-group" "$output_file" ||
 echo "a join that reports success and does not take leaves the old group and names the rollback"
 
 run_task dump-fails takes fails
-[ "$status" != 0 ] || { show_output; fail "a failed dump exited 0"; }
-[ ! -e "$dump_file" ] || { show_output; fail "a failed dump left its file"; }
-[ ! -e "$FAKE_STATE/joined" ] && [ ! -e "$FAKE_STATE/old-group-deleted" ] ||
-  { show_output; fail "a failed dump moved or deleted something"; }
-grep -qF "nothing moved" "$output_file" || { show_output; fail "a failed dump does not say that nothing moved"; }
+nothing_moved "a failed dump" "nothing moved"
 if grep -qF "a row of the realm" "$output_file"; then show_output; fail "pg_dump's message is printed"; fi
 echo "a failed dump deletes its file, moves nothing and keeps pg_dump's message in its log"
 
 run_task dump-interrupted takes signal-INT
-[ "$status" != 0 ] || { show_output; fail "an interrupted dump exited 0"; }
-[ ! -e "$dump_file" ] || { show_output; fail "an interrupted dump left its file"; }
-[ ! -e "$FAKE_STATE/joined" ] && [ ! -e "$FAKE_STATE/old-group-deleted" ] ||
-  { show_output; fail "an interrupted dump moved or deleted something"; }
-grep -qF "interrupted, so $dump_file is deleted; nothing moved" "$output_file" ||
-  { show_output; fail "an interrupted dump does not say that its file is deleted and nothing moved"; }
+nothing_moved "an interrupted dump" "interrupted, so $dump_file is deleted; nothing moved"
 echo "an interrupt during the dump deletes its file and moves nothing"
 
 for signal in INT TERM HUP; do
