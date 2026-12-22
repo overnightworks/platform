@@ -29,7 +29,7 @@ sign_in_kcadm() {
 # kcadm_diagnostics_fd: the descriptor kcadm's diagnostics go to (its sign-in notice included), a descriptor and not a path since opening /dev/stderr
 # truncates the file the caller's stderr is and fails on a socket. They can quote a request URL that holds a person's id,
 # so a task that never prints one opens /dev/null on a descriptor and sets that. kcadm_update_output_fd is the same for
-# the output of a membership write, which holds nothing the task prints.
+# the output of a write, which holds nothing the task prints.
 kcadm_diagnostics_fd=2
 kcadm_update_output_fd=1
 kcadm() { keycloak_exec --stdin deployment/keycloak --container keycloak -- "$kcadm_path" "$@" --config "$config_file" 2>&"$kcadm_diagnostics_fd"; }
