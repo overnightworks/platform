@@ -9,9 +9,10 @@
 # Deployment and the way back and makes none of the later calls; `free` runs only while speech holds the card, arms the
 # user timer before its first scale, runs the voice half `songs` runs and leaves the worker alone, and a repeated `free`
 # stops the timer it armed; the guarded `return`, the timer's and the early one, acts only while nobody took the card
-# since and the voice is not back, finishes a return that failed after it scaled the GPU voice up, stops the armed timer
-# once the card is back and leaves it armed when the return failed; `songs` and `speech` make no systemd call; an unknown
-# user is refused before any call.
+# since and the voice is not back, finishes a return that failed after it scaled the GPU voice up while the timer is
+# still armed, leaves a switch to songs that stopped halfway alone, stops the armed timer once the card is back and
+# leaves it armed when the return failed; `songs` stops an armed timer before its first scale and `speech` makes no
+# systemd call; an unknown user is refused before any call.
 # Usage: mise exec -- tests/gpu/use_orders_the_switch_names_the_way_back_and_waits_for_the_ready_replica.sh
 set -euo pipefail
 
@@ -69,6 +70,7 @@ expect_calls "speech" \
 switch_to songs
 [ "$status" -eq 0 ] || fail "songs ended $status: $output"
 expect_calls "songs" \
+  "systemctl --user show" \
   "scale --namespace speech deployment/speech --replicas=2" \
   "wait --namespace speech deployment/speech --for=jsonpath={.status.readyReplicas}=2" \
   "scale --namespace speech deployment/speech-gpu --replicas=0" \
@@ -76,11 +78,20 @@ expect_calls "songs" \
   "scale --namespace songmaker deployment/acestep-worker --replicas=1" \
   "wait --namespace songmaker deployment/acestep-worker --for=jsonpath={.status.readyReplicas}=1"
 
-# Neither `songs` nor `speech` touches the timer.
+# `speech` leaves the timer alone; `songs` stops an armed one before its first scale.
+: >"$state/armed"
 switch_to speech
 if grep -q '^systemd' "$calls" || grep -q '^systemctl' "$calls"; then fail "speech made a systemd call"; fi
 switch_to songs
-if grep -q '^systemd' "$calls" || grep -q '^systemctl' "$calls"; then fail "songs made a systemd call"; fi
+[[ "$status" -eq 0 && ! -e "$state/armed" ]] || fail "songs ended $status or left the bound armed: $output"
+stop_line="$(grep -n '^systemctl --user stop' "$calls" | cut -d: -f1)"
+scale_line="$(grep -n -m1 '^kubectl scale' "$calls" | cut -d: -f1)"
+[ "$stop_line" -lt "$scale_line" ] || fail "songs scaled before it stopped the bound: $(tr '\n' ';' <"$calls")"
+
+# A user manager that cannot be reached leaves the bound's state unknown: songs refuses before any scale.
+FAKE_FAILING_CALL="systemctl --user" switch_to songs
+[ "$status" -ne 0 ] || fail "songs ended 0 although nobody could say whether the bound is armed: $output"
+if grep -q '^kubectl scale' "$calls"; then fail "songs scaled although the bound may be armed"; fi
 
 # A failed wait for the GPU image names it and the way back, and the small image is never stopped.
 FAKE_FAILING_CALL="wait --namespace speech deployment/speech-gpu" switch_to speech
@@ -247,14 +258,40 @@ for failing_call in "wait --namespace speech deployment/speech-gpu" "scale --nam
   [ ! -e "$state/armed" ] || fail "the return that finished left the bound armed"
 done
 
+# A switch to songs that stopped halfway leaves the counts of an unfinished return. It stopped the timer first, here one
+# that a `speech` inside a window left armed, so return leaves the switch alone.
+for failing_call in "wait --namespace speech deployment/speech --for" "scale --namespace speech deployment/speech-gpu"; do
+  set_replicas 0 1 0
+  : >"$state/armed"
+  FAKE_FAILING_CALL="$failing_call" switch_to songs
+  [ "$status" -ne 0 ] || fail "a songs that failed at '$failing_call' ended 0"
+  # What that songs left: the GPU voice still up, the small image scaled to its two pods.
+  set_replicas 0 1 2
+  switch_to return
+  [ "$status" -eq 0 ] || fail "return after a songs that failed at '$failing_call' ended $status: $output"
+  if grep -qE 'scale|systemd-run|systemctl --user stop' "$calls"; then
+    fail "return acted after a songs that failed at '$failing_call': $(tr '\n' ';' <"$calls")"
+  fi
+  [[ "$output" == *"nothing returned"* ]] ||
+    fail "return after a songs that failed at '$failing_call' did not say it returned nothing: $output"
+done
+
+# At those counts a user manager that cannot be reached leaves it unknown whose switch stopped: return scales nothing.
+set_replicas 0 1 2
+FAKE_FAILING_CALL="systemctl --user" switch_to return
+[ "$status" -ne 0 ] || fail "return ended 0 although nobody could say whose switch stopped halfway: $output"
+if grep -q '^kubectl scale' "$calls"; then fail "return scaled although nobody could say whose switch stopped halfway"; fi
+
 # return acts only while nobody took the card and the voice is not back: it makes no scale call and ends 0 when the worker
-# runs, when the GPU voice is back, and when a GPU release raised one small pod beside it.
-for state_case in "1 0 2" "0 1 0" "0 1 1" "1 1 0"; do
+# runs, when the GPU voice is back, when a GPU release raised one small pod beside it, and when no timer marks a return
+# halfway, as at boot or after the timer's own run failed.
+rm -f "$state/armed"
+for state_case in "1 0 2" "0 1 0" "0 1 1" "1 1 0" "0 1 2"; do
   read -r worker gpu small <<<"$state_case"
   set_replicas "$worker" "$gpu" "$small"
   switch_to return
   [ "$status" -eq 0 ] || fail "return ended $status from '$state_case': $output"
-  if grep -qE 'scale|systemd-run|systemctl' "$calls"; then fail "return acted from '$state_case'"; fi
+  if grep -qE 'scale|systemd-run|systemctl --user stop' "$calls"; then fail "return acted from '$state_case'"; fi
   [[ "$output" == *"nothing returned"* && "$output" == *"acestep-worker stands at $worker, speech-gpu at $gpu and speech at $small"* ]] ||
     fail "return from '$state_case' did not say it returned nothing and what it found: $output"
 done

@@ -13,12 +13,14 @@
 # at 0, the GPU image at 1). It stops a stale timer, arms the user timer gpu-use-return to run `gpu_use.sh return` after
 # the bound, then runs the voice half `songs` runs (the small image at two pods Ready, the GPU image at 0 and gone) and
 # leaves the worker alone. The bound is armed before the first scale, so a failure or kill later still returns the card,
-# and an arm that fails refuses before any scale. `return` is the timer's run and the early end of a window: it runs
-# `speech` only while the worker stands at 0 and the voice is not back, else it returns nothing and ends 0, so it never
-# takes the card from songmaker nor restarts a restored voice. The voice is not back while the GPU image stands at 0, or
-# while a switch to speech stopped halfway: the GPU image at 1 and the small image still at its two pods, where a GPU
-# release raises only one. So a failed return is finished by running it again. Once `speech` succeeded it stops the armed
-# timer, so that the timer cannot act on a later window; a failed return leaves it armed. A reboot loses the timer, so the
+# and an arm that fails refuses before any scale. `songs` stops an armed timer before its first scale, so no window
+# outlasts a switch to songmaker. `return` is the timer's run and the early end of a window: it runs `speech` only while
+# the worker stands at 0 and either the GPU image stands at 0, or a return or `free` stopped halfway, which is the GPU
+# image at 1, the small image at its two pods and the timer still armed: a GPU release raises only one small pod, and a
+# `songs` that stopped halfway leaves no armed timer. Else it returns nothing and ends 0, so it never takes the card from
+# songmaker nor restarts a restored voice. Once `speech` succeeded it stops the armed timer, so that the timer cannot act
+# on a later window. A failed early return leaves it armed, so running `return` again finishes it, as the timer's run
+# does; after a failed run of the timer's own, none is armed, and `speech` finishes it. A reboot loses the timer, so the
 # user unit gpu-use-return-at-boot of mise.toml runs `return` once at boot after the API server answers; the timer runs
 # this script at the path it was armed from.
 # Usage: scripts/gpu_use.sh <songs|speech|free|return>
@@ -76,12 +78,19 @@ small_voice_serves() {
   wait_gone "$speech_namespace" "$speech_gpu" "$2"
 }
 
-# stop_return_timer <way back if it stays armed>: stops the bound's timer if one is armed. The state is read with `show`,
-# which fails only when systemd cannot be asked, where `is-active` ends non-zero for that as for a timer that is not armed.
+# return_timer_state <way back if systemd cannot be asked>: the ActiveState of the bound's timer, `inactive` when none is
+# armed. It is read with `show`, which fails only when systemd cannot be asked, where `is-active` ends non-zero for that as
+# for a timer that is not armed.
+return_timer_state() {
+  local timer="$return_unit.timer"
+  systemctl --user show --property=ActiveState --value "$timer" ||
+    fail "could not ask systemd whether $timer is armed; look at 'systemctl --user status $timer', $1"
+}
+
+# stop_return_timer <way back if it stays armed>: stops the bound's timer if one is armed.
 stop_return_timer() {
   local timer="$return_unit.timer" timer_state
-  timer_state="$(systemctl --user show --property=ActiveState --value "$timer")" ||
-    fail "could not ask systemd whether $timer is armed; look at 'systemctl --user status $timer', $1"
+  timer_state="$(return_timer_state "$1")"
   if [ "$timer_state" != inactive ]; then
     systemctl --user stop "$timer" || fail "could not stop the armed $timer; look at 'systemctl --user status $timer', $1"
   fi
@@ -97,6 +106,7 @@ arm_return() {
 
 case "$user" in
   songs)
+    stop_return_timer "then run it again"
     small_voice_serves "speech has no Ready pods, so look at $speech_small's pods in namespace $speech_namespace, then run it again; the GPU image still holds the card and runs" "run it again"
     scale "$songs_namespace" "$songs_worker" 1
     wait_ready "$songs_namespace" "$songs_worker" 1 10 "another user may still hold the card, so run 'mise run gpu:use speech' or free it, then run it again"
@@ -126,8 +136,11 @@ case "$user" in
     worker_replicas="$(replicas_of "$songs_namespace" "$songs_worker")"
     gpu_replicas="$(replicas_of "$speech_namespace" "$speech_gpu")"
     small_replicas="$(replicas_of "$speech_namespace" "$speech_small")"
-    if [ "$worker_replicas" = 0 ] &&
-      { [ "$gpu_replicas" = 0 ] || { [ "$gpu_replicas" = 1 ] && [ "$small_replicas" = "$speech_small_replicas" ]; }; }; then
+    timer_state=inactive
+    if [ "$worker_replicas" = 0 ] && [ "$gpu_replicas" = 1 ] && [ "$small_replicas" = "$speech_small_replicas" ]; then
+      timer_state="$(return_timer_state "then run it again")"
+    fi
+    if [ "$worker_replicas" = 0 ] && { [ "$gpu_replicas" = 0 ] || [ "$timer_state" != inactive ]; }; then
       "${BASH_SOURCE[0]}" speech
       stop_return_timer "the voice is already back, so end it with 'systemctl --user stop $return_unit.timer'"
     else

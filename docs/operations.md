@@ -181,18 +181,20 @@ new GPU image (about 12.6 GB) beside the old, and the allocatable memory less re
 holds the card (`acestep-worker` at 0, `speech-gpu` at 1) and refuses otherwise without a scale call. It arms the user
 timer `gpu-use-return` for 60 minutes (a still armed one is stopped first, and an arm that fails refuses before any
 scale), runs the small `speech` at two pods until both are Ready and stops `speech-gpu`, leaving `acestep-worker` at 0.
-When the timer fires it runs the script's `return`, which runs `speech` only while `acestep-worker` stands at 0 and the
-voice is not back: `speech-gpu` at 0, or a switch to speech that stopped halfway, with `speech-gpu` at 1 and the small
-`speech` still at its two pods. So it never takes the card from songmaker, never restarts a voice already restored and,
-run again, finishes a return that failed; otherwise it says that nothing returned. `mise run gpu:use return` runs the
-same at once and, once the voice is back, stops the timer, so that it cannot end a later window; an agent runs it only
-for a window it freed itself. The timer fires within a minute after its time; its journal is
-`journalctl --user -u gpu-use-return`, a failed return shows in `systemctl --user --failed`. A reboot loses the timer,
-so the user unit `dev.mise.gpu-use-return-at-boot` (journal: `journalctl --user -u dev.mise.gpu-use-return-at-boot`)
-runs `return` once at boot, after the API server answers `/readyz`: after a reboot inside a window, or with a switch to
-speech halfway, the voice comes back without anyone, and at every other boot it changes nothing; a killed user manager
-loses the timer and leaves the voice small until `gpu:use return`. The timer runs the script at the path it was armed
-from, so run `free` from the main checkout.
+When the timer fires it runs the script's `return`, which runs `speech` only while `acestep-worker` stands at 0 and
+either `speech-gpu` stands at 0, or a return or `free` stopped halfway: `speech-gpu` at 1, the small `speech` at its two
+pods and the timer still armed. `gpu:use songs` stops an armed timer before its first scale, so a switch to songs that
+stopped halfway, which leaves the same counts, is left alone. Otherwise `return` says that nothing returned, so it never
+takes the card from songmaker and never restarts a voice already restored. `mise run gpu:use return` runs the same at
+once and, once the voice is back, stops the timer, so that it cannot end a later window; an agent runs it only for a
+window it freed itself. A failed early return leaves the timer armed, so running it again finishes it, as the timer's run
+does. A failed run of the timer itself leaves none armed: the small `speech` stays at two pods until `gpu:use speech`.
+The timer fires within a minute after its time; its journal is `journalctl --user -u gpu-use-return`, a failed return
+shows in `systemctl --user --failed`. A reboot loses the timer, so the user unit `dev.mise.gpu-use-return-at-boot`
+(journal: `journalctl --user -u dev.mise.gpu-use-return-at-boot`) runs `return` once at boot, after the API server
+answers `/readyz`: after a reboot inside a window the voice comes back without anyone, and at every other boot it changes
+nothing; a killed user manager loses the timer and leaves the voice small until `gpu:use return`. The timer runs the
+script at the path it was armed from, so run `free` from the main checkout.
 
 ## The PC's disk and its bounds (`host/disk/` and the user units of `mise.toml`)
 

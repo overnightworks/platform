@@ -319,13 +319,14 @@ on_calendar = "daily"
 persistent = true
 unit = "keys-check"
 
-# A reboot ends a gpu:use free window: `gpu_use.sh return` runs once at boot and gives the card back to speech only after
-# a free window or a switch to speech that stopped halfway (the script's header says how it tells), so at any other boot
-# it changes nothing. ExecStartPre waits at most 15 minutes for the API server; timeout_start_sec covers that wait and
-# the 28 minutes the script's own waits allow. The unit sets the PATH of mise's shims and the kubeconfig the armed timer
-# carries, because a run at boot starts before the desktop session gives the user manager a PATH with them;
-# `start = false` keeps an apply from running it inside a window. The working directory is the main checkout, where
-# mise's kubectl shim finds the pin, as the live check's; the script path names it too, as the armed timer's does.
+# A reboot ends a gpu:use free window: `gpu_use.sh return` runs once at boot and gives the card back to speech. The reboot
+# lost the timer that marks a return halfway, so it acts only while acestep-worker and speech-gpu both stand at 0, as a
+# window leaves them, and changes nothing otherwise. ExecStartPre waits at most 15 minutes for the API server;
+# timeout_start_sec covers that wait and the 28 minutes the script's own waits allow. The unit sets the PATH of mise's
+# shims and the kubeconfig the armed timer carries, because a run at boot starts before the desktop session gives the user
+# manager a PATH with them; `start = false` keeps an apply from running it inside a window. The working directory is the
+# main checkout, where mise's kubectl shim finds the pin, as the live check's; the script path names it too, as the armed
+# timer's does.
 [bootstrap.linux.systemd.units.gpu-use-return-at-boot]
 description = "Give the card back to speech after a reboot inside a gpu:use free window"
 type = "oneshot"
