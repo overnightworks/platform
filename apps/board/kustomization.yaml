@@ -14,7 +14,7 @@ configMapGenerator:
     behavior: merge
     literals:
       # alembic_version, which board migrate fills, comes first: the restore test fails on an empty first table.
-      - key-tables=alembic_version accounts sessions cards
+      - key-tables=alembic_version accounts sessions cards centre_seats centre_book centre_admissions
       - backup-repository=http://rest-server.backup.svc.cluster.local:8000/board/
 replacements:
   - source:
