@@ -1710,6 +1710,8 @@ person_groups="$(kcadm get "users/$person_id/groups" --target-realm "$realm" --f
 grep -qxF "$owners_group" <<<"$person_groups" || fail "$username did not read back in $owners_group"
 find_callers_group
 [ "$callers_group_exists" = true ] || fail "$callers_group did not read back"
+# All is written and read back, so a signal leaves nothing to complete.
+trap "" HUP INT TERM
 say "$client's agent_owner is $username; $username is in $owners_group; $username's callers group is $callers_group"
 [ -n "${attempted[*]:-}" ] || say "nothing changed"
 '''
