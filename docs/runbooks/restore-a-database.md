@@ -47,6 +47,13 @@ Impact: the namespace's writers stop, and its Flux Kustomization stays suspended
    db-load-source --ignore-not-found`, then `flux resume kustomization <namespace>` by hand. A loader that is left
    behind ends by itself after its deadline.
 
+5. For the namespace `keycloak`, the load scales `people-sharing` to 0 with the other Deployments, and since it declares
+   no replicas it stays there: places that hold a realm agent close and public views are refused. Starting it serves the
+   restored choices in both directions. A `yes` given after the dump reads as `no` again, which a reader takes as that
+   person's switch and erases on; a `no` given after it reads as `yes` again, so agents hear that person again. So the
+   erasures made since the dump run again first, and the operator decides whether the restored choices stand or are
+   cleared. After that decision, an agent: `kubectl --namespace keycloak scale deployment people-sharing --replicas=1`.
+
 Rollback: a load whose `pg_restore` failed or was interrupted resumes Flux itself once the data reads as before, except
 a claim layer's load, which stays suspended for its re-run. The bucket is unchanged until the load deletes its objects;
 from then on it returns only to a staging snapshot, the one loaded or one taken before the load (step 3). A
