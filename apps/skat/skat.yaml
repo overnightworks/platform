@@ -1,7 +1,9 @@
 # skat, pulled from its private package through the Secret ghcr-pull and started from the Secret skat's files, both
 # from platform-secrets, on the Postgres of this namespace. The init container migrates the database to the image's
 # head, which `skat serve` demands at start; its first run may find Postgres not ready yet, and the init container's
-# backoff heals that. Its Ingress and NetworkPolicy route it through Traefik alone.
+# backoff heals that. Its Ingress routes skat.hallucinai.de to it, and its NetworkPolicy lets Traefik's pods and Keycloak's
+# reach it and it send only to cluster DNS, its Postgres, its Redis and, through the NetworkPolicy public-https that its
+# label takes, the public internet on port 443.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,6 +24,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: skat
+        hallucinai.de/public-https-egress: "true"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -92,6 +95,8 @@ spec:
               value: https://hopin.hallucinai.de
             - name: SKAT_SESSION_SECRET_FILE
               value: /run/secrets/skat/session_secret
+            - name: SKAT_WEB_PUSH_KEY_FILE
+              value: /run/secrets/skat/web_push_key
             - name: SKAT_DATABASE_URL
               value: postgresql://skat@postgres:5432/skat
             - name: SKAT_DATABASE_PASSWORD_FILE
@@ -104,7 +109,7 @@ spec:
             - name: SKAT_REDIS_URL
               value: redis://redis:6379/0
             # The pod network, where Traefik's pods change address on every restart; the NetworkPolicy below admits
-            # only Traefik's, so no other pod can name a client address in X-Forwarded-For.
+            # only Traefik's and Keycloak's pods, so no other pod can name a client address in X-Forwarded-For.
             - name: SKAT_TRUSTED_PROXIES
               value: 10.42.0.0/16
           # /health/live fails only while an agent's lease or the resource-change loop is dead for good, which no
@@ -186,12 +191,14 @@ spec:
                 port:
                   number: 8080
 ---
-# skat trusts the X-Forwarded-For of the pod network, so only Traefik's pods may reach it; the kubelet's probe comes
-# from the node, which a NetworkPolicy never blocks.
+# Traefik's pods reach skat on its port and no other pod does, and Keycloak's pods reach it for its back-channel
+# logout; the kubelet's probe comes from the node, which a NetworkPolicy never blocks. It sends to cluster DNS and its
+# Postgres and Redis here, and to the public internet on TCP 443 through the NetworkPolicy public-https, which its label
+# hallucinai.de/public-https-egress takes.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: http-from-traefik-only
+  name: skat
   namespace: skat
 spec:
   podSelector:
@@ -199,6 +206,7 @@ spec:
       app.kubernetes.io/name: skat
   policyTypes:
     - Ingress
+    - Egress
   ingress:
     - from:
         - namespaceSelector:
@@ -207,20 +215,6 @@ spec:
       ports:
         - port: http
           protocol: TCP
----
-# Keycloak posts its back-channel logout here, from its own pods and no others of its namespace.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: backchannel-from-keycloak
-  namespace: skat
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: skat
-  policyTypes:
-    - Ingress
-  ingress:
     - from:
         - namespaceSelector:
             matchLabels:
@@ -230,4 +224,31 @@ spec:
               app.kubernetes.io/name: keycloak
       ports:
         - port: http
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+      ports:
+        - port: 6379
           protocol: TCP

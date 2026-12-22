@@ -364,6 +364,10 @@ load-2:
         APP_DEPLOYMENT: skat
         APP_CONTAINER: skat
         REDIS_URL_VARIABLE: SKAT_REDIS_URL
+    - run: tests/network/an_app_reaches_only_its_stores_and_public_443.sh
+      args: [skat, postgres, redis]
+      env: {OUTSIDE_TARGET: "github.com:443"}
+    - run: tests/skat/the_push_key_file_is_there.sh
 # The loader's interrupt cells and the reader's refusal cell run on litellm's Postgres alone, which takes most of a
 # part's time.
 load-3:
@@ -472,13 +476,15 @@ backup-5:
       env:
         SONGMAKER_NAMESPACE: songmaker
         APP_MANIFEST: apps/songmaker/web.yaml
-# board's cells probe the egress its NetworkPolicy leaves it, from Pods of its own namespace, and its start on the realm
-# that the tunnel stand-in forwards to.
+# board's cells probe the egress its NetworkPolicy leaves it, from Pods of its own namespace, what its pod holds, and its
+# start on the realm that the tunnel stand-in forwards to.
 board:
   layers: [board, keycloak, traefik]
   cells:
-    - run: tests/board/board_reaches_only_its_postgres_and_public_443_and_holds_no_token.sh
-      env: {BOARD_NAMESPACE: board, OUTSIDE_TARGET: "github.com:443"}
+    - run: tests/network/an_app_reaches_only_its_stores_and_public_443.sh
+      args: [board, postgres, redis]
+      env: {OUTSIDE_TARGET: "github.com:443"}
+    - run: tests/board/board_holds_no_token_and_no_secret_but_its_own.sh
     - run: tests/board/board_starts_on_the_realm_inside_the_cluster_and_not_without_it.sh
       env: {BOARD_NAMESPACE: board, KEYCLOAK_NAMESPACE: keycloak, OUTSIDE_TARGET: "github.com:443"}
 # The test agents' cells drive Keycloak.
