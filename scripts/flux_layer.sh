@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# Sourced by the tasks that stop a Flux Kustomization and bring it back (scripts/pause_or_resume_attestation_check.sh and
-# scripts/take_platform_offline_or_online.sh): the one owner of suspending it, resuming it and waiting for it. The caller
-# sets layer, the Kustomization's name; wait_seconds and poll_seconds, the bounds of every wait; way_back, what to do
-# after a wait that ran out; and fail <what happened> <way back>, which ends the task.
+# Sourced by scripts/pause_or_resume_attestation_check.sh and scripts/take_platform_offline_or_online.sh: the one owner,
+# for these two, of suspending a Flux Kustomization, resuming it and waiting for it; the db:load-dump task in mise.toml
+# uses the flux CLI. The caller sets layer, the Kustomization's name; wait_seconds and poll_seconds, the bounds of every
+# wait; way_back, what to do after a wait that ran out; and fail <what happened> <way back>, which ends the task.
 
 flux_namespace=flux-system
 field_manager=flux-client-side-apply
