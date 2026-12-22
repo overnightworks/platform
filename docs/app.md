@@ -201,10 +201,10 @@ checks the answers as owner; a line not yet held names its owning item and stays
    The Deployment names the app's listen address through its own host setting (set to `0.0.0.0`), so the app's
    default can stay loopback.
 4. **State recovery** (an app that keeps state). Each piece of state named as truth or cache; where its truth lives
-   (its Postgres, its bucket, a claim, its queue) and why, against the alternatives; how database and files are
-   backed up and restored into one consistent state; a restore driven once and verified at the application level (the
-   app serves the restored data), not by row counts alone. What a lost queue or lock costs goes to the operator when it
-   is a data loss.
+   (its Postgres or its bucket; a claim or its queue only while that gap is open) and why, against the alternatives;
+   how database and files are backed up and restored into one consistent state; a restore driven once and verified at
+   the application level (the app serves the restored data), not by row counts alone. What a lost queue or lock costs
+   goes to the operator when it is a data loss.
 5. **Rollout and migration safety.** Who runs migrations and when; whether old and new versions run side by side
    (rule 9) or, while that gap is open, writers stop first; what a failed migration leaves; how a rollback works once the
    schema has moved.
