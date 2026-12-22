@@ -15,8 +15,8 @@
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
-# shellcheck source=realm_groups.sh
-source "$(dirname "${BASH_SOURCE[0]}")/realm_groups.sh"
+# shellcheck source=../../scripts/keycloak_realm_groups.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/keycloak_realm_groups.sh"
 # shellcheck source=../flux/render_layer.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../flux/render_layer.sh"
 

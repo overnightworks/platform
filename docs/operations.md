@@ -349,7 +349,7 @@ parallel limit. `litellm:keys` keeps an amount set in the page for the person bu
   the agent another period's amount; a LiteLLM update re-runs the k3d cell that proves the job's behaviour.
 
 - OPS-15: `mise run litellm:admin <username>` is the unlimited AI budget of one admin, through the same script: it reads the
-  person as `keycloak:agent-owner` does (`scripts/keycloak_kcadm.sh`, which both tasks source, and whose kcadm diagnostics
+  person as `keycloak:agent-owner` does (`scripts/keycloak_kcadm.sh`, whose kcadm diagnostics
   this command discards, since they can quote a URL with the person's id), the realm's issuer from the public discovery
   document and the group `/services/litellm/admin`, and LiteLLM's budget `litellm-admin` and customer row, all before the
   first write; it then writes and reads back, in this order, the budget (no limit, `1mo`, created or corrected), the

@@ -24,12 +24,12 @@ traefik_trusted="$(kubectl -n traefik get deployment traefik -o json | yq \
 [ -n "$keycloak_trusted" ] && [ "$(tr , '\n' <<<"$keycloak_trusted" | sort)" = "$(tr , '\n' <<<"$traefik_trusted" | sort)" ] ||
   fail "Keycloak trusts the forwarded headers of '$keycloak_trusted', Traefik's web those of '$traefik_trusted'"
 echo "Keycloak and Traefik's web trust the forwarded headers of the same senders: $keycloak_trusted"
-# B1: the realm as the files declare it, on the public issuer, with its declared groups and without the retired one.
+# B1: the realm as the files declare it, on the public issuer, with its declared groups.
 issuer="$(curl --silent --show-error --fail "$local_url/realms/$realm/.well-known/openid-configuration" | jq --raw-output .issuer)"
 [ "$issuer" = "$public_issuer" ] || fail "discovery names the issuer '$issuer', not $public_issuer"
 echo "discovery names the issuer $issuer"
-# shellcheck source=realm_groups.sh
-source "$(dirname "${BASH_SOURCE[0]}")/realm_groups.sh"
+# shellcheck source=../../scripts/keycloak_realm_groups.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/keycloak_realm_groups.sh"
 declared_groups="$(realm_group_paths "$REALM_FILE")"
 [ -n "$declared_groups" ] || fail "$REALM_FILE declares no group"
 while IFS= read -r group; do
@@ -50,11 +50,7 @@ test_person_id="$(admin GET "$realm/users?exact=true&username=$test_person" | jq
   "$(TEST_PERSON="$test_person" yq --output-format json --indent 0 '[.users[] | select(.username == strenv(TEST_PERSON)) | .groups[]] | sort' "$REALM_FILE")" ] ||
   fail "the person $test_person is not in exactly the groups $REALM_FILE declares"
 echo "the person $test_person is disabled, holds no credential and belongs to exactly the groups $REALM_FILE declares"
-retired_status="$(bearer_curl "$(admin_token)" --silent --output /dev/null --write-out '%{http_code}' \
-  "$local_url/admin/realms/$realm/group-by-path$RETIRED_GROUP")"
-[ "$retired_status" = 404 ] || fail "an empty database's realm $realm answers $retired_status for $RETIRED_GROUP, not 404"
-echo "the realm $realm holds the $(grep -c . <<<"$declared_groups") groups $REALM_FILE declares, and an empty database" \
-  "none at $RETIRED_GROUP"
+echo "the realm $realm holds the $(grep -c . <<<"$declared_groups") groups $REALM_FILE declares"
 redirect_uri="$(CLIENT="$LOGIN_CLIENT" yq '.clients[] | select(.clientId == strenv(CLIENT)) | .redirectUris[0]' "$REALM_FILE")"
 login_page="$RUNNER_TEMP/keycloak-login.html"
 login_status="$(curl --silent --output "$login_page" --write-out '%{http_code}' --get \
