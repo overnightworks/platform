@@ -1,0 +1,8 @@
+claim_id = "6f7522e42e0d4e678dd0a001db3eb3cb"
+agent = "Claude 00f7c313-9baf-4a3e-9ff8-3329d7e7d5f9"
+role = "builder"
+base = "18d28b8f53bcf1a5e6d95b0a23e43dcc1083522f"
+branch = "claude/issue-846-the-realm-gets-one-callers-group-per-age"
+scope = ["README.md", "docs/operations.md", "docs/runbooks/move-the-ai-group.md", "infrastructure/keycloak/realm.yaml", "mise.toml", "scripts/keycloak_kcadm.sh", "scripts/keycloak_move_members.sh", "tests/flux/parts.yaml", "tests/keycloak/agent_client_tokens_and_groups.sh", "tests/keycloak/agent_owner_names_what_a_failed_write_left.sh", "tests/keycloak/move_members_copies_verifies_and_deletes_only_after.sh", "tests/keycloak/realm_route_and_policies.sh"]
+opened_commit = "c2fd0a370c4b23721cbf287f5f12dd21e4666d16"
+whole_reason = "The owner's group and the commands that create, list and fill it replace the one-pair move command together."
