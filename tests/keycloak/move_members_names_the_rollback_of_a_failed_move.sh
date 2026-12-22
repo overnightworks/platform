@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Drive `mise run keycloak:move-members --delete-old` against a fake kubectl whose kcadm answers from a small model of
 # two groups, for the outcomes the cluster cannot arrange: a join that fails, a join that reports success and does not
-# take and an interrupt after a join leave the old group in place and name the rollback, a failed or interrupted dump
-# deletes its file and moves nothing, and no secret stands in an argument. A join that takes deletes the old group, so
+# take and a signal to the mise run alone after a join leave the old group in place and name the rollback, a failed dump
+# or one during which the run is signalled deletes its file and moves nothing, and no secret stands in an argument. A
+# join that takes deletes the old group, so
 # the cases that keep it can tell. It also proves that a relative <file> is the caller's and named absolute, and that a
 # file inside the checkout and a path without a leading slash are refused before anything is written.
 # Usage: mise exec -- tests/keycloak/move_members_names_the_rollback_of_a_failed_move.sh
@@ -16,9 +17,23 @@ source "$repository_root/tests/keycloak/fake_kcadm.sh"
 work_directory="$(realpath "$(mktemp -d)")"
 trap 'rm -rf "$work_directory"' EXIT
 
-# FAKE_JOIN is takes, fails, is-ignored (reported as done, nobody joins) or signal-<name> (joins, then sends the task
-# that signal); FAKE_DUMP is works, fails or signal-<name> (writes part of the dump, then sends the task that signal).
+# FAKE_JOIN is takes, fails, is-ignored (reported as done, nobody joins) or signal-<name> (joins, then sends the mise
+# run alone that signal); FAKE_DUMP is works, fails or signal-<name> (writes part of the dump, then sends the same).
 cat >"$work_directory/answers" <<'ANSWERS'
+# interrupt_run <signal>: sends it to the mise run alone, as a supervisor that knows only its child does, and returns
+# once it reached the task. The task, this call's parent, sleeps in its wait for the call, so only a signal wakes it and
+# adds to its switches; a task the signal does not reach goes on after five seconds.
+switches() { awk '$1 == "voluntary_ctxt_switches:" { print $2 }' "/proc/$PPID/status"; }
+interrupt_run() {
+  local asleep
+  until grep -q '^State:.S' "/proc/$PPID/status"; do sleep 0.01; done
+  asleep="$(switches)"
+  kill -"$1" "$(cat "$FAKE_STATE/run")"
+  for _ in $(seq 500); do
+    [ "$(switches)" = "$asleep" ] || return 0
+    sleep 0.01
+  done
+}
 answer() {
   case " $* " in
     *" pg_dump "*)
@@ -26,7 +41,7 @@ answer() {
       case "$FAKE_DUMP" in
         works) return 0 ;;
         fails) echo "pg_dump: error: a row of the realm" >&2 ;;
-        signal-*) kill -"${FAKE_DUMP#signal-}" "$PPID" ;;
+        signal-*) interrupt_run "${FAKE_DUMP#signal-}" ;;
       esac
       exit 1 ;;
     *" pg_restore --list "*) cat >/dev/null; return 0 ;;
@@ -44,7 +59,7 @@ answer() {
         takes) touch "$FAKE_STATE/joined" ;;
         fails) exit 1 ;;
         is-ignored) ;;
-        signal-*) touch "$FAKE_STATE/joined"; kill -"${FAKE_JOIN#signal-}" "$PPID" ;;
+        signal-*) touch "$FAKE_STATE/joined"; interrupt_run "${FAKE_JOIN#signal-}" ;;
       esac ;;
     "delete groups/old-id "*) touch "$FAKE_STATE/old-group-deleted" ;;
     *) return 1 ;;
@@ -63,8 +78,10 @@ run_task() {
   mkdir "$FAKE_STATE"
   output_file="$work_directory/output-$1" dump_file="$work_directory/dump-$1"
   status=0
-  (cd "$repository_root" && mise run keycloak:move-members /old-group /new-group \
-    "$(realpath --relative-to="$repository_root" "$dump_file")" --delete-old) >"$output_file" 2>&1 || status=$?
+  # The pipe ends only with the last process that holds it, so a task that outlives its mise run has finished too.
+  (cd "$repository_root" && echo "$BASHPID" >"$FAKE_STATE/run" && exec mise run keycloak:move-members /old-group \
+    /new-group "$(realpath --relative-to="$repository_root" "$dump_file")" --delete-old) 2>&1 |
+    cat >"$output_file" || status=$?
   [ -e "$FAKE_STATE/signed-in" ] || { show_output; fail "$1: the task never signed in"; }
   [ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "$1: the sign-in file was not removed"; }
 }
