@@ -15,6 +15,8 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repository_root/tests/failure.sh"
 # shellcheck source=desktop_stand_ins.sh
 source "$repository_root/tests/litellm/desktop_stand_ins.sh"
+# shellcheck source=own_session.sh
+source "$repository_root/tests/litellm/own_session.sh"
 work_directory="$(mktemp -d)"
 fake_bin="$work_directory/bin"
 mkdir "$fake_bin"
@@ -125,22 +127,15 @@ finish
 keeps_values_out served
 echo "served: the forward is $port:$port at 127.0.0.1 for one hour, the password is in no traced output or argument, and the master key is never asked for"
 
-# A signal to the `mise run` process alone ends the forward and clears the clipboard. The run gets a session of its own,
-# so that the cell waits for every process of it and ends no other. Python restores the signal's default first, since a
-# background job of a script ignores INT.
-runner=(python3 -I -c '
-import os, signal, sys
-signal.signal(signal.SIGINT, signal.SIG_DFL)
-os.setsid()
-os.execvp(sys.argv[1], sys.argv[1:])' mise --cd "$repository_root" run litellm:ui)
+# A signal to the `mise run` process alone ends the forward and clears the clipboard.
+runner=("${in_own_session[@]}" mise --cd "$repository_root" run litellm:ui)
 for signalled in INT:130 TERM:143; do
   signal_name="${signalled%:*}"
   drive "signal-$signal_name" yes "$username" "$password"
   until [ -f "$directory/address" ] || ! kill -0 "$task_pid" 2>/dev/null; do "$real_sleep" 0.1; done
   [ -s "$directory/clipboard" ] || fail "$signal_name: the task never signed in: $(cat "$directory/output")"
   kill "-$signal_name" "$task_pid"
-  "$real_timeout" 30 bash -c 'while pgrep --session "$0" >/dev/null; do "$1" 0.2; done' "$task_pid" "$real_sleep" ||
-    { pkill -KILL --session "$task_pid"; fail "$signal_name: a process of the task outlived the signal to mise run"; }
+  wait_for_session "$task_pid" || fail "$signal_name: a process of the task outlived the signal to mise run"
   finish
   [ "$status" = "${signalled#*:}" ] || fail "$signal_name: mise run ended $status, not ${signalled#*:}"
   [ ! -s "$directory/clipboard" ] || fail "$signal_name: the password is still on the clipboard"

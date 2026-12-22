@@ -14,6 +14,8 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repository_root/tests/failure.sh"
 # shellcheck source=fake_litellm.sh
 source "$repository_root/tests/litellm/fake_litellm.sh"
+# shellcheck source=own_session.sh
+source "$repository_root/tests/litellm/own_session.sh"
 work_directory="$(mktemp -d)"
 trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
@@ -178,22 +180,16 @@ unset FAKE_READBACK_FAILS
 echo "a failed read-back after the budget, the membership or the customer row names what was written, and a rerun completes it"
 
 # A signal to the `mise run` process alone, after an attempted write, reaches the command, which names the write and ends
-# non-zero. The run gets a session of its own, so that the cell waits for every process of it and ends no other. Python
-# restores the signal's default first, since a background job of a script ignores INT.
+# non-zero.
 for signal_name in INT TERM; do
   seed "signal-$signal_name" none
   export FAKE_SLOW_WRITE=/budget/new
-  (cd "$repository_root" && exec python3 -I -c '
-import os, signal, sys
-signal.signal(signal.SIGINT, signal.SIG_DFL)
-os.setsid()
-os.execvp(sys.argv[1], sys.argv[1:])' mise run litellm:admin alice) >"$work_directory/signal-output" 2>&1 &
+  (cd "$repository_root" && exec "${in_own_session[@]}" mise run litellm:admin alice) >"$work_directory/signal-output" 2>&1 &
   run_pid=$!
   timeout 60 bash -c 'until [ -s "$0" ]; do sleep 0.2; done' "$FAKE_STATE/writes" || fail "$signal_name: no write was attempted"
   kill "-$signal_name" "$run_pid"
   touch "$FAKE_STATE/release"
-  timeout 60 bash -c 'while pgrep --session "$0" >/dev/null; do sleep 0.2; done' "$run_pid" ||
-    { pkill -KILL --session "$run_pid"; fail "$signal_name: the run did not end"; }
+  wait_for_session "$run_pid" || fail "$signal_name: the run did not end"
   status=0
   wait "$run_pid" || status=$?
   [ "$status" != 0 ] || fail "$signal_name: the run ended 0"
