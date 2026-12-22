@@ -1,9 +1,10 @@
 # board, pulled from its private package through the Secret ghcr-pull and started from the files of the Secrets board
 # and postgres, on the Postgres of this namespace. The init container migrates the database to the image's head, which
-# `board serve` demands at start; its first run may find Postgres not ready yet, and the init container's backoff heals
-# that. Its Ingress routes board.hallucinai.de to it, and its NetworkPolicy lets Traefik's pods and Keycloak's reach it
-# and it send only to cluster DNS, its Postgres, its Redis and, through the NetworkPolicy public-https that its label
-# takes, the public internet on port 443.
+# `board serve` demands at start. On a database that a newer image migrated, the init container changes nothing and
+# `board serve` starts where the database's release floor admits this image; else both refuse. The init container's
+# first run may find Postgres not ready yet, and its backoff heals that. Its Ingress routes board.hallucinai.de to it,
+# and its NetworkPolicy lets Traefik's pods and Keycloak's reach it and it send only to cluster DNS, its Postgres, its
+# Redis and, through the NetworkPolicy public-https that its label takes, the public internet on port 443.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
