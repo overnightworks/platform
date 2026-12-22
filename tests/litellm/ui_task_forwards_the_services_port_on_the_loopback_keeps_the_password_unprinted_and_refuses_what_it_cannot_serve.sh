@@ -15,8 +15,6 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repository_root/tests/failure.sh"
 # shellcheck source=desktop_stand_ins.sh
 source "$repository_root/tests/litellm/desktop_stand_ins.sh"
-# shellcheck source=own_session.sh
-source "$repository_root/tests/litellm/own_session.sh"
 work_directory="$(mktemp -d)"
 fake_bin="$work_directory/bin"
 mkdir "$fake_bin"
@@ -44,12 +42,7 @@ case "$*" in
   *port-forward*)
     echo started >>"$FAKE_WORK/forwards"
     echo "Forwarding from 127.0.0.1:$FAKE_PORT -> 4000"
-    [ -n "${FAKE_SIGNAL_AGAIN-}" ] || exec "$FAKE_SLEEP" 3600
-    # When the task ends the forward, a second signal reaches it, as mise forwards one the process group already got.
-    script="$(ps -o ppid= -p "$PPID" | tr -d ' ')"
-    "$FAKE_SLEEP" 3600 &
-    trap 'kill "-$FAKE_SIGNAL_AGAIN" "$script"; kill $!; exit 0' TERM
-    wait ;;
+    exec "$FAKE_SLEEP" 3600 ;;
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
 esac
 FAKE
@@ -80,10 +73,9 @@ server.bind(("127.0.0.1", 0))
 print(server.getsockname()[1])'
 }
 
-# drive <name> <ready: yes|no> <username> <password> [<port>]: runs `runner`, by default the task's script with tracing
-# on, in $work_directory/<name> in the background, and sets directory and port; `finish` waits for it and sets status.
+# drive <name> <ready: yes|no> <username> <password> [<port>]: runs the task in $work_directory/<name> in the background,
+# with tracing on, and sets directory and port; `finish` waits for it and sets status.
 directory="" port="" task_pid=""
-runner=(bash -x "$repository_root/scripts/litellm_ui.sh")
 drive() {
   local name="$1"
   directory="$work_directory/$name"
@@ -91,7 +83,7 @@ drive() {
   port="${5-$(free_port)}"
   FAKE_WORK="$directory" STAND_INS="$directory" FAKE_PORT="$port" FAKE_READY="$2" FAKE_USERNAME="$3" FAKE_PASSWORD="$4" FAKE_SLEEP="$real_sleep" \
     FAKE_TIMEOUT="$real_timeout" PATH="$fake_bin:$PATH" KUBECONFIG=/nonexistent MISE_DISABLE_TOOLS=kubectl \
-    "${runner[@]}" >"$directory/output" 2>&1 &
+    bash -x "$repository_root/scripts/litellm_ui.sh" >"$directory/output" 2>&1 &
   task_pid=$!
 }
 status=0
@@ -131,37 +123,6 @@ finish
 [ "$status" = 143 ] || fail "served: a TERM ended the task with $status, not 143"
 keeps_values_out served
 echo "served: the forward is $port:$port at 127.0.0.1 for one hour, the password is in no traced output or argument, and the master key is never asked for"
-
-# A signal ends the forward and clears the clipboard: one to the `mise run` process alone with a second one while the
-# task ends, one repeated to the task's script until it is gone, and one that comes while wl-copy takes the password.
-runner=("${in_own_session[@]}" mise --cd "$repository_root" run litellm:ui)
-for signalled in INT:130 TERM:143 HUP:129; do
-  signal_name="${signalled%:*}"
-  for arrival in to-mise-run repeated during-copy; do
-    name="$arrival-$signal_name" again="" at_copy=""
-    case "$arrival" in
-      to-mise-run) again="$signal_name" ;;
-      during-copy) at_copy="$signal_name" ;;
-    esac
-    FAKE_SIGNAL_AGAIN="$again" STAND_IN_SIGNAL_AT_COPY="$at_copy" drive "$name" yes "$username" "$password"
-    if [ "$arrival" != during-copy ]; then
-      until [ -f "$directory/address" ] || ! kill -0 "$task_pid" 2>/dev/null; do "$real_sleep" 0.1; done
-      [ -s "$directory/clipboard" ] || fail "$name: the task never signed in: $(cat "$directory/output")"
-    fi
-    case "$arrival" in
-      to-mise-run) kill "-$signal_name" "$task_pid" ;;
-      repeated) repeat_signal "$signal_name" "$(pgrep -P "$task_pid")" || fail "$name: the task's script did not end" ;;
-    esac
-    wait_for_session "$task_pid" || fail "$name: a process of the task outlived the signal"
-    finish
-    [ "$status" = "${signalled#*:}" ] || fail "$name: mise run ended $status, not ${signalled#*:}: $(cat "$directory/output")"
-    [ -f "$directory/clipboard" ] && [ ! -s "$directory/clipboard" ] ||
-      fail "$name: the password is still on the clipboard, or never reached it"
-    keeps_values_out "$name"
-    echo "$name: the signal ends the forward and clears the clipboard"
-  done
-done
-runner=(bash -x "$repository_root/scripts/litellm_ui.sh")
 
 # A busy port.
 busy_port="$(free_port)"

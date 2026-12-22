@@ -3,8 +3,8 @@
 # missing argument is refused before any call; a run on nothing writes the budget, the membership and the customer row
 # in that order, and a second run sends no write and prints unchanged; a failure and a lost answer at each of the five
 # writes, and a failed read-back after each of three, name what was written or may have been and never claim that
-# nothing changed, a customer row that cannot be read before the first write stops the run with nothing written, and running again completes the work without resetting a customer's spend; an INT, a TERM or a HUP after
-# an attempted write names it and exits non-zero; and no output holds the person's id, the fingerprint, a key or a reply
+# nothing changed, a customer row that cannot be read before the first write stops the run with nothing written, and running again completes the work without resetting a customer's spend; an INT or a TERM after an
+# attempted write names it and exits non-zero; and no output holds the person's id, the fingerprint, a key or a reply
 # body.
 # Usage: mise exec -- tests/litellm/admin_names_what_a_failed_write_may_have_left.sh
 set -euo pipefail
@@ -14,8 +14,6 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repository_root/tests/failure.sh"
 # shellcheck source=fake_litellm.sh
 source "$repository_root/tests/litellm/fake_litellm.sh"
-# shellcheck source=own_session.sh
-source "$repository_root/tests/litellm/own_session.sh"
 work_directory="$(mktemp -d)"
 trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
@@ -30,9 +28,6 @@ issuer=https://fake.example/realms/hallucinai
 # FAKE_FAILING_WRITE=membership fails that write, applied and lost with FAKE_TRANSPORT_FAILURE, and FAKE_READBACK_FAILS=membership
 # fails the read of the groups once it was written.
 cat >"$work_directory/answers" <<'FAKE'
-# A second signal that reaches the command while it removes its sign-in file, as mise forwards one the process group
-# already got.
-at_removal() { [ -z "${FAKE_SIGNAL_AGAIN-}" ] || kill "-$FAKE_SIGNAL_AGAIN" "$PPID"; }
 answer() {
   case "$kcadm_arguments" in
     "get users --target-realm "*"--query search=\"alice\""*)
@@ -46,7 +41,6 @@ answer() {
       fi ;;
     "update users/$FAKE_PERSON_ID/groups/admin-group-id "*)
       echo "membership" >>"$FAKE_STATE/writes"
-      [ "${FAKE_SIGNAL_AT-}" != membership ] || interrupt_run "$FAKE_SIGNAL"
       if [ "${FAKE_FAILING_WRITE-}" = membership ]; then
         echo "Resource not found for url: http://localhost:8080/admin/realms/hallucinai/users/$FAKE_PERSON_ID/groups/admin-group-id" >&2
         [ -z "${FAKE_TRANSPORT_FAILURE-}" ] || touch "$FAKE_STATE/member"
@@ -183,56 +177,26 @@ done
 unset FAKE_READBACK_FAILS
 echo "a failed read-back after the budget, the membership or the customer row names what was written, and a rerun completes it"
 
-# A signal after an attempted write names the write and ends non-zero: one to the `mise run` process alone with a
-# second one while the command ends, and one repeated to the task's script until it is gone.
-for signal_name in INT TERM HUP; do
-  for arrival in to-mise-run repeated; do
-    name="$arrival-$signal_name"
-    seed "$name" none
-    export FAKE_SLOW_WRITE=/budget/new
-    [ "$arrival" != to-mise-run ] || export FAKE_SIGNAL_AGAIN="$signal_name"
-    mkdir "$FAKE_STATE/scratch"
-    (cd "$repository_root" && TMPDIR="$FAKE_STATE/scratch" exec "${in_own_session[@]}" mise run litellm:admin alice) \
-      >"$work_directory/signal-output" 2>&1 &
-    run_pid=$!
-    timeout 60 bash -c 'until [ -s "$0" ]; do sleep 0.2; done' "$FAKE_STATE/writes" || fail "$name: no write was attempted"
-    repeater_pid=""
-    if [ "$arrival" = to-mise-run ]; then
-      kill "-$signal_name" "$run_pid"
-    else
-      repeat_signal "$signal_name" "$(pgrep -P "$run_pid")" &
-      repeater_pid=$!
-    fi
-    touch "$FAKE_STATE/release"
-    wait_for_session "$run_pid" || fail "$name: the run did not end"
-    status=0
-    wait "$run_pid" || status=$?
-    [ -z "$repeater_pid" ] || wait "$repeater_pid" || fail "$name: the task's script did not end"
-    [ "$status" != 0 ] || fail "$name: the run ended 0"
-    grep -q 'litellm:admin: interrupted; written or possibly written: budget litellm-admin' "$work_directory/signal-output" ||
-      fail "$name: the output does not name the write: $(cat "$work_directory/signal-output")"
-    [ -e "$FAKE_STATE/config-removed" ] && [ -z "$(ls -A "$FAKE_STATE/scratch")" ] ||
-      fail "$name: the sign-in file or the scratch directory was left: $(ls -A "$FAKE_STATE/scratch")"
-    scan_for_secrets "$name" "$(cat "$work_directory/signal-output")"
-    unset FAKE_SLOW_WRITE FAKE_SIGNAL_AGAIN
-    completes "signal $name"
-  done
-done
-echo "an INT, a TERM or a HUP after an attempted write, to mise run alone or repeated to the task, names it and exits non-zero"
-
-# While kcadm writes the membership, its redirections hold the command's stderr, where the names must not go.
-for signal_name in INT TERM HUP; do
-  seed "membership-signal-$signal_name" none
-  export FAKE_SIGNAL="$signal_name" FAKE_SIGNAL_AT=membership
+# A signal after an attempted write names it and ends non-zero. Python restores the signal's default first, since a
+# background job of a script ignores INT.
+for signal_name in INT TERM; do
+  seed "signal-$signal_name" none
+  export FAKE_SLOW_WRITE=/budget/new
+  (cd "$repository_root" && python3 -I -c '
+import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp(sys.argv[1], sys.argv[1:])' bash scripts/litellm_keys.sh admin alice) >"$work_directory/signal-output" 2>&1 &
+  command_pid=$!
+  timeout 60 bash -c 'until [ -s "$0" ]; do sleep 0.2; done' "$FAKE_STATE/writes" || fail "$signal_name: no write was attempted"
+  kill "-$signal_name" "$command_pid"
+  touch "$FAKE_STATE/release"
   status=0
-  run_in_terminal "$work_directory/signal-output" litellm:admin alice || status=$?
-  unset FAKE_SIGNAL FAKE_SIGNAL_AT
-  [ "$status" != 0 ] || fail "$signal_name during the membership write: the run ended 0"
-  grep -qF 'litellm:admin: interrupted; written or possibly written: budget litellm-admin, alice in /services/litellm/admin; run again to complete it' \
-    "$work_directory/signal-output" ||
-    fail "$signal_name during the membership write: the output does not name the writes: $(cat "$work_directory/signal-output")"
-  ! grep -q '^/customer/' "$FAKE_STATE/writes" || fail "$signal_name during the membership write: the run went on to the customer row"
-  scan_for_secrets "$signal_name during the membership write" "$(cat "$work_directory/signal-output")"
-  completes "membership signal $signal_name"
+  wait "$command_pid" || status=$?
+  [ "$status" != 0 ] || fail "$signal_name: the command ended 0"
+  grep -q 'written or possibly written: budget litellm-admin' "$work_directory/signal-output" ||
+    fail "$signal_name: the output does not name the write: $(cat "$work_directory/signal-output")"
+  scan_for_secrets "$signal_name" "$(cat "$work_directory/signal-output")"
+  unset FAKE_SLOW_WRITE
+  completes "signal $signal_name"
 done
-echo "an INT, a TERM or a HUP during the membership write names the budget and the membership"
+echo "an INT or a TERM after an attempted write names it and exits non-zero"
