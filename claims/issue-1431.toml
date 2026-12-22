@@ -1,0 +1,8 @@
+claim_id = "4d64fbcc0e25425597eeb86f2aeddda2"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "29d6169d945b9b7d43e694d97f5f3d3acad2bee6"
+branch = "claude/issue-1431-skat-gets-its-web-push-signing-key-and-a"
+scope = ["apps/skat/kustomization.yaml", "apps/skat/skat.yaml", "docs/ARCHITECTURE.md", "docs/app.md", "infrastructure/network/public-https/public-https.yaml", "tests/board", "tests/flux/parts.yaml", "tests/network", "tests/secrets/encrypt_secrets_to_a_throwaway_age_key.sh", "tests/skat"]
+opened_commit = "80413a06d8184fb6729af6ea9a513989874c0db4"
+whole_reason = "skat's egress rule, the variable of its key and the one cell that proves an app's egress change together."
