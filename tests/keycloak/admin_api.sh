@@ -46,6 +46,12 @@ admin() {
   bearer_curl "$(admin_token)" --silent --show-error --fail --request "$1" \
     --header 'Content-Type: application/json' "${body[@]}" "$local_url/admin/realms/$2"
 }
+# group_id_of <group path>: the id of the group at the path; fails when the realm holds none.
+group_id_of() { admin GET "$realm/group-by-path$1" | jq --exit-status --raw-output .id; }
+# members_of <group path>: the usernames of all members, sorted, space-separated.
+members_of() {
+  admin GET "$realm/groups/$(group_id_of "$1")/members?max=1000" | jq --raw-output '[.[].username] | sort | join(" ")'
+}
 # jwt_part <1|2> <token>: the decoded JSON of the token's header (1) or claims (2).
 jwt_part() {
   cut -d . -f "$1" <<<"$2" | tr '_-' '/+' | awk '{ while (length($0) % 4) $0 = $0 "="; print }' | base64 --decode

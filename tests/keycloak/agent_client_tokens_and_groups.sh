@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # agent_client_tokens_and_groups.sh: the agent client AGENT_CLIENT of REALM_FILE, as config-cli applied it. Its tokens
-# carry exactly its rights, keycloak:agent-owner sets the person-linked facts and refuses everything else, a person
-# cannot read or write agent_owner, and a switch-off in the console stops new tokens and survives a config-cli re-run.
+# carry exactly its rights, keycloak:agent-owner sets the person-linked facts, creates the owner's callers group and
+# refuses everything else, keycloak:agent-callers lists that group's members, a member's ID token names the group as the
+# agent's token names its owner, a person cannot read or write agent_owner, and a switch-off in the console stops new
+# tokens and survives a config-cli re-run.
 # AGENT_GROUPS is the allowlist of the service account's rights, space-separated. The client's optional scopes come from
 # REALM_FILE: a grant asking for one carries exactly that scope's audiences, a grant asking for an mcp-* scope the client
 # does not list gets none of its audiences. Prints names, counts and outcomes, never a token or a secret; every
@@ -25,10 +27,15 @@ scratch="$(mktemp -d "$RUNNER_TEMP/p2-cells.XXXXXX")"
 password_file="$scratch/password"
 client_secret_file="$scratch/client-secret"
 remove_throwaways() {
-  local username id throwaway_client
+  local username id group throwaway_client
   for username in "$stand_in" "$other_owner" "$person_control"; do
     id="$(admin GET "$realm/users?exact=true&username=$username" | jq --raw-output '.[0].id // empty')" || id=""
-    [ -z "$id" ] || admin DELETE "$realm/users/$id" || echo "::warning::the throwaway user $username was not deleted"
+    [ -n "$id" ] || continue
+    # A person without a callers group has none to delete.
+    group="$(group_id_of "/agent-callers/$id" 2>/dev/null)" || group=""
+    [ -z "$group" ] || admin DELETE "$realm/groups/$group" ||
+      echo "::warning::the callers group of the throwaway user $username was not deleted"
+    admin DELETE "$realm/users/$id" || echo "::warning::the throwaway user $username was not deleted"
   done
   for throwaway_client in "$password_client" "$undeclared_client"; do
     id="$(admin GET "$realm/clients?clientId=$throwaway_client" | jq --raw-output '.[0].id // empty')" || id=""
@@ -72,10 +79,9 @@ client_uuid="$(admin GET "$realm/clients?clientId=$client" | jq --raw-output '.[
 account_id="$(admin GET "$realm/clients/$client_uuid/service-account-user" | jq --raw-output .id)"
 person_id() { admin GET "$realm/users?exact=true&username=$1" | jq --raw-output '.[0].id'; }
 agent_owner() { admin GET "$realm/users/$account_id" | jq --raw-output '.attributes.agent_owner // [] | join(",")'; }
-# members_of <group path>: the usernames of all members, sorted, space-separated.
-members_of() {
-  admin GET "$realm/groups/$(admin GET "$realm/group-by-path$1" | jq --raw-output .id)/members?max=1000" |
-    jq --raw-output '[.[].username] | sort | join(" ")'
+# callers_groups: the names of the owners' groups under /agent-callers, sorted, space-separated.
+callers_groups() {
+  admin GET "$realm/groups/$(group_id_of /agent-callers)/children?max=1000" | jq --raw-output '[.[].name] | sort | join(" ")'
 }
 # sorted_words <word>...: the words in the order members_of prints.
 sorted_words() { printf '%s\n' "$@" | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//'; }
@@ -86,6 +92,7 @@ agent_owners_before="$(sorted_words "${agent_accounts[@]}")"
 [ "$(members_of /agent-owners)" = "$agent_owners_before" ] ||
   fail "/agent-owners holds '$(members_of /agent-owners)', not exactly '$agent_owners_before', before the command"
 echo "before the command /agent-adders is empty and /agent-owners holds $agent_owners_before alone"
+callers_expected="$(callers_groups)"
 
 # create_person <username> <attributes as JSON>: a person with the probe password, no required action and every profile
 # field set; the body with the password goes through a file.
@@ -122,7 +129,8 @@ owner_command() {
 refused() {
   [ "$command_status" != 0 ] || fail "$1 was not refused"
   [ "$(agent_owner)" = "$2" ] || fail "$1 changed agent_owner"
-  echo "$1 is refused and agent_owner stays"
+  [ "$(callers_groups)" = "$callers_expected" ] || fail "$1 made or removed a callers group"
+  echo "$1 is refused, agent_owner stays and no callers group is made"
 }
 owner_command "$client" p2-nobody
 refused "an unknown username" ""
@@ -143,20 +151,48 @@ owner_command "$client" "$stand_in"
 [ "$(agent_owner)" = "$stand_in_id" ] || fail "agent_owner does not name $stand_in"
 [ "$(members_of /agent-owners)" = "$(sorted_words "${agent_accounts[@]}" "$stand_in")" ] ||
   fail "/agent-owners holds '$(members_of /agent-owners)', not exactly $agent_owners_before and $stand_in"
-[ -z "$(members_of /agent-adders)" ] || fail "/agent-adders gained a member without --adder"
-echo "the command set agent_owner and /agent-owners to $agent_owners_before and $stand_in; /agent-adders stayed empty"
+[ -z "$(members_of /agent-adders)" ] || fail "/agent-adders gained a member"
+callers_group="/agent-callers/$stand_in_id"
+callers_group_id="$(group_id_of "$callers_group")" || fail "the command made no group for $stand_in's account id"
+callers_expected="$(sorted_list <<<"$callers_expected $stand_in_id" | paste -sd ' ')"
+[ "$(callers_groups)" = "$callers_expected" ] || fail "the command made more than the one group for $stand_in"
+grep -qF "$stand_in's callers group is $callers_group" <<<"$command_output" || fail "the command does not print the group beside $stand_in"
+echo "the command set agent_owner and /agent-owners to $agent_owners_before and $stand_in and made the group of its account id; /agent-adders stayed empty"
 
 owner_command "$client" "$stand_in"
 [ "$command_status" = 0 ] && grep -q 'nothing changed' <<<"$command_output" || fail "a second run did not report nothing changed"
+[ "$(callers_groups)" = "$callers_expected" ] && [ "$(group_id_of "$callers_group")" = "$callers_group_id" ] ||
+  fail "a second run changed the callers groups"
 owner_command "$client" "$other_owner"
 refused "another owner" "$stand_in_id"
 [ "$(members_of /agent-owners)" = "$(sorted_words "${agent_accounts[@]}" "$stand_in")" ] || fail "the refused owner changed /agent-owners"
+owner_command "$client" "$stand_in" --adder
+refused "the flag --adder" "$stand_in_id"
+[ -z "$(members_of /agent-adders)" ] || fail "the refused --adder added to /agent-adders"
+[ "$(members_of /agent-owners)" = "$(sorted_words "${agent_accounts[@]}" "$stand_in")" ] || fail "the refused --adder changed /agent-owners"
+echo "a second owner and --adder stay refused, a second run changes nothing"
 
-owner_command --adder "$client" "$stand_in"
-[ "$command_status" = 0 ] || fail "keycloak:agent-owner --adder failed for $stand_in"
-[ "$(members_of /agent-adders)" = "$stand_in" ] || fail "/agent-adders does not hold exactly $stand_in"
-[ "$(members_of /agent-owners)" = "$(sorted_words "${agent_accounts[@]}" "$stand_in")" ] || fail "--adder changed /agent-owners"
-echo "--adder added exactly $stand_in to /agent-adders; a second owner stays refused, a second run changes nothing"
+# The listing through its real entry point; the members are put there by the admin API, since no command writes the group.
+for member in "$other_owner" "$person_control"; do
+  admin PUT "$realm/users/$(person_id "$member")/groups/$callers_group_id" >/dev/null
+done
+callers_command() {
+  command_status=0
+  command_output="$(mise run keycloak:agent-callers "$1" 2>"$scratch/answer")" || command_status=$?
+}
+callers_command "$stand_in"
+[ "$command_status" = 0 ] || fail "keycloak:agent-callers failed for $stand_in: $(<"$scratch/answer")"
+[ "$command_output" = "keycloak:agent-callers: $callers_group has 2 members"$'\n'"$other_owner"$'\n'"$person_control" ] ||
+  fail "keycloak:agent-callers printed '$command_output', not the group and exactly $other_owner and $person_control"
+echo "the listing names the group and exactly $other_owner and $person_control"
+# A member of another's group who owns no agent, and a name nobody carries.
+for person in "$other_owner" p2-nobody; do
+  callers_command "$person"
+  [ "$command_status" != 0 ] && [ -z "$command_output" ] || fail "keycloak:agent-callers did not refuse $person"
+done
+callers_command "$other_owner"
+grep -qF keycloak:agent-owner "$scratch/answer" || fail "the refusal of a person without a callers group does not name keycloak:agent-owner"
+echo "the listing refuses a person without a callers group, naming keycloak:agent-owner, and an unknown person"
 
 token_endpoint="$local_url/realms/$realm/protocol/openid-connect/token"
 # agent_token [<curl argument>...]: a client-credentials request with the secret from its file; sets token_status and
@@ -293,8 +329,19 @@ metadata="$(bearer_curl "$control_token" --silent --show-error --fail --header '
 echo "R2: a person writing agent_owner gets 400 error-user-attribute-read-only, firstName alone 204, the value stays and the metadata does not list it"
 
 stand_in_groups="$(jwt_part 2 "$(person_token "$stand_in")" | jq --raw-output '.groups | sort | join(" ")')"
-[ "$stand_in_groups" = "/agent-adders /agent-owners" ] || fail "the stand-in's own token carries '$stand_in_groups'"
+[ "$stand_in_groups" = "/agent-owners" ] || fail "the stand-in's own token carries '$stand_in_groups'"
 echo "the stand-in's own token carries $stand_in_groups"
+
+# The group's name is the owner the agent's token names, so an app reads both from tokens.
+curl --silent --show-error --fail --data grant_type=password --data scope=openid \
+  --data-urlencode "client_id=$password_client" --data-urlencode "username=$person_control" \
+  --data-urlencode "password@$password_file" "$token_endpoint" | jq --exit-status --join-output .refresh_token >"$scratch/refresh-token"
+id_token="$(curl --silent --show-error --fail --data grant_type=refresh_token --data-urlencode "client_id=$password_client" \
+  --data-urlencode "refresh_token@$scratch/refresh-token" "$token_endpoint" | jq --exit-status --raw-output .id_token)"
+owner_claim="$(jwt_part 2 "$agent_access_token" | jq --exit-status --raw-output .agent_owner)"
+[ "$(jwt_part 2 "$id_token" | jq --raw-output '.groups | join(" ")')" = "/agent-callers/$owner_claim" ] ||
+  fail "the ID token of a member's refresh grant does not carry exactly the callers group of the agent's agent_owner"
+echo "a member's refreshed ID token carries the callers group named by the agent token's agent_owner"
 
 # R4, R5: a switch-off stops new tokens, and a file that re-enabled it would undo that on the next apply.
 set_client_enabled() { set_enabled "$realm/clients/$client_uuid" "$1"; }
@@ -325,10 +372,12 @@ service_account_memberships() {
 live_state() {
   jq --null-input --sort-keys --arg owner "$(agent_owner)" --arg members_adders "$(members_of /agent-adders)" \
     --arg members_owners "$(members_of /agent-owners)" --argjson client_enabled "$(admin GET "$realm/clients/$client_uuid" | jq .enabled)" \
+    --arg members_callers "$(members_of "$callers_group")" --arg callers_groups "$(callers_groups)" \
     --argjson account_enabled "$(admin GET "$realm/users/$account_id" | jq .enabled)" \
     --argjson service_accounts "$(service_account_memberships)" \
     '{client_enabled: $client_enabled, account_enabled: $account_enabled, owner: $owner,
-      service_accounts: $service_accounts, members_adders: $members_adders, members_owners: $members_owners}'
+      service_accounts: $service_accounts, members_adders: $members_adders, members_owners: $members_owners,
+      members_callers: $members_callers, callers_groups: $callers_groups}'
 }
 # A group only the console holds, on the agent's service account: config-cli must leave it.
 admin POST "$realm/groups" "{\"name\": \"$extra_group\"}" >/dev/null
@@ -343,7 +392,7 @@ state_after="$(live_state)"
   fail "config-cli's re-run changed the switch-off, the groups, agent_owner or the members: $state_after"
 [ "$(admin GET "$realm/users/$account_id/groups" | jq --arg path "/$extra_group" '[.[].path] | index($path) != null')" = true ] ||
   fail "config-cli's re-run removed the group only the console had given the service account"
-echo "with both left disabled a config-cli re-run keeps them disabled and keeps every service account's groups, an extra group of the agent's, agent_owner and both groups' members"
+echo "with both left disabled a config-cli re-run keeps them disabled and keeps every service account's groups, an extra group of the agent's, agent_owner, the owner's callers group and all three groups' members"
 set_client_enabled true
 set_account_enabled true
 agent_token

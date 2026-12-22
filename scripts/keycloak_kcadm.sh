@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# Sourced by the tasks that read a person or a group's members and write a group membership through kcadm in Keycloak's
-# own container, signed in as config-cli, so no secret reaches the caller's shell. The caller sets task_name, realm, the
-# functions fail (which ends the task) and, in attempted, the writes it sent or may have sent; it sets an EXIT trap that
-# calls remove_config before sign_in_kcadm runs.
+# Sourced by the tasks that read a person, a group or its members and write a group membership through kcadm in
+# Keycloak's own container, signed in as config-cli, so no secret reaches the caller's shell. The caller sets task_name,
+# realm, the functions fail (which ends the task) and, in attempted, the writes it sent or may have sent; it sets an EXIT
+# trap that calls remove_config before sign_in_kcadm runs.
 kcadm_path=/opt/keycloak/bin/kcadm.sh
 config_file=""
 unreadable="Keycloak cannot be read"
@@ -29,7 +29,7 @@ sign_in_kcadm() {
 # kcadm_diagnostics_fd: the descriptor kcadm's diagnostics go to (its sign-in notice included), a descriptor and not a path since opening /dev/stderr
 # truncates the file the caller's stderr is and fails on a socket. They can quote a request URL that holds a person's id,
 # so a task that never prints one opens /dev/null on a descriptor and sets that. kcadm_update_output_fd is the same for
-# the output of a membership write, which holds nothing the task prints.
+# the output of a write, which holds nothing the task prints.
 kcadm_diagnostics_fd=2
 kcadm_update_output_fd=1
 kcadm() { keycloak_exec --stdin deployment/keycloak --container keycloak -- "$kcadm_path" "$@" --config "$config_file" 2>&"$kcadm_diagnostics_fd"; }
@@ -53,26 +53,51 @@ find_person() {
   [ "$person_count" = 1 ] || fail "Keycloak returned $person_count users named $1"
   person_id="${person_ids%$'\n'}"
 }
-# group_members <group path> <kcadm fields>: sets member_rows to the group's members, one csv line each with those fields,
-# read a page of 100 at a time until an empty one; fails when the group or its members cannot be read.
-group_members() {
-  local group_id offset=0 page
-  group_id="$(kcadm get "group-by-path$1" --target-realm "$realm" --fields id --format csv --noquotes)" ||
+# find_group <group path>: sets group_id and group_path, the path as Keycloak spells it; fails when the group is missing
+# or Keycloak cannot be read.
+find_group() {
+  local found
+  found="$(kcadm get "group-by-path$1" --target-realm "$realm" --fields id,path --format csv --noquotes)" ||
     fail "$realm holds no $1 or Keycloak cannot be read"
-  member_rows=""
+  group_id="${found%%,*}" group_path="${found#*,}"
+}
+# read_list <admin path of a list> <kcadm fields> <failure>: sets list_rows to the list, one csv line per entry with
+# those fields, read a page of 100 at a time until an empty one; fails with the text when a page cannot be read.
+read_list() {
+  local offset=0 page
+  list_rows=""
   while :; do
-    page="$(kcadm get "groups/$group_id/members" --target-realm "$realm" --fields "$2" --format csv --noquotes \
-      --offset "$offset" --limit 100)" || fail "the members of $1 cannot be read"
+    page="$(kcadm get "$1" --target-realm "$realm" --fields "$2" --format csv --noquotes --offset "$offset" \
+      --limit 100)" || fail "$3"
     [ -n "$page" ] || break
-    member_rows+="$page"$'\n'
+    list_rows+="$page"$'\n'
     offset=$((offset + 100))
   done
 }
+# group_members <group path> <kcadm fields>: sets member_rows to the group's members, one csv line each with those
+# fields; fails when the group or its members cannot be read.
+group_members() {
+  local group_id group_path list_rows
+  find_group "$1"
+  read_list "groups/$group_id/members" "$2" "the members of $1 cannot be read"
+  member_rows="$list_rows"
+}
+# The parent of the groups that name who may call one owner's agents, one subgroup per owner.
+callers_parent=/agent-callers
+# find_callers_group: sets callers_group to the path of the person's own group under callers_parent, callers_parent_id
+# to the parent's id and callers_group_exists to whether the group is there. The parent's subgroups are listed, so that a
+# missing group is told from an unreadable one.
+find_callers_group() {
+  local group_id group_path list_rows
+  find_group "$callers_parent"
+  callers_parent_id="$group_id" callers_group="$callers_parent/$person_id" callers_group_exists=false
+  read_list "groups/$group_id/children" name "the groups under $callers_parent cannot be read"
+  ! grep -qxF "$person_id" <<<"$list_rows" || callers_group_exists=true
+}
 # ensure_member <group path>: adds the person unless already a member, recording the write before it is sent.
 ensure_member() {
-  local group_id member_of
-  group_id="$(kcadm get "group-by-path$1" --target-realm "$realm" --fields id --format csv --noquotes)" ||
-    fail "$realm holds no $1 or Keycloak cannot be read"
+  local group_id group_path member_of
+  find_group "$1"
   member_of="$(kcadm get "users/$person_id/groups" --target-realm "$realm" --fields id --format csv --noquotes)" ||
     fail "$unreadable"
   ! grep -qxF "$group_id" <<<"$member_of" || return 0

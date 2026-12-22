@@ -117,8 +117,7 @@ groups:
       - name: speech-service
       # Exactly this path is the video service's right; it has no subgroup.
       - name: video-service
-      # Exactly this path is the AI right. keycloak:move-group moves the members of
-      # /services/agent-service/api here; no realm file declares that group, so no apply creates it.
+      # Exactly this path is the AI right.
       - name: litellm
         subGroups:
           # Not a right: its members' LiteLLM rows sit on the admin budget, which has no limit.
@@ -126,9 +125,12 @@ groups:
   # An agent, by webauth's check for this exact path; no person is ever a member.
   - name: agents
   # Top level, not under /agents, because a person in them is no agent. Empty here: who holds them is console data,
-  # set by keycloak:agent-owner, except that an agent's own membership in agent-owners is its right below.
+  # except that an agent's own membership in agent-owners is its right below.
   - name: agent-adders
   - name: agent-owners
+  # Who may call one owner's agents: one subgroup per owner, named by the owner's account id (the agent token's
+  # agent_owner). The subgroups are console data, which config-cli's no-delete keeps.
+  - name: agent-callers
 clientScopes:
   # Keycloak's built-in scopes, declared with every mapper as Keycloak ships it because config-cli removes a mapper of a
   # declared scope that the file leaves out. Only the access and introspection claims are off: no client or service
@@ -354,6 +356,7 @@ clientScopes:
           claim.name: groups
           full.path: "true"
           id.token.claim: "true"
+          # In access tokens too: webauth, speech and video admit by this claim.
           access.token.claim: "true"
           userinfo.token.claim: "true"
           introspection.token.claim: "true"

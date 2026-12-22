@@ -34,6 +34,5 @@ Each runbook is one task with its commands and how to see it worked. A new PC st
 - [Apply the GitHub settings](docs/runbooks/apply-github-settings.md): plan and apply `src/opentofu/github`.
 - [Plan the Cloudflare zone](docs/runbooks/plan-the-cloudflare-zone.md): read `src/opentofu/cloudflare`'s lookups and measure the token's rights.
 - [Change AI keys and budgets](docs/runbooks/change-ai-keys-and-budgets.md): budgets, an app's key, an admin's budget.
-- [Move the AI group](docs/runbooks/move-the-ai-group.md): the AI group's members move at the live switch.
 - [Change an app's object store key](docs/runbooks/change-an-object-store-key.md): an app's key for its bucket is new, rotated or lost.
 - [Restore the object store's metadata](docs/runbooks/restore-the-object-store-metadata.md): `garage-0` crash-loops after a power loss or a kill.

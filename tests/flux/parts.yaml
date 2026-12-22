@@ -105,7 +105,6 @@ access:
         REALM_FILE: infrastructure/keycloak/realm.yaml
         MASTER_FILE: infrastructure/keycloak/master.yaml
         LOGIN_CLIENT: hopin
-        RETIRED_GROUP: /services/agent-service/api
         CALLER_MANIFEST: apps/skat/skat.yaml
         CLUSTER_SERVICE: default/kubernetes
         OUTSIDE_TARGET: github.com:443
@@ -153,6 +152,11 @@ ingress:
 agents:
   layers: [keycloak]
   cells:
+    - {run: tests/keycloak/move_members_names_the_rollback_of_a_failed_move.sh, after: before-cluster}
+    - run: tests/keycloak/move_members_copies_verifies_and_deletes_only_after.sh
+      env:
+        KEYCLOAK_NAMESPACE: keycloak
+        REALM_FILE: infrastructure/keycloak/realm.yaml
     - run: tests/keycloak/agent_client_tokens_and_groups.sh
       env: &leonardo
         KEYCLOAK_NAMESPACE: keycloak
