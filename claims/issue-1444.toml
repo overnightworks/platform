@@ -1,0 +1,8 @@
+claim_id = "5bc713c797e3418bbf1208f9672346c1"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "9b034eb6d9d6387437deb0ee950a2aca106ec69e"
+branch = "claude/issue-1444-keycloak-move-members-lists-a-dump-of-th"
+scope = ["scripts/keycloak_move_members.sh", "tests/flux/parts.yaml", "tests/keycloak/move_members_copies_verifies_and_deletes_only_after.sh", "tests/keycloak/move_members_names_the_rollback_of_a_failed_move.sh"]
+opened_commit = "fcd3fd1bcf1e94bc2bbca3e07af290114a64210c"
+whole_reason = "One check and the two cells that prove it."
