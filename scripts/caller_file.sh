@@ -15,7 +15,7 @@ resolve_caller_file() {
   else
     resolved="$1"
     [[ -z $1 || $1 == /* ]] || resolved="$MISE_ORIGINAL_CWD/$1"
-    location="${resolved:+$(realpath --canonicalize-missing -- "$resolved")}"
+    location="${resolved:+$(realpath --canonicalize-missing -- "$resolved" 2>/dev/null)}"
   fi
   checkout="$(realpath -- "$(dirname "${BASH_SOURCE[0]}")/..")"
   [[ $location != "$checkout"/* ]] || { file_refusal="$location lies inside the repository's checkout"; return 1; }
