@@ -23,7 +23,7 @@ fail() {
     reason+=", so $unlisted_dump is deleted"
   fi
   if [ -z "${attempted[*]:-}" ]; then echo "$task_name: $reason; nothing moved" >&2
-  else echo "$task_name: $reason; mise run db:load-dump keycloak $file rolls back" >&2; fi
+  else echo "$task_name: $reason; mise run db:load-dump keycloak $(printf '%q' "$file") rolls back" >&2; fi
   exit 1
 }
 for group in "$old_group" "$new_group"; do
