@@ -2,7 +2,8 @@
 # Drive `mise run keycloak:move-members --delete-old` against a fake kubectl whose kcadm answers from a small model of
 # two groups, for the outcomes the cluster cannot arrange: a join that fails, a join that reports success and does not
 # take and a signal to the mise run alone after a join leave the old group in place and name the rollback, a failed dump,
-# one pg_restore cannot list or one during which the run is signalled deletes its file and moves nothing, and no secret
+# one pg_restore cannot list or one during which the run is signalled deletes its file and moves nothing, the rollback line
+# quotes a path for the shell, and no secret
 # stands in an argument. A join that takes deletes the old group, so the cases that keep it can tell. It also proves that
 # a relative <file> is the caller's and named absolute, and that a file inside the checkout and a path without a leading
 # slash are refused before anything is written.
@@ -84,23 +85,24 @@ RUN
 export repository_root work_directory
 
 show_output() { sed 's/^/  /' "$output_file" >&2; }
-# run_task <case name> <join: as FAKE_JOIN> <dump: as FAKE_DUMP>: moves /old-group to /new-group with --delete-old and
-# the dump's path relative to the repository's root, where it calls from; sets status, output_file, dump_file and
-# FAKE_STATE.
+# run_task <case name> <join: as FAKE_JOIN> <dump: as FAKE_DUMP> [<dump file name>]: moves /old-group to /new-group with
+# --delete-old and the dump's path relative to the repository's root, where it calls from; sets status, output_file,
+# dump_file and FAKE_STATE.
 run_task() {
   export FAKE_STATE="$work_directory/state-$1" FAKE_JOIN="$2" FAKE_DUMP="$3"
   mkdir "$FAKE_STATE"
-  export output_file="$work_directory/output-$1" dump_file="$work_directory/dump-$1"
+  export output_file="$work_directory/output-$1" dump_file="$work_directory/${4:-dump-$1}"
   status=0
   script --quiet --return --command 'bash "$work_directory/run-in-terminal"' /dev/null </dev/null || status=$?
   [ -e "$FAKE_STATE/signed-in" ] || { show_output; fail "$1: the task never signed in"; }
   [ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "$1: the sign-in file was not removed"; }
 }
-# rolled_back <what failed>: the run failed, kept the old group and named the rollback with its own dump.
+# rolled_back <what failed> [<dump path as the line spells it>]: the run failed, kept the old group and named the rollback
+# with its own dump.
 rolled_back() {
   [ "$status" != 0 ] || { show_output; fail "$1 exited 0"; }
   [ ! -e "$FAKE_STATE/old-group-deleted" ] || { show_output; fail "$1 deleted the old group"; }
-  grep -qF "mise run db:load-dump keycloak $dump_file rolls back" "$output_file" ||
+  grep -qF "mise run db:load-dump keycloak ${2:-$dump_file} rolls back" "$output_file" ||
     { show_output; fail "$1 does not name the rollback"; }
   [ -s "$dump_file" ] || { show_output; fail "$1 left no dump to roll back to"; }
 }
@@ -127,6 +129,10 @@ run_task join-fails fails works
 rolled_back "a join that fails"
 grep -qF "could not join /new-group" "$output_file" || { show_output; fail "the failed join is not named"; }
 echo "a join that fails leaves the old group and names the rollback"
+
+run_task spaced-name fails works "dump with spaces"
+rolled_back "a join that fails after a dump whose name has spaces" "$work_directory/dump\\ with\\ spaces"
+echo "the rollback line quotes a dump's path that has spaces"
 
 run_task join-ignored is-ignored works
 rolled_back "a join that does not take"
