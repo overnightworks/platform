@@ -1628,7 +1628,7 @@ arg "<new>" help="The path of the group they are added to, starting with /"
 arg "<file>" help="A new file outside the repository's checkout, a relative one in the caller's directory, for the custom-format dump of keycloak, mode 0600, with <file>.dump.log beside it for the messages of pg_dump and pg_restore; db:load-dump keycloak <file> rolls back"
 '''
 quiet = true
-run = "scripts/keycloak_move_members.sh"
+run = "exec scripts/keycloak_move_members.sh"
 
 # Sets the person-linked facts of an agent's service account, which no realm file holds: kcadm runs in Keycloak's own
 # container signed in as config-cli, so no secret reaches this shell.

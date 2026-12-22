@@ -3,9 +3,9 @@
 # two groups, for the outcomes the cluster cannot arrange: a join that fails, a join that reports success and does not
 # take and a signal to the mise run alone after a join leave the old group in place and name the rollback, a failed dump
 # or one during which the run is signalled deletes its file and moves nothing, and no secret stands in an argument. A
-# join that takes deletes the old group, so
-# the cases that keep it can tell. It also proves that a relative <file> is the caller's and named absolute, and that a
-# file inside the checkout and a path without a leading slash are refused before anything is written.
+# join that takes deletes the old group, so the cases that keep it can tell. It also proves that a relative <file> is the
+# caller's and named absolute, and that a file inside the checkout and a path without a leading slash are refused before
+# anything is written.
 # Usage: mise exec -- tests/keycloak/move_members_names_the_rollback_of_a_failed_move.sh
 set -euo pipefail
 
@@ -69,6 +69,16 @@ ANSWERS
 export FAKE_ANSWERS="$work_directory/answers"
 install_fake_kcadm "$work_directory/bin"
 
+# The run has a terminal as its input, as in an operator's shell, where mise passes a signal to its own child alone.
+# The pipe ends only with the last process that holds it, so a task that outlives its mise run has finished too.
+cat >"$work_directory/run-in-terminal" <<'RUN'
+set -euo pipefail
+cd "$repository_root"
+(echo "$BASHPID" >"$FAKE_STATE/run" && exec mise run keycloak:move-members /old-group /new-group \
+  "$(realpath --relative-to="$repository_root" "$dump_file")" --delete-old) 2>&1 | cat >"$output_file"
+RUN
+export repository_root work_directory
+
 show_output() { sed 's/^/  /' "$output_file" >&2; }
 # run_task <case name> <join: as FAKE_JOIN> <dump: as FAKE_DUMP>: moves /old-group to /new-group with --delete-old and
 # the dump's path relative to the repository's root, where it calls from; sets status, output_file, dump_file and
@@ -76,12 +86,9 @@ show_output() { sed 's/^/  /' "$output_file" >&2; }
 run_task() {
   export FAKE_STATE="$work_directory/state-$1" FAKE_JOIN="$2" FAKE_DUMP="$3"
   mkdir "$FAKE_STATE"
-  output_file="$work_directory/output-$1" dump_file="$work_directory/dump-$1"
+  export output_file="$work_directory/output-$1" dump_file="$work_directory/dump-$1"
   status=0
-  # The pipe ends only with the last process that holds it, so a task that outlives its mise run has finished too.
-  (cd "$repository_root" && echo "$BASHPID" >"$FAKE_STATE/run" && exec mise run keycloak:move-members /old-group \
-    /new-group "$(realpath --relative-to="$repository_root" "$dump_file")" --delete-old) 2>&1 |
-    cat >"$output_file" || status=$?
+  script --quiet --return --command 'bash "$work_directory/run-in-terminal"' /dev/null </dev/null || status=$?
   [ -e "$FAKE_STATE/signed-in" ] || { show_output; fail "$1: the task never signed in"; }
   [ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "$1: the sign-in file was not removed"; }
 }
