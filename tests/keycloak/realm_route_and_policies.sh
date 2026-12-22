@@ -173,6 +173,19 @@ while IFS=$'\t' read -r client_id url; do
     fail "the client $client_id holds a back-channel URL other than the one $REALM_FILE states"
 done <<<"$stated_urls"
 echo "config-cli kept each stated back-channel URL as $REALM_FILE has it"
+# The access token Keycloak builds for the person and the login client, asked from the admin API so that the person
+# stays disabled and without a credential, carries the group speech admits by and beside it only apps' groups: no other
+# service's right, no app's admin or mcp group and no agent group. It is asked for only after the two states are
+# compared: the group mapper that builds a token writes multivalued into Keycloak's cached copy of its own
+# configuration, which an export shows until the next apply drops the cache.
+speech_group="$(yq 'select(.data."speech.toml") | .data."speech.toml"' "$SPEECH_MANIFEST" | yq -p toml '.identity.service_group')"
+login_client_id="$(admin GET "$realm/clients?clientId=$LOGIN_CLIENT" | jq --raw-output '.[0].id')"
+token_groups="$(admin GET "$realm/clients/$login_client_id/evaluate-scopes/generate-example-access-token?scope=openid&userId=$test_person_id" |
+  jq --compact-output '.groups')"
+jq --exit-status --arg speech "$speech_group" 'index($speech) != null and all(. == $speech or test("^/apps/[^/]+$"))' \
+  <<<"$token_groups" >/dev/null ||
+  fail "a token of the person $test_person carries the groups $token_groups, not $speech_group beside apps' groups alone"
+echo "a token of the person $test_person carries $speech_group and beside it apps' groups alone"
 
 # B2: through Traefik, as the tunnel asks, the public paths answer and every other path of the host is 404.
 web_port="$(kubectl -n traefik get service traefik -o jsonpath='{.spec.ports[?(@.name=="web")].port}')"

@@ -105,6 +105,7 @@ access:
         REALM_FILE: infrastructure/keycloak/realm.yaml
         MASTER_FILE: infrastructure/keycloak/master.yaml
         LOGIN_CLIENT: hopin
+        SPEECH_MANIFEST: apps/speech/speech.yaml
         CALLER_MANIFEST: apps/skat/skat.yaml
         CLUSTER_SERVICE: default/kubernetes
         OUTSIDE_TARGET: github.com:443
