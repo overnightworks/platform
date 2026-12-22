@@ -31,11 +31,12 @@ exec_start="${exec_start/#\~/$test_home}"
 calls="$work_directory/calls"
 state="$work_directory/state"
 
-# boot <worker replicas> <GPU voice replicas> <readyz failures>: runs the unit and leaves its status in `status`.
+# boot <worker replicas> <GPU voice replicas> <small voice replicas> <readyz failures>: runs the unit and leaves its status in `status`.
 boot() {
   echo "$1" >"$state/acestep-worker"
   echo "$2" >"$state/speech-gpu"
-  echo "$3" >"$state/readyz-failures"
+  echo "$3" >"$state/speech"
+  echo "$4" >"$state/readyz-failures"
   : >"$calls"
   status=0
   (
@@ -47,14 +48,14 @@ boot() {
 
 scaled() { grep -c '^kubectl scale ' "$calls" || true; }
 
-boot 0 0 2
+boot 0 0 2 2
 [ "$status" -eq 0 ] || fail "boot after a free window ended $status: $(cat "$work_directory/output")"
 [ "$(grep -c '^kubectl get --raw' "$calls")" -eq 3 ] || fail "the unit did not wait for the API server's third answer: $(tr '\n' ';' <"$calls")"
 grep -q '^kubectl scale .*deployment/speech-gpu --replicas=1' "$calls" || fail "boot after a free window did not run the GPU voice: $(tr '\n' ';' <"$calls")"
 
-for case in "songmaker holds the card:1 0" "speech holds the card:0 1"; do
-  read -r worker voice <<<"${case#*:}"
-  boot "$worker" "$voice" 0
+for case in "songmaker holds the card:1 0 2" "speech holds the card:0 1 0"; do
+  read -r worker voice small <<<"${case#*:}"
+  boot "$worker" "$voice" "$small" 0
   [ "$status" -eq 0 ] || fail "boot while ${case%%:*} ended $status: $(cat "$work_directory/output")"
   [ "$(scaled)" -eq 0 ] || fail "boot while ${case%%:*} scaled: $(tr '\n' ';' <"$calls")"
 done

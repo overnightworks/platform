@@ -319,11 +319,11 @@ on_calendar = "daily"
 persistent = true
 unit = "keys-check"
 
-# A reboot ends a gpu:use free window: `gpu_use.sh return` runs once at boot and gives the card back to speech only while
-# acestep-worker and speech-gpu both stand at 0, a state only a free window leaves, so at any other boot it changes
-# nothing. ExecStartPre waits at most 15 minutes for the API server; timeout_start_sec covers that wait and the 28 minutes
-# the script's own waits allow. The unit sets the PATH of mise's shims
-# and the kubeconfig the armed timer carries, because a run at boot starts before the desktop session gives the user
+# A reboot ends a gpu:use free window: `gpu_use.sh return` runs once at boot and gives the card back to speech. The reboot
+# lost the timer that marks a return halfway, so it acts only while acestep-worker and speech-gpu both stand at 0, as a
+# window leaves them, and changes nothing otherwise. ExecStartPre waits at most 15 minutes for the API server;
+# timeout_start_sec covers that wait and the 28 minutes the script's own waits allow. The unit sets the PATH of mise's
+# shims and the kubeconfig the armed timer carries, because a run at boot starts before the desktop session gives the user
 # manager a PATH with them; `start = false` keeps an apply from running it inside a window. The working directory is the
 # main checkout, where mise's kubectl shim finds the pin, as the live check's; the script path names it too, as the armed
 # timer's does.
@@ -1503,10 +1503,10 @@ exec scripts/take_platform_offline_or_online.sh online
 '''
 
 [tasks."gpu:use"]
-description = "Give the PC's card to songmaker's music or to speech, or free it for an hour (free returns it to speech by itself)"
+description = "Give the PC's card to songmaker's music or to speech, or free it for an hour (free returns it to speech by itself, return does so early)"
 usage = '''
-arg "<user>" help="songs, speech or free" {
-  choices "songs" "speech" "free"
+arg "<user>" help="songs, speech, free or return" {
+  choices "songs" "speech" "free" "return"
 }
 '''
 quiet = true
