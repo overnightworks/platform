@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Spec: PD-17: people-sharing serves the ids of the people at yes and of the members of /agents to board's pods and to no
-# other; its client's token reads users and groups and is refused a write, the clients and the events; its pod sends only
-# to cluster DNS and Keycloak; its log holds no id, username or e-mail; a person's own account neither lists nor writes
-# the choice; before its first read the route answers 503; a switch to no leaves the served list within two lists.
+# other; its client holds view-users as its one admin role, and its token reads users and groups and is refused a write,
+# the clients and the events; the list rests in memory; its pod sends only to cluster DNS and Keycloak; its log holds no
+# id, username or e-mail; a person's own account neither lists nor writes the choice; before its first read the route
+# answers 503; a switch to no leaves the served list within two lists.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -137,6 +138,25 @@ events="$(job_status "$admin_url/events")"
 [ "$(admin GET "$realm/users/$at_no_id" | jq --raw-output .firstName)" = Probe ] || fail "the refused write changed the person"
 [ "$(admin GET "$realm" | jq --raw-output .scimApiEnabled)" = false ] || fail "the realm serves the SCIM interface"
 echo "the job's token is refused a write, the clients and the events, and the realm serves no SCIM"
+
+# One admin role: Keycloak decides an admin right from the service account's own roles, those of its groups and composite
+# roles included, whatever the token carries, so the effective roles are read; view-users holds the two query roles.
+client_uuid="$(admin GET "$realm/clients?clientId=people-sharing" | jq --exit-status --raw-output '.[0].id')"
+management_uuid="$(admin GET "$realm/clients?clientId=realm-management" | jq --exit-status --raw-output '.[0].id')"
+service_account_id="$(admin GET "$realm/clients/$client_uuid/service-account-user" | jq --exit-status --raw-output .id)"
+held="$(admin GET "$realm/users/$service_account_id/role-mappings/clients/$management_uuid/composite" |
+  jq --raw-output '[.[].name] | sort | join(" ")')"
+[ "$held" = "query-groups query-users view-users" ] ||
+  fail "the service account of people-sharing holds realm-management's '$held', not view-users alone"
+scoped="$(admin GET "$realm/clients/$client_uuid/scope-mappings" | jq --compact-output '[(.realmMappings // [])[].name,
+  ((.clientMappings // {})[] | .client as $client | .mappings[] | "\($client)/\(.name)")]')"
+[ "$scoped" = '["realm-management/view-users"]' ] ||
+  fail "the scope mappings of the client people-sharing are $scoped, not realm-management's view-users alone"
+# The list's mount in the nginx container is the volume the poll writes; a tmpfs is memory.
+list_filesystem="$(kubectl --namespace "$namespace" exec deployment/people-sharing -c nginx -- cat /proc/mounts |
+  awk '$2 == "/srv/list" {print $3}')"
+[ "$list_filesystem" = tmpfs ] || fail "the list rests on '$list_filesystem', not on a tmpfs in memory"
+echo "people-sharing holds view-users as its one admin role, and its list rests in memory"
 
 # A person's own account neither lists nor writes the choice, and a write of another field keeps it.
 create_password_client "$password_client"
