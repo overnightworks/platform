@@ -93,7 +93,7 @@ def refused_with(status: int, description: str, call) -> None:
 def refused_put(client, bucket: str, key: str, description: str) -> None:
     refused_with(403, description, lambda: client.put_object(Bucket=bucket, Key=key, Body=b"x"))
     # The store refuses before botocore sends the body it declared (Expect: 100-continue), yet botocore keeps the
-    # connection, where the store reads the next request's first byte as that body.
+    # connection, where the store can read the next request's first byte as that body.
     client.close()
 
 
