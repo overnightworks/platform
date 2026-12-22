@@ -43,6 +43,7 @@ answer() {
       fi ;;
     "update users/$FAKE_PERSON_ID/groups/admin-group-id "*)
       echo "membership" >>"$FAKE_STATE/writes"
+      [ "${FAKE_SIGNAL_AT-}" != membership ] || interrupt_run "$FAKE_SIGNAL"
       if [ "${FAKE_FAILING_WRITE-}" = membership ]; then
         echo "Resource not found for url: http://localhost:8080/admin/realms/hallucinai/users/$FAKE_PERSON_ID/groups/admin-group-id" >&2
         [ -z "${FAKE_TRANSPORT_FAILURE-}" ] || touch "$FAKE_STATE/member"
@@ -200,3 +201,20 @@ for signal_name in INT TERM; do
   completes "signal $signal_name"
 done
 echo "an INT or a TERM to mise run alone after an attempted write names it and exits non-zero"
+
+# While kcadm writes the membership, its redirections hold the command's stderr, where the names must not go.
+for signal_name in INT TERM; do
+  seed "membership-signal-$signal_name" none
+  export FAKE_SIGNAL="$signal_name" FAKE_SIGNAL_AT=membership
+  status=0
+  run_in_terminal "$work_directory/signal-output" litellm:admin alice || status=$?
+  unset FAKE_SIGNAL FAKE_SIGNAL_AT
+  [ "$status" != 0 ] || fail "$signal_name during the membership write: the run ended 0"
+  grep -qF 'litellm:admin: interrupted; written or possibly written: budget litellm-admin, alice in /services/litellm/admin; run again to complete it' \
+    "$work_directory/signal-output" ||
+    fail "$signal_name during the membership write: the output does not name the writes: $(cat "$work_directory/signal-output")"
+  ! grep -q '^/customer/' "$FAKE_STATE/writes" || fail "$signal_name during the membership write: the run went on to the customer row"
+  scan_for_secrets "$signal_name during the membership write" "$(cat "$work_directory/signal-output")"
+  completes "membership signal $signal_name"
+done
+echo "an INT or a TERM during the membership write names the budget and the membership"

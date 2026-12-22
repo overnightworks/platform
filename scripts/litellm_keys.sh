@@ -43,7 +43,7 @@ deadline=2m
 key_prefix=sk-
 key_minimum_length=16
 
-exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
+exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null {task_stderr_fd}>&2
 command_name="" task_name="" realm="" username="" reported=false
 # The writes of the admin and key commands, each recorded before it is sent, since an answer lost on the way leaves it
 # unknown; a key registration the server answered with a failure is taken out again.
@@ -94,9 +94,11 @@ json() { printf '%s' "$reply" | yq --input-format json "$@"; }
 scratch="$(mktemp -d)"
 forwards=()
 # on_exit [<exit status>]: ends the port-forwards and the Keycloak sign-in; an admin or key run that sent a write and ends
-# without having said so (a signal) names it. The status is the one the command ends with, by default the one it had.
+# without having said so (a signal) names it. The status is the one the command ends with, by default the one it had. It
+# says so on the command's own stderr, as a signal can come while a call's redirection holds stderr.
 on_exit() {
   local exit_status=${1:-$?} pid
+  exec 2>&"$task_stderr_fd"
   if [ "$reported" = false ] && [ "$exit_status" != 0 ] && [ "${#attempted[@]}" != 0 ]; then
     case "$command_name" in
       admin | reset-agent) echo "litellm:$command_name: interrupted; $(written_text)" >&2 ;;
