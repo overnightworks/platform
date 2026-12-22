@@ -1,0 +1,7 @@
+claim_id = "8a1726990fba4f9d9579c9dfae087f30"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "694dec7fde20834c6274fa6603d007d7b661e37f"
+branch = "claude/issue-1463-personas-runs-release-2026-12-22-4"
+scope = ["apps/personas/personas.toml", "apps/personas/personas.yaml"]
+opened_commit = "5c479147b9f1f2d68a636a6c3d71e2e4093f35b5"
