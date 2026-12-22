@@ -3,6 +3,6 @@ agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
 role = "builder"
 base = "3c99823415500fc4c01a33458af7b8a648941ada"
 branch = "claude/issue-1438-distributor-follow-ups-of-the-reviews-of"
-scope = ["docs/runbooks/restore-a-database.md", "mise.toml", "scripts", "tests/backup", "tests/flux/parts.yaml", "tests/keycloak", "tests/litellm", "tests/postgres"]
+scope = ["docs/runbooks/restore-a-database.md", "mise.toml", "scripts", "tests/backup", "tests/flux/parts.yaml", "tests/keycloak", "tests/postgres"]
 opened_commit = "99df9f54f3b240a1b96e2c5b59906100f13ff464"
 whole_reason = "One helper and one signal shape across the tasks that take a file or hold a sign-in."
