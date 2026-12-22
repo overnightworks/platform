@@ -222,6 +222,20 @@ in_terminal close "$directory/address" "$directory/output" "${environment[@]}" m
 cleared closed-terminal
 echo "a closed terminal clears the clipboard"
 
+# A signal between the fork of the forward and the record of its pid: a DEBUG trap, which BASH_ENV puts into the task's
+# shell, sends a TERM before the first command after the task's first background job.
+cat >"$work_directory/signal-at-fork" <<'FAKE'
+set -T
+trap 'if [ "$BASHPID" = "$$" ] && [ -n "${!-}" ] && [ ! -e "$FAKE_WORK/signalled-at-fork" ]; then : >"$FAKE_WORK/signalled-at-fork"; kill -TERM "$$"; fi' DEBUG
+FAKE
+BASH_ENV="$work_directory/signal-at-fork" drive at-fork yes "$username" "$password"
+finish
+[ -e "$directory/signalled-at-fork" ] && [ "$status" = 143 ] ||
+  fail "at-fork: the task ended $status, not 143 from the TERM at the fork: $(cat "$directory/output")"
+[ -z "$(ls -A "$directory/tmp")" ] || fail "at-fork: the scratch directory stays: $(ls "$directory/tmp")"
+keeps_values_out at-fork
+echo "a TERM at the fork of the forward, before its pid is recorded, leaves no forward"
+
 FAKE_FORWARD_ENDS=yes drive forward-ended yes "$username" "$password"
 finish
 [ "$status" = 1 ] && grep -q "the forward ended with status 1" "$directory/output" ||
