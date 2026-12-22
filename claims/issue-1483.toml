@@ -1,0 +1,7 @@
+claim_id = "0eacfc4491be4e5497c4d1aa77f6944b"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "caf7dd410d607854027b26f321139436fa6d827a"
+branch = "claude/issue-1483-board-runs-v2026-12-22-4-pictures-on-car"
+scope = ["apps/board/release/kustomization.yaml"]
+opened_commit = "b7a6e937b02b2a9ff7d4c051d04c872825c4d1fd"
