@@ -15,8 +15,10 @@ client.py digests <bucket variable>: prints key, size and sha256 of every object
 compared, without the zero-byte keys that end in a slash, which the copy leaves out.
 """
 
+import contextlib
 import hashlib
 import http.client
+import io
 import os
 import sys
 import uuid
@@ -88,6 +90,24 @@ def refused_with(status: int, description: str, call) -> None:
         print(f"ok: {description}: {status}")
         return
     raise SystemExit(f"FAIL: {description}: succeeded, not {status}")
+
+
+def refused_put(client, bucket: str, key: str, description: str) -> None:
+    refused_with(403, description, lambda: client.put_object(Bucket=bucket, Key=key, Body=b"x"))
+
+
+def refused_put_then_list(client, other_bucket: str) -> None:
+    pairs = 5000
+    failures = []
+    for pair in range(pairs):
+        with contextlib.redirect_stdout(io.StringIO()):
+            try:
+                refused_put(client, other_bucket, "x", "put to another bucket")
+                refused_with(403, "list of another bucket", lambda: client.list_objects_v2(Bucket=other_bucket))
+            except SystemExit as failure:
+                failures.append(f"pair {pair}: {failure}")
+    require(not failures, f"{len(failures)} of {pairs} pairs failed, the first: {failures[:3]}")
+    print(f"ok: {pairs} refused puts, each followed by a refused list")
 
 
 def multipart_put(client, bucket: str, key: str) -> None:
@@ -172,7 +192,8 @@ def allowed(client, bucket: str, other_bucket: str) -> None:
     for key in (small, large):
         client.delete_object(Bucket=bucket, Key=key)
         refused_with(404, f"head of the deleted {key[len(prefix):]}", lambda key=key: client.head_object(Bucket=bucket, Key=key))
-    refused_with(403, "put to another bucket", lambda: client.put_object(Bucket=other_bucket, Key="x", Body=b"x"))
+    refused_put_then_list(client, other_bucket)
+    refused_put(client, other_bucket, "x", "put to another bucket")
     refused_with(403, "list of another bucket", lambda: client.list_objects_v2(Bucket=other_bucket))
     refused_with(403, "making a bucket", lambda: client.create_bucket(Bucket=f"made-{uuid.uuid4().hex[:12]}"))
     refused_with(
@@ -186,7 +207,7 @@ def allowed(client, bucket: str, other_bucket: str) -> None:
 
 
 def denied(client, bucket: str) -> None:
-    refused_with(403, "put to the bucket", lambda: client.put_object(Bucket=bucket, Key="x", Body=b"x"))
+    refused_put(client, bucket, "x", "put to the bucket")
     refused_with(403, "list of the bucket", lambda: client.list_objects_v2(Bucket=bucket))
 
 
@@ -196,7 +217,7 @@ def read_only(client, bucket: str, key: str, other_bucket: str) -> None:
     print("ok: list of the bucket")
     require(client.get_object(Bucket=bucket, Key=key)["Body"].read() == SEED_BODY, "the object came back changed")
     print("ok: get of the object")
-    refused_with(403, "put to the bucket", lambda: client.put_object(Bucket=bucket, Key=f"{key}-written", Body=b"x"))
+    refused_put(client, bucket, f"{key}-written", "put to the bucket")
     refused_with(403, "delete of the object", lambda: client.delete_object(Bucket=bucket, Key=key))
     refused_with(403, "a multipart create on the bucket", lambda: client.create_multipart_upload(Bucket=bucket, Key=f"{key}-parts"))
     refused_with(
