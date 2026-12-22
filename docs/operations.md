@@ -5,18 +5,19 @@ scrape job, the PC's disk, the AI budgets or the live check.
 
 ## The key check (`scripts/keys_check.sh`)
 
-Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65 and OPS-87 to OPS-92.
+Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65 and OPS-87 to OPS-95.
 
 - OPS-27: `mise run keys:check` runs as the operator's user on the PC, without a model, and checks each key of
-  `scripts/keys_check.yaml`: a key that an issuer outside the cluster made or that lies on the PC. It takes no key names.
+  `scripts/keys_check.yaml`, issued outside the cluster or on the PC, at its issuer or through its consumer. It takes
+  no key names.
 
-- OPS-28: A row holds the key's name, the task that prints its file or its registry Secret's namespace and name, its issuer,
-  its verify kind, what it is for, and its step's title, line and paste.
+- OPS-28: A row holds the key's name, issuer, verify kind, use, step, and where its value lies (a task's file or a
+  registry Secret) or the GitRepository that uses it.
 
-- OPS-29: The kind fixes the issuer's host in the script, so no row names one.
+- OPS-29: A kind that sends a value fixes the issuer's host in the script, so no row names one.
 
-- OPS-30: The value travels from its file or kubectl's output through a shell variable to curl's standard input and nowhere
-  else: no argument, environment variable, file, step, output or trace holds it. Each key prints its name and one outcome.
+- OPS-30: A sent value passes from its file or kubectl through a shell variable to curl's standard input only: no
+  argument, environment, file, step, output or trace holds it. Each key prints its name and one outcome.
 
 - OPS-31: `ok`: the issuer accepts the key and it is not within 30 days of the end date the issuer names; a key whose issuer
   names none is ok while active.
@@ -26,8 +27,8 @@ Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65 and OPS-
 - OPS-33: `red`, with its reason: the issuer refuses the key or reports it not active, its end date is within 30 days, its
   file is missing, empty or unreadable, or its value is empty or holds a non-token character.
 
-- OPS-34: The run opens one step item on `overnightworks/platform` through aco's `step` tool, whose title, step line and paste
-  the row fixes and whose purpose names the reason.
+- OPS-34: For a red key the run opens one step item on `overnightworks/platform` through aco's `step` tool, whose title,
+  step line and paste the row fixes and whose purpose names the reason.
 
 - OPS-35: Unless an item of that title is open, with or without its step; then it writes nothing, so a repeated run opens no
   second item.
@@ -40,6 +41,17 @@ Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65 and OPS-
 - OPS-38: The run opens no step and exits 1.
 
 - OPS-39: A failed lookup of the board or a refusal of aco's `step` tool also exits 1, naming the key's step.
+
+- OPS-93: `platform-secrets-deploy-key`, with which Flux reads platform-secrets, is checked through its consumer: its
+  kind, `flux-git-source`, reads with kubectl the Ready condition of the GitRepository `flux-system/platform-secrets`,
+  within 20 seconds, and reads no Secret. `ok`: Ready is True.
+
+- OPS-94: `red`: Ready is False and its message holds `unable to authenticate` (GitHub refuses the key) or its reason is
+  `AuthenticationFailed` (the Secret is missing or unusable). Its paste is `cd ~/git/platform && mise run
+  bootstrap:secrets`.
+
+- OPS-95: `not checked`: Ready is False for anything else (a timeout, DNS, the host key), where the reason's code is
+  printed and never the message; Ready is Unknown or missing; or kubectl cannot read the GitRepository.
 
 - OPS-56: `ghcr-pull`, the token that pulls the apps' private images, is read from `hopin`'s copy of the Secret `ghcr-pull`
   through kubectl: the password of its `ghcr.io` entry. Every copy is the one Secret platform-secrets serves.

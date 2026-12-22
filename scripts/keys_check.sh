@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# The command behind `mise run keys:check`: verifies every key of scripts/keys_check.yaml at its issuer, prints each key's
-# name and outcome, and opens one step item on platform's board for each red key through aco's `step` tool. A key's
-# value is held in a file or in the cluster's copy of a registry Secret, which kubectl reads through the kubeconfig of
-# the environment.
-#   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names.
+# The command behind `mise run keys:check`: checks every key of scripts/keys_check.yaml at its issuer or through its
+# consumer, prints each key's name and outcome, and opens one step item on platform's board for each red key through aco's
+# `step` tool. A value sent to its issuer is held in a file or in the cluster's copy of a registry Secret; a key judged
+# through its consumer is never read, only the Ready condition of Flux's GitRepository that uses it. kubectl reads the
+# cluster through the kubeconfig of the environment.
+#   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names, or the
+#                consumer is Ready.
 #   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, the file
-#                holding the key is missing, empty or unreadable, or the value read from the file or Secret is empty or
-#                holds a character outside a token's. The step item is opened unless an item of its title is open, with
-#                or without its step; then nothing is written.
-#   not checked  the issuer did not answer or answered nothing the check can judge, the task that names the key's file
-#                failed, or kubectl could not read its Secret; no step, and the run exits 1.
+#                holding the key is missing, empty or unreadable, the value read from the file or Secret is empty or
+#                holds a character outside a token's, or the consumer says the issuer refused the key or its Secret is
+#                missing or unusable. The step item is opened unless an item of its title is open, with or without its
+#                step; then nothing is written.
+#   not checked  the issuer did not answer or answered nothing the check can judge, the consumer is not Ready for another
+#                reason or says nothing, the task that names the key's file failed, or kubectl could not read the Secret
+#                or GitRepository; no step, and the run exits 1.
 # Exit 0 when every key is ok or red with its item open; 1 when a key is not checked or an item could not be written.
 # Every run then writes the operator's key page, 0600, at the path the task keys:page-file prints, and prints its file link: per
 # key what it is for, where it is held, its issuer and its renewal paste, then the master keys read from the one plaintext
@@ -58,8 +62,8 @@ row_field() {
   echo "$value"
 }
 
-# Where the key being checked is held, for the page: set by the reader of its value, the file once its task has named it,
-# else the task or the Secret.
+# Where the key being checked is held, for the page: the file once its task has named it, else the task or the Secret; for
+# a key judged through its consumer, the Secret the GitRepository names.
 held_at=
 
 # The verdict of one key: outcome is ok, red or unchecked; reason says why, without a value.
@@ -212,6 +216,38 @@ verify_github_registry_token() {
   fi
 }
 
+# verify_flux_git_source <name>: judges the deploy key by the Ready condition of the row's GitRepository, never by its
+# Secret. Flux gives a refused key and an unreachable host the one reason GitOperationFailed, so the message tells the
+# refusal of Go's SSH client apart; only the reason's code is ever printed.
+verify_flux_git_source() {
+  local namespace source_name repository condition status reason_code refused
+  namespace="$(row_field "$1" source_namespace)"
+  source_name="$(row_field "$1" source_name)"
+  held_at="the deploy-key Secret of the cluster's GitRepository $namespace/$source_name"
+  repository="$(timeout --foreground "$read_timeout_seconds" kubectl --namespace "$namespace" get gitrepository "$source_name" \
+    --output json 2>/dev/null)" || {
+    verdict unchecked "kubectl could not read the GitRepository $namespace/$source_name"
+    return
+  }
+  condition="$(yq -p json -oy '(.status.conditions // [])[] | select(.type == "Ready") |
+    (.status, .reason, ((.message // "") | contains("unable to authenticate")))' <<<"$repository" 2>/dev/null)" || condition=
+  { read -r status && read -r reason_code && read -r refused; } <<<"$condition" || status=
+  case "$status" in
+    True)
+      verdict ok ;;
+    False)
+      if [ "$reason_code" = AuthenticationFailed ]; then
+        verdict red "Flux reports $reason_code for the deploy key's Secret"
+      elif [ "$refused" = true ]; then
+        verdict red "GitHub refuses the deploy key"
+      else
+        verdict unchecked "Flux reports $reason_code"
+      fi ;;
+    *)
+      verdict unchecked "the GitRepository $namespace/$source_name holds no Ready verdict" ;;
+  esac
+}
+
 # step_request <name> <reason>: the one JSON-RPC line that makes aco's `step` tool open the key's item. The row fixes
 # every field but the purpose, which carries the day's reason.
 step_request() {
@@ -258,15 +294,15 @@ check_key() {
   kind="$(row_field "$name" verify)"
   outcome=
   reason=
-  if read_value "$name"; then
-    case "$kind" in
-      cloudflare-token) verify_cloudflare_token ;;
-      github-registry-token) verify_github_registry_token ;;
-      *)
-        echo "keys:check: $name names the verify kind $kind, which the script lacks" >&2
-        return 1 ;;
-    esac
-  fi
+  # Only a kind that sends the value to its issuer reads it.
+  case "$kind" in
+    cloudflare-token) if read_value "$name"; then verify_cloudflare_token; fi ;;
+    github-registry-token) if read_value "$name"; then verify_github_registry_token; fi ;;
+    flux-git-source) verify_flux_git_source "$name" ;;
+    *)
+      echo "keys:check: $name names the verify kind $kind, which the script lacks" >&2
+      return 1 ;;
+  esac
   key_value=
   case "$outcome" in
     ok)
