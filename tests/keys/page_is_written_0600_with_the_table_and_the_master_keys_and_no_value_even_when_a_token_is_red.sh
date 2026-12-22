@@ -28,6 +28,8 @@ while IFS= read -r row; do
   done
   if [ -n "$(row_value_of "$row" path_task)" ]; then
     held_at="$token_file"
+  elif [ -n "$(row_value_of "$row" source_name)" ]; then
+    held_at="$(row_value_of "$row" source_namespace)/$(row_value_of "$row" source_name)"
   else
     held_at="$(row_value_of "$row" secret_namespace)/$(row_value_of "$row" secret_name)"
   fi

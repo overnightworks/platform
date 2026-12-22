@@ -90,6 +90,13 @@ def refused_with(status: int, description: str, call) -> None:
     raise SystemExit(f"FAIL: {description}: succeeded, not {status}")
 
 
+def refused_put(client, bucket: str, key: str, description: str) -> None:
+    refused_with(403, description, lambda: client.put_object(Bucket=bucket, Key=key, Body=b"x"))
+    # The store refuses before botocore sends the body it declared (Expect: 100-continue), yet botocore keeps the
+    # connection, where the store can read the next request's first byte as that body.
+    client.close()
+
+
 def multipart_put(client, bucket: str, key: str) -> None:
     upload = client.create_multipart_upload(Bucket=bucket, Key=key)["UploadId"]
     parts = []
@@ -172,7 +179,7 @@ def allowed(client, bucket: str, other_bucket: str) -> None:
     for key in (small, large):
         client.delete_object(Bucket=bucket, Key=key)
         refused_with(404, f"head of the deleted {key[len(prefix):]}", lambda key=key: client.head_object(Bucket=bucket, Key=key))
-    refused_with(403, "put to another bucket", lambda: client.put_object(Bucket=other_bucket, Key="x", Body=b"x"))
+    refused_put(client, other_bucket, "x", "put to another bucket")
     refused_with(403, "list of another bucket", lambda: client.list_objects_v2(Bucket=other_bucket))
     refused_with(403, "making a bucket", lambda: client.create_bucket(Bucket=f"made-{uuid.uuid4().hex[:12]}"))
     refused_with(
@@ -186,7 +193,7 @@ def allowed(client, bucket: str, other_bucket: str) -> None:
 
 
 def denied(client, bucket: str) -> None:
-    refused_with(403, "put to the bucket", lambda: client.put_object(Bucket=bucket, Key="x", Body=b"x"))
+    refused_put(client, bucket, "x", "put to the bucket")
     refused_with(403, "list of the bucket", lambda: client.list_objects_v2(Bucket=bucket))
 
 
@@ -196,7 +203,7 @@ def read_only(client, bucket: str, key: str, other_bucket: str) -> None:
     print("ok: list of the bucket")
     require(client.get_object(Bucket=bucket, Key=key)["Body"].read() == SEED_BODY, "the object came back changed")
     print("ok: get of the object")
-    refused_with(403, "put to the bucket", lambda: client.put_object(Bucket=bucket, Key=f"{key}-written", Body=b"x"))
+    refused_put(client, bucket, f"{key}-written", "put to the bucket")
     refused_with(403, "delete of the object", lambda: client.delete_object(Bucket=bucket, Key=key))
     refused_with(403, "a multipart create on the bucket", lambda: client.create_multipart_upload(Bucket=bucket, Key=f"{key}-parts"))
     refused_with(
