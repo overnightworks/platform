@@ -135,7 +135,7 @@ echo "served: the forward is $port:$port at 127.0.0.1 for one hour, the password
 # A signal ends the forward and clears the clipboard: one to the `mise run` process alone with a second one while the
 # task ends, one repeated to the task's script until it is gone, and one that comes while wl-copy takes the password.
 runner=("${in_own_session[@]}" mise --cd "$repository_root" run litellm:ui)
-for signalled in INT:130 TERM:143; do
+for signalled in INT:130 TERM:143 HUP:129; do
   signal_name="${signalled%:*}"
   for arrival in to-mise-run repeated during-copy; do
     name="$arrival-$signal_name" again="" at_copy=""

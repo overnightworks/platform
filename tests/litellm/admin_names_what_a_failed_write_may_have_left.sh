@@ -3,8 +3,8 @@
 # missing argument is refused before any call; a run on nothing writes the budget, the membership and the customer row
 # in that order, and a second run sends no write and prints unchanged; a failure and a lost answer at each of the five
 # writes, and a failed read-back after each of three, name what was written or may have been and never claim that
-# nothing changed, a customer row that cannot be read before the first write stops the run with nothing written, and running again completes the work without resetting a customer's spend; an INT or a TERM after an
-# attempted write names it and exits non-zero; and no output holds the person's id, the fingerprint, a key or a reply
+# nothing changed, a customer row that cannot be read before the first write stops the run with nothing written, and running again completes the work without resetting a customer's spend; an INT, a TERM or a HUP after
+# an attempted write names it and exits non-zero; and no output holds the person's id, the fingerprint, a key or a reply
 # body.
 # Usage: mise exec -- tests/litellm/admin_names_what_a_failed_write_may_have_left.sh
 set -euo pipefail
@@ -185,7 +185,7 @@ echo "a failed read-back after the budget, the membership or the customer row na
 
 # A signal after an attempted write names the write and ends non-zero: one to the `mise run` process alone with a
 # second one while the command ends, and one repeated to the task's script until it is gone.
-for signal_name in INT TERM; do
+for signal_name in INT TERM HUP; do
   for arrival in to-mise-run repeated; do
     name="$arrival-$signal_name"
     seed "$name" none
@@ -218,10 +218,10 @@ for signal_name in INT TERM; do
     completes "signal $name"
   done
 done
-echo "an INT or a TERM after an attempted write, to mise run alone or repeated to the task, names it and exits non-zero"
+echo "an INT, a TERM or a HUP after an attempted write, to mise run alone or repeated to the task, names it and exits non-zero"
 
 # While kcadm writes the membership, its redirections hold the command's stderr, where the names must not go.
-for signal_name in INT TERM; do
+for signal_name in INT TERM HUP; do
   seed "membership-signal-$signal_name" none
   export FAKE_SIGNAL="$signal_name" FAKE_SIGNAL_AT=membership
   status=0
@@ -235,4 +235,4 @@ for signal_name in INT TERM; do
   scan_for_secrets "$signal_name during the membership write" "$(cat "$work_directory/signal-output")"
   completes "membership signal $signal_name"
 done
-echo "an INT or a TERM during the membership write names the budget and the membership"
+echo "an INT, a TERM or a HUP during the membership write names the budget and the membership"

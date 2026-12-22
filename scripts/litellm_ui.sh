@@ -38,6 +38,7 @@ on_exit() {
   rm -rf "$scratch"
 }
 trap on_exit EXIT
+trap 'trap "" HUP INT TERM; exit 129' HUP
 trap 'trap "" HUP INT TERM; exit 130' INT
 trap 'trap "" HUP INT TERM; exit 143' TERM
 
