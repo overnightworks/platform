@@ -1,0 +1,8 @@
+claim_id = "b67de5252b2c444d9e8f0c4fe27b1934"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "48487cd6ab5962bd664c148a89c8daed61b3e600"
+branch = "claude/issue-1461-suspending-and-resuming-a-flux-layer-has"
+scope = ["scripts"]
+opened_commit = "ae6421da62b44293e9a0bd19c418ac6fd9897bf2"
+whole_reason = "One helper and its two callers."
