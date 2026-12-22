@@ -73,8 +73,10 @@ spec:
           ports:
             - name: http
               containerPort: 8080
-          # The pause lets the Service stop routing here before SIGTERM, on which skat ends its open streams and agents'
-          # listens and gives requests in flight a few seconds, well within the grace period.
+          # The pause lets the Service drop this pod before SIGTERM, so that no request without the sticky cookie
+          # reaches a stopping pod. A browser that holds the cookie stays with it, and its requests after SIGTERM
+          # can fail. On SIGTERM skat ends its open streams and agents' listens and gives requests in flight a few
+          # seconds, well within the grace period.
           lifecycle:
             preStop:
               sleep:
