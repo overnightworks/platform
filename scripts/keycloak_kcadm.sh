@@ -2,7 +2,8 @@
 # Sourced by the tasks that read a person, a group or its members and write a group membership through kcadm in
 # Keycloak's own container, signed in as config-cli, so no secret reaches the caller's shell. The caller sets task_name,
 # realm, the functions fail (which ends the task) and, in attempted, the writes it sent or may have sent; it sets an EXIT
-# trap that calls remove_config before sign_in_kcadm runs, and one that writes calls fail_on_interrupt there too.
+# trap that calls remove_config before sign_in_kcadm runs. One that writes names its writes on a signal, through
+# fail_on_interrupt or its own traps.
 kcadm_path=/opt/keycloak/bin/kcadm.sh
 config_file=""
 unreadable="Keycloak cannot be read"
