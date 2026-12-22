@@ -16,8 +16,9 @@ set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 verb="${1:?usage: pause_or_resume_attestation_check.sh <pause|resume>}"
 fail() { echo "admission:$verb: $1; $2" >&2; exit 1; }
+# shellcheck source=flux_layer.sh
+source "$(dirname "${BASH_SOURCE[0]}")/flux_layer.sh"
 
-flux_namespace=flux-system
 layer=app-attestations
 root_layer=flux-system
 kyverno_namespace=admission
@@ -36,18 +37,7 @@ kyverno_leases=(kyverno kyvernopre kyvernopre-lock kyverno-health)
 applied_selector="kustomize.toolkit.fluxcd.io/name=$layer,kustomize.toolkit.fluxcd.io/namespace=$flux_namespace"
 wait_seconds="${ADMISSION_WAIT_SECONDS:-300}"
 poll_seconds="${ADMISSION_POLL_SECONDS:-3}"
-field_manager=flux-client-side-apply
 way_back="read the objects with kubectl and run it again"
-
-# wait_until <what> <command>...: the command passes within the wait.
-wait_until() {
-  local what="$1" deadline=$((SECONDS + wait_seconds))
-  shift
-  until "$@"; do
-    [ "$SECONDS" -lt "$deadline" ] || fail "$what did not happen within $wait_seconds seconds" "$way_back"
-    sleep "$poll_seconds"
-  done
-}
 
 # A read that fails is no proof of absence: only a successful read that names nothing says the Kustomization is gone.
 layer_exists() {
@@ -55,13 +45,6 @@ layer_exists() {
   names="$(kubectl --namespace "$flux_namespace" get kustomization "$layer" --ignore-not-found --output name)" ||
     fail "the Kustomization $layer cannot be read, so its presence is unknown; nothing changed" "$way_back"
   [ -n "$names" ]
-}
-# The root Kustomization applies app-attestations on every reconcile and takes over the fields that managers whose name
-# starts with kubectl set; flux-client-side-apply is the manager its apply keeps, so a field it owns holds until a
-# resume. suspend <json value>: the value of spec.suspend, null for absent as Git declares it.
-suspend() {
-  kubectl --namespace "$flux_namespace" patch kustomization "$layer" --field-manager="$field_manager" --type merge \
-    --patch "{\"spec\":{\"suspend\":$1}}" >/dev/null
 }
 controller_pods_gone() {
   kubectl wait --namespace "$kyverno_namespace" --for=delete pod --selector "$controller_selector" --timeout=2m >/dev/null
@@ -78,11 +61,6 @@ pause() {
   delete_webhooks
 }
 
-reconciled() { [ "$(kubectl --namespace "$flux_namespace" get kustomization "$layer" --output jsonpath='{.status.lastHandledReconcileAt}')" = "$1" ]; }
-layer_ready() {
-  [ "$(kubectl --namespace "$flux_namespace" get kustomization "$layer" \
-    --output jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = True ]
-}
 controller_ready() {
   local replicas ready
   replicas="$(kubectl get deployment --namespace "$kyverno_namespace" --selector "$controller_selector" --output jsonpath='{.items[0].spec.replicas}')"
@@ -106,12 +84,7 @@ webhooks_judge_app_pods() {
 }
 
 restore() {
-  local token
-  token="$(date +%s%N)"
-  suspend null
-  kubectl --namespace "$flux_namespace" annotate kustomization "$layer" "reconcile.fluxcd.io/requestedAt=$token" \
-    --field-manager="$field_manager" --overwrite >/dev/null
-  wait_until "Flux handling the reconcile of $layer" reconciled "$token"
+  resume_layer
   wait_until "Kyverno's admission controller running" controller_ready
   wait_until "Kyverno's webhooks excluding the system namespaces and carrying both match conditions of the policy" webhooks_judge_app_pods
   wait_until "$layer being Ready" layer_ready
