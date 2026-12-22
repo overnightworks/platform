@@ -121,8 +121,9 @@ the `[memory]` table of `personas.toml`, in these tables:
   too. `keep_days = 30` is stated in `personas.toml` so that a new default of a release does not change it.
 - `people`: the account (issuer and subject) the party records of an agent's rows and answered turns name, one row per
   agent and account. A cut of the history, the sweep's age cut included, also deletes the accounts that only the rows
-  and turns it deletes named; removing an entry of `kept_entries` after its 30 days deletes none; `memory erase` clears
-  the table.
+  and turns it deletes named; removing an entry of `kept_entries` after its 30 days deletes none, so an account only
+  such an entry still named stays until `memory erase` clears the table, or until it is named again and a later cut
+  frees it.
 - `release_floor`: one row holding the oldest database revision a release may still run against, no personal data. A
   release below it refuses to start; the oldest release it admits is v2026.12.08.1.
 - `read_marks`: for each place an agent read, its visit and the highest line number kept of it. A new visit replaces the
