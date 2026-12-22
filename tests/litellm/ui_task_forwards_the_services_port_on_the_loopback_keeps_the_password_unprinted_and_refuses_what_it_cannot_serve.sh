@@ -73,9 +73,10 @@ server.bind(("127.0.0.1", 0))
 print(server.getsockname()[1])'
 }
 
-# drive <name> <ready: yes|no> <username> <password> [<port>]: runs the task in $work_directory/<name> in the background,
-# with tracing on, and sets directory and port; `finish` waits for it and sets status.
+# drive <name> <ready: yes|no> <username> <password> [<port>]: runs `runner`, by default the task's script with tracing
+# on, in $work_directory/<name> in the background, and sets directory and port; `finish` waits for it and sets status.
 directory="" port="" task_pid=""
+runner=(bash -x "$repository_root/scripts/litellm_ui.sh")
 drive() {
   local name="$1"
   directory="$work_directory/$name"
@@ -83,7 +84,7 @@ drive() {
   port="${5-$(free_port)}"
   FAKE_WORK="$directory" STAND_INS="$directory" FAKE_PORT="$port" FAKE_READY="$2" FAKE_USERNAME="$3" FAKE_PASSWORD="$4" FAKE_SLEEP="$real_sleep" \
     FAKE_TIMEOUT="$real_timeout" PATH="$fake_bin:$PATH" KUBECONFIG=/nonexistent MISE_DISABLE_TOOLS=kubectl \
-    bash -x "$repository_root/scripts/litellm_ui.sh" >"$directory/output" 2>&1 &
+    "${runner[@]}" >"$directory/output" 2>&1 &
   task_pid=$!
 }
 status=0
@@ -123,6 +124,30 @@ finish
 [ "$status" = 143 ] || fail "served: a TERM ended the task with $status, not 143"
 keeps_values_out served
 echo "served: the forward is $port:$port at 127.0.0.1 for one hour, the password is in no traced output or argument, and the master key is never asked for"
+
+# A signal to the `mise run` process alone ends the forward and clears the clipboard. The run gets a session of its own,
+# so that the cell waits for every process of it and ends no other. Python restores the signal's default first, since a
+# background job of a script ignores INT.
+runner=(python3 -I -c '
+import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.setsid()
+os.execvp(sys.argv[1], sys.argv[1:])' mise --cd "$repository_root" run litellm:ui)
+for signalled in INT:130 TERM:143; do
+  signal_name="${signalled%:*}"
+  drive "signal-$signal_name" yes "$username" "$password"
+  until [ -f "$directory/address" ] || ! kill -0 "$task_pid" 2>/dev/null; do "$real_sleep" 0.1; done
+  [ -s "$directory/clipboard" ] || fail "$signal_name: the task never signed in: $(cat "$directory/output")"
+  kill "-$signal_name" "$task_pid"
+  "$real_timeout" 30 bash -c 'while pgrep --session "$0" >/dev/null; do "$1" 0.2; done' "$task_pid" "$real_sleep" ||
+    { pkill -KILL --session "$task_pid"; fail "$signal_name: a process of the task outlived the signal to mise run"; }
+  finish
+  [ "$status" = "${signalled#*:}" ] || fail "$signal_name: mise run ended $status, not ${signalled#*:}"
+  [ ! -s "$directory/clipboard" ] || fail "$signal_name: the password is still on the clipboard"
+  keeps_values_out "$signal_name"
+  echo "$signal_name to mise run alone ends the forward and clears the clipboard"
+done
+runner=(bash -x "$repository_root/scripts/litellm_ui.sh")
 
 # A busy port.
 busy_port="$(free_port)"
