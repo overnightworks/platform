@@ -1,7 +1,0 @@
-claim_id = "12a52148d2e1442c82872d962f6917a1"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "29d6169d945b9b7d43e694d97f5f3d3acad2bee6"
-branch = "claude/issue-1048-speech-s-gpu-release-finishes-without-a"
-scope = ["apps/speech/settle.yaml", "clusters/pc/apps.yaml", "docs/operations.md"]
-opened_commit = "3c40d6b81556776e3b3314e1c9bfc41a039f7916"
