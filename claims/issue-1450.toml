@@ -1,8 +1,0 @@
-claim_id = "70c996cf016844539aceb1f885112aa1"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "3c6569df07d917779422ee5d5393c5c89bb5d509"
-branch = "claude/issue-1450-the-absent-entries-for-the-hand-written"
-scope = ["docs/runbooks/gpu-runtime-handler-missing.md", "docs/runbooks/install-the-pc.md", "mise.toml", "tests/docker/packages_part_installs_the_engine_both_plugins_and_the_docker_group.sh"]
-opened_commit = "9be281fad6bf895c1303719c58f9c7ec790703e4"
-whole_reason = "One predecessor leaves, with every sentence that names it."
