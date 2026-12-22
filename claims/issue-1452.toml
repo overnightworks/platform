@@ -1,8 +1,0 @@
-claim_id = "eef5254133014c8f8b342983aa2f70db"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "f4655740ed2ced4e351c240fdc3b7040aa906f5c"
-branch = "claude/issue-1452-two-cells-under-tests-secrets-no-longer"
-scope = ["tests/secrets"]
-opened_commit = "253b0288189e4e36091efdd064963e8f72bd55d8"
-whole_reason = "Two chance failures of the same directory's cells, about ten lines."
