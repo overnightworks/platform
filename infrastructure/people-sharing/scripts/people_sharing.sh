@@ -27,9 +27,10 @@ get() {
 field() { printf '%s' "$2" | jq --exit-status --raw-output "$1" 2>/dev/null; }
 
 # sign_in: a token of the realm, held until 30 seconds before it ends, with the issuer it names and the id of /agents,
-# which is looked up once per token.
+# which is looked up once per token. When it fails, failed_step says which of the two did.
 sign_in() {
   [ "$(date +%s)" -lt "$renew_at" ] && return 0
+  failed_step="the sign-in failed"
   signed_in_at=$(date +%s)
   answer=$(request --data grant_type=client_credentials --data-urlencode "client_id=$CLIENT_ID" \
     --data-urlencode "client_secret@$CLIENT_SECRET_FILE" "$KEYCLOAK_URL/realms/$REALM/protocol/openid-connect/token") ||
@@ -37,6 +38,7 @@ sign_in() {
   token=$(field .access_token "$answer") || return 1
   lifetime=$(field .expires_in "$answer") || return 1
   issuer=$(field 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .iss' "\"$token\"") || return 1
+  failed_step="the group /agents was not read"
   group=$(get group-by-path/agents) || return 1
   agents_group=$(field .id "$group") || return 1
   renew_at=$((signed_in_at + lifetime - 30))
@@ -54,9 +56,10 @@ listing() {
 # holds as many distinct accounts as the count, each with exactly yes, and /agents' members were listed.
 read_realm() {
   started=$(date +%s)
-  sign_in || { say "the sign-in failed"; return 1; }
-  profile=$(get users/profile) || { say "the user profile was not read"; return 1; }
-  field 'any(.attributes[]; .name == env.AGENTS_ATTRIBUTE)' "$profile" >/dev/null ||
+  sign_in || { say "$failed_step"; return 1; }
+  profile=$(get users/profile) && names=$(field '[.attributes[].name]' "$profile") ||
+    { say "the user profile was not read"; return 1; }
+  field 'any(.[]; . == env.AGENTS_ATTRIBUTE)' "$names" >/dev/null ||
     { say "the realm's user profile lacks the attribute $AGENTS_ATTRIBUTE"; return 1; }
   # The listing and its count take the same search, so the names of accounts without a yes are never fetched.
   search="q=$AGENTS_ATTRIBUTE:yes"

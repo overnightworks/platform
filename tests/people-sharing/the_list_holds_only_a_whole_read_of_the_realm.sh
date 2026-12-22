@@ -5,6 +5,7 @@
 # of /agents, also when the realm holds more than one page of them and changes meanwhile; a read any part of which
 # failed, came up short or answered a choice other than exactly yes writes no list;
 # the token is reused between reads, no choice but yes is ever asked for, and the log holds no id, username or e-mail.
+# A request that outlasts its time limit is cut, and a TERM ends the loop with status 0.
 # Needs yq, jq, curl and python3, and no cluster.
 set -euo pipefail
 # shellcheck source=../failure.sh
@@ -174,6 +175,8 @@ next_read
 change '.members_delay = 0'
 echo "a slow read: valid_until counts from its start"
 
+refused "the /agents members do not answer within the time limit" '.members_delay = 8'
+
 # The token of the earlier read is still held, so the first read meets the refusal at a read and the second at sign-in.
 change '.fault = "token_refused"'
 rm -f -- "$list"
@@ -192,6 +195,15 @@ rm -f -- "$list"
 next_read
 [ ! -e "$list" ] || fail "an unreachable Keycloak: the read wrote a list"
 echo "an unreachable Keycloak: no new list"
+
+# The shell runs the trap once the sleep it waits on is released.
+kill -TERM "$loop_pid"
+touch "$steps/release-$tick"
+status=0
+wait "$loop_pid" || status=$?
+loop_pid=""
+[ "$status" = 0 ] || fail "a TERM: the loop ended with status $status, not 0"
+echo "a TERM ends the loop with status 0"
 
 query="q=$attribute:yes"
 users_requests="$(grep -E '^GET [^ ]*/users(/count)?\?' "$requests")"
