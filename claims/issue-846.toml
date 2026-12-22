@@ -1,5 +1,5 @@
 claim_id = "6f7522e42e0d4e678dd0a001db3eb3cb"
-agent = "Claude 00f7c313-9baf-4a3e-9ff8-3329d7e7d5f9"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
 role = "builder"
 base = "18d28b8f53bcf1a5e6d95b0a23e43dcc1083522f"
 branch = "claude/issue-846-the-realm-gets-one-callers-group-per-age"
