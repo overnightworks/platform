@@ -13,8 +13,8 @@
 - An agent runs `bootstrap:secrets` once the age key file exists, `litellm:admin <username>` only for a person he
   names, `gpu:use <songs|speech>` only in a window he named and `gpu:use free` for a prepared measurement at most
   daily, 60 minutes, any hour, 1-minute load below 6, no `speak.ended` or `hearing.measured` 15 minutes before,
-  `gpu:use return` only after its own `free`; only live reads: `db:read <namespace>` (Postgres, SQL on stdin),
-  `logs:count` (log event counts only).
+  `gpu:use return` only to end its own `free`; only live reads: `db:read <namespace>` (Postgres, SQL on stdin),
+  `logs:count` (event counts only).
 - `offline`/`online` take the public names off and back: `docs/runbooks/take-the-platform-offline.md`.
 - `admission:pause`/`admission:resume` are the head's: suspend and restore the attestation check.
 
