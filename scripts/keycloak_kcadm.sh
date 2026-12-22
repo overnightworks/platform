@@ -14,7 +14,7 @@ unreadable="Keycloak cannot be read"
 # call that reads the terminal stops, and the limit with it.
 keycloak_exec() { timeout --foreground -k 5 "$read_timeout_seconds" kubectl --namespace keycloak exec "$@"; }
 # delete_config_file [path]: deletes the current sign-in file or the path named; returns 1 when it stays in the
-# container; remove_config, which a task's EXIT trap runs, only reports that.
+# container; remove_config, which a task's clean-up runs, only reports that.
 delete_config_file() {
   local file="${1:-$config_file}"
   [ -z "$file" ] || keycloak_exec deployment/keycloak --container keycloak -- rm -f -- "$file"

@@ -299,14 +299,14 @@ remove_keys() {
   hashes="$(matching_hashes "$1" "$2")" || return 1
   [ -z "$hashes" ]
 }
-# probe_exit: deletes this run's keys, ends the forwards and the scratch directory as litellm_keys.sh's handler does and exits
-# with the status the run had, or 1 when a key remains.
+# probe_exit <exit status>: deletes this run's keys, ends the forwards and the scratch directory as litellm_keys.sh's handler
+# does and exits with the status the run had, or 1 when a key remains. It speaks on stderr, which clean_up_at_end restores.
 probe_exit() {
   local exit_status="$1" alias
   if [ -n "${local_port-}" ]; then
     for alias in "${probe_aliases[@]}"; do
       if remove_keys "/key/list?key_alias=$alias&return_full_object=true&size=100" "^$alias\$"; then
-        echo "litellm:gateway-probe: the probe key $alias is gone"
+        echo "litellm:gateway-probe: the probe key $alias is gone" >&2
       else
         echo "litellm:gateway-probe: the probe key $alias may remain; delete it with: mise run litellm:gateway-probe --remove" >&2
         exit_status=1

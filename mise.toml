@@ -1566,12 +1566,12 @@ run = "exec scripts/litellm_ui.sh"
 [tasks."litellm:cache-probe"]
 description = "Live proof of prompt caching: send three streamed rounds, each adding one user message to the round before, with the app key in <key file> to the smallest text model under one test person, print the usage counts and the cache writes and reads LiteLLM recorded for the key (writes the test person's row and three spend log rows); --remove deletes the test person's row"
 quiet = true
-run = "scripts/litellm_cache_probe.sh"
+run = "exec scripts/litellm_cache_probe.sh"
 
 [tasks."litellm:gateway-probe"]
 description = "Live probe of what LiteLLM passes through (inline and deferred tools, a tool result that mixes text with a tool reference, a client-marked history message, compaction, max_tokens 0, cache lifetimes, prices): send synthetic requests on the chat route and /v1/messages with a key of its own (budget 5 USD, deleted on every exit) under one test person, print one line per question and route and the run's cost (spends money, writes a test person's row and one spend log row per call); --question <number> runs one question alone (4, 18 and 19 so far) with only the setup it needs, and --question 4 asks the text models named by --model <name> (repeatable) instead of the fixed pair; --remove deletes the test person's row"
 quiet = true
-run = "scripts/litellm_gateway_probe.sh"
+run = "exec scripts/litellm_gateway_probe.sh"
 
 # The one owner of the loopback forward to a Service's page, which a page the operator opens only at the PC shares.
 [tasks."page:forward"]

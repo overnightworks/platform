@@ -47,8 +47,8 @@ key_minimum_length=16
 
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
 command_name="" task_name="" realm="" username="" reported=false
-# The writes of the keys, admin, reset-agent and key commands, each recorded before it is sent, since an answer lost on the way leaves it
-# unknown; a key registration the server answered with a failure is taken out again.
+# The writes of the keys, admin, reset-agent and key commands, each recorded before it is sent, since an answer lost on
+# the way leaves it unknown; a key registration the server answered with a failure is taken out again.
 attempted=()
 # What the key command's failure says of the alias it was replacing: empty unless its old key was deleted or may be.
 alias_state=""
