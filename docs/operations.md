@@ -184,11 +184,14 @@ scale), runs the small `speech` at two pods until both are Ready and stops `spee
 When the timer fires it runs the script's `return`, which runs `speech` only while `acestep-worker` stands at 0 and
 either `speech-gpu` stands at 0, or a return or `free` stopped halfway: `speech-gpu` at 1, the small `speech` at its two
 pods and the timer still armed. `gpu:use songs` stops an armed timer before its first scale, so a switch to songs that
-stopped halfway, which leaves the same counts, is left alone. Otherwise `return` says that nothing returned, so it never
-takes the card from songmaker and never restarts a voice already restored. `mise run gpu:use return` runs the same at
-once and, once the voice is back, stops the timer, so that it cannot end a later window; an agent runs it only for a
-window it freed itself. A failed early return leaves the timer armed, so running it again finishes it, as the timer's run
-does. A failed run of the timer itself leaves none armed: the small `speech` stays at two pods until `gpu:use speech`.
+stopped halfway with `speech-gpu` still at 1, which leaves the same counts, is left alone. Otherwise `return` says that
+nothing returned, so it never takes the card from songmaker and never restarts a voice already restored. A
+`gpu:use songs` that fails inside a free window after stopping the timer leaves none, so nothing returns the card by
+itself: `gpu:use speech` gives it back, as does `gpu:use return` while `acestep-worker` still stands at 0.
+`mise run gpu:use return` runs the timer's `return` at once and, once the voice is back, stops the timer, so that it
+cannot end a later window; an agent runs it only for a window it freed itself. An early return that failed before the
+voice was back leaves the timer armed, so running it again finishes it, as the timer's run does. A failed run of the
+timer itself leaves none armed: the small `speech` stays at two pods until `gpu:use speech`.
 The timer fires within a minute after its time; its journal is `journalctl --user -u gpu-use-return`, a failed return
 shows in `systemctl --user --failed`. A reboot loses the timer, so the user unit `dev.mise.gpu-use-return-at-boot`
 (journal: `journalctl --user -u dev.mise.gpu-use-return-at-boot`) runs `return` once at boot, after the API server

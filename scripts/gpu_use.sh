@@ -19,10 +19,12 @@
 # image at 1, the small image at its two pods and the timer still armed: a GPU release raises only one small pod, and a
 # `songs` that stopped halfway leaves no armed timer. Else it returns nothing and ends 0, so it never takes the card from
 # songmaker nor restarts a restored voice. Once `speech` succeeded it stops the armed timer, so that the timer cannot act
-# on a later window. A failed early return leaves it armed, so running `return` again finishes it, as the timer's run
-# does; after a failed run of the timer's own, none is armed, and `speech` finishes it. A reboot loses the timer, so the
-# user unit gpu-use-return-at-boot of mise.toml runs `return` once at boot after the API server answers; the timer runs
-# this script at the path it was armed from.
+# on a later window. A `songs` that fails inside a free window after stopping the timer leaves none, so nothing returns
+# the card by itself: `speech` gives it back, as does `return` while the worker still stands at 0. An early return that
+# fails before the voice is back leaves the timer armed, so running `return` again finishes it, as the timer's run does;
+# after a failed run of the timer's own, none is armed, and `speech` finishes it. A reboot loses the timer, so the user
+# unit gpu-use-return-at-boot of mise.toml runs `return` once at boot after the API server answers; the timer runs this
+# script at the path it was armed from.
 # Usage: scripts/gpu_use.sh <songs|speech|free|return>
 set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
