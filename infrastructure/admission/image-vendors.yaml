@@ -31,7 +31,7 @@ data:
   # container of Alertmanager, infrastructure/pull/pull.yaml, the shared pull Job, and .github/workflows/ci.yml, the
   # cluster job's env PROBE_IMAGE; https://hub.docker.com/_/busybox
   busybox: docker.io/library/busybox
-  # infrastructure/legal/legal.yaml; https://hub.docker.com/r/nginxinc/nginx-unprivileged
+  # infrastructure/nginx/image, the Component of nginx's unprivileged image; https://hub.docker.com/r/nginxinc/nginx-unprivileged
   nginx-unprivileged: docker.io/nginxinc/nginx-unprivileged
   # infrastructure/postgres/postgres.yaml; https://hub.docker.com/_/postgres
   postgres: docker.io/library/postgres

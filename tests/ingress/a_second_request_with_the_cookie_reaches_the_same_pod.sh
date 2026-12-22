@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Proves docs/app.md's sticky cookie through Traefik on two throwaway pods: the nginx image and command of legal's
-# Deployment, and the annotations of legal's Service, which the cell reads from legal.yaml. A Pod in the tunnel's
-# namespace sends the requests. Needs STICKY_NAMESPACE (the throwaway namespace) and TUNNEL_NAMESPACE.
+# Deployment, and the annotations of legal's Service, which the cell reads from legal's rendered layer. A Pod in the
+# tunnel's namespace sends the requests. Needs STICKY_NAMESPACE (the throwaway namespace) and TUNNEL_NAMESPACE.
 set -Eeuo pipefail
 # A command that fails without a proof's own message still names itself, so no exit ends the cell silently.
 trap 'echo "::error::the command \`$BASH_COMMAND\` ended with a failure at line $LINENO"' ERR
 # shellcheck source=../client_pod.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
 
-legal=infrastructure/legal/legal.yaml
 host=sticky.invalid
 run="$RANDOM$RANDOM"
 client_names=()
@@ -22,11 +21,12 @@ cleanup() {
 }
 trap 'cleanup' EXIT
 
-annotations="$(yq 'select(.kind == "Service") | .metadata.annotations' "$legal")"
+legal="$(kubectl kustomize infrastructure/legal)"
+annotations="$(yq 'select(.kind == "Service") | .metadata.annotations' <<<"$legal")"
 annotation() { yq ".\"traefik.ingress.kubernetes.io/service.sticky.cookie$1\"" <<<"$annotations"; }
 cookie_name="$(annotation .name)"
-image="$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].image' "$legal")"
-command_json="$(yq --output-format json --indent 0 'select(.kind == "Deployment") | .spec.template.spec.containers[0].command' "$legal")"
+image="$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].image' <<<"$legal")"
+command_json="$(yq --output-format json --indent 0 'select(.kind == "Deployment") | .spec.template.spec.containers[0].command' <<<"$legal")"
 
 kubectl create namespace "$STICKY_NAMESPACE"
 kubectl label namespace "$STICKY_NAMESPACE" pod-security.kubernetes.io/enforce=restricted

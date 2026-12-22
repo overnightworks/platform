@@ -1,0 +1,8 @@
+# The image of nginx-unprivileged for the layers that serve with nginx: its one owner.
+# Renovate moves the entry (name, newTag and digest, each on its own line).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+images:
+  - name: docker.io/nginxinc/nginx-unprivileged
+    newTag: 1.31.7-alpine-slim
+    digest: sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7
