@@ -8,6 +8,8 @@ resources:
   - legal.yaml
   # The design kit's one copy, served beside the legal layer's own files.
   - ../design
+components:
+  - ../nginx/image
 configMapGenerator:
   - name: legal-pages
     files:
