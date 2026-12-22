@@ -26,8 +26,10 @@ fail() {
   echo "litellm:ui: $1" >&2
   exit 1
 }
-# on_exit: ends the forward and takes the password off the clipboard.
+# on_exit: ends the forward and takes the password off the clipboard. mise forwards a signal the process group already
+# got, so further signals are ignored and it runs to its end.
 on_exit() {
+  trap "" HUP INT TERM
   stop_forward
   if [ "$clipboard_holds_password" = true ]; then
     wl-copy --clear || echo "litellm:ui: the clipboard may still hold the password; copy something else over it" >&2

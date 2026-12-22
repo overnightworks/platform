@@ -95,9 +95,11 @@ scratch="$(mktemp -d)"
 forwards=()
 # on_exit [<exit status>]: ends the port-forwards and the Keycloak sign-in; an admin or key run that sent a write and ends
 # without having said so (a signal) names it. The status is the one the command ends with, by default the one it had. It
-# says so on the command's own stderr, as a signal can come while a call's redirection holds stderr.
+# says so on the command's own stderr, as a signal can come while a call's redirection holds stderr. mise forwards a
+# signal the process group already got, so further signals are ignored and it runs to its end.
 on_exit() {
   local exit_status=${1:-$?} pid
+  trap "" HUP INT TERM
   exec 2>&"$task_stderr_fd"
   if [ "$reported" = false ] && [ "$exit_status" != 0 ] && [ "${#attempted[@]}" != 0 ]; then
     case "$command_name" in

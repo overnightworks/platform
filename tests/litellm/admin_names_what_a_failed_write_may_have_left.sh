@@ -30,6 +30,9 @@ issuer=https://fake.example/realms/hallucinai
 # FAKE_FAILING_WRITE=membership fails that write, applied and lost with FAKE_TRANSPORT_FAILURE, and FAKE_READBACK_FAILS=membership
 # fails the read of the groups once it was written.
 cat >"$work_directory/answers" <<'FAKE'
+# A second signal that reaches the command while it removes its sign-in file, as mise forwards one the process group
+# already got.
+at_removal() { [ -z "${FAKE_SIGNAL_AGAIN-}" ] || kill "-$FAKE_SIGNAL_AGAIN" "$PPID"; }
 answer() {
   case "$kcadm_arguments" in
     "get users --target-realm "*"--query search=\"alice\""*)
@@ -181,11 +184,13 @@ unset FAKE_READBACK_FAILS
 echo "a failed read-back after the budget, the membership or the customer row names what was written, and a rerun completes it"
 
 # A signal to the `mise run` process alone, after an attempted write, reaches the command, which names the write and ends
-# non-zero.
+# non-zero; a second one while the command ends cuts nothing short.
 for signal_name in INT TERM; do
   seed "signal-$signal_name" none
-  export FAKE_SLOW_WRITE=/budget/new
-  (cd "$repository_root" && exec "${in_own_session[@]}" mise run litellm:admin alice) >"$work_directory/signal-output" 2>&1 &
+  export FAKE_SLOW_WRITE=/budget/new FAKE_SIGNAL_AGAIN="$signal_name"
+  mkdir "$FAKE_STATE/scratch"
+  (cd "$repository_root" && TMPDIR="$FAKE_STATE/scratch" exec "${in_own_session[@]}" mise run litellm:admin alice) \
+    >"$work_directory/signal-output" 2>&1 &
   run_pid=$!
   timeout 60 bash -c 'until [ -s "$0" ]; do sleep 0.2; done' "$FAKE_STATE/writes" || fail "$signal_name: no write was attempted"
   kill "-$signal_name" "$run_pid"
@@ -196,11 +201,13 @@ for signal_name in INT TERM; do
   [ "$status" != 0 ] || fail "$signal_name: the run ended 0"
   grep -q 'litellm:admin: interrupted; written or possibly written: budget litellm-admin' "$work_directory/signal-output" ||
     fail "$signal_name: the output does not name the write: $(cat "$work_directory/signal-output")"
+  [ -e "$FAKE_STATE/config-removed" ] && [ -z "$(ls -A "$FAKE_STATE/scratch")" ] ||
+    fail "$signal_name: the sign-in file or the scratch directory was left: $(ls -A "$FAKE_STATE/scratch")"
   scan_for_secrets "$signal_name" "$(cat "$work_directory/signal-output")"
-  unset FAKE_SLOW_WRITE
+  unset FAKE_SLOW_WRITE FAKE_SIGNAL_AGAIN
   completes "signal $signal_name"
 done
-echo "an INT or a TERM to mise run alone after an attempted write names it and exits non-zero"
+echo "an INT or a TERM to mise run alone after an attempted write names it and exits non-zero, and a second one cuts nothing short"
 
 # While kcadm writes the membership, its redirections hold the command's stderr, where the names must not go.
 for signal_name in INT TERM; do

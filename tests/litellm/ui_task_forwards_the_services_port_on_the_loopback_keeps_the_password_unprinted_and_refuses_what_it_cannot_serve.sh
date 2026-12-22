@@ -44,7 +44,12 @@ case "$*" in
   *port-forward*)
     echo started >>"$FAKE_WORK/forwards"
     echo "Forwarding from 127.0.0.1:$FAKE_PORT -> 4000"
-    exec "$FAKE_SLEEP" 3600 ;;
+    [ -n "${FAKE_SIGNAL_AGAIN-}" ] || exec "$FAKE_SLEEP" 3600
+    # When the task ends the forward, a second signal reaches it, as mise forwards one the process group already got.
+    script="$(ps -o ppid= -p "$PPID" | tr -d ' ')"
+    "$FAKE_SLEEP" 3600 &
+    trap 'kill "-$FAKE_SIGNAL_AGAIN" "$script"; kill $!; exit 0' TERM
+    wait ;;
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
 esac
 FAKE
@@ -127,11 +132,12 @@ finish
 keeps_values_out served
 echo "served: the forward is $port:$port at 127.0.0.1 for one hour, the password is in no traced output or argument, and the master key is never asked for"
 
-# A signal to the `mise run` process alone ends the forward and clears the clipboard.
+# A signal to the `mise run` process alone ends the forward and clears the clipboard, and a second one while the task
+# ends cuts nothing short.
 runner=("${in_own_session[@]}" mise --cd "$repository_root" run litellm:ui)
 for signalled in INT:130 TERM:143; do
   signal_name="${signalled%:*}"
-  drive "signal-$signal_name" yes "$username" "$password"
+  FAKE_SIGNAL_AGAIN="$signal_name" drive "signal-$signal_name" yes "$username" "$password"
   until [ -f "$directory/address" ] || ! kill -0 "$task_pid" 2>/dev/null; do "$real_sleep" 0.1; done
   [ -s "$directory/clipboard" ] || fail "$signal_name: the task never signed in: $(cat "$directory/output")"
   kill "-$signal_name" "$task_pid"
@@ -140,7 +146,7 @@ for signalled in INT:130 TERM:143; do
   [ "$status" = "${signalled#*:}" ] || fail "$signal_name: mise run ended $status, not ${signalled#*:}"
   [ ! -s "$directory/clipboard" ] || fail "$signal_name: the password is still on the clipboard"
   keeps_values_out "$signal_name"
-  echo "$signal_name to mise run alone ends the forward and clears the clipboard"
+  echo "$signal_name to mise run alone, and again while the task ends, ends the forward and clears the clipboard"
 done
 runner=(bash -x "$repository_root/scripts/litellm_ui.sh")
 
