@@ -133,13 +133,14 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - Postgres and Redis admit only their own namespace, and Garage admits only the web pods of presentator and songmaker
   and songmaker's backup pod, restore test and the loader of `db:load-dump`; Keycloak admits Traefik and its own namespace; backup repositories admit only a
   namespace's own user. The build worker's NetworkPolicy lets it send nothing.
-- The NetworkPolicy `public-https` (`infrastructure/network/public-https`, a component board and songmaker include) lets
-  a Pod that carries the label `hallucinai.de/public-https-egress` send to TCP 443 outside the private, shared-address,
-  loopback and link-local ranges, so no pod, node service or address of the PC's network is a target; it is the one
-  definition of those ranges, and a Pod's other policies add to it.
-- Board's NetworkPolicy lets Traefik's pods reach it, and Keycloak's pods too for the back-channel logout of its client,
-  and it send only to cluster DNS, its Postgres and, through `public-https`, that port; its Pod mounts no
-  service-account token and no Secret but its own and its Postgres' password.
+- The NetworkPolicy `public-https` (`infrastructure/network/public-https`, a component board, skat and songmaker
+  include) lets a Pod that carries the label `hallucinai.de/public-https-egress` send to TCP 443 outside the private,
+  shared-address, loopback and link-local ranges, so no pod, node service or address of the PC's network is a target; it
+  is the one definition of those ranges, and a Pod's other policies add to it.
+- The NetworkPolicies of board and skat each let Traefik's pods reach their app, and Keycloak's pods too for the
+  back-channel logout of its client, and each app's pod sends only to cluster DNS, its Postgres, its Redis and, through
+  `public-https`, that port. Board's Pod mounts no service-account token and no Secret but its own and its Postgres'
+  password.
 - songmaker's daily evidence anchor, the CronJob `anchor-evidence` of the music worker's image, takes `public-https` to
   reach the OpenTimestamps calendars: its own NetworkPolicy lets it send only to cluster DNS and its Postgres, and
   nothing reaches it. Its code asks only the hosts on the opentimestamps library's whitelist, with a timeout and a size
