@@ -62,10 +62,14 @@ case "$*" in
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
 esac
 FAKE
-# timeout records its arguments and runs the real one, so that the limit of the forward is seen.
+# timeout records its arguments and runs the real one, so that the limit of the forward is seen. With
+# STAND_IN_CLEAR_HANGS it cuts the limit of the clipboard's clear short and keeps its -k, so the case does not wait it out.
 cat >"$fake_bin/timeout" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_WORK/timeout-arguments"
+if [ -n "${STAND_IN_CLEAR_HANGS-}" ] && [ "$1" = -k ] && [ "${*: -2}" = "wl-copy --clear" ]; then
+  set -- -k 0.5 0.5 wl-copy --clear
+fi
 exec "$FAKE_TIMEOUT" "$@"
 FAKE
 write_desktop_stand_ins "$fake_bin"
@@ -252,3 +256,13 @@ grep -q "the clipboard may still hold the password" "$directory/output" ||
   fail "clear-fails: the task does not say that the clipboard may still hold the password: $(cat "$directory/output")"
 ended_without_a_trace clear-fails
 echo "a clear that fails is said, and the forward and the scratch directory still go"
+
+STAND_IN_CLEAR_HANGS=yes drive clear-hangs yes "$username" "$password"
+signed_in clear-hangs
+kill -TERM -- "-$task_pid"
+finish
+[ "$status" = 143 ] || fail "clear-hangs: mise run ended $status, not 143: $(cat "$directory/output")"
+grep -q "the clipboard may still hold the password" "$directory/output" ||
+  fail "clear-hangs: the task does not say that the clipboard may still hold the password: $(cat "$directory/output")"
+ended_without_a_trace clear-hangs
+echo "a clear that does not end is cut and said, and the forward and the scratch directory still go"
