@@ -15,45 +15,20 @@ set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 verb="${1:?usage: take_platform_offline_or_online.sh <offline|online>}"
 fail() { echo "$verb: $1; $2" >&2; exit 1; }
+# shellcheck source=flux_layer.sh
+source "$(dirname "${BASH_SOURCE[0]}")/flux_layer.sh"
 
-flux_namespace=flux-system
 layer=tunnel
 tunnel_namespace=cloudflared
 tunnel_deployment=cloudflared
 tunnel_selector="app.kubernetes.io/name=cloudflared"
 wait_seconds="${PLATFORM_OFFLINE_WAIT_SECONDS:-300}"
 poll_seconds="${PLATFORM_OFFLINE_POLL_SECONDS:-3}"
-field_manager=flux-client-side-apply
 way_back="it is safe to run it again"
 
-# wait_until <what> <command>...: the command passes within the wait.
-wait_until() {
-  local what="$1" deadline=$((SECONDS + wait_seconds))
-  shift
-  until "$@"; do
-    [ "$SECONDS" -lt "$deadline" ] || fail "$what did not happen within $wait_seconds seconds" "$way_back"
-    sleep "$poll_seconds"
-  done
-}
-
-# The root Kustomization applies tunnel on every reconcile and takes over the fields that managers whose name starts
-# with kubectl set; flux-client-side-apply is the manager its apply keeps, so a field it owns holds until online.
-# suspend <json value>: the value of spec.suspend, null for absent as Git declares it.
-suspend() {
-  kubectl --namespace "$flux_namespace" patch kustomization "$layer" --field-manager="$field_manager" --type merge \
-    --patch "{\"spec\":{\"suspend\":$1}}" >/dev/null
-}
 tunnel_pods_gone() {
   [ -z "$(kubectl --namespace "$tunnel_namespace" get pod --selector "$tunnel_selector" --output name)" ]
 }
-reconciled() {
-  [ "$(kubectl --namespace "$flux_namespace" get kustomization "$layer" --output jsonpath='{.status.lastHandledReconcileAt}')" = "$1" ]
-}
-layer_ready() {
-  [ "$(kubectl --namespace "$flux_namespace" get kustomization "$layer" \
-    --output jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = True ]
-}
-
 offline() {
   kubectl --namespace "$flux_namespace" get kustomization "$layer" >/dev/null ||
     fail "the Kustomization $layer cannot be read; nothing changed" "$way_back"
@@ -65,12 +40,7 @@ offline() {
 }
 
 online() {
-  local token
-  token="$(date +%s%N)"
-  suspend null
-  kubectl --namespace "$flux_namespace" annotate kustomization "$layer" "reconcile.fluxcd.io/requestedAt=$token" \
-    --field-manager="$field_manager" --overwrite >/dev/null
-  wait_until "Flux handling the reconcile of $layer" reconciled "$token"
+  resume_layer
   wait_until "$layer being Ready" layer_ready
   echo "online: every public name of the platform answers again (done in $SECONDS seconds)"
 }
