@@ -44,8 +44,9 @@ so no change adds state that lives only in a pod, and a gap in what exists close
 11. Readiness means "can serve", so a surge pod turns Ready: in personas a pod is Ready while it contends for agents,
     before it holds one.
 
-Each app proves these rules in its own CI with two app processes against one Postgres and Redis. Platform's `cluster`
-job proves only the manifest: two pods Ready and a rollout without an unavailable moment.
+Each app proves these rules in its own CI with two app processes against one Postgres and Redis. Platform's two-pod
+cell in the `cluster` job proves only the manifest: two pods Ready and a rollout without an unavailable moment; Where
+each rule is checked names what it covers today.
 
 ## What an app may rely on
 
