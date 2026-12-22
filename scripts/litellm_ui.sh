@@ -27,7 +27,8 @@ fail() {
   exit 1
 }
 # on_exit: ends the forward and takes the password off the clipboard. mise forwards a signal the process group already
-# got, so further signals are ignored and it runs to its end.
+# got, so further signals are ignored and it runs to its end: by the signal's trap before its exit, as a second exit
+# during on_exit would cut it short, and by on_exit for an end no signal started.
 on_exit() {
   trap "" HUP INT TERM
   stop_forward
@@ -37,8 +38,8 @@ on_exit() {
   rm -rf "$scratch"
 }
 trap on_exit EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'trap "" HUP INT TERM; exit 130' INT
+trap 'trap "" HUP INT TERM; exit 143' TERM
 
 # read_key <key>: sets value to the key of the Secret litellm, which must be one printable line.
 value=""

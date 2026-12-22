@@ -96,7 +96,8 @@ forwards=()
 # on_exit [<exit status>]: ends the port-forwards and the Keycloak sign-in; a run that sent a write and ends without
 # having said so (a signal) says so. The status is the one the command ends with, by default the one it had. It
 # says so on the command's own stderr, as a signal can come while a call's redirection holds stderr. mise forwards a
-# signal the process group already got, so further signals are ignored and it runs to its end.
+# signal the process group already got, so further signals are ignored and it runs to its end: by the signal's trap
+# before its exit, as a second exit during on_exit would cut it short, and by on_exit for an end no signal started.
 on_exit() {
   local exit_status=${1:-$?} pid
   trap "" HUP INT TERM
@@ -113,8 +114,8 @@ on_exit() {
   rm -rf "$scratch"
 }
 trap on_exit EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'trap "" HUP INT TERM; exit 130' INT
+trap 'trap "" HUP INT TERM; exit 143' TERM
 
 # quote_inner <text>: the text as the inside of a double-quoted curl config value or JSON string; the callers hold only
 # printable ASCII.

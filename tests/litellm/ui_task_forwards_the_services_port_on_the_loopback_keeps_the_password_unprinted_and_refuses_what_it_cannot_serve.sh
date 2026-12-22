@@ -132,21 +132,28 @@ finish
 keeps_values_out served
 echo "served: the forward is $port:$port at 127.0.0.1 for one hour, the password is in no traced output or argument, and the master key is never asked for"
 
-# A signal to the `mise run` process alone ends the forward and clears the clipboard, and a second one while the task
-# ends cuts nothing short.
+# A signal ends the forward and clears the clipboard: one to the `mise run` process alone with a second one while the
+# task ends, and one repeated to the task's script until it is gone.
 runner=("${in_own_session[@]}" mise --cd "$repository_root" run litellm:ui)
 for signalled in INT:130 TERM:143; do
   signal_name="${signalled%:*}"
-  FAKE_SIGNAL_AGAIN="$signal_name" drive "signal-$signal_name" yes "$username" "$password"
-  until [ -f "$directory/address" ] || ! kill -0 "$task_pid" 2>/dev/null; do "$real_sleep" 0.1; done
-  [ -s "$directory/clipboard" ] || fail "$signal_name: the task never signed in: $(cat "$directory/output")"
-  kill "-$signal_name" "$task_pid"
-  wait_for_session "$task_pid" || fail "$signal_name: a process of the task outlived the signal to mise run"
-  finish
-  [ "$status" = "${signalled#*:}" ] || fail "$signal_name: mise run ended $status, not ${signalled#*:}"
-  [ ! -s "$directory/clipboard" ] || fail "$signal_name: the password is still on the clipboard"
-  keeps_values_out "$signal_name"
-  echo "$signal_name to mise run alone, and again while the task ends, ends the forward and clears the clipboard"
+  for arrival in to-mise-run repeated; do
+    name="$arrival-$signal_name" again=""
+    [ "$arrival" != to-mise-run ] || again="$signal_name"
+    FAKE_SIGNAL_AGAIN="$again" drive "$name" yes "$username" "$password"
+    until [ -f "$directory/address" ] || ! kill -0 "$task_pid" 2>/dev/null; do "$real_sleep" 0.1; done
+    [ -s "$directory/clipboard" ] || fail "$name: the task never signed in: $(cat "$directory/output")"
+    case "$arrival" in
+      to-mise-run) kill "-$signal_name" "$task_pid" ;;
+      repeated) repeat_signal "$signal_name" "$(pgrep -P "$task_pid")" || fail "$name: the task's script did not end" ;;
+    esac
+    wait_for_session "$task_pid" || fail "$name: a process of the task outlived the signal"
+    finish
+    [ "$status" = "${signalled#*:}" ] || fail "$name: mise run ended $status, not ${signalled#*:}: $(cat "$directory/output")"
+    [ ! -s "$directory/clipboard" ] || fail "$name: the password is still on the clipboard"
+    keeps_values_out "$name"
+    echo "$name: the signal ends the forward and clears the clipboard"
+  done
 done
 runner=(bash -x "$repository_root/scripts/litellm_ui.sh")
 
