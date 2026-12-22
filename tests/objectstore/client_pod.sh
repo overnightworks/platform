@@ -17,8 +17,8 @@ credentials_secret="$(CREDENTIALS_ITEM="$credentials_item" yq '.spec.template.sp
   | .projected.sources[] | select(.secret.items[0].path == strenv(CREDENTIALS_ITEM)) | .secret.name' <<<"$web")"
 credentials_key="$(CREDENTIALS_ITEM="$credentials_item" yq '.spec.template.spec.volumes[] | select(.name == "secrets")
   | .projected.sources[] | select(.secret.items[0].path == strenv(CREDENTIALS_ITEM)) | .secret.items[0].key' <<<"$web")"
-client_image="$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[].image' infrastructure/litellm/litellm.yaml |
-  grep -m1 '^ghcr[.]io/berriai/litellm:')"
+litellm_images="$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[].image' infrastructure/litellm/litellm.yaml)"
+client_image="$(grep -m1 '^ghcr[.]io/berriai/litellm:' <<<"$litellm_images")"
 [ -n "$bucket" ] && [ -n "$credentials_secret" ] && [ -n "$credentials_key" ] && [ -n "$client_image" ] ||
   fail "the manifests name no bucket, credentials Secret or client image to test with"
 
