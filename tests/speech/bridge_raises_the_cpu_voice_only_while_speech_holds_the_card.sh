@@ -169,8 +169,11 @@ expect_status() {
   else
     [ "$status" -ne 0 ] || fail "$1 ended 0: $output"
   fi
-  if grep '^scale' "$calls" | grep -q 'speech-gpu'; then fail "$1 scaled the GPU image: $(changing_calls | tr '\n' ';')"; fi
-  if grep -q '^scale' "$calls" && grep '^scale' "$calls" | grep -qv -e '--current-replicas='; then fail "$1 made a scale without its expected count"; fi
+  local scales
+  if scales="$(grep '^scale' "$calls")"; then
+    ! grep -q 'speech-gpu' <<<"$scales" || fail "$1 scaled the GPU image: $(changing_calls | tr '\n' ';')"
+    ! grep -qv -e '--current-replicas=' <<<"$scales" || fail "$1 made a scale without its expected count"
+  fi
 }
 
 # expect_replicas <description> <small replicas>

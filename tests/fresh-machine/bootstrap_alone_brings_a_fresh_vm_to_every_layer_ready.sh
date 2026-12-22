@@ -111,7 +111,8 @@ first_status=0
 bootstrap_in_guest || first_status=$?
 lap "the first run"
 [ "$first_status" -ne 0 ] || fail "the first run ended 0, though the new login after bootstrap:docker-group is still owed"
-as_root_in_guest getent group docker | cut --delimiter=: --fields=4 | tr ',' '\n' | grep --quiet --line-regexp "$guest_user" ||
+{ members="$(as_root_in_guest getent group docker | cut --delimiter=: --fields=4)" &&
+  grep --quiet --line-regexp "$guest_user" <<<"${members//,/$'\n'}"; } ||
   fail "the first run ended $first_status, and the group docker does not list $guest_user"
 echo "the first run ended $first_status and the group docker lists $guest_user"
 
@@ -122,7 +123,7 @@ login_in_guest "umask 077 && mkdir -p \"\$(dirname '$key_path')\" && chmod 700 \
 login_in_guest "chmod 600 '$key_path'"
 
 # Case 3: the second run, in a new login that holds the group, ends 0 and prints the deploy key once.
-login_in_guest 'id -nG' | tr ' ' '\n' | grep --quiet --line-regexp docker || fail "the new login does not list the group docker"
+{ login_groups="$(login_in_guest 'id -nG')" && grep --quiet --line-regexp docker <<<"${login_groups// /$'\n'}"; } || fail "the new login does not list the group docker"
 bootstrap_in_guest >"$second_run_log" 2>&1 &
 second_run_pid=$!
 tail --follow=name --retry "$second_run_log" 2>/dev/null &

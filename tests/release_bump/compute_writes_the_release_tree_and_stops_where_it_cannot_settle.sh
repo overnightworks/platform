@@ -44,7 +44,7 @@ grep -qF "https://github.com/overnightworks/hopin/releases/tag/v2026.11.24.1" "$
 patched "${work}/first"
 [ "$(yq '.images[0].newTag' "${work}/first/${component}")" = 2026.11.24.1 ] || fail "the Component does not run 2026.11.24.1"
 [ "$(yq '.images[0].digest' "${work}/first/${component}")" = "$(digest_of "${image}" 2026.11.24.1)" ] || fail "the Component holds another digest than the registry"
-git -C "${work}/first" diff --stat -- "${component}" | grep -q '2 insertions(+), 2 deletions(-)' || fail "the Component changes more than tag and digest"
+{ component_stat="$(git -C "${work}/first" diff --stat -- "${component}")" && grep -q '2 insertions(+), 2 deletions(-)' <<<"${component_stat}"; } || fail "the Component changes more than tag and digest"
 for page in datenschutz nutzungsbedingungen; do
   cmp -s "${work}/first/infrastructure/legal/app-texts/hopin/${page}.html" "${app_repository}/legal/${page}.html" || fail "the copy of ${page} differs from the app's file"
   grep -qF "sha256 = \"$(sha256sum <"${app_repository}/legal/${page}.html" | cut -d' ' -f1)\"" "${work}/first/infrastructure/legal/app-texts.toml" || fail "the toml holds another sha256 for ${page}"
@@ -128,7 +128,8 @@ for index in 0 1; do
   [ "$(yq ".images[${index}].newTag" "${work}/speech/${speech_component}")" = "2026.11.30.1${variant}" ] || fail "image ${index} does not run 2026.11.30.1 with its variant '${variant}'"
   [ "$(yq ".images[${index}].digest" "${work}/speech/${speech_component}")" = "$(digest_of "${speech_image}" "2026.11.30.1${variant}")" ] || fail "image ${index} holds another digest than the registry's for its tag"
 done
-git -C "${work}/speech" diff --name-only | grep -qvx "${speech_component}" && fail "the bump of an app without legal pages changes more than its Component"
+changed_files="$(git -C "${work}/speech" diff --name-only)"
+grep -qvx -e "${speech_component}" -e '' <<<"${changed_files}" && fail "the bump of an app without legal pages changes more than its Component"
 compute speech "${output}" "${speech_main_version}"
 expect_status 0 "speech: current ${speech_main_version}"
 [ "$(cat "${output}/outcome")" = current ] || fail "the release the variants' Component runs is not a no-op"

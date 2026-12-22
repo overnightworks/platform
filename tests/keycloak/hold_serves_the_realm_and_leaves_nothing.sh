@@ -179,7 +179,7 @@ await_exit "$hold4_pid" 120
 echo "hold 4 ended $((SECONDS - stopped)) s after SIGTERM"
 [ $((SECONDS - stopped)) -le "$teardown_seconds" ] || fail "hold 4 took longer than $teardown_seconds s to end"
 for pid in "$hold4_command_pid" "$hold4_child_pid"; do
-  ! ps -o stat= -p "$pid" 2>/dev/null | grep -qv '^Z' || { kill -KILL "$hold4_command_pid" "$hold4_child_pid" 2>/dev/null; fail "process $pid of the docker command of hold 4 still runs after the hold ended"; }
+  ! { states="$(ps -o stat= -p "$pid" 2>/dev/null)" && grep -q '^[^Z]' <<<"$states"; } || { kill -KILL "$hold4_command_pid" "$hold4_child_pid" 2>/dev/null; fail "process $pid of the docker command of hold 4 still runs after the hold ended"; }
 done
 [ "$exit_status" = 1 ] || fail "hold 4 ended with $exit_status after SIGTERM, not 1"
 grep -q '^PROBE FAILED: ' "$work/hold4.out" || fail "hold 4 did not print PROBE FAILED: $(cat "$work/hold4.out")"
@@ -246,9 +246,9 @@ client_uuid="$(yq -p=json -oy '.[0].id' "$work/body")"
 [ "$(api GET "/clients/$client_uuid")" = 404 ] || fail "the deleted client still answers"
 
 # A container on the hold's network reaches Keycloak by its service name.
-docker run --rm --network "$network" --entrypoint wget "$postgres_image" -qO- \
+{ network_issuer="$(docker run --rm --network "$network" --entrypoint wget "$postgres_image" -qO- \
   "http://keycloak:$keycloak_port/realms/$realm/.well-known/openid-configuration" |
-  yq -p=json -oy '.issuer' | grep -qxF "$issuer" || fail "a container on $network does not reach Keycloak"
+  yq -p=json -oy '.issuer')" && grep -qxF "$issuer" <<<"$network_issuer"; } || fail "a container on $network does not reach Keycloak"
 
 # --- hold 2 beside hold 1: SIGTERM before READY
 start_hold hold2 /dev/null scripts/keycloak_hold.sh

@@ -31,7 +31,7 @@ first="$(run_task)" || status=$?
 echo "$first"
 [ "$status" -eq 1 ] || fail "the first run ended $status, not 1"
 grep -qF "log in again" <<<"$first" || fail "the first run does not ask for a new login"
-getent group docker | cut -d: -f4 | tr ',' '\n' | grep -qxF "$user" || fail "$user is not in docker after the first run"
+{ members="$(getent group docker | cut -d: -f4)" && grep -qxF "$user" <<<"${members//,/$'\n'}"; } || fail "$user is not in docker after the first run"
 
 status=0
 second="$(run_task)" || status=$?
