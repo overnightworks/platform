@@ -260,6 +260,18 @@ cell_interrupt_during_verification_stays_suspended() {
     fail "an interrupt during verification exited $status after flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
 }
 
+cell_relative_dump_is_the_callers_and_one_inside_the_checkout_is_refused() {
+  cell=relative-dump-is-the-callers-and-one-inside-the-checkout-is-refused
+  cd tests/postgres
+  run_loader x "$(realpath --relative-to=. "$dump")"
+  [ "$status" = 0 ] && [[ $output == *"loading $(realpath "$dump") in one transaction"* ]] ||
+    fail "a load of a relative file exited $status with '$output' after flux $flux_calls"
+  run_loader x inside-the-checkout.dump
+  [ "$status" != 0 ] && [ -z "$flux_calls" ] &&
+    [[ $output == *"$repository_root/tests/postgres/inside-the-checkout.dump lies inside the repository's checkout; nothing changed"* ]] ||
+    fail "a file inside the checkout exited $status with '$output' after flux $flux_calls"
+}
+
 cell_unreadable_database_before_load_loads_nothing_and_resumes() {
   cell=unreadable-database-before-load-loads-nothing-and-resumes
   FAKE_PG_DUMP_FAILS_AT=1 run_loader x "$dump"
@@ -731,6 +743,7 @@ cells=(
   interrupt-script-reaps
   interrupt-script-checks-writers
   interrupt-script-fails-on-unreadable-writer-state
+  relative-dump-is-the-callers-and-one-inside-the-checkout-is-refused
   unreadable-database-before-load-loads-nothing-and-resumes
   unreadable-database-after-failed-load-is-unknown-and-stays-suspended
   interrupt-script-names-unreadable-suspension-after-kill

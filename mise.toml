@@ -1159,7 +1159,7 @@ flag "--compare" help="Also compare every table's row count and the sha256 of it
 flag "--resume" help="Only resume the Kustomization a killed load left suspended, once no other session holds the database"
 flag "--empty-bucket" help="Delete every object of the namespace's bucket before the load puts the snapshot's objects in, which a layer with a bucket requires unless the bucket is empty"
 arg "<namespace>" help="The namespace whose Postgres is loaded; its Flux Kustomization has the same name"
-arg "[file]" help="The custom-format dump; pg_restore's messages go to <file>.load.log beside it, mode 0600"
+arg "[file]" help="The custom-format dump, outside the repository's checkout, a relative one in the caller's directory; pg_restore's messages go to <file>.load.log beside it, mode 0600"
 '''
 quiet = true
 run = '''
@@ -1290,6 +1290,9 @@ dump; nothing changed"
   exit 0
 fi
 
+# shellcheck source=scripts/caller_file.sh
+source scripts/caller_file.sh
+[ -z "$file" ] || resolve_caller_file "$file" || fail "$file_refusal; nothing changed"
 [ -r "$file" ] && [ ! -d "$file" ] || fail "no readable dump file given; nothing changed"
 # The one snapshot that holds this dump gives the claim and the bucket; a dump of none, or a node too full for the load,
 # refuses before anything is suspended.
@@ -1406,7 +1409,7 @@ restore test finds none unchanged until a Backup follows"
 description = "Write the latest Postgres dump of a namespace's k8up repository to a new file, with the restore test's own dump script in its restic container"
 usage = '''
 arg "<namespace>" help="The namespace whose repository the dump comes from"
-arg "<file>" help="A new file for the custom-format dump, mode 0600"
+arg "<file>" help="A new file outside the repository's checkout, a relative one in the caller's directory, for the custom-format dump, mode 0600"
 '''
 quiet = true
 run = '''
@@ -1419,6 +1422,9 @@ pod="backup-fetch-$(openssl rand -hex 4)"
 say() { echo "backup:fetch: $1"; }
 fail() { echo "backup:fetch: $1" >&2; exit 1; }
 
+# shellcheck source=scripts/caller_file.sh
+source scripts/caller_file.sh
+resolve_caller_file "$file" || fail "$file_refusal; nothing fetched"
 # noclobber makes the creation fail on any file that exists by then, so the file this run deletes is its own.
 [ ! -e "$file" ] && (set -o noclobber && : >"$file") 2>/dev/null || fail "$file exists or cannot be created; nothing fetched"
 cleanup() { kubectl --namespace "$namespace" delete pod "$pod" --ignore-not-found --wait=false >/dev/null || true; }

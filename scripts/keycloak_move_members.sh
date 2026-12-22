@@ -29,11 +29,9 @@ fail() {
 for group in "$old_group" "$new_group"; do
   [[ $group == /* ]] || fail "$group is no group path, which starts with /"
 done
-# mise runs the task in the repository's root, so the caller's relative path is resolved where the caller stands. A dump
-# of the whole database must not lie in the checkout of this public repository.
-file="$(cd "${MISE_ORIGINAL_CWD?}" && realpath --canonicalize-missing -- "$file")" || fail "<file> cannot be resolved"
-checkout="$(realpath -- "$(dirname "${BASH_SOURCE[0]}")/..")"
-[[ $file != "$checkout"/* ]] || fail "$file lies inside the repository's checkout"
+# shellcheck source=caller_file.sh
+source "$(dirname "${BASH_SOURCE[0]}")/caller_file.sh"
+resolve_caller_file "$file" || fail "$file_refusal"
 # shellcheck source=keycloak_kcadm.sh
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_kcadm.sh"
 # shellcheck source=keycloak_realm_groups.sh
