@@ -8,6 +8,8 @@
 - A new app release can be live within minutes: the release opens that pull request, and its merge deploys it.
 - Only versions the operator released start, and the server itself proves that each one is his.
 - Every app runs live only by the one standard the platform owns; none keeps a deploy path of its own.
+- Every app and service is built so that several pods of it can serve at once and any pod can be replaced at any moment;
+  its truth lives in its store, never in a pod.
 - Every app's data, database and files alike, is backed up the same way: on Sundays, with one retention and one restore
   test; the app only names what is kept.
 - No log line is kept longer than 30 days; the shared privacy text names each period, and every app keeps to it.

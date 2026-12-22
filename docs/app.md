@@ -16,6 +16,38 @@ This section holds ruled sentences.
   admission for the manifests under `apps/`, quality's gate for what lives in an app repository. A check of an app
   repository cites this document.
 
+## Several pods
+
+This section holds ruled sentences. These rules bind every app and service on the platform, so that several pods of it
+can serve at once and any pod can be replaced at any moment. Their trigger is their own: new code follows them at once,
+so no change adds state that lives only in a pod, and a gap in what exists closes in that app's own items.
+
+1. The truth lives in the owner's own Postgres; process memory holds only caches that can be rebuilt.
+2. Short-lived shared state (rate windows, signals, leases, live room state) lives in the owner's own Redis; an app or
+   service without such state runs no store.
+3. A signal carries no data: it wakes, and the receiver reads the store, again at every reconnect.
+4. Sessions go through webauth's optional Postgres extra (session store, sign-in transaction shell, expired-session
+   sweep, table definitions the app's migrations apply) over the app's own database connection, session ids hashed at
+   rest. Each app keeps its accounts table, `SubjectUserStore` and `AuditSink`; its own session adapter is a predecessor
+   that leaves. Rate limits are shared (webauth's `RedisRateLimitBackend`), never per pod.
+5. Nothing correct depends on a process lock or clock: a row lock, advisory lock, Redis `SET NX` or unique key
+   serialises, and a timer is a stored deadline.
+6. Recovery takes back only work whose owner is gone (owner id plus heartbeat), never all active work at a start.
+7. A live connection (WebSocket, SSE, WebRTC) may sit on one pod; on SIGTERM the pod drains it, and a reconnect to any
+   pod resumes from the store.
+8. Pods share nothing through a disk: a file that more than one pod needs lives in the platform's object store (S3
+   API), pods talk only over the network (no unix socket or file on a shared claim), and a claim belongs to exactly one
+   pod (its Postgres's, or a cache of its own). The GPU workload stays bound to the machine that holds the card.
+9. Every shared format works side by side: an old version keeps serving a schema that only expanded, and queued jobs,
+   signals and cache keys stay readable across one release. Migrations are expand-then-contract.
+10. Each app declares its connection budget below its Postgres' limit, counted as Connections below says.
+11. Readiness means "can serve", so a surge pod turns Ready: in personas a pod is Ready while it contends for agents,
+    before it holds one.
+
+Each app proves these rules in its own CI with two app processes against one Postgres and Redis. Platform's two-pod
+cell in the `cluster` job proves only the manifest: two pods Ready and a rollout without an unavailable moment; Where
+each rule is checked names what it covers today.
+
 ## What an app may rely on
 
 An app uses only the capabilities it needs; nothing obliges it to consume one.
@@ -23,6 +55,7 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
 - A host on Traefik's `web`, reached only through the platform's tunnel. A tunnel line changes in a pull request. The Service an Ingress routes
   to carries Traefik's sticky-cookie annotations, the same on every app's, so that the app can run several pods
   without a change of its own: a visitor's requests then reach one pod, by a host-only cookie that lives for the session.
+  The exception is the agents runner's member client, which keeps no cookie, so its `/mcp` requests reach any pod.
 - Its own Namespace with Pod Security `restricted` enforced, never pruned (presentator's enforces none, since its build
   worker's init container holds `NET_ADMIN`: `apps/presentator/worker.yaml`, #589), and a NetworkPolicy naming its
   senders. The Namespace is an entry in the platform's namespaces layer (`infrastructure/namespaces/namespaces.yaml`,
@@ -39,13 +72,16 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
 - Secrets from `platform-secrets` (SOPS with age), mounted as files. An app with no Secret of its own has none.
 - Its own Postgres in its Namespace, from the base `infrastructure/postgres` that `apps/<app>/kustomization.yaml`
   includes, so the app's one Kustomization owns it and `db:load-dump` can suspend it with the app.
+- Its own Redis in its Namespace, from the base `infrastructure/redis`, at `redis://redis:6379/0`. It keeps nothing: a
+  restart empties it.
 - Its private image, pulled through the Secret `ghcr-pull`. The ref moves in a pull request.
 - A pull layer, where the app has one (`apps/<app>/pull`, the Kustomization `<app>-pull`, on the base
   `infrastructure/pull`): its Job pulls every image of the release onto the node as an image volume before the app's
   layer, which waits for it, rolls them, so a `Recreate` stops the old pod only for the new one's start. The Component
   `apps/<app>/release` owns the ref, and the app and its pull layer include it. A failed or slow pull leaves the pull
   layer not Ready: the old release serves, and the app's other manifest changes wait with it. The finished Job's pod
-  stays until the next release replaces the Job, so the node keeps the image.
+  stays until the next release replaces the Job, so the node keeps the image. A pull layer is a predecessor of the
+  rules on several pods: a rollout with `maxUnavailable: 0` pulls while the old pods serve and needs none.
 - Provenance: the `core` leg of platform's `cluster` job checks a bumped ref's tag, attestation and signer. On the PC,
   the admission policy `app-and-vendor-images` checks the ref's form and Kyverno's policy `app-attestations` (`infrastructure/app-attestations`)
   verifies the SLSA provenance attestation of every app ref of a Pod on its create and on a change of its images, for the
@@ -56,7 +92,7 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
   refused. A Deployment scaled to 0 or deleted while Kyverno runs is its own shutdown, in which it deletes its
   webhook configurations, so the check is then open. The head's `mise run admission:pause` ends there on purpose, and
   `mise run admission:resume` restores the check.
-- An S3-compatible object store, for a file that more than one pod needs: the Service `s3` in Namespace `objectstore`,
+- An S3-compatible object store, for the files of rule 8: the Service `s3` in Namespace `objectstore`,
   Garage behind it, one bucket and one key per app (`infrastructure/objectstore`). The bucket is named like the app's
   Namespace and holds read and write rights for its key alone; the key neither owns the bucket nor makes another. Where
   the Namespace's Secret `object-store-backup` holds a key, the bucket holds read rights for that key too, and for it
@@ -165,12 +201,13 @@ checks the answers as owner; a line not yet held names its owning item and stays
    The Deployment names the app's listen address through its own host setting (set to `0.0.0.0`), so the app's
    default can stay loopback.
 4. **State recovery** (an app that keeps state). Each piece of state named as truth or cache; where its truth lives
-   (database kind, claims or another store, its queue) and why, against the alternatives; how database and files are
-   backed up and restored into one consistent state; a restore driven once and verified at the application level (the
-   app serves the restored data), not by row counts alone. What a lost queue or lock costs goes to the operator when it
-   is a data loss.
-5. **Rollout and migration safety.** Who runs migrations and when; whether old and new versions run side by side safely
-   or writers stop first; what a failed migration leaves; how a rollback works once the schema has moved.
+   (its Postgres or its bucket; a claim or its queue only while the app does not yet meet rules 1 and 8) and why,
+   against the alternatives; how database and files are backed up and restored into one consistent state; a restore
+   driven once and verified at the application level (the app serves the restored data), not by row counts alone. What
+   a lost queue or lock costs goes to the operator when it is a data loss.
+5. **Rollout and migration safety.** Who runs migrations and when; whether old and new versions run side by side
+   (rule 9) or, while that gap is open, writers stop first; what a failed migration leaves; how a rollback works once the
+   schema has moved.
 6. **Security boundary.** What each process runs under `restricted`, its network senders and receivers, and where it
    runs code it does not trust. A pod passes `restricted`, or the move carries an explicit operator-ruled deviation
    under marketplace's standards deviation clause; a review alone cannot authorise one.
