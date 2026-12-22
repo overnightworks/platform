@@ -1,7 +1,0 @@
-claim_id = "cb403aa8f87749389f6344836f0e4863"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "f4655740ed2ced4e351c240fdc3b7040aa906f5c"
-branch = "claude/issue-1011-the-object-store-s-cross-bucket-list-ans"
-scope = ["tests/objectstore/client.py"]
-opened_commit = "ccc9fcc52293b28ec5f94ae704f32d3e462ce01a"
