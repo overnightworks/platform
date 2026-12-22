@@ -14,8 +14,8 @@ set -euo pipefail
 export LC_ALL=C
 # shellcheck source=clean_up.sh
 source "$(dirname "${BASH_SOURCE[0]}")/clean_up.sh"
-# shellcheck source=clipboard.sh
-source "$(dirname "${BASH_SOURCE[0]}")/clipboard.sh"
+# shellcheck source=clipboard_secret.sh
+source "$(dirname "${BASH_SOURCE[0]}")/clipboard_secret.sh"
 # shellcheck source=loopback_forward.sh
 source "$(dirname "${BASH_SOURCE[0]}")/loopback_forward.sh"
 

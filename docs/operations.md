@@ -336,8 +336,8 @@ full run. It sends seven requests per model, after one small calibration request
 - OPS-54: `--plan` names no page-made budget or key.
 
 - OPS-40: `mise run litellm:ui` forwards `service/litellm` to 127.0.0.1 at the Service's own port, opens `/ui`, prints the
-  username and puts the password on the clipboard; Ctrl-C or one hour ends the forward, and every end of the task but
-  SIGKILL clears the clipboard.
+  username and puts the password on the clipboard; Ctrl-C or one hour ends the forward; every end but SIGKILL clears
+  the clipboard.
 
 - OPS-41: `litellm:ui` refuses a busy port, a Deployment `litellm` that is not Available, and a `ui_username` or `ui_password` of the Secret
   `litellm` that is empty or longer than one line, before any forward starts or the clipboard is touched.
