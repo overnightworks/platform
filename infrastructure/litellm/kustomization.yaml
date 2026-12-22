@@ -14,8 +14,8 @@ resources:
 # versionOverride and image.digest, which the P7c cells compare.
 images:
   - name: docker.io/library/traefik
-    newTag: v3.7.20
-    digest: sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28
+    newTag: v3.8.3
+    digest: sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
 configMapGenerator:
   - name: postgres
     behavior: merge

@@ -4,8 +4,8 @@ image:
   registry: docker.io
   repository: library/traefik
   # The tag alone moves on Docker Hub after a release, so the image is pinned by its index digest.
-  digest: sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28
-versionOverride: v3.7.20
+  digest: sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+versionOverride: v3.8.3
 global:
   # The version comes from Git, so Traefik makes no call home.
   checkNewVersion: false
@@ -111,7 +111,7 @@ ports:
     http:
       # Drop headers like X_Forwarded_For that CGI/WSGI-style backends read as the header Traefik manages.
       aliasHeadersStrategy: delete
-      # Traefik 3.7 allows encoded path characters by default; reject them so no app sees a traversal.
+      # Traefik allows encoded path characters by default; reject them so no app sees a traversal.
       sanitizePath: true
       encodedCharacters:
         allowEncodedSlash: false
