@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Run in every part: the root and every layer of the part's closure (tests/flux/part_closure.sh) are Ready and applied
 # the candidate commit. A layer outside the closure was deleted from the root's patches and never exists.
+# ALL_LAYERS_READY_TIMEOUT_SECONDS bounds the wait for every layer; a caller that sets it must set whole seconds, and
+# the parts of ci.yml set none and keep 10 minutes.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+all_layers_timeout_seconds="${ALL_LAYERS_READY_TIMEOUT_SECONDS-600}"
+[[ "$all_layers_timeout_seconds" =~ ^[1-9][0-9]*$ ]] ||
+  fail "ALL_LAYERS_READY_TIMEOUT_SECONDS '$all_layers_timeout_seconds' is not whole seconds"
 step_started_at="$(date +%s)"
 # What the runner does during the wait, in every part: a stall of the node shows as run queue, I/O wait, steal or swap.
 runner_samples="$RUNNER_TEMP/runner-vmstat.log"
@@ -22,7 +27,7 @@ trap print_ready_times_once EXIT
 kubectl -n flux-system wait gitrepository/flux-system --for=condition=Ready --timeout=3m
 kubectl -n flux-system wait kustomization/flux-system --for=condition=Ready --timeout=5m
 wait_status=0
-kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout=10m ||
+kubectl wait kustomizations.kustomize.toolkit.fluxcd.io --all --all-namespaces --for=condition=Ready --timeout="${all_layers_timeout_seconds}s" ||
   wait_status=$?
 print_ready_times_once
 [ "$wait_status" -eq 0 ] || exit "$wait_status"

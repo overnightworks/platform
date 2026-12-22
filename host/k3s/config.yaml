@@ -24,3 +24,5 @@ kube-proxy-arg:
 # the 30-day clean of host/pod-logs judges by creation time.
 kubelet-arg:
   - container-log-max-files=2
+  # The kubelet's own settings, which k3s copies into its drop-in directory; the file says what it holds.
+  - config=/etc/rancher/k3s/kubelet.yaml

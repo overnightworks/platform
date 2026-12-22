@@ -63,10 +63,12 @@ jobs:
       - name: Install the pinned tools
         uses: $/.github/actions/install-tools
 
-      - name: Check that part_closure.sh follows dependsOn and refuses an unknown part and a missing layer, and that the reconcile script refuses an unset or unknown CLUSTER_PART
+      - name: Check that part_closure.sh follows dependsOn and refuses an unknown part and a missing layer, and that the reconcile script refuses an unset or unknown CLUSTER_PART and mounts the stand-in's authority only where a stand-in runs, and that public_names.sh derives the tunnel's names from its ingress lines
         run: |
           mise exec -- tests/flux/part_closure_follows_dependson.sh
           mise exec -- tests/flux/reconcile_refuses_an_unset_or_unknown_part.sh
+          mise exec -- tests/flux/reconcile_trusts_the_stand_in_only_where_it_runs.sh
+          mise exec -- tests/flux/public_names_derives_the_tunnel_names_from_the_ingress_lines.sh
 
       - name: Check that the failure report names what each Pod that is not Ready waits on and the node's state, and reads no Secret
         run: mise exec -- tests/flux/print_flux_state_names_what_each_not_ready_pod_waits_on.sh
@@ -83,12 +85,18 @@ jobs:
       - name: Check that the parts a run executes are core alone for a docs-only diff, those a changed layer or glob selects, and every part but the nightly-only ones for an unknown path, a zero base or a failing diff
         run: mise exec -- tests/flux/parts_for_paths_selects_by_changed_paths.sh
 
-      - name: Check that every layer is in the closure of a part, that every glob of a part matches a tracked file, that every cell a part runs is claimed by its paths, and that the check names each breach
+      - name: Check that the runner runs a part's cells of a phase in order, each with its own arguments and env, and stops at the first red one
+        run: mise exec -- tests/flux/run_part_cells_runs_the_cells_of_a_phase_in_order_each_with_its_own_env.sh
+
+      - name: Check that the admission cells read the image references in the env of the parts' cells
+        run: mise exec -- tests/admission/live_pod_specs_reads_the_env_of_the_cells.sh
+
+      - name: Check that every layer is in the closure of a part, that every glob and cell of a part is a tracked file, that the runner steps cite the specs of their cells, that the Grafana cell's part applies alloy, and that the checks name each breach
         run: |
           mise exec -- tests/flux/every_layer_is_in_a_part.sh
           mise exec -- tests/flux/every_layer_is_in_a_part_names_each_breach.sh
-          mise exec -- tests/flux/every_cell_is_claimed_by_its_part.sh
-          mise exec -- tests/flux/every_cell_is_claimed_by_its_part_names_each_breach.sh
+          mise exec -- tests/flux/runner_steps_cite_the_specs_of_their_cells.sh
+          mise exec -- tests/flux/runner_steps_cite_the_specs_of_their_cells_names_each_breach.sh
           mise exec -- tests/flux/loki_readers_run_with_alloy.sh
 
       - name: Load the values the platform-secrets stand-in and its cells read
@@ -250,6 +258,18 @@ jobs:
       - name: Check that the table of keys:check names no host and that each key's one request goes over TLS to its issuer's API host with the token on curl's stdin
         run: mise exec -- tests/keys/table_names_no_host_and_each_issuer_is_asked_only_at_its_api_host.sh
 
+      - name: Check that keys:check writes the key page 0600 with each key's use, where it is held, issuer and paste, the master-key file's text and every key's outcome, replaces an earlier page, leaves the master-key file unchanged, prints the page's file link and keeps every token value off it even when a token is red
+        run: mise exec -- tests/keys/page_is_written_0600_with_the_table_and_the_master_keys_and_no_value_even_when_a_token_is_red.sh
+
+      - name: Check that keys:check writes the same page bytes for the same inputs and day, with every key ok and with a red key, and another page for another day
+        run: mise exec -- tests/keys/the_same_inputs_and_day_give_the_same_page_bytes.sh
+
+      - name: Check that keys:check names a missing, empty or unreadable master-key file, or a master-key path that is a directory, on the page, fails nothing and neither creates nor changes it
+        run: mise exec -- tests/keys/a_missing_master_key_file_is_named_on_the_page_and_fails_nothing.sh
+
+      - name: Check that keys:check exits 1, naming the page, when the page path lies below a file, after it printed every key and without a file link
+        run: mise exec -- tests/keys/a_page_that_cannot_be_written_ends_the_run_with_1.sh
+
       - name: Check that the gateway probe answers on both routes and models, keeps its port-forward through its waits, deletes its keys on every exit and judges its budget, cache and cost answers by their evidence
         run: mise exec -- tests/litellm/gateway_probe_answers_on_both_routes_and_removes_its_keys.sh
 
@@ -368,10 +388,9 @@ jobs:
       # core applies every layer. The overlay reads it, also when a cell applies it again.
       CLUSTER_PART: ${{ matrix.part }}
       CLUSTER_NAME: platform
-      # The test agents whose P2 cells a part runs, by part name.
-      TEST_AGENTS_BY_PART: '{"presentator": "agent-humboldt agent-curie", "agents": "agent-lovelace agent-hildegard"}'
       # The k3s configuration the PC and this cluster share.
       K3S_CONFIG_SOURCE: host/k3s/config.yaml
+      K3S_KUBELET_SOURCE: host/k3s/kubelet.yaml
       # The client Pods' image: each sends its requests and is deleted after them.
       CLIENT_IMAGE: docker.io/curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
       # The image of the egress probe Pods and of B3's throwaway target; local-path's helper runs busybox too.
@@ -418,50 +437,18 @@ jobs:
       - name: Load the values the platform-secrets stand-in and its cells read
         run: grep -v '^#' tests/flux/stand_in.vars >> "$GITHUB_ENV"
 
-      - name: Check that Docuum with the service's arguments deletes the least recently used unprotected image and keeps the rest
-        if: matrix.part == 'backup-2'
-        run: tests/disk/docuum_deletes_the_least_recently_used_unprotected_image.sh
-
-      - name: Check that the staging syncs fail whole on a full disk, leaving no file at its final name and no partial, and free a replaced tree before they write
-        if: matrix.part == 'backup-2'
-        run: tests/backup/staging_syncs_fail_whole_when_full_and_free_a_replaced_tree_first.sh
-
-      - name: Check that the stager's fit refuses a copy by the bytes it still writes beside the eviction margin and counts a staged copy as written
-        if: matrix.part == 'backup-2'
-        run: tests/backup/stager_fit_refuses_a_copy_by_what_it_still_writes_beside_the_eviction_margin.sh
-
-      - name: Check that the bucket step fails when a key written during its sync stands in for a key the copy dropped
-        if: matrix.part == 'backup-2'
-        run: tests/backup/bucket_count_cannot_hide_a_key_the_copy_dropped.sh
-
-      - name: Check that the role room ends non-zero on a TERM, never as a fit
-        if: matrix.part == 'backup-2'
-        run: tests/backup/room_role_ends_non_zero_on_a_term_and_never_reads_as_a_fit.sh
-
-      - name: Check that the bucket role frees a replaced tree before it writes, against an S3 source
-        if: matrix.part == 'backup-2'
-        run: tests/backup/bucket_role_frees_a_replaced_tree_before_it_writes.sh
-
-      # Before the cluster exists, so a stale generated file fails here and never reaches Flux.
-      - name: Compare the generated files with a fresh regeneration
-        if: matrix.part == 'core'
-        run: tests/generated/generated_files_match_regeneration.sh
-
-      - name: Check Prometheus' rules and their tests with promtool from the rendered image
-        if: matrix.part == 'ingress'
-        run: tests/prometheus/rules_pass_promtool_and_their_tests.sh
-
-      - name: Check that the live check's two alertnames reach their own Alertmanager route, that two firing reds of different rows form one group, and that the mail's text lists a row that turned green only under resolved
-        if: matrix.part == 'ingress'
-        run: tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh
-
-      - name: Check that Grafana's rendered settings switch off update checks, analytics, plugin preinstall and its own alerting
-        if: matrix.part == 'ingress'
-        run: tests/grafana/grafana_renders_with_update_checks_analytics_plugin_preinstall_and_its_own_alerting_off.sh
-
-      - name: Check that the Postgres policy admits its own namespace and the runner's egress reaches among the platform's pods only DNS, Postgres and the LiteLLM front, and the backup prune keeps 4 weekly and 3 monthly copies
-        if: matrix.part == 'ingress'
-        run: tests/postgres/postgres_admits_its_namespace_and_the_runner_sends_to_it_alone_of_the_stores.sh
+      # The cells that need no cluster.
+      - name: Run the cells of the part ${{ matrix.part }} that tests/flux/parts.yaml lists for before-cluster
+        env:
+          # GitHub answers 403 to anonymous meta reads once a runner address used up its hourly limit.
+          GITHUB_META_TOKEN: ${{ github.token }}
+          # gh reads the apps' release checks with this token.
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # Spec: OPS-6, OPS-9, OPS-23, PD-9
+          # The specs of the cells that tests/flux/parts.yaml lists for before-cluster, which the runner starts and quality reads only here; tests/flux/runner_steps_cite_the_specs_of_their_cells.sh holds this line to them.
+          tests/flux/run_part_cells.sh before-cluster
 
       - name: Route Docker Hub pulls through the mirror
         run: |
@@ -480,16 +467,24 @@ jobs:
         id: create-cluster
         run: |
           # k3d only warns about a missing volume source, and k3s would start on its defaults.
-          [ -f "$K3S_CONFIG_SOURCE" ] || { echo "::error::$K3S_CONFIG_SOURCE is missing"; exit 1; }
+          for source in "$K3S_CONFIG_SOURCE" "$K3S_KUBELET_SOURCE"; do
+            [ -f "$source" ] || { echo "::error::$source is missing"; exit 1; }
+          done
           # The apps' images fill this disk: the app step prints it again after their pulls.
           df --human-readable /
-          # The file alone at k3s's default path, the one the PC uses: k3d writes registries.yaml beside it.
+          # The two files alone at k3s's default paths, the ones the PC uses: k3d writes registries.yaml beside them.
           # k3d's DNS fix DNATs pod DNS to Docker's 127.0.0.11, which the kernel drops unless route_localnet is 1: the
           # shared file's iptables-localhost-nodeports=false keeps it 0, so CoreDNS would answer SERVFAIL.
           K3D_FIX_DNS=0 k3d cluster create "$CLUSTER_NAME" --image "rancher/k3s:${K3S_VERSION//+/-}" \
             --volume "$PWD/$K3S_CONFIG_SOURCE:/etc/rancher/k3s/config.yaml:ro@server:0" \
+            --volume "$PWD/$K3S_KUBELET_SOURCE:/etc/rancher/k3s/kubelet.yaml:ro@server:0" \
             --registry-config "$RUNNER_TEMP/registries.yaml" \
             --wait --timeout 3m
+
+      # No part looks up one of our public names outside the cluster: the names answer the tunnel stand-in's Service, and
+      # NXDOMAIN where the part runs none.
+      - name: Resolve the tunnel's public names to the tunnel stand-in inside the cluster
+        run: tests/flux/resolve_the_public_names_to_the_tunnel_stand_in.sh
 
       - name: Apply the Flux controllers from the committed components
         run: |
@@ -500,37 +495,18 @@ jobs:
             kubectl apply --server-side -f -
           kubectl -n flux-system wait deployment --all --for=condition=Available --timeout=3m
 
-      # flux install writes a binding subject for every controller, omitted ones included.
-      - name: Assert that no binding names the removed helm-controller
-        if: matrix.part == 'core'
-        run: tests/flux/no_binding_names_helm_controller.sh
-
-      - name: Check that secrets:github-host-keys passes only GitHub's own keys under github.com
-        if: matrix.part == 'core'
+      # The cells that need the Flux controllers and not the candidate.
+      - name: Run the cells of the part ${{ matrix.part }} that tests/flux/parts.yaml lists for before-reconcile
         env:
           # GitHub answers 403 to anonymous meta reads once a runner address used up its hourly limit.
           GITHUB_META_TOKEN: ${{ github.token }}
-        run: tests/secrets/github_host_keys_pass_only_githubs_own.sh
-
-      - name: Check that secrets:new-key refuses a key directory not at 700, a present drill file and a regular file in the key path, and accepts a symlinked 700 key directory
-        if: matrix.part == 'core'
-        run: tests/secrets/new_key_refuses_unsafe_key_paths.sh
-
-      - name: Check that bootstrap:secrets prints only its own lines and no key block for a source that turns Ready within the minute
-        if: matrix.part == 'objectstore'
-        run: tests/secrets/bootstrap_secrets.sh
-
-      - name: Check that db:load-dump and interrupt_load.sh end as they owe where a command fails, a signal arrives or a table is empty
-        if: matrix.part == 'objectstore'
-        run: tests/postgres/load_dump.sh
-
-      - name: Assert that k3s runs with host/k3s/config.yaml
-        if: matrix.part == 'objectstore'
-        run: tests/k3s/k3s_runs_with_the_host_config.sh
-
-      - name: Assert that the kubelet keeps the configured log files, reopens a deleted pod log and never compresses one
-        if: matrix.part == 'objectstore'
-        run: tests/pod-logs/kubelet_keeps_reopens_and_never_compresses_logs.sh
+          # gh reads the apps' release checks with this token.
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # Spec: PD-1
+          # The specs of the cells that tests/flux/parts.yaml lists for before-reconcile, which the runner starts and quality reads only here; tests/flux/runner_steps_cite_the_specs_of_their_cells.sh holds this line to them.
+          tests/flux/run_part_cells.sh before-reconcile
 
       - name: Encrypt a dummy Secret and the app's Secrets to a throwaway age key
         env:
@@ -558,12 +534,12 @@ jobs:
       - name: Reconcile the candidate tree
         run: tests/flux/reconcile_the_candidate_tree.sh
 
+      # Where the part runs Traefik and an app that names a public name, the stand-in answers them while the layers start.
+      - name: Serve the public names from the tunnel stand-in under a throwaway authority where the part runs an app that names one
+        run: tests/flux/serve_the_public_names_from_the_tunnel_stand_in.sh
+
       - name: Assert that the part's layers are Ready and applied the candidate commit
         run: tests/flux/scoped_layers_reconcile_the_candidate.sh
-
-      - name: Assert that the applied root patches only layers that carry no spec.patches and no postBuild of their own
-        if: matrix.part == 'core'
-        run: tests/flux/root_and_overlay_patched_layers_carry_no_spec_patches.sh
 
       # gh reads an image's digest from the registry with Docker's keychain; the token reaches it only through stdin.
       - name: Log in to the registry
@@ -572,696 +548,18 @@ jobs:
           REGISTRY_TOKEN: ${{ github.token }}
         run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
 
-      # The apps' tags, attestations and signers are the release checks no policy of the cluster can make.
-      - name: Assert that every app ref of the Flux inventories and of ci.yml passes its release checks and that each check turns red when its input is wrong
-        if: matrix.part == 'core'
+      # The cells that need the part's layers Ready.
+      - name: Run the cells of the part ${{ matrix.part }} that tests/flux/parts.yaml lists for after-reconcile
         env:
+          # GitHub answers 403 to anonymous meta reads once a runner address used up its hourly limit.
+          GITHUB_META_TOKEN: ${{ github.token }}
+          # gh reads the apps' release checks with this token.
           GH_TOKEN: ${{ github.token }}
-          ATTESTATION_POLICY_FILE: infrastructure/app-attestations/app-attestations.yaml
-          VENDOR_LIST: infrastructure/admission/image-vendors.yaml
-        run: tests/admission/live_app_refs_pass_their_release_checks.sh
-
-      - name: Probe the image policies by server-side dry-run
-        if: matrix.part == 'core'
-        env:
-          # The policy covers this namespace like every other one; the step deletes it after the probes.
-          PROBE_NAMESPACE: admission-probe
-          POLICY_FILE: infrastructure/admission/image-policy.yaml
-          VENDOR_LIST: infrastructure/admission/image-vendors.yaml
-          ATTESTATION_POLICY_FILE: infrastructure/app-attestations/app-attestations.yaml
-          FLUX_CONTROLLER: system:serviceaccount:flux-system:kustomize-controller
-        run: tests/admission/image_policies_by_dry_run.sh
-
-      - name: Assert that the root's inventory and health checks hold, that Flux decrypted the dummy and that the root reverts a deleted NetworkPolicy
-        if: matrix.part == 'core'
-        run: tests/flux/flux_reconciled_the_candidate_and_decrypted_the_dummy.sh
-
-      - name: Assert that the committed root reads this repository's default branch and platform-secrets the owner's repository, and that a GitRepository at the committed root's url and branch turns Ready
-        if: matrix.part == 'core'
-        env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: tests/flux/committed_source_url_turns_ready.sh
-
-      # It scans every Service and Pod, so it runs where every layer is applied.
-      - name: Assert that no HelmRelease or Traefik CRD exists, that Traefik is ClusterIP only, that no Service or Pod of the cluster is exposed on the node and that web trusts the nodes' pod CIDRs
-        if: matrix.part == 'core'
-        run: tests/ingress/the_cluster_exposes_only_traefik_and_trusts_the_pod_network.sh
-
-      # It runs two nginx pods of legal's image in a throwaway namespace, so it needs only Traefik's layer, which ingress applies.
-      - name: Assert that a second request with the cookie reaches the same one of two pods through Traefik, that the other pod's cookie reaches the other, and that the cookie carries the annotations' name and SameSite, Secure, HttpOnly and Path=/ and no Domain, Max-Age or Expires
-        if: matrix.part == 'ingress'
-        env:
-          # The throwaway namespace of the two pods.
-          STICKY_NAMESPACE: sticky-cookie-proof
-        run: tests/ingress/a_second_request_with_the_cookie_reaches_the_same_pod.sh
-
-      - name: Assert that Traefik answers only cloudflared's and Gatus's pods and routes hopin, skat and board, and that speech answers only its callers' pods
-        if: matrix.part == 'access'
-        env:
-          # A client Pod's namespace that is neither Traefik's nor the tunnel's nor speech's callers', and the
-          # host its Ingress routes.
-          OTHER_NAMESPACE: ingress-client
-          ROUTED_HOST: routed.invalid
-          # One row per routed app: its manifest, its setting of the proxies it trusts, its sign-in start and that path's
-          # budget per client address. hopin's names are its config's. skat's SKAT_TRUSTED_PROXIES is read into the
-          # setting `trusted_proxies`, and board's BOARD_TRUSTED_PROXIES likewise; AUTH_START_PATH and
-          # SIGN_IN_RATE_LIMIT_BUDGET (max_requests=40 per 10 minutes) are their constants, the budget applied to the
-          # start path in SIGN_IN_PATHS.browser_paths, at the tag of the image in each manifest.
-          ROUTED_APPS: |
-            apps/hopin/hopin.yaml HOPIN_TRUSTED_PROXIES /auth/start 40
-            apps/skat/skat.yaml SKAT_TRUSTED_PROXIES /auth/start 40
-            apps/board/board.yaml BOARD_TRUSTED_PROXIES /auth/start 40
-          # Two documentation addresses (RFC 5737) a client names as forwarded.
-          FIRST_CLIENT_ADDRESS: 192.0.2.1
-          SECOND_CLIENT_ADDRESS: 192.0.2.2
-          # speech's Namespace and Service, and one namespace its NetworkPolicy admits.
-          SPEECH_NAMESPACE: speech
-          SPEECH_SERVICE: speech
-          SPEECH_CALLER_NAMESPACE: hopin
-        run: tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh
-
-      # The throwaway backend runs PROBE_IMAGE, which belongs to no layer, so access gains none.
-      - name: Assert that a request through the ingress or the LiteLLM front leaves one JSON access line with the caller's trace id, or a new one the backend shares with the flag 00, and no path, query or other header than the client address, that sampled traceparents leave the ingress Ready and without a warning, and that every line of both pods' logs is JSON
-        if: matrix.part == 'access'
-        env:
-          # The throwaway namespace of the backend, LiteLLM's namespace, one namespace its front admits and the app
-          # the ingress routes.
-          TRACE_NAMESPACE: trace-join-proof
-          LITELLM_NAMESPACE: litellm
-          FRONT_CALLER_NAMESPACE: hopin
-          ROUTED_APP_MANIFEST: apps/hopin/hopin.yaml
-        run: tests/traefik/access_lines_carry_the_callers_trace_id_and_no_path_or_query.sh
-
-      - name: Assert that each app runs at its full app ref after platform-secrets, pulled through its pull Secret
-        if: matrix.part == 'core'
-        run: tests/workloads/apps_run_at_their_full_ref.sh
-
-      - name: Assert that each pull layer applied the candidate before its app's layer, that its Job completed before the app's ReplicaSet was created and kept its pod, and that the app's pods found the image already present
-        if: matrix.part == 'core'
-        run: tests/workloads/pull_layers_finish_before_their_app_rolls.sh
-
-      - name: Assert that Traefik refuses the back-channel logout path and its spellings on every routed host while a neighbouring path reaches the app, that the Service still answers it in-namespace, and that the refusal holds in a restarted pod
-        if: matrix.part == 'core'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-        run: tests/traefik/backchannel_logout_is_refused_at_the_edge.sh
-
-      - name: Assert that every Deployment outside the system namespaces runs the digests it names
-        if: matrix.part == 'core'
-        env:
-          POLICY_FILE: infrastructure/admission/image-policy.yaml
-        run: tests/workloads/deployments_run_the_digests_they_name.sh
-
-      - name: Assert that every workload layer depends on admission and was applied after it
-        if: matrix.part == 'core'
-        env:
-          ROOT_LAYER: flux-system/flux-system
-          ADMISSION_LAYER: flux-system/admission
-          ATTESTATION_LAYER: flux-system/app-attestations
-          NAMESPACES_LAYER: flux-system/namespaces
-        run: tests/workloads/layers_depend_on_admission.sh
-
-      - name: Assert that the attestation check's webhooks exclude the system namespaces, that it fails closed with its credential and that its attestors are the repositories of the app refs the Flux inventories hold
-        if: matrix.part == 'core'
-        env:
-          ATTESTATION_LAYER: infrastructure/app-attestations
-          VENDOR_LIST: infrastructure/admission/image-vendors.yaml
-          POLICY_FILE: infrastructure/admission/image-policy.yaml
-          ADMISSION_SCRIPT: scripts/pause_or_resume_attestation_check.sh
-        run: tests/admission/app_attestations_are_wired_fail_closed_to_the_app_repositories.sh
-
-      - name: Assert that namespaces and tunnel applied the candidate and cloudflared runs at 0 replicas
-        if: matrix.part == 'core'
-        run: tests/cloudflared/tunnel_applied_at_zero_replicas.sh
-
-      - name: Assert that taking the platform offline suspends tunnel and holds against the reconcile of the root, with no cloudflared Pod and no endpoint, and that online brings tunnel back at the candidate and Flux corrects a hand-made scale again
-        if: matrix.part == 'core'
-        env:
-          ROOT_LAYER: flux-system/flux-system
-          TUNNEL_LAYER: flux-system/tunnel
-          OFFLINE_SCRIPT: scripts/take_platform_offline_or_online.sh
-        run: tests/cloudflared/offline_holds_against_flux_and_online_brings_it_back.sh
-
-      - name: Assert cloudflared's ingress from Pods built from its Deployment's template
-        # Every host the tunnel names meets the Ingress of its layer, so the part applies them all.
-        if: matrix.part == 'core'
-        run: tests/cloudflared/ingress_from_pods_built_from_its_template.sh
-
-      - name: P7a cells
-        if: matrix.part == 'load-1'
-        env:
-          # The layer whose Kustomization the prune proof deletes and whose Postgres the loader proof loads.
-          PROOF_LAYER: litellm
-          # What a Postgres namespace's Kustomization waits for: admission for its workload, platform-secrets for its
-          # password, storage for its claim.
-          POSTGRES_LAYER_DEPENDENCIES: admission platform-secrets storage
-          # Keycloak's namespace, whose egress policy the probe Pods meet, a Service every other Pod reaches and a host
-          # outside the cluster.
-          EGRESS_NAMESPACE: keycloak
-          CLUSTER_SERVICE: default/kubernetes
-          OUTSIDE_TARGET: github.com:443
-        run: tests/postgres/postgres_storage_prune_load_and_egress.sh
-
-      - name: Check that mise run db:read passes the check of the declared role reader in every Postgres namespace, which holds the connection limit of its ConfigMap and counts the first key table as the owner does
-        if: matrix.part == 'load-1'
-        run: tests/postgres/every_postgres_reads_as_its_declared_reader.sh
-
-      - name: Check that in every Postgres namespace the app's role is no superuser, owns its database and every object in it and logs in with the Secret's password, and that the bootstrap role postgres has no password
-        if: matrix.part == 'load-1'
-        run: tests/postgres/every_app_role_owns_its_database_and_is_no_superuser.sh
-
-      - name: Check that app_role.sh keep moves a database the bootstrap role owns to its app role, reaches the same state on a fresh server, leaves a second run, an extension and a session's temporary table alone and refuses a kind it does not move
-        if: matrix.part == 'load-3'
-        env:
-          # The layer whose Postgres runs the throwaway servers and whose database is dumped into the first.
-          PROOF_LAYER: litellm
-        run: tests/postgres/keep_moves_a_bootstrap_owned_database_to_its_app_role.sh
-
-      - name: Check that the app's role is refused a program, a server file, an untrusted extension, a superuser attribute and a server role, and still creates its tables and plpgsql functions
-        if: matrix.part == 'load-3'
-        env:
-          # The layer whose Postgres the cell drives.
-          PROOF_LAYER: litellm
-        run: tests/postgres/an_app_role_is_refused_programs_server_files_and_untrusted_extensions.sh
-
-      - name: P7a foreign-session and interrupt cells
-        if: matrix.part == 'load-3'
-        env:
-          # The layer whose Postgres the loader proof loads.
-          PROOF_LAYER: litellm
-        run: tests/postgres/load_dump_refuses_a_foreign_session_and_suspension_and_survives_interrupts.sh
-
-      - name: Check that the role reader is refused the listed writes, objects, escapes and the statement past its timeout, reads what is made later, is refused after a drift, survives a lock in keep and returns at the next start
-        if: matrix.part == 'load-3'
-        env:
-          # The layer whose Postgres the cell reads.
-          PROOF_LAYER: litellm
-        run: tests/postgres/reader_refuses_the_listed_writes_and_returns_at_start.sh
-
-      - name: Assert that songmaker's Postgres is Ready and non-root and closed to other namespaces
-        if: matrix.part == 'load-1'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-          # The throwaway namespace of the Pod that must get no answer.
-          OTHER_NAMESPACE: songmaker-client
-        run: tests/songmaker/postgres_is_ready_non_root_and_closed.sh
-
-      - name: Assert that the Redis base runs non-root, evicts nothing, forgets on restart and answers only its namespace on songmaker's instance
-        if: matrix.part == 'load-2'
-        env:
-          APP_NAMESPACE: songmaker
-          # The throwaway namespace of the Pod that must get no answer.
-          OTHER_NAMESPACE: redis-client
-        run: tests/redis/instance_runs_non_root_evicts_nothing_forgets_on_restart_and_answers_only_its_namespace.sh
-
-      - name: Assert that the Redis base runs non-root, evicts nothing, forgets on restart and answers only its namespace on hopin's instance
-        if: matrix.part == 'load-2'
-        env:
-          APP_NAMESPACE: hopin
-          # The throwaway namespace of the Pod that must get no answer.
-          OTHER_NAMESPACE: redis-client-hopin
-        run: tests/redis/instance_runs_non_root_evicts_nothing_forgets_on_restart_and_answers_only_its_namespace.sh
-
-      - name: Assert that hopin's HOPIN_REDIS_URL names its Redis Service and port
-        if: matrix.part == 'load-2'
-        env:
-          APP_NAMESPACE: hopin
-          APP_DEPLOYMENT: hopin
-          APP_CONTAINER: hopin
-          REDIS_URL_VARIABLE: HOPIN_REDIS_URL
-        run: tests/redis/app_url_names_the_redis_service_in_its_namespace.sh
-
-      - name: Assert that skat's SKAT_REDIS_URL names its Redis Service and port
-        if: matrix.part == 'load-2'
-        env:
-          APP_NAMESPACE: skat
-          APP_DEPLOYMENT: skat
-          APP_CONTAINER: skat
-          REDIS_URL_VARIABLE: SKAT_REDIS_URL
-        run: tests/redis/app_url_names_the_redis_service_in_its_namespace.sh
-
-      - name: Assert that songmaker's web is Ready at its full ref on the base's Postgres, closed to other namespaces, read-only and holds its audio claim
-        if: matrix.part == 'load-1'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-          # The throwaway namespace of the Pod that must get no answer.
-          OTHER_NAMESPACE: songmaker-web-client
-        run: tests/songmaker/web_serves_closed_and_holds_its_audio.sh
-
-      - name: Assert that songmaker's route reaches its web through Traefik for the tunnel's Pods, that the web answers the host the GPU worker sends and refuses another, that its back-channel logout answers a malformed token with 400 inside the namespace and no request through Traefik reaches it, and that a Pod in another namespace gets no answer
-        if: matrix.part == 'load-1'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-          # The throwaway namespace of the Pod that must get no answer.
-          OTHER_NAMESPACE: songmaker-route-client
-        run: tests/songmaker/route_reaches_the_web.sh
-
-      - name: Assert that the layer nvidia is Ready with its DaemonSet scheduled nowhere, offers the RuntimeClass, holds only the plugin in a Namespace without a Pod Security label, and that a restricted Pod with the class passes dry-run
-        if: matrix.part == 'load-1'
-        env:
-          NVIDIA_NAMESPACE: nvidia
-          # The throwaway Namespace that enforces restricted, which the dry-run Pod meets.
-          RESTRICTED_NAMESPACE: nvidia-restricted
-        run: tests/nvidia/layer_offers_the_class_and_judges_a_restricted_pod.sh
-
-      - name: P7b cells
-        if: matrix.part == 'access'
-        env:
-          KEYCLOAK_NAMESPACE: keycloak
-          # The realm files config-cli applies, whose groups and service accounts the cells read, and the client whose
-          # login page they open.
-          REALM_FILE: infrastructure/keycloak/realm.yaml
-          MASTER_FILE: infrastructure/keycloak/master.yaml
-          LOGIN_CLIENT: hopin
-          # A group no realm file declares, which an empty database must not hold.
-          RETIRED_GROUP: /services/agent-service/api
-          # An app's manifest whose namespace must not reach Keycloak and whose namespace Keycloak must not reach beyond
-          # the app's own pods, the latter through a throwaway target on the app's port without its labels; a Service
-          # no ingress policy guards and a host outside the cluster, neither of which Keycloak reaches.
-          CALLER_MANIFEST: apps/skat/skat.yaml
-          CLUSTER_SERVICE: default/kubernetes
-          OUTSIDE_TARGET: github.com:443
-        run: tests/keycloak/realm_route_and_policies.sh
-
-      - name: Assert that a request to Keycloak with a traceparent and a query leaves an access line with its method, path and status and the caller's trace id, and that no log line holds the query
-        if: matrix.part == 'access'
-        env:
-          KEYCLOAK_NAMESPACE: keycloak
-          REALM_FILE: infrastructure/keycloak/realm.yaml
-        run: tests/keycloak/access_line_carries_the_callers_trace_id_and_no_query.sh
-
-      - name: P2 cells
-        if: matrix.part == 'access'
-        env:
-          KEYCLOAK_NAMESPACE: keycloak
-          REALM_FILE: infrastructure/keycloak/realm.yaml
-          # The agent client whose tokens the cells mint, and the allowlist of its service account's groups; the second
-          # agent runs in the step below.
-          AGENT_CLIENT: agent-mozart
-          AGENT_GROUPS: /agents /apps/hopin /apps/hopin/mcp /apps/skat/mcp /apps/songmaker/mcp /agent-owners /services/speech-service /services/video-service
-          # The client that exchanges an agent's token, the scopes it asks for, each adding one service's audience, and a client
-          # that must be refused.
-          EXCHANGING_CLIENT: hopin
-          EXCHANGE_SCOPES: speech-service-audience video-service-audience
-          REFUSED_CLIENT: presentator
-          # The ref whose merge base holds the realm file a person's token is compared with.
-          BASE_REF: origin/main
         run: |
-          tests/keycloak/agent_owner_names_what_a_failed_write_left.sh
-          tests/keycloak/agent_client_tokens_and_groups.sh
-          tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh
-          tests/keycloak/access_tokens_hold_no_profile_or_email_claim.sh
-
-      # The second agent's run of the cells, in the part agents: the access part's time limit holds no second run.
-      - name: P2 cells for the second agent
-        if: matrix.part == 'agents'
-        env:
-          KEYCLOAK_NAMESPACE: keycloak
-          REALM_FILE: infrastructure/keycloak/realm.yaml
-          AGENT_CLIENT: agent-leonardo
-          AGENT_GROUPS: /agents /apps/hopin /apps/hopin/mcp /apps/skat/mcp /apps/songmaker/mcp /agent-owners /services/speech-service /services/video-service
-          EXCHANGING_CLIENT: hopin
-          EXCHANGE_SCOPES: speech-service-audience video-service-audience
-          REFUSED_CLIENT: presentator
-          BASE_REF: origin/main
-        run: |
-          tests/keycloak/agent_client_tokens_and_groups.sh
-          tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh
-
-      # The four test agents' runs of the same cells, which share Mozart's declaration and allowlist. A run takes
-      # about two minutes, so they stand in the parts agents and presentator, none with more than two.
-      - name: P2 cells for the test agents
-        if: fromJSON(env.TEST_AGENTS_BY_PART)[matrix.part] != null
-        env:
-          KEYCLOAK_NAMESPACE: keycloak
-          REALM_FILE: infrastructure/keycloak/realm.yaml
-          TEST_AGENTS: ${{ fromJSON(env.TEST_AGENTS_BY_PART)[matrix.part] }}
-          AGENT_GROUPS: /agents /apps/hopin /apps/hopin/mcp /apps/skat/mcp /apps/songmaker/mcp /agent-owners /services/speech-service /services/video-service
-          EXCHANGING_CLIENT: hopin
-          EXCHANGE_SCOPES: speech-service-audience video-service-audience
-          REFUSED_CLIENT: presentator
-          BASE_REF: origin/main
-        run: |
-          for AGENT_CLIENT in $TEST_AGENTS; do
-            export AGENT_CLIENT
-            tests/keycloak/agent_client_tokens_and_groups.sh
-            tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh
-          done
-
-      # Babbage reaches only board's MCP front: its cells are the same, with the optional scope the file lists for it, and
-      # no exchange, which only hopin's scope offers.
-      - name: P2 cells for Babbage
-        if: matrix.part == 'litellm'
-        env:
-          KEYCLOAK_NAMESPACE: keycloak
-          REALM_FILE: infrastructure/keycloak/realm.yaml
-          AGENT_CLIENT: agent-babbage
-          AGENT_GROUPS: /agents /apps/board/mcp
-        run: tests/keycloak/agent_client_tokens_and_groups.sh
-
-      - name: P7c cells
-        if: matrix.part == 'litellm'
-        env:
-          # LiteLLM's namespace, an app namespace its front admits, a namespace it does not, and an SNI no router of
-          # agent-egress allows.
-          LITELLM_NAMESPACE: litellm
-          APP_NAMESPACE: hopin
-          OTHER_NAMESPACE: litellm-client
-          THIRD_SNI: third.invalid
-        run: tests/litellm/front_key_check_routing_and_provider_egress.sh
-
-      # The step suspends the Kustomization litellm, which would otherwise restore the table it changes.
-      - name: Assert that litellm:ui's port-forward serves LiteLLM's page and signs in under the pod's read-only root, with the ui_username of the Secret litellm and the password the task puts on the clipboard, reads the spend log, changes a budget row's amount and an app key's max_budget through the routes the page calls, also as the page's key form sends the whole key, and that the key keeps enable_prompt_caching, its models and routes
-        if: matrix.part == 'litellm'
-        env:
-          LITELLM_NAMESPACE: litellm
-          KEYCLOAK_NAMESPACE: keycloak
-        run: tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh
-
-      - name: Assert that LiteLLM's error line for a call that carries a traceparent holds its trace id and no new field, nothing of the prompt, and that the spend log rows of the calls hold nothing of the prompt, and that a call that succeeds leaves no line
-        if: matrix.part == 'litellm'
-        env:
-          LITELLM_NAMESPACE: litellm
-          APP_NAMESPACE: hopin
-        run: tests/litellm/error_line_carries_the_callers_trace_id.sh
-
-      - name: Assert that Alertmanager runs on a finished file, is found by Prometheus, refuses bad values, makes at most one send per flush of a fired alert, answers only its readers and Prometheus drops a Flux Pod that is not running
-        if: matrix.part == 'observability'
-        env:
-          PROMETHEUS_NAMESPACE: prometheus
-          # The namespace of the readers the policy admits, and the throwaway one of the stranger.
-          READER_NAMESPACE: gatus
-          OTHER_NAMESPACE: alertmanager-client
-        run: tests/prometheus/alertmanager_mails_by_a_finished_file_and_answers_only_its_readers.sh
-
-      - name: Assert that Grafana answers a query through both data sources at the address grafana:open printed, holds no state and answers only Gatus's pods
-        if: matrix.part == 'observability'
-        env:
-          GRAFANA_NAMESPACE: grafana
-          LOKI_NAMESPACE: loki
-          PROMETHEUS_NAMESPACE: prometheus
-          # Grafana's one admitted sender, the throwaway namespace of a Pod that is not, a Service every other Pod
-          # reaches and a host outside the cluster.
-          GATUS_NAMESPACE: gatus
-          OTHER_NAMESPACE: grafana-client
-          CLUSTER_SERVICE: default/kubernetes
-          OUTSIDE_TARGET: github.com:443
-        run: tests/grafana/grafana_answers_both_data_sources_without_state_and_only_gatus_reaches_it.sh
-
-      - name: Assert that a Pod of presentator's worker template takes its init container's rules, so that it answers one port and sends nothing off the loopback, that its key is root's at mode 0400, and that the NetworkPolicy build-worker admits only the web
-        if: matrix.part == 'apps'
-        env:
-          NO_NETWORK_NAMESPACE: no-network
-        run: tests/no_network/worker_pod_reaches_only_its_port_and_the_loopback.sh
-
-      - name: Assert that songmaker's music and scoring workers are Ready at their full refs, that neither asks for the GPU, and that the scoring worker reaches only its Postgres and Redis
-        if: matrix.part == 'apps'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-          CLUSTER_SERVICE: default/kubernetes
-          OUTSIDE_TARGET: github.com:443
-        run: tests/songmaker/workers_are_ready_at_their_full_ref_and_scoring_reaches_only_its_stores.sh
-
-      - name: Assert that board is Ready at its full ref on its Postgres, that a Pod with its labels reaches its Postgres and neither the node, the API server nor an address outside its egress rule, and that its Pod holds no GitHub token and no service-account token
-        if: matrix.part == 'board'
-        env:
-          BOARD_NAMESPACE: board
-          OUTSIDE_TARGET: github.com:443
-        run: tests/board/board_reaches_only_its_postgres_and_public_443_and_holds_no_token.sh
-
-      - name: Assert that Keycloak's container gets 400 for a malformed logout token at each back-channel URL the realm holds and a Pod beside it without its labels gets no answer
-        if: matrix.part == 'apps'
-        env:
-          KEYCLOAK_NAMESPACE: keycloak
-          REALM_FILE: infrastructure/keycloak/realm.yaml
-          # The files that hold the apps' side of the pair and Keycloak's, whose policies the cell names.
-          POLICY_MANIFESTS: apps/board/board.yaml apps/hopin/hopin.yaml apps/presentator/web.yaml apps/skat/skat.yaml apps/songmaker/web.yaml infrastructure/keycloak/keycloak-egress.yaml
-        run: tests/keycloak/backchannel_reaches_only_its_apps.sh
-
-      - name: Assert that personas migrate, run through the runner's policy, fills the first key table of personas' Postgres for the restore test below
-        if: matrix.part == 'backup-1'
-        env:
-          PERSONAS_NAMESPACE: personas
-        run: tests/personas/migrate_through_the_runners_policy_fills_the_key_tables.sh
-
-      - name: Assert that a Deployment made from personas' committed manifest has both pods Ready on a configuration that calls nothing outside, and that a rollout restart keeps every replica available through every reported status
-        if: matrix.part == 'backup-1'
-        env:
-          PERSONAS_NAMESPACE: personas
-          PERSONAS_MANIFEST: apps/personas/personas.yaml
-          PERSONAS_CONFIG_FILE: apps/personas/personas.toml
-        run: tests/personas/two_pods_are_ready_and_a_rollout_keeps_both_available.sh
-
-      - name: P7d cells
-        if: matrix.part == 'backup-1' || matrix.part == 'backup-3'
-        env:
-          # The Kustomization and Namespace of the rest-server, a namespace with no repository, which gets no answer, and a
-          # Keycloak table its realm leaves empty.
-          BACKUP_LAYER: backup
-          SONGMAKER_NAMESPACE: songmaker
-          LITELLM_NAMESPACE: litellm
-          OUTSIDE_NAMESPACE: prometheus
-          EMPTY_KEY_NAMESPACE: keycloak
-          EMPTY_KEY_TABLE: broker_link
-          VENDOR_LIST: infrastructure/admission/image-vendors.yaml
-        run: tests/backup/backup_restores_keeps_repositories_apart_and_prunes_by_the_rule.sh
-      - name: P7d songmaker cells
-        if: matrix.part == 'backup-3'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-        run: tests/backup/songmaker_dump_comes_from_the_pre_backup_pod_and_every_restore_test_reads_it_by_path.sh
-      - name: P7d staging cells
-        if: matrix.part == 'backup-2'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-          APP_MANIFEST: apps/songmaker/web.yaml
-        run: tests/backup/staging_snapshot_holds_the_files_the_bucket_and_the_dump_of_one_run.sh
-      - name: P7d bucket cells
-        if: matrix.part == 'backup-4'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-          APP_MANIFEST: apps/songmaker/web.yaml
-        run: tests/backup/bucket_refuses_what_it_cannot_stage_whole.sh
-      - name: P7d fetch cells
-        if: matrix.part == 'backup-4'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-        run: tests/backup/backup_fetch_writes_songmaker_s_dump_of_its_staging_snapshot.sh
-      # The step changes songmaker's database, audio claim and bucket, which no later step of this part reads.
-      - name: P7f cells
-        if: matrix.part == 'backup-5'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-          APP_MANIFEST: apps/songmaker/web.yaml
-        run: tests/backup/load_restores_dump_claim_and_bucket_of_one_snapshot.sh
-      # The cells change songmaker's PreBackupPod and its bucket, which no later step of this part reads.
-      - name: Seed and fit cells
-        if: matrix.part == 'backup-6'
-        env:
-          SONGMAKER_NAMESPACE: songmaker
-          APP_MANIFEST: apps/songmaker/web.yaml
-        run: |
-          tests/backup/backup_now_seeds_a_first_copy_larger_than_one_pre_sync.sh
-          tests/backup/staging_refuses_a_copy_that_would_cross_the_eviction_margin.sh
-      - name: P9f cells
-        if: matrix.part == 'backup-1' || matrix.part == 'backup-3'
-        env:
-          PROMETHEUS_NAMESPACE: prometheus
-        run: tests/prometheus/backup_alerts_read_every_schedule_and_namespace.sh
-      - name: P9c-2 cells
-        if: matrix.part == 'litellm'
-        env:
-          LITELLM_NAMESPACE: litellm
-          KEYCLOAK_NAMESPACE: keycloak
-          REALM_FILE: infrastructure/keycloak/realm.yaml
-        run: tests/litellm/admin_budget_follows_the_fingerprint_and_keeps_spend.sh
-      - name: P9b cells
-        if: matrix.part == 'access'
-        env:
-          LITELLM_NAMESPACE: litellm
-        run: tests/litellm/expire_deletes_only_what_is_past_90_days.sh
-
-      # The step suspends the Kustomization litellm, which would otherwise restore the table it changes.
-      - name: P9c cells
-        if: matrix.part == 'litellm-2'
-        env:
-          LITELLM_NAMESPACE: litellm
-          KEYCLOAK_NAMESPACE: keycloak
-          REALM_FILE: infrastructure/keycloak/realm.yaml
-          APP_NAMESPACE: hopin
-        run: tests/litellm/keys_table_drives_budgets_and_the_app_key.sh
-
-      - name: Assert that presentator's web and its pull layer's Job pass restricted, its worker baseline without its init's NET_ADMIN, nothing else runs looser, and its render holds the contract
-        if: matrix.part == 'presentator-2'
-        run: |
-          kubectl kustomize apps/presentator >"$RUNNER_TEMP/presentator.yaml"
-          kubectl kustomize apps/presentator/pull >"$RUNNER_TEMP/presentator-pull.yaml"
-          tests/presentator/pods_stay_within_their_levels.sh "$RUNNER_TEMP/presentator.yaml" "$RUNNER_TEMP/presentator-pull.yaml"
-
-      - name: Probe the attestation check by server-side dry-run, in place, beside a second policy, and Kyverno's Service from a vendor-image Pod
-        if: matrix.part == 'presentator-2'
-        env:
-          PROBE_NAMESPACE: attestation-probe
-          ATTESTATION_LAYER: infrastructure/app-attestations
-          HOPIN_RELEASE: apps/hopin/release/kustomization.yaml
-          LIVE_APP_NAMESPACE: presentator
-        run: tests/admission/app_attestations_refuse_by_dry_run.sh
-
-      - name: Assert that a reconcile of the root Kustomization leaves a paused attestation check paused, with app-attestations suspended, Kyverno at 0 replicas and none of its webhook configurations back
-        if: matrix.part == 'presentator-2'
-        env:
-          ROOT_LAYER: flux-system/flux-system
-          ATTESTATION_LAYER: flux-system/app-attestations
-          ADMISSION_SCRIPT: scripts/pause_or_resume_attestation_check.sh
-        run: tests/admission/pause_survives_the_root_reconcile.sh
-
-      - name: Assert that speech's CPU image runs two Ready pods behind its Service, each answering its readiness check, and that a rollout restart keeps a Ready endpoint
-        if: matrix.part == 'presentator-2'
-        run: tests/speech/two_cpu_pods_serve_behind_the_service.sh
-
-      # Last of its part: the cell leaves presentator on a release that may not start, so no step after it reads presentator.
-      - name: Assert that a release with a changed reference replaces the pull layer's Job, that the app's layer creates its new pods only after the new Job completed and that they find the image already present
-        if: matrix.part == 'presentator-2'
-        run: tests/workloads/a_changed_release_replaces_its_pull_job_and_the_app_waits_for_it.sh presentator
-
-      # Last of its part: the cell leaves the layer speech on a stand-in release.
-      - name: Assert that a GPU release keeps a Ready speech pod from the Job bridge to the Job settle, that two releases within one roll leave the small image up until the second release's GPU pod is Ready, and that each Job is a new object
-        if: matrix.part == 'speech'
-        run: tests/speech/a_gpu_release_keeps_a_ready_speech_pod_from_bridge_to_settle.sh
-
-      - name: Assert that presentator's Namespace enforces nothing and warns and audits at restricted, and that no Pod template of a layer runs as 61001 or 61002
-        if: matrix.part == 'apps'
-        run: tests/presentator/namespace_warns_at_restricted_and_no_template_takes_its_uids.sh
-
-      - name: Assert that a Pod beside cloudflared gets presentator's health answer through Traefik for each host its Ingress routes, that the tunnel sends each of them to Traefik, that its Ingress holds exactly the web's two origins and that no Pod reaches its Service directly
-        if: matrix.part == 'apps'
-        env:
-          # A namespace that is neither Traefik's nor the tunnel's, created and deleted by the cell.
-          OTHER_NAMESPACE: presentator-client
-        run: tests/presentator/web_answers_only_through_traefik.sh
-
-      - name: Assert that presentator's Postgres is Ready, that the web connects to its Service and its Pod, and that neither sealed build worker connects to either
-        if: matrix.part == 'presentator'
-        run: tests/presentator/postgres_is_reached_by_the_web_and_never_by_the_sealed_worker.sh
-
-      - name: Assert that presentator's web is Ready on its Postgres, that its init container migrate ended 0 with the same two database variables, and that alembic_version holds one row
-        if: matrix.part == 'presentator'
-        run: tests/presentator/the_web_serves_from_its_postgres.sh
-
-      - name: Assert that presentator's PRESENTATOR_REDIS_URL names its Redis Service and port
-        if: matrix.part == 'presentator'
-        env:
-          APP_NAMESPACE: presentator
-          APP_DEPLOYMENT: web
-          APP_CONTAINER: web
-          REDIS_URL_VARIABLE: PRESENTATOR_REDIS_URL
-        run: tests/redis/app_url_names_the_redis_service_in_its_namespace.sh
-
-      - name: Assert that presentator's two build workers are Ready behind the Service build-worker with the web's key file at mode 0400 as root's, and that the web alone connects to a worker
-        if: matrix.part == 'presentator'
-        run: tests/presentator/build_workers_are_two_pods_behind_one_service_with_one_key.sh
-
-      - name: Assert that every exit of presentator's worker container gives a fresh pod, that a running pod is left alone, that an exit loop makes one pod at a time and leaves the node as it was, and that a removed sandbox ends in a fresh pod
-        if: matrix.part == 'presentator'
-        run: tests/presentator/a_used_worker_pod_is_replaced_by_a_fresh_one.sh
-
-      - name: Assert that a Pod furnished as presentator's web reaches its bucket in the object store with the contract's environment alone and no other bucket, that only such Pods reach the S3 port and none the admin port, that a second run of the Job apply changes nothing, a rotated key loses its access and a backup key that only reads
-        if: matrix.part == 'objectstore'
-        env:
-          APP_NAMESPACE: presentator
-          APP_MANIFEST: apps/presentator/web.yaml
-          # A namespace for the Pods that are no app's.
-          OTHER_NAMESPACE: objectstore-client
-        run: tests/objectstore/bucket_key_reaches_only_its_bucket.sh
-
-      - name: Assert that a Pod furnished as songmaker's web reaches its bucket in the object store with the contract's environment alone and no other bucket, that only such Pods reach the S3 port and none the admin port, that a second run of the Job apply changes nothing, a rotated key loses its access and a backup key that only reads
-        if: matrix.part == 'objectstore'
-        env:
-          APP_NAMESPACE: songmaker
-          APP_MANIFEST: apps/songmaker/web.yaml
-          OTHER_NAMESPACE: objectstore-client
-        run: tests/objectstore/bucket_key_reaches_only_its_bucket.sh
-
-      - name: Assert that the three legal pages and every asset reach a Pod beside cloudflared through Traefik with the committed bytes and headers, /favicon.ico and the asset directories get nginx's 404 and everything else Traefik's
-        if: matrix.part == 'apps'
-        env:
-          LEGAL_NAMESPACE: legal
-          LEGAL_LAYER_DIRECTORY: infrastructure/legal
-          DESIGN_DIRECTORY: infrastructure/design
-          LEGAL_HOST: hallucinai.de
-          OTHER_NAMESPACE: legal-client
-        run: tests/legal/five_paths_through_traefik.sh
-
-      - name: Assert that Loki keeps a pushed line for LogQL, deletes after at most 28 days, answers only its two namespaces and keeps its claim
-        if: matrix.part == 'apps'
-        env:
-          LOKI_NAMESPACE: loki
-          # Loki's admitted sender, the Namespace of the layer alloy, and the throwaway namespace of one that is not.
-          WRITER_NAMESPACE: alloy
-          OTHER_NAMESPACE: loki-client
-        run: tests/loki/loki_keeps_lines_under_28_days.sh
-
-      - name: Assert that Gatus shows every endpoint healthy, shows a stopped service unhealthy and healthy again, and answers no Pod
-        if: matrix.part == 'observability-2'
-        env:
-          # The service the cell stops and restores, by its Namespace, Deployment and Gatus endpoint, and a namespace for
-          # the Pod that must get no answer.
-          STOPPED_NAMESPACE: speech
-          STOPPED_DEPLOYMENT: speech
-          STOPPED_ENDPOINT: speech
-          # The endpoint that asks cloudflared's readiness.
-          TUNNEL_ENDPOINT: tunnel
-          OTHER_NAMESPACE: gatus-client
-          PROMETHEUS_NAMESPACE: prometheus
-        run: tests/gatus/gatus_shows_each_service_and_only_the_pc_reaches_it.sh
-
-      - name: Assert that Alloy ships a pod's line to Loki with three labels, holds one ClusterRole with exactly two rules and answers nobody
-        if: matrix.part == 'apps'
-        env:
-          ALLOY_NAMESPACE: alloy
-          LOKI_NAMESPACE: loki
-          # The namespace of the throwaway Pod that logs the nonce, and the throwaway namespace of the Pod Alloy never answers.
-          SOURCE_NAMESPACE: hopin
-          OTHER_NAMESPACE: alloy-client
-        run: tests/alloy/alloy_ships_pod_lines_to_loki.sh
-
-      - name: Assert that mise run logs:count prints only counts, statistics and code values of a named event, buckets a sentence under other, refuses person and denied fields, a field of more than 20 values and bad input, names its step when Loki cannot be reached, and that Loki answers a bare log selector at the instant path with 400
-        if: matrix.part == 'apps'
-        env:
-          LOKI_NAMESPACE: loki
-          ALLOY_NAMESPACE: alloy
-          # The throwaway namespace of the Pod that writes the events.
-          SOURCE_NAMESPACE: logs-count-source
-        run: tests/loki/logs_count_prints_only_counts_and_codes_of_named_events.sh
-
-      - name: Assert that Prometheus scrapes every target and Flux's Kustomizations, goes pending on real failures, answers only its readers and keeps its claim
-        if: matrix.part == 'observability'
-        env:
-          PROMETHEUS_NAMESPACE: prometheus
-          # The namespace of a reader the NetworkPolicy admits, which the layer owns, then the throwaway namespace the step
-          # creates and removes, one that is not admitted and holds the Deployment at a dead image, and the Kustomization at
-          # a missing path.
-          READER_NAMESPACE: grafana
-          OTHER_NAMESPACE: prometheus-probe
-          BROKEN_KUSTOMIZATION: prometheus-probe
-          # The suspended CronJob in that namespace whose Job exits 1.
-          FAILING_CRONJOB: prometheus-probe
-        run: tests/prometheus/prometheus_sees_every_layer_and_answers_only_its_readers.sh
-
-      # The part holds only this cell, which waits out the rule's `for`, shortened to two minutes in this cluster, beside no other cell.
-      - name: Assert that Prometheus reads Gatus' probe of the AI gateway and that a failing probe fires its alert to the mail receiver and clears with the probe
-        if: matrix.part == 'ai-gateway-outage'
-        env:
-          PROMETHEUS_NAMESPACE: prometheus
-          # The gateway the cell stops and restores, by its Namespace, Deployment and Gatus endpoint, and the Kustomization
-          # of its layer that the cell suspends meanwhile.
-          GATEWAY_NAMESPACE: litellm
-          GATEWAY_DEPLOYMENT: litellm-front
-          GATEWAY_ENDPOINT: litellm
-          GATEWAY_KUSTOMIZATION: litellm
-          # The Kustomization of the layer that holds the rule, which the cell suspends while it shortens the rule.
-          PROMETHEUS_KUSTOMIZATION: prometheus
-        run: tests/prometheus/ai_gateway_probe_failure_fires_the_alert_to_the_mail_receiver_and_clears.sh
+          # Spec: OPS-2, OPS-3, OPS-4, OPS-5, OPS-7, OPS-13, OPS-14, OPS-15, OPS-16, OPS-17, OPS-23, OPS-26, OPS-42, OPS-43, OPS-45, OPS-47, OPS-51, OPS-55, PD-2, PD-3, PD-4, PD-5, PD-6, PD-7, PD-8, PD-10, PD-11, PD-12, PD-13, PD-14, PD-15, PD-16
+          # The specs of the cells that tests/flux/parts.yaml lists for after-reconcile, which the runner starts and quality reads only here; tests/flux/runner_steps_cite_the_specs_of_their_cells.sh holds this line to them.
+          tests/flux/run_part_cells.sh after-reconcile
 
       - name: Print Flux's state and the controllers' errors
         if: failure() && steps.create-cluster.outcome == 'success'
@@ -1538,7 +836,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/gate.yml@293e613215b4d9c9c1bb631a29b6f43c8909bc32 # v0.35.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@245a9706a9d652ede10faac16aeab15e30c95712 # v0.36.0
     with:
       coverage-artifact: coverage
     secrets:

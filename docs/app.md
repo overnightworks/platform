@@ -27,6 +27,15 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
   worker's init container holds `NET_ADMIN`: `apps/presentator/worker.yaml`, #589), and a NetworkPolicy naming its
   senders. The Namespace is an entry in the platform's namespaces layer (`infrastructure/namespaces/namespaces.yaml`,
   prune disabled), added in a pull request.
+- In the `cluster` job our public names answer inside the cluster, and an app's HTTPS client must load OpenSSL's default
+  verify paths, as webauth's does: the job's containers that name one trust its throwaway authority through
+  `SSL_CERT_DIR`. An app that reads the realm's discovery at start belongs in a part that applies `keycloak` and
+  `traefik` (`tests/flux/parts.yaml`).
+- A start that fails while a dependency is down restarts within the node's crash-loop cap, not the kubelet's default of
+  300 s: the kubelet caps every container's back-off at 30 s (`host/k3s/kubelet.yaml`), and restarts come 30 to 45 s
+  apart. An app that reads the realm's discovery at start and exits 1 while the issuer is unreachable serves at most 45 s
+  after Keycloak answers, plus its own start. A start that waits in an init container for a dependency is not chosen
+  (`docs/ARCHITECTURE.md`, Not chosen); the app's refusal names its setting, which the log shows at every restart.
 - Secrets from `platform-secrets` (SOPS with age), mounted as files. An app with no Secret of its own has none.
 - Its own Postgres in its Namespace, from the base `infrastructure/postgres` that `apps/<app>/kustomization.yaml`
   includes, so the app's one Kustomization owns it and `db:load-dump` can suspend it with the app.
@@ -135,6 +144,8 @@ Provided for an app's database: the app's role, named like its namespace, which 
 | Every Service an Ingress routes to carries the same five sticky-cookie annotations | the `checks` job, by rendering every layer of `clusters/pc` |
 | A second request with the cookie reaches the same one of two pods, and the cookie is `Secure`, `HttpOnly` and host-only | the `cluster` job's part `ingress`, on a throwaway namespace |
 | A Pod with board's labels reaches its Postgres and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges; its Pod holds no service-account token and no Secret but its Postgres' password and its own sign-in secrets | the `cluster` job's part `board` |
+| An app that reads discovery at start turns Ready on the realm inside the cluster, and not without it | the `cluster` job's part `board` |
+| A container that exits while its dependency is down restarts within the kubelet's cap and turns Ready within it once the dependency answers | the `cluster` job's part `objectstore` |
 | Two pods are Ready and a rollout restart keeps both available | the `cluster` job, for personas |
 | Manifests live under `apps/<app>/` and reconcile | the `cluster` job through the app's own Kustomization, named like its directory, which the `checks` job requires for every directory, and for a pull layer `<app>-pull` |
 | Every app ref an app renders is an image volume of its pull layer's Job, and a container mounts every volume | the `checks` job, by rendering both |

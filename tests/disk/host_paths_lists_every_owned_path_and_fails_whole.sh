@@ -93,7 +93,8 @@ run_host_paths "$cluster"
 # k3s's data directory is the one host/k3s/config.yaml sets, plain, quoted or with a comment, not its default.
 tree="$scratch/tree"
 mkdir -p "$tree/scripts" "$tree/host/k3s"
-cp "$(dirname "${BASH_SOURCE[0]}")/../../scripts/host_paths.sh" "$tree/scripts/host_paths.sh"
+cp "$(dirname "${BASH_SOURCE[0]}")/../../scripts/host_paths.sh" "$(dirname "${BASH_SOURCE[0]}")/../../scripts/k3s_data_dir.sh" \
+  "$tree/scripts/"
 cluster="$(new_cluster configured)"
 for case in 'data-dir: /srv/k3s-plain|/srv/k3s-plain' 'data-dir: "/srv/k3s-quoted"|/srv/k3s-quoted' \
   'data-dir: /srv/k3s-commented # moved|/srv/k3s-commented'; do

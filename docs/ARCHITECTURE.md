@@ -31,7 +31,7 @@ settings and the zone's lookups, and `src/legal`, which validates the legal page
 
 ## 2. Building Block View
 
-The host parts (`host/`) hold k3s's config, Docker's engine from Ubuntu's archive with its `daemon.json`, NVIDIA's container toolkit from NVIDIA's apt source, the pod-log bounds, journald's retention, the inotify limits, a copy of containerd's container profile that an exit check ends, the tmpfiles rule that ages out Codex's session files
+The host parts (`host/`) hold k3s's config, Docker's engine from Ubuntu's archive with its `daemon.json`, NVIDIA's container toolkit from NVIDIA's apt source, the kubelet's crash-loop cap, the pod-log bounds, journald's retention, the inotify limits, a copy of containerd's container profile that an exit check ends, the tmpfiles rule that ages out Codex's session files
 and the global git hook that runs quality. Flux's three controllers (source, kustomize, notification; no Helm controller) apply one Kustomization per
 layer, listed in `clusters/pc/`. Each layer is a directory of manifests under `infrastructure/` or `apps/`. A base is
 a directory a layer includes and that is no layer: `infrastructure/postgres`, `infrastructure/redis`,
@@ -108,7 +108,10 @@ Flow: a new app release. Sources: `.github/workflows/ci.yml`, `infrastructure/pu
 One node. `scripts/bootstrap_pc.sh` installs the host parts, k3s and Flux; Flux then reads this repository's main
 branch at `clusters/pc` and the private repository `platform-secrets`. The PC's own steps are the runbooks'.
 GitHub Actions runs a copy: the `cluster-part` legs apply the layers a part declares to a k3d cluster, whose
-`platform-secrets` source serves dummy Secrets.
+`platform-secrets` source serves dummy Secrets, and whose cluster DNS answers every public name the tunnel's config
+holds inside the cluster. Where a part runs Traefik and an app that names one, a job stand-in for the tunnel in
+`cloudflared` ends TLS under a throwaway authority that those containers trust through `SSL_CERT_DIR`, and forwards to
+Traefik's `web`. No leg reaches a public name.
 
 ## 5. Crosscutting Concepts
 
@@ -197,12 +200,16 @@ chooses the parts of the cluster matrix from the changed paths (`tests/flux/part
 the part `core`, which reconciles the whole tree, and the parts its changed paths touch, and every part but the
 nightly-only one for a path no part claims. The nightly run on main and a run dispatched on demand execute every part,
 the nightly-only `ai-gateway-outage` among them, and `report-failed-full-run` comments a red one's link on the platform
-head's standing item. The `cluster-part` legs apply each part's layers to k3d and run its cells; the leg of `core`
-runs the cluster's admission policies, the one owner of which image may run, over every Pod spec the tree and ci.yml
-name, and adds the release checks the policies cannot make: each app ref's tag, attestation and signer commit. `cluster`
-is the one job the gate reads under that name, red unless every leg the scope started succeeded; `bootstrap` runs the
-host step on a bare Ubuntu image; `opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an
-app's own CI calls; `release-bump-scope` judges every `release/*` pull request of this repository with the base's
+head's standing item. The `cluster-part` legs apply each part's layers to k3d and run its cells: each part lists
+them, with their arguments, env and phase, in `tests/flux/parts.yaml`, the one owner, and three generic steps of the job
+run them through `tests/flux/run_part_cells.sh`, so that a run page shows one step per phase with a header line per cell
+and a summary table; `ci.yml` holds a `matrix.part ==` condition only on a setup step. The leg of `core` runs the
+cluster's admission policies, the one owner of which image may run, over every Pod spec the tree names and every
+image reference in the env of ci.yml and of the cells in `tests/flux/parts.yaml`, and adds the release checks the
+policies cannot make: each app ref's tag, attestation and signer commit. `cluster` is the one job the gate reads under
+that name, red unless every leg the scope started succeeded; `bootstrap` runs the host step on a bare Ubuntu image;
+`opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls;
+`release-bump-scope` judges every `release/*` pull request of this repository with the base's
 `scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's release
 Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is a script
 under `tests/<area>/` named for what it proves.
@@ -241,6 +248,16 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
   its annotation. A namespace that joins the backup joins its component, its `rest-users` entry and the rest-server's
   NetworkPolicy, and the rest-server needs `kubectl -n backup rollout restart deployment/rest-server`, since it builds
   its users at its start.
+- The kubelet caps its crash-loop back-off at 30 s for every container on the node (`host/k3s/kubelet.yaml`, loaded by
+  `kubelet-arg: config=` in `host/k3s/config.yaml`), where the default doubles from 10 s to 300 s. After a reboot Keycloak
+  answers later than the apps start, and an app that reads its discovery at start exits until it answers, so the cap is
+  what bounds the app's outage: it serves at most 1.5 times the cap (the pod worker's jitter) after Keycloak answers,
+  plus its own start, after an outage of any length. A wrong issuer stays in CrashLoopBackOff with the app's own refusal
+  at every restart. The cost is that every broken container restarts every 30 to 45 s, so more log lines and about 80
+  to 120 restarts an hour per looping pod; `PodRestarting` fires with or without it. k3s copies the file into its own
+  drop-in directory and keeps the copy after the line goes, so `bootstrap:k3s` deletes the copy before every k3s start
+  it causes, and restarts k3s while a copy exists and the config loads no kubelet file. The removal is `docs/runbooks/remove-a-host-part.md`; `tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh`
+  proves the cap on k3d.
 - Postgres passwords use `A-Z a-z 0-9 - _`, as LiteLLM reads one unescaped in a URL.
 - cloudflared reads its lines once at start, so the Deployment carries the annotation checksum/config.
 - Alloy is a plain manifest, since the chart's ClusterRole grants `secrets`, `configmaps` and `nodes`. It drops a line
@@ -254,6 +271,10 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
 - Alloy from its chart: no value narrows the ClusterRole. Reopens when one does.
 - Time-slicing the card: one unit, one holder, chosen by `gpu:use`. Reopens when two GPU users must run together.
 - Redis that persists: what must last lives in the app's Postgres. Reopens when an app needs a queue that survives.
+- An init container per app that waits for Keycloak's discovery: it needs a bound, and an outage past the bound puts it
+  into the same growing back-off; a wrong issuer fails only after the bound, with curl's text; and each app names its
+  issuer setting differently. The node's crash-loop cap bounds every app's wait at once. Reopens when an app must not
+  restart at all while Keycloak is down.
 
 ## 8. Risks and Technical Debt
 

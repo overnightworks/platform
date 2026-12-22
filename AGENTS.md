@@ -7,7 +7,7 @@
 - `quality check`: the repository's rules; needs quality at the pin in `ci.yml`, installed by `bootstrap:hook`.
 - `github:test`/`cloudflare:test`: check `src/opentofu`'s roots; tools only.
 - `legal:test`: tests `src/legal`; `legal:check <key> <dir>`: checks an app's legal files; needs its checkout.
-- `keys:check`: keys ending within 30 days or refused; the PC.
+- `keys:check`: keys ending within 30 days or refused, and writes his key page (`keys:page-file`); the PC.
 - The operator's: `secrets:new-key` (the age key; one copy, in his password manager), `check:pod-logs`
   (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (the page password to his clipboard).
 - An agent runs `bootstrap:secrets` once the age key file exists, `litellm:admin <username>` only for a person he
@@ -25,8 +25,8 @@
 - On the PC run only the bootstrap parts and sub-tasks a slice names, never `mise bootstrap` or
   `scripts/bootstrap_pc.sh` without `--only` (`plan --detailed-exitcode` aside), as others share the PC.
 - On the PC `secrets:age-secret` runs only through `bootstrap:secrets`, since a bare run reads `~/.kube/config`.
-- A cell is a script under `tests/<area>/` named for what it proves, run by `ci.yml` or `fresh-machine.yml`;
-  it joins the part of `tests/flux/parts.yaml` declaring its layers.
+- A cell is a script under `tests/<area>/` named for what it proves, run by `ci.yml` or `fresh-machine.yml`; a
+  cluster cell is an entry in `cells:` of its part in `tests/flux/parts.yaml`.
 - A bump comes from Renovate's Dependency Dashboard, a release at least 7 days old unless it fixes a vulnerability.
   A Keycloak or LiteLLM bump proves itself on a restored copy; a Keycloak bump compares `realm.yaml`'s `profile` and
   `email` scopes and `default-user-profile.json` with its own; read the hooks of a chart rendered with `--no-hooks`.

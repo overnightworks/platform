@@ -1,0 +1,11 @@
+# The kubelet's configuration for both clusters, which config.yaml loads: the bootstrap writes it to
+# /etc/rancher/k3s/kubelet.yaml on the PC, and the job cluster mounts it there in k3d. k3s copies it into its own drop-in
+# directory, over its defaults.
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+# The back-off between a container's restarts doubles from 10 s to this cap, 300 s by default, for every container on
+# the node. An app that reads Keycloak's discovery at start exits while Keycloak is down after a reboot, so it serves
+# at most 1.5 times the cap after Keycloak answers, plus its own start, where the default leaves it down for minutes.
+# A wrong setting stays in CrashLoopBackOff with the app's own line, restarting every 30 to 45 s.
+crashLoopBackOff:
+  maxContainerRestartPeriod: 30s

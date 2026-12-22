@@ -40,9 +40,11 @@ scale() {
     fail "could not scale $1's $2 to $3; check that the kubeconfig $KUBECONFIG reaches the cluster, then run it again"
 }
 
-# wait_gone <namespace> <deployment> <way back>: the pods of the Deployment are gone within 3 minutes.
+# wait_gone <namespace> <deployment> <way back>: the pods of the Deployment that can still hold the card are gone within 3 minutes.
+# A Failed or Succeeded pod, which a reboot leaves behind and which holds no card, is not waited for.
 wait_gone() {
-  kubectl wait --namespace "$1" --for=delete pod --selector "app.kubernetes.io/name=$2" --timeout=180s >/dev/null ||
+  kubectl wait --namespace "$1" --for=delete pod --selector "app.kubernetes.io/name=$2" \
+    --field-selector "status.phase!=Failed,status.phase!=Succeeded" --timeout=180s >/dev/null ||
     fail "$2's pod is still there after 3 minutes; $3"
 }
 

@@ -8,7 +8,7 @@ server="k3d-${CLUSTER_NAME}-server-0"
 # exists. Flux owns everything else in the cluster.
 kubectl -n kube-system wait deployment/coredns --for=create --timeout=3m
 own_manifests="$(printf '%s\n' ccm coredns metrics-server rolebindings | sort)"
-staged_manifests="$(docker exec "$server" ls -1A /var/lib/rancher/k3s/server/manifests |
+staged_manifests="$(docker exec "$server" ls -1A "$(scripts/k3s_data_dir.sh)/server/manifests" |
   sed 's/\.yaml$//' | sort)"
 mismatch="$(comm -3 <(printf '%s\n' "$own_manifests") <(printf '%s\n' "$staged_manifests"))"
 if [ -n "$mismatch" ]; then
@@ -42,6 +42,12 @@ kubectl -n kube-system wait deployment/coredns --for=condition=Available --timeo
 kubectl -n kube-system logs deployment/coredns --tail=1
 kubectl wait apiservice v1beta1.metrics.k8s.io --for=condition=Available --timeout=3m
 echo "logs and the metrics API reach the kubelet of $node"
+
+# k3s copies the kubelet file the config names into its drop-in directory, where the kubelet reads it.
+drop_in="$(scripts/k3s_kubelet_drop_in.sh)"
+docker exec "$server" cat "$drop_in" | cmp --silent - "$K3S_KUBELET_SOURCE" ||
+  fail "$drop_in in $server differs from $K3S_KUBELET_SOURCE"
+echo "k3s copied $K3S_KUBELET_SOURCE into $drop_in"
 
 encryption="$(docker exec "$server" k3s secrets-encrypt status)"
 grep -qx 'Encryption Status: Enabled' <<<"$encryption" ||

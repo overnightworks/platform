@@ -11,9 +11,8 @@ set -euo pipefail
 fail() { echo "host:paths: $1" >&2; exit 1; }
 
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-k3s_config="$(dirname "${BASH_SOURCE[0]}")/../host/k3s/config.yaml"
-readonly k3s_config
-readonly k3s_default_data_dir=/var/lib/rancher/k3s
+k3s_data_dir="$(dirname "${BASH_SOURCE[0]}")/k3s_data_dir.sh"
+readonly k3s_data_dir
 readonly provisioner_namespace=local-path-storage
 readonly provisioner_config=local-path-config
 
@@ -32,9 +31,7 @@ pod_paths="$(yq '.items[].spec.volumes[].hostPath.path | select(. != null)' <<<"
 provisioner_paths="$(yq --exit-status '.data["config.json"] | from_json | .nodePathMap[].paths[]' <<<"$provisioner")" ||
   fail "the ConfigMap $provisioner_namespace/$provisioner_config holds no nodePathMap"
 
-[ -r "$k3s_config" ] || fail "$k3s_config is unreadable"
-data_dir="$(sed -n 's/^data-dir:[[:space:]]*"\{0,1\}\([^"#[:space:]]*\)"\{0,1\}[[:space:]]*\(#.*\)\{0,1\}$/\1/p' "$k3s_config")"
-[ -n "$data_dir" ] || data_dir="$k3s_default_data_dir"
+data_dir="$("$k3s_data_dir")" || fail "k3s's data directory is unreadable"
 
 paths="$(printf '%s\n' "$volume_paths" "$pod_paths" "$provisioner_paths" "$data_dir" "$HOME/.local/share/platform" |
   sed '/^$/d' | LC_ALL=C sort -u)"
