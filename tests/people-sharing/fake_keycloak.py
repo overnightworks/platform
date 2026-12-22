@@ -5,7 +5,7 @@ tests/people-sharing/the_list_holds_only_a_whole_read_of_the_realm.sh.
 Usage: fake_keycloak.py <state file> <request log>
 Writes the loopback port it listens on as its first line, then serves until it is ended. It reads the state file anew for
 every request: realm, client_id, client_secret, issuer, profile_attributes, users (id, username, email, enabled,
-attributes), agent_members (user ids) and fault. It logs one line per request, the method and the path with its query.
+attributes), agent_members (user ids), members_delay (the seconds a listing of the members takes) and fault. It logs one line per request, the method and the path with its query.
 The attribute search ignores case, as Keycloak's does, and a listing pages by first and max as Keycloak's does: 100
 entries unless max says otherwise, and every entry for a negative max.
 
@@ -17,6 +17,7 @@ count_is_one_higher, member_listing_fails, member_listing_is_no_list, token_refu
 import base64
 import json
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -110,6 +111,7 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(200, answered)
 
     def members(self, state, query):
+        time.sleep(state["members_delay"])
         if state["fault"] == "member_listing_fails":
             self.answer(500, {"error": "unknown_error"})
             return

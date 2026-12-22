@@ -50,7 +50,7 @@ jq --null-input --arg realm "$realm" --arg client_id "$client_id" --arg issuer "
   | [range(1; 102) | account("agent"; .; null)] as $agents
   | {realm: $realm, client_id: $client_id, client_secret: $client_secret, issuer: $issuer,
      profile_attributes: ["username", $attribute], users: ($yes + [account("no"; 1; "no")] + $agents),
-     agent_members: [$agents[].id], fault: ""}' >"$state"
+     agent_members: [$agents[].id], members_delay: 0, fault: ""}' >"$state"
 # change <jq filter>: the realm as the next read finds it.
 change() {
   jq --arg attribute "$attribute" "$1" "$state" >"$state.next"
@@ -166,6 +166,13 @@ whole_or_none() {
 }
 whole_or_none "a switch each way between two user pages" user_switches_between_pages agents id-yes-102
 whole_or_none "a member leaves between two member pages" member_leaves_between_pages agent_accounts id-agent-101
+
+change '.members_delay = 3'
+next_read
+[ "$(($(jq '.valid_until | fromdate' "$list") - 60))" -le "$((before + 1))" ] ||
+  fail "a slow read: valid_until is not 60 seconds after the start of the read"
+change '.members_delay = 0'
+echo "a slow read: valid_until counts from its start"
 
 # The token of the earlier read is still held, so the first read meets the refusal at a read and the second at sign-in.
 change '.fault = "token_refused"'
