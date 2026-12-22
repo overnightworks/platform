@@ -249,7 +249,8 @@ if grep -q '^systemctl --user stop' "$calls"; then fail "a failed return stopped
 set_replicas 0 0
 FAKE_FAILING_CALL="systemctl --user stop" switch_to return
 [ "$status" -ne 0 ] || fail "return ended 0 although the timer was not stopped"
-[[ "$output" == *"gpu-use-return.timer"* ]] || fail "a return that left the timer armed did not name it: $output"
+[[ "$output" == *"systemctl --user stop gpu-use-return.timer"* && "$output" != *"run it again"* ]] ||
+  fail "a return that left the timer armed named no way that stops it: $output"
 
 # Without an armed timer, as at boot, return stops nothing.
 set_replicas 0 0

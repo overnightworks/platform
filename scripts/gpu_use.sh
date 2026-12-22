@@ -74,17 +74,17 @@ small_voice_serves() {
   wait_gone "$speech_namespace" "$speech_gpu" "$2"
 }
 
-# stop_return_timer: stops the bound's timer if one is armed.
+# stop_return_timer <way back if it stays armed>: stops the bound's timer if one is armed.
 stop_return_timer() {
   local timer="$return_unit.timer"
   if systemctl --user is-active --quiet "$timer"; then
-    systemctl --user stop "$timer" || fail "could not stop the armed $timer; look at 'systemctl --user status $timer', then run it again"
+    systemctl --user stop "$timer" || fail "could not stop the armed $timer; look at 'systemctl --user status $timer', $1"
   fi
 }
 
 # arm_return: stops a stale timer and arms the bound, which runs this script's `return` after the minutes.
 arm_return() {
-  stop_return_timer
+  stop_return_timer "then run it again"
   systemd-run --user --unit="$return_unit" --collect --on-active="${return_minutes}m" --setenv=PATH --setenv=KUBECONFIG \
     -- "$(realpath "${BASH_SOURCE[0]}")" return >/dev/null 2>&1 ||
     fail "could not arm the $return_unit timer, a return of an earlier window may still run; nothing was scaled, so look at 'systemctl --user status $return_unit', then run it again"
@@ -122,7 +122,7 @@ case "$user" in
     gpu_replicas="$(replicas_of "$speech_namespace" "$speech_gpu")"
     if [ "$worker_replicas" = 0 ] && [ "$gpu_replicas" = 0 ]; then
       "${BASH_SOURCE[0]}" speech
-      stop_return_timer
+      stop_return_timer "the voice is already back, so end it with 'systemctl --user stop $return_unit.timer'"
     else
       say "the card has another user since free; nothing returned"
     fi
