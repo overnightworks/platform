@@ -1,0 +1,7 @@
+claim_id = "bfcecd6bcf1444e180facd90a7285643"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "caf7dd410d607854027b26f321139436fa6d827a"
+branch = "claude/issue-1488-presentator-runs-release-2026-12-23-1"
+scope = ["apps/presentator/release/kustomization.yaml"]
+opened_commit = "6c77db36711b3d184d959d7db1fe0e6a221a8b6b"
