@@ -1,0 +1,161 @@
+# people-sharing serves who says yes to agents (docs/people-sharing.md): the container poll reads the realm through the
+# client people-sharing and writes the list into memory, and nginx serves it. One pod with Recreate, so that at most one
+# pod serves the list: with two, a reader could alternate between a fresh list and an older one. No replicas, so that a
+# Deployment db:load-dump scaled to 0 stays there until someone starts it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: people-sharing
+spec:
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: people-sharing
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: people-sharing
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: poll
+          # The image of k8up's operator, which ships curl and jq; its tag and digest are the Component's.
+          image: ghcr.io/k8up-io/k8up
+          command: [sh, /script/people_sharing.sh]
+          env:
+            - name: KEYCLOAK_URL
+              value: http://keycloak:8080
+            - name: REALM
+              value: hallucinai
+            - name: CLIENT_ID
+              value: people-sharing
+            - name: CLIENT_SECRET_FILE
+              value: /secret/client-secret
+            # The realm's attribute that holds a person's choice; a realm that lacks it fails every read.
+            - name: AGENTS_ATTRIBUTE
+              value: share_with_agents
+            - name: LIST_FILE
+              value: /list/sharing.json
+          securityContext:
+            runAsUser: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: script
+              mountPath: /script
+              readOnly: true
+            - name: client-secret
+              mountPath: /secret
+              readOnly: true
+            - name: list
+              mountPath: /list
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged
+          # The image's entrypoint script edits the configuration it finds, which a read-only root refuses.
+          command: [nginx, -g, daemon off;]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: configuration
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: list
+              mountPath: /srv/list
+              readOnly: true
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: script
+          configMap:
+            name: people-sharing-script
+        # This one key of the Secret keycloak, which also holds config-cli's admin secret and every client's.
+        - name: client-secret
+          secret:
+            secretName: keycloak
+            items:
+              - key: client-people-sharing
+                path: client-secret
+        # In memory, so that no copy of the list rests on disk.
+        - name: list
+          emptyDir:
+            medium: Memory
+        - name: configuration
+          configMap:
+            name: people-sharing-nginx
+        - name: temporary
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: people-sharing
+spec:
+  selector:
+    app.kubernetes.io/name: people-sharing
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# The ingress rule is the one list of who reads: exactly the wired readers, board. The pod sends only to cluster DNS and
+# Keycloak, since its client holds view-users, which opens every account's profile and sessions.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: people-sharing
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: people-sharing
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: board
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: board
+      ports:
+        - port: http
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: keycloak
+      ports:
+        - port: 8080
+          protocol: TCP

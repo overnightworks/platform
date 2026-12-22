@@ -46,6 +46,47 @@ admin() {
   bearer_curl "$(admin_token)" --silent --show-error --fail --request "$1" \
     --header 'Content-Type: application/json' "${body[@]}" "$local_url/admin/realms/$2"
 }
+# person_id <username>: the id of the person of the username.
+person_id() { admin GET "$realm/users?exact=true&username=$1" | jq --raw-output '.[0].id'; }
+# create_person <username> <attributes as JSON>: a person with the password of the file password_file names, no required
+# action and every profile field set; the body with the password goes through a file.
+create_person() {
+  local body_file
+  body_file="$(mktemp "$RUNNER_TEMP/create-person.XXXXXX")"
+  jq --null-input --arg username "$1" --argjson attributes "$2" --rawfile password "$password_file" \
+    '{username: $username, enabled: true, email: ($username + "@example.invalid"), emailVerified: true,
+      firstName: "Probe", lastName: "Person", attributes: $attributes,
+      credentials: [{type: "password", value: $password, temporary: false}]}' >"$body_file"
+  admin POST "$realm/users" "@$body_file" >/dev/null
+  rm -f -- "$body_file"
+  # A create adds the realm's default actions whatever it names, so only an update clears the terms.
+  admin PUT "$realm/users/$(person_id "$1")" '{"requiredActions": []}' >/dev/null
+}
+# create_password_client <clientId>: a throwaway public client a person signs in to with the password grant.
+create_password_client() {
+  admin POST "$realm/clients" "$(jq --null-input --arg id "$1" '{clientId: $id, publicClient: true,
+    directAccessGrantsEnabled: true, standardFlowEnabled: false,
+    defaultClientScopes: ["basic", "profile", "email", "roles", "groups"], optionalClientScopes: []}')" >/dev/null
+}
+# person_token <clientId> <username>: a person's password grant through the client; prints the access token.
+person_token() {
+  curl --silent --show-error --fail --data grant_type=password --data-urlencode "client_id=$1" \
+    --data-urlencode "username=$2" --data-urlencode "password@$password_file" \
+    "$local_url/realms/$realm/protocol/openid-connect/token" | jq --raw-output .access_token
+}
+# account_write <token> <username> <first name> <attributes as JSON> <answer file>: the person's write of the own account
+# through the account API, with the fields create_person set but for the first name; prints the status.
+account_write() {
+  bearer_curl "$1" --silent --output "$5" --write-out '%{http_code}' --header 'Accept: application/json' \
+    --request POST --header 'Content-Type: application/json' --data "$(jq --null-input --arg username "$2" --arg first "$3" \
+      --argjson attributes "$4" '{username: $username, email: ($username + "@example.invalid"), firstName: $first,
+        lastName: "Person", attributes: $attributes}')" "$local_url/realms/$realm/account/"
+}
+# account_of <token>: the person's own account with the metadata of its user profile.
+account_of() {
+  bearer_curl "$1" --silent --show-error --fail --header 'Accept: application/json' \
+    "$local_url/realms/$realm/account/?userProfileMetadata=true"
+}
 # group_id_of <group path>: the id of the group at the path; fails when the realm holds none.
 group_id_of() { admin GET "$realm/group-by-path$1" | jq --exit-status --raw-output .id; }
 # members_of <group path>: the usernames of all members, sorted, space-separated.

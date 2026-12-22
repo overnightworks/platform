@@ -1,0 +1,18 @@
+# The layer people-sharing, in Keycloak's namespace and apart from the layer keycloak, so that a faulty poll never holds
+# the identity layer not Ready. The Components give its two containers their images.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: keycloak
+resources:
+  - people-sharing.yaml
+components:
+  - ../k8up/image
+  - ../nginx/image
+configMapGenerator:
+  # A changed script or configuration changes the name, so Flux rolls the pod.
+  - name: people-sharing-script
+    files:
+      - people_sharing.sh
+  - name: people-sharing-nginx
+    files:
+      - default.conf

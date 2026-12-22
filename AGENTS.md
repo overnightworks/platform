@@ -46,6 +46,7 @@
 - `docs/ARCHITECTURE.md`: read before changing a layer, a boundary or who reaches what.
 - `docs/app.md`: read for an app's move onto the platform or how it runs.
 - `docs/people.md`: read for an app's people routes.
+- `docs/people-sharing.md`: read for who says yes to agents or an app that reads that list.
 - `docs/personal-data.md`: read for a log, a store, a backup or what LiteLLM or speech admits.
 - `docs/operations.md`: read for an alert, a check, a page's reach, the PC's disk or the AI budgets.
 - `docs/github-settings.md`: read before changing `src/opentofu/github`.

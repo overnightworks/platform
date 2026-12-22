@@ -181,6 +181,11 @@ spec:
                 secretKeyRef:
                   name: keycloak
                   key: client-skat
+            - name: PEOPLE_SHARING_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak
+                  key: client-people-sharing
             - name: BOARD_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:

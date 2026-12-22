@@ -1,4 +1,5 @@
-# The image of k8up's operator, which ships curl, jq and kubectl, for the Jobs that need them: its one owner there.
+# The image of k8up's operator, which ships curl, jq and kubectl, for the Jobs and the poll of people-sharing that need
+# them: its one owner there.
 # Renovate moves the entry (name, newTag and digest, each on its own line) with k8up's other pins.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component

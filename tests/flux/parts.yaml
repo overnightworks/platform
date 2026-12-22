@@ -483,14 +483,22 @@ backup-5:
 # board's cells probe the egress its NetworkPolicy leaves it, from Pods of its own namespace, what its pod holds, and its
 # start on the realm that the tunnel stand-in forwards to.
 board:
-  layers: [board, keycloak, traefik]
+  layers: [board, keycloak, traefik, people-sharing]
+  paths: [tests/people-sharing/*]
   cells:
+    - {run: tests/people-sharing/the_list_holds_only_a_whole_read_of_the_realm.sh, after: before-cluster}
     - run: tests/network/an_app_reaches_only_its_stores_and_public_443.sh
       args: [board, postgres, redis]
       env: {OUTSIDE_TARGET: "github.com:443"}
     - run: tests/board/board_holds_no_token_and_no_secret_but_its_own.sh
     - run: tests/board/board_starts_on_the_realm_inside_the_cluster_and_not_without_it.sh
       env: {BOARD_NAMESPACE: board, KEYCLOAK_NAMESPACE: keycloak, OUTSIDE_TARGET: "github.com:443"}
+    - run: tests/people-sharing/the_list_reaches_board_alone_and_follows_a_switch.sh
+      env:
+        KEYCLOAK_NAMESPACE: keycloak
+        REALM_FILE: infrastructure/keycloak/realm.yaml
+        BOARD_NAMESPACE: board
+        OUTSIDE_TARGET: github.com:443
 # The test agents' cells drive Keycloak.
 presentator:
   layers: [presentator, keycloak]

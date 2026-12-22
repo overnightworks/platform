@@ -223,8 +223,8 @@ spec:
       port: 8080
       targetPort: http
 ---
-# Only Traefik's pods and this namespace's (config-cli) reach Keycloak's HTTP port; the kubelet's probes come from the
-# node, which a NetworkPolicy never blocks.
+# Only Traefik's pods and this namespace's (config-cli, people-sharing) reach Keycloak's HTTP port; the kubelet's probes
+# come from the node, which a NetworkPolicy never blocks.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
