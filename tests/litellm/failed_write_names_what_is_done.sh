@@ -6,8 +6,8 @@
 # another value under the alias is refused without --replace and replaced with it by deleting that one key by its hash
 # and registering the Secret's value; a failure between the delete and the registration says that the alias holds no key
 # and the command without --replace makes it, a lost answer that it may hold the new one; a failed delete says the alias
-# may hold no key, and a signal or a read-back that differs after the registration says the alias may hold or was given the new key
-# and names no command that completes it; a key keeps its live amount, which --plan lists beside the table's and counts
+# may hold no key, and a TERM to mise run alone or a read-back that differs after the registration says the alias may hold or was given the new key
+# and names no command that completes it; a TERM to mise run alone after a write of litellm:keys says so and names --plan; a key keeps its live amount, which --plan lists beside the table's and counts
 # as no change, and a new key carries the table's amount or the replaced key's; a change of one field sends no period; a
 # row's prompt_caching reaches its key as enable_prompt_caching, true by default, and is read back from the key's metadata; a table that is no table of numbers
 # or holds a prompt_caching that is no boolean, a revision that is absent or changes while the table is read and a value with a newline are refused before any write; and neither a key's value, the master
@@ -20,6 +20,8 @@ set -euo pipefail
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../failure.sh
 source "$repository_root/tests/failure.sh"
+# shellcheck source=../keycloak/fake_kcadm.sh
+source "$repository_root/tests/keycloak/fake_kcadm.sh"
 work_directory="$(mktemp -d)"
 trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
@@ -65,9 +67,12 @@ FAKE
 # answered 200. It records each write's path, the body of the updates, registrations and deletions, and whether the key
 # value reached its stdin, and keeps a stored key's enable_prompt_caching in its metadata as LiteLLM does. After it
 # applied a registration, FAKE_GENERATE_DRIFT=field reads the row back with another
-# limit and =token under another value, and FAKE_SIGNAL_TERM sends TERM to the script before the answer arrives.
-cat >"$fake_bin/curl" <<'FAKE'
-#!/usr/bin/env bash
+# limit and =token under another value. After it applied a write to the path FAKE_SIGNAL_AFTER, it sends a TERM to the
+# mise run alone and answers once the task got it.
+{
+  echo '#!/usr/bin/env bash'
+  declare -f interrupt_run
+  cat <<'FAKE'
 set -euo pipefail
 url="${*: -1}"
 path="${url#http://127.0.0.1:4000}"
@@ -151,8 +156,7 @@ case "$path" in
           case "$FAKE_GENERATE_DRIFT" in
             field) json -i '.max_parallel_requests += 1' "$row" ;;
             token) json -i '.token = "hash-another"' "$row" ;;
-          esac
-          [ -z "$FAKE_SIGNAL_TERM" ] || kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d ' ')" ;;
+          esac ;;
         /key/delete)
           echo "delete $data" >>"$FAKE_STATE/bodies"
           for row in "$FAKE_STATE"/row-*.json; do
@@ -164,11 +168,13 @@ case "$path" in
           json -i ". * $data" "$FAKE_STATE/budget.json" ;;
       esac
     fi
+    [ "$FAKE_SIGNAL_AFTER" != "$path" ] || interrupt_run TERM
     [ "$failing" = false ] || { [ -z "$FAKE_TRANSPORT_FAILURE" ] || exit 28; status=500 reply="$FAKE_REPLY_BODY"; } ;;
 esac
 case " $* " in *" --output /dev/null "*) reply="" ;; esac
 printf '%s\n%s' "$reply" "$status"
 FAKE
+} >"$fake_bin/curl"
 chmod +x "$fake_bin/kubectl" "$fake_bin/curl"
 # mise puts its own kubectl before PATH and the tasks fall back to the PC's kubeconfig, so neither may be reachable.
 export PATH="$fake_bin:$PATH" MISE_DISABLE_TOOLS=kubectl,flux,flux2 KUBECONFIG=/nonexistent
@@ -177,7 +183,7 @@ export PATH="$fake_bin:$PATH" MISE_DISABLE_TOOLS=kubectl,flux,flux2 KUBECONFIG=/
 export FAKE_MASTER_KEY="$master_key" FAKE_APP_KEY="$app_key" FAKE_SECRET_VALUE="$app_key" FAKE_REPLY_BODY="$reply_body"
 FAKE_APP_HASH="$(printf '%s' "$app_key" | sha256sum)"
 export FAKE_APP_HASH="${FAKE_APP_HASH%% *}" FAKE_PROBE=""
-export FAKE_REVISION=applied FAKE_TRANSPORT_FAILURE="" FAKE_HOPIN_HOLDER="" FAKE_GENERATE_DRIFT="" FAKE_SIGNAL_TERM=""
+export FAKE_REVISION=applied FAKE_TRANSPORT_FAILURE="" FAKE_HOPIN_HOLDER="" FAKE_GENERATE_DRIFT="" FAKE_SIGNAL_AFTER=""
 
 budget_id="$(yq '.litellm_settings.max_end_user_budget_id' "$layer/litellm-config.yaml")"
 # use_table [<yq expression>]: the layer's files with the table reduced to the test's own rows and then edited, which the
@@ -397,13 +403,19 @@ run_task readback-field 0 "" litellm:keys --plan
 grep -q ' 0 changes planned' <<<"$output" || fail "readback-field: litellm:keys left the drifted fields: $output"
 echo "a read-back that differs after the registration names the new key and litellm:keys, never the same command"
 
-# A signal while the registration is in flight names the registration and that the alias may hold the new key, which the
-# fake applied before the signal reached the script.
-runner=(bash "$repository_root/scripts/litellm_keys.sh")
-FAKE_SIGNAL_TERM=1 FAKE_HOPIN_HOLDER=other run_task signalled-registration 143 "" key hopin --replace
+# A signal while a write is unanswered, which the fake applied before the signal reached the task: of litellm:keys it
+# says so and names --plan, and of a registration it names it and that the alias may hold the new key.
+# The runner notes the pid of mise run, to which the fake sends the signal.
+runner=(bash -c 'echo "$$" >"$FAKE_STATE/run" && exec mise run "$@"' run)
+FAKE_SIGNAL_AFTER=/budget/new run_task signalled-keys 143 "" litellm:keys
+grep -q '^litellm:keys: interrupted after a write; mise run litellm:keys --plan lists what is left$' <<<"$output" ||
+  fail "signalled-keys: a signal after a write is not said: $output"
+[ "$(grep -c '^write ' <<<"$writes")" = 1 ] || fail "signalled-keys: a write ran after the signal: $writes"
+echo "a signal to litellm:keys after a write says so and names the way to list what is left"
+FAKE_SIGNAL_AFTER=/key/generate FAKE_HOPIN_HOLDER=other run_task signalled-registration 143 "" litellm:key hopin --replace
 grep -q 'interrupted; the alias hopin holds no key or the new one; written or possibly written: delete of the old key of hopin, registration of the key of hopin; '"$replaced_way"'$' \
   <<<"$output" || fail "signalled-registration: the output does not name the registration and the unknown alias: $output"
-FAKE_SIGNAL_TERM=1 run_task signalled-made 143 "" key hopin
+FAKE_SIGNAL_AFTER=/key/generate run_task signalled-made 143 "" litellm:key hopin
 grep -q 'interrupted; the alias hopin holds no key or the new one; written or possibly written: registration of the key of hopin; the same command again completes it$' \
   <<<"$output" || fail "signalled-made: the output does not name the registration and the unknown alias: $output"
 runner=(mise run)

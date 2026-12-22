@@ -1541,22 +1541,22 @@ run = 'scripts/keycloak_hold.sh --scratch "${usage_scratch?}"'
 [tasks."litellm:keys"]
 description = "Make LiteLLM's person budget, the agents' budgets and the app keys follow infrastructure/litellm/keys.yaml, whose amounts only start new ones (an existing amount stays); --plan only lists the differences (exit 2 with changes)"
 quiet = true
-run = "scripts/litellm_keys.sh keys"
+run = "exec scripts/litellm_keys.sh keys"
 
 [tasks."litellm:key"]
 description = "Register the litellm_key of Secret <app> as the key of the row <app> in infrastructure/litellm/keys.yaml, with the row's budget as its starting amount; --replace first deletes another value's key under the alias and carries its amount, and refuses an alias without a key"
 quiet = true
-run = "scripts/litellm_keys.sh key"
+run = "exec scripts/litellm_keys.sh key"
 
 [tasks."litellm:admin"]
 description = "Put a person on LiteLLM's unlimited admin budget and into /services/litellm/admin"
 quiet = true
-run = "scripts/litellm_keys.sh admin"
+run = "exec scripts/litellm_keys.sh admin"
 
 [tasks."litellm:reset-agent"]
 description = "Zero one agent's LiteLLM spend of the month through the reset of its own budget, and wait up to 4 minutes for LiteLLM's reset job"
 quiet = true
-run = "scripts/litellm_keys.sh reset-agent"
+run = "exec scripts/litellm_keys.sh reset-agent"
 
 [tasks."litellm:ui"]
 description = "Open LiteLLM's own admin page (/ui) on this PC's loopback at the Service's port, where the amounts of budgets are set, sign in with the username it prints and the password it puts on the clipboard, never on the screen; Ctrl-C ends the forward and clears the clipboard"

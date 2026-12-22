@@ -30,6 +30,8 @@
 set -euo pipefail
 # [!-~] must mean printable ASCII.
 export LC_ALL=C
+# shellcheck source=clean_up.sh
+source "$(dirname "${BASH_SOURCE[0]}")/clean_up.sh"
 # shellcheck source=keycloak_kcadm.sh
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_kcadm.sh"
 # shellcheck source=loopback_forward.sh
@@ -45,7 +47,7 @@ key_minimum_length=16
 
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
 command_name="" task_name="" realm="" username="" reported=false
-# The writes of the admin and key commands, each recorded before it is sent, since an answer lost on the way leaves it
+# The writes of the keys, admin, reset-agent and key commands, each recorded before it is sent, since an answer lost on the way leaves it
 # unknown; a key registration the server answered with a failure is taken out again.
 attempted=()
 # What the key command's failure says of the alias it was replacing: empty unless its old key was deleted or may be.
@@ -91,25 +93,27 @@ in_cluster() {
 # json <yq expression>...: yq over the last reply.
 json() { printf '%s' "$reply" | yq --input-format json "$@"; }
 
-scratch="$(mktemp -d)"
+scratch=""
 forwards=()
-# on_exit [<exit status>]: ends the port-forwards and the Keycloak sign-in; an admin or key run that sent a write and ends
-# without having said so (a signal) names it. The status is the one the command ends with, by default the one it had.
+# on_exit <exit status> [<signal>]: ends the port-forwards, one still starting included, the Keycloak sign-in and the
+# scratch directory; a run that sent a write and ends with a failure it has not said (a signal) names what it wrote, or
+# for keys the way to list what is left.
 on_exit() {
-  local exit_status=${1:-$?} pid
+  local exit_status="$1" pid
   if [ "$reported" = false ] && [ "$exit_status" != 0 ] && [ "${#attempted[@]}" != 0 ]; then
     case "$command_name" in
       admin | reset-agent) echo "litellm:$command_name: interrupted; $(written_text)" >&2 ;;
       key) echo "litellm:key: interrupted; $(key_written_text)" >&2 ;;
+      keys) echo "litellm:keys: interrupted after a write; mise run litellm:keys --plan lists what is left" >&2 ;;
     esac
   fi
+  stop_forward
   for pid in "${forwards[@]}"; do kill "$pid" 2>/dev/null || true; done
   remove_config
   rm -rf "$scratch"
 }
-trap on_exit EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+clean_up_at_end on_exit
+scratch="$(mktemp -d)"
 
 # quote_inner <text>: the text as the inside of a double-quoted curl config value or JSON string; the callers hold only
 # printable ASCII.
@@ -479,17 +483,21 @@ keys_command() {
       customer-new) path=/customer/new ;;
       customer-update) path=/customer/update ;;
     esac
+    attempted+=("${change_kinds[$index]%%-*} ${change_subjects[$index]}")
     if ! request "writing ${change_kinds[$index]%%-*} ${change_subjects[$index]}" "$path" "${change_bodies[$index]}" discard; then
       # The write may have reached LiteLLM before its answer was lost, so it is neither made nor not made.
       for ((not_made_index = index + 1; not_made_index < ${#change_kinds[@]}; not_made_index++)); do
         not_made+=" ${change_kinds[$not_made_index]%%-*}:${change_subjects[$not_made_index]}"
       done
+      reported=true
       echo "litellm:keys: $failure; made:${made:- none}; failed: ${change_kinds[$index]%%-*}:${change_subjects[$index]};" \
         "not made:${not_made:- none}" >&2
       exit 1
     fi
     made+=" ${change_kinds[$index]%%-*}:${change_subjects[$index]}"
   done
+  # Every write is answered, so no later end leaves one unsaid.
+  reported=true
   echo "litellm:keys: $change_lines changes made"
   [ "$missing" = 0 ] || exit 1
 }

@@ -37,8 +37,9 @@ end_by_signal() {
 }
 
 # in_terminal <close|interrupt> <file> <transcript> <command>...: runs the command as the leader of a terminal of its
-# own; once the file holds something, closes the terminal or types Ctrl-C. It writes what the terminal showed to the
-# transcript and returns, once no process of the session is left, with the command's status.
+# own; once the file holds something, types Ctrl-C, or closes the terminal and hangs up the command's process group, as
+# the operator's shell does to its job, since mise passes a HUP on to its own child alone. It writes what the terminal
+# showed to the transcript and returns, once no process of the session is left, with the command's status.
 in_terminal() {
   python3 -I -c '
 import os, pty, select, signal, subprocess, sys, time
@@ -88,6 +89,11 @@ if action == "interrupt":
     while show():
         pass
 os.close(terminal)
+if action == "close":
+    try:
+        os.killpg(session, signal.SIGHUP)
+    except ProcessLookupError:
+        pass
 while True:
     ended, status = os.waitpid(session, os.WNOHANG)
     if ended:

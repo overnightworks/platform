@@ -11,7 +11,8 @@
 # /budget/update holding budget_id and budget_reset_at and nothing else, prints the agent's spend before and after,
 # which is above 0 when a call came between the job and the read, waits at least 10 seconds between reads for at most 4
 # minutes in all, leaves another agent's row as it was, and ends 1 without a write for a name that is no member of
-# /agents or an agent whose budget or link is missing, and ends 1 naming what it wrote when the reset job does not run.
+# /agents or an agent whose budget or link is missing, and ends 1 naming what it wrote when the reset job does not run;
+# a TERM to mise run alone while it waits for the reset names the reset and leaves no process.
 # Usage: mise exec -- tests/litellm/agent_budgets_follow_the_group_keep_spend_and_reset_by_budget.sh
 set -euo pipefail
 
@@ -20,6 +21,8 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repository_root/tests/failure.sh"
 # shellcheck source=fake_litellm.sh
 source "$repository_root/tests/litellm/fake_litellm.sh"
+# shellcheck source=own_session.sh
+source "$repository_root/tests/litellm/own_session.sh"
 work_directory="$(mktemp -d)"
 trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
@@ -76,11 +79,16 @@ route() {
 }
 FAKE
 # The waits of the reset task are recorded and not slept; the forward's own short polls and the fake kubectl's wait are real.
-cat >"$fake_bin/sleep" <<'FAKE'
-#!/usr/bin/env bash
+# With FAKE_SIGNAL_AT=wait the first wait of the task sends it FAKE_SIGNAL.
+{
+  echo '#!/usr/bin/env bash'
+  declare -f interrupt_run
+  cat <<'FAKE'
 case "$1" in 0.*) exec "$FAKE_REAL_SLEEP" "$@" ;; esac
 echo "$1" >>"$FAKE_STATE/sleeps"
+[ "${FAKE_SIGNAL_AT-}" != wait ] || [ "$(wc -l <"$FAKE_STATE/sleeps")" != 1 ] || interrupt_run "$FAKE_SIGNAL"
 FAKE
+} >"$fake_bin/sleep"
 chmod +x "$fake_bin/sleep"
 # The limit each background port-forward is started under is recorded, then the real timeout runs.
 cat >"$fake_bin/timeout" <<'FAKE'
@@ -282,6 +290,24 @@ forward_seconds="$(awk '{ print ($1 ~ /m$/ ? $1 * 60 : $1 + 0) }' "$FAKE_STATE/f
 [ "$forward_seconds" -gt "$(awk '{ total += $1 } END { print total }' "$FAKE_STATE/sleeps")" ] ||
   fail "no job: the port-forward ends before the waits do: $(tr '\n' ' ' <"$FAKE_STATE/forward_limits")"
 echo "a reset job that does not run ends the task after 4 minutes, naming the write it sent, and the task never writes spend itself"
+
+# A TERM while the task waits for the reset names the write it sent, and the forward goes with the task.
+seed signalled-wait
+put_budget agent-leonardo "$agent_budget" "$period"
+put_customer 0 31.5 agent-leonardo
+(cd "$repository_root" && echo "$BASHPID" >"$FAKE_STATE/run" &&
+  FAKE_JOB_TICKS=never FAKE_SIGNAL_AT=wait FAKE_SIGNAL=TERM exec "${in_own_session[@]}" mise run litellm:reset-agent agent-leonardo) \
+  >"$work_directory/signal-output" 2>&1 &
+run_pid=$!
+wait_for_file "$FAKE_STATE/sleeps" "$run_pid" || fail "signalled wait: the task never waited: $(cat "$work_directory/signal-output")"
+wait_for_session "$run_pid" || fail "signalled wait: a process of the task, its forward among them, outlived the signal"
+status=0
+wait "$run_pid" || status=$?
+[ "$status" = 143 ] || fail "signalled wait: mise run ended $status, not 143: $(cat "$work_directory/signal-output")"
+grep -q '^litellm:reset-agent: interrupted; written or possibly written: reset of budget agent-leonardo; run again to complete it$' \
+  "$work_directory/signal-output" ||
+  fail "signalled wait: the output does not name the reset: $(cat "$work_directory/signal-output")"
+echo "a TERM to mise run alone while the task waits for the reset names it and leaves no forward"
 
 # A name that is no member of /agents, no name, an agent without a budget and one whose row is not on it are refused with nothing written.
 seed refused
