@@ -1,7 +1,0 @@
-claim_id = "d81e2753f06d47eebe9393f801b2cd78"
-agent = "Claude 00f7c313-9baf-4a3e-9ff8-3329d7e7d5f9"
-role = "builder"
-base = "72e57b959cfaa5d391c1b989119fbb36de26b348"
-branch = "dependabot/opentofu/src/opentofu/cloudflare/cloudflare/cloudflare-5.30.0"
-scope = ["src/opentofu/cloudflare/.terraform.lock.hcl", "src/opentofu/cloudflare/main.tf"]
-opened_commit = "bc39fcfa98e9a45d63416da1be5a8f621b35a5af"
