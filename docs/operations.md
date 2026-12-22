@@ -177,7 +177,7 @@ A `bridge` that fails (a small pod that does not turn Ready within 11 minutes, o
 leaves `speech-bridge` not Ready and `speech` applying nothing, so the old GPU pod keeps serving and the
 small image stays raised; it mails `KustomizationNotReady` after 15 minutes. Read the Job's log and the small pod's events,
 fix the cause, then delete the Job `bridge`, which Flux creates again at its next reconcile; or revert the release. Until
-then no change of `speech` applies. A `settle` whose wait passes its deadline (3300 seconds) leaves
+then no change of `speech` applies. A `settle` whose wait passes its deadline (21600 seconds) leaves
 `speech` not Ready with the small pod still serving, and mails `KustomizationNotReady` and `DeploymentUnavailable`
 for the GPU image: read the GPU pod's events (disk, card, pull); once it is Ready, delete the Job `settle`, whose run
 lowers the small image, or run `gpu:use songs`, after which a run changes nothing. A `settle` whose `kubectl wait` is
