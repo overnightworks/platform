@@ -1,8 +1,0 @@
-claim_id = "d5fddec29e3f4ff4be8235df342fc357"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "35744478dccfaf22b4db8b4637cd5c3d0b32f7f1"
-branch = "claude/issue-1433-nginx-s-image-pin-gets-one-owner"
-scope = ["infrastructure/admission/image-vendors.yaml", "infrastructure/legal/kustomization.yaml", "infrastructure/legal/legal.yaml", "infrastructure/nginx/image", "tests/ingress/a_second_request_with_the_cookie_reaches_the_same_pod.sh"]
-opened_commit = "ec38dbeffe5eeff20cf747cf62a76557b72ed4d9"
-whole_reason = "The one pin moves from its user into its owner; the user and the vendor comment follow in the same change."
