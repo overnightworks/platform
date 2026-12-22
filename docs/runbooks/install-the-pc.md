@@ -19,9 +19,8 @@ Impact: the platform does not run on the PC before step 6.
 - On a PC that runs Docker the plan lists every Docker row as unchanged: the three packages, `/etc/docker/daemon.json`
   and the `docker` service match. A fresh machine lists them, with `docker` as `unknown` until the packages part has
   installed its unit.
-- The plan lists every NVIDIA row as unchanged on an installed PC: the toolkit and the two absent hand-written files
-  match. A fresh machine lists the toolkit and no driver, which is Ubuntu's; the apt source is written without a row of
-  its own.
+- On an installed PC the plan lists NVIDIA's one row, the toolkit, as unchanged. A fresh machine lists the toolkit and
+  no driver, which is Ubuntu's; the apt source is written without a row of its own.
 - Before steps 10 and 11, an agent: `loginctl show-user "$USER" --property=Linger`. It must print `Linger=yes`.
 
 ## Fix
@@ -31,7 +30,7 @@ Impact: the platform does not run on the PC before step 6.
    after `bootstrap:docker-group` when it has just added the user to `docker`; after a new login, run it again. After
    an `--only` run, the operator runs `mise run bootstrap:docker-group` before step 4, which reads the kubeconfig
    through that group, and runs it again after a new login when it asks. A run of the packages part always includes
-   `files`: a hand-written NVIDIA source that is still present breaks `apt-get update` until the files part removes it.
+   `files`, which masks `coturn.service` before its package arrives.
    k3s registers the `nvidia` runtime at its start because the packages part, which installs the toolkit, runs before
    `bootstrap:k3s`. A fresh machine without a driver gets Ubuntu's: `sudo ubuntu-drivers install` and a reboot.
 4. The operator: `mise run bootstrap:k3s`.
