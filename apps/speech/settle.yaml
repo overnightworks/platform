@@ -2,7 +2,7 @@
 # count `gpu:use speech` leaves (speech_bridge.sh, mode settle). Its pod template carries the release's GPU ref in the
 # annotation gpu-image, as the Job bridge's does, so a new release re-creates it. It runs after the Deployments of this layer
 # are applied, so it reads the GPU Deployment until that holds the release's image. The deadline, 6 hours, allows a slow pull
-# of the GPU image, its start and the small image's drain. It stands above the layer's timeout of an hour: a layer that times
+# of the GPU image and its start. It stands above the layer's timeout of an hour: a layer that times
 # out retries, and turns Ready once the Job completed. The ServiceAccount bridge and its Role stand in the layer
 # speech-bridge.
 apiVersion: batch/v1
