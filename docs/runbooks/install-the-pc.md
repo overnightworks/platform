@@ -29,8 +29,8 @@ Impact: the platform does not run on the PC before step 6.
    restarts Docker and every container in it, so it waits for his word. A full `scripts/bootstrap_pc.sh` run stops once
    after `bootstrap:docker-group` when it has just added the user to `docker`; after a new login, run it again. After
    an `--only` run, the operator runs `mise run bootstrap:docker-group` before step 4, which reads the kubeconfig
-   through that group, and runs it again after a new login when it asks. A run of the packages part always includes
-   `files`, which masks `coturn.service` before its package arrives.
+   through that group, and runs it again after a new login when it asks. Name `files` in every run of the packages
+   part: only it masks `coturn.service` before its package arrives.
    k3s registers the `nvidia` runtime at its start because the packages part, which installs the toolkit, runs before
    `bootstrap:k3s`. A fresh machine without a driver gets Ubuntu's: `sudo ubuntu-drivers install` and a reboot.
 4. The operator: `mise run bootstrap:k3s`.
