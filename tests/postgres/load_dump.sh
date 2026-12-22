@@ -104,9 +104,9 @@ case "$*" in
         echo "key_table: 1 rows, 1 COPY lines in the dump, equal" ;;
       *)
         # The task's sh runs in the container as busybox ash, which has pipefail; the runner's sh may not.
-        if [ "$1" = sh ]; then set -- bash "${@:2}"; fi
+        set -- "${@/#sh/bash}"
         set -- "${@//sh \/etc\/postgres-checks\//bash $FAKE_CHECKS/}"
-        "$@" ;;
+        exec "$@" ;;
     esac ;;
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
 esac

@@ -9,6 +9,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=loader_proof_setup.sh
 source "$(dirname "${BASH_SOURCE[0]}")/loader_proof_setup.sh"
+# shellcheck source=../../scripts/dump_input.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/dump_input.sh"
 # The loader and the interrupt test run as on the PC, against this cluster.
 export KUBECONFIG="$HOME/.kube/config"
 layer="$PROOF_LAYER"
@@ -66,10 +68,9 @@ sql "$layer" 'DROP VIEW reads_spend_logs'
 echo "an early pg_restore failure ended the load by itself, the data unchanged and the Kustomization $layer resumed"
 
 # pg_restore cannot list the first half of the toc-heavy dump, so its table of contents is the larger half.
-list_dump() { kubectl --namespace "$layer" exec --stdin postgres-0 --container postgres -- pg_restore --list > /dev/null; }
-list_dump 2> /dev/null < <(head -c "$(($(stat -c %s "$toc_dump") / 2))" "$toc_dump") &&
+list_dump "$layer" 2> /dev/null < <(head -c "$(($(stat -c %s "$toc_dump") / 2))" "$toc_dump") &&
   fail "pg_restore listed the first half of the toc-heavy dump"
-list_dump < "$toc_dump" || fail "pg_restore cannot list the toc-heavy dump"
+list_dump "$layer" < "$toc_dump" || fail "pg_restore cannot list the toc-heavy dump"
 
 for interrupted_dump in "$dump" "$toc_dump"; do
   for signal in INT KILL; do
