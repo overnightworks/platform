@@ -3,6 +3,6 @@ agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
 role = "builder"
 base = "a1c5ccfb30f7ebf0153c8e693587be391f17655a"
 branch = "claude/issue-1413-an-agent-ends-its-own-free-gpu-window-ea"
-scope = ["AGENTS.md", "docs/operations.md", "mise.toml", "scripts/gpu_use.sh", "tests/gpu"]
+scope = ["AGENTS.md", "docs/operations.md", "mise.toml", "scripts/gpu_use.sh", "tests/bootstrap", "tests/gpu"]
 opened_commit = "7cfea6cd2abdfb066d3348bbf50cc9507cec5397"
 whole_reason = "The way back, the rule that allows it and its cell change together."
