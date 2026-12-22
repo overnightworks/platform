@@ -184,8 +184,8 @@ done
 unset FAKE_READBACK_FAILS
 echo "a failed read-back after the budget, the membership or the customer row names what was written, and a rerun completes it"
 
-# signal_run <case name>: starts the task on nothing in a session of its own, with its budget write held, and returns
-# once the write was sent; sets run_pid.
+# signal_run <case name> [<file of FAKE_STATE>]: starts the task on nothing in a session of its own, with its budget
+# write held, and returns once the file, by default writes, holds something; sets run_pid.
 run_pid=""
 signal_run() {
   seed "$1" none
@@ -194,8 +194,8 @@ signal_run() {
     exec "${in_own_session[@]}" mise run litellm:admin alice) >"$work_directory/signal-output" 2>&1 &
   run_pid=$!
   echo "$run_pid" >"$FAKE_STATE/run"
-  wait_for_file "$FAKE_STATE/writes" "$run_pid" ||
-    fail "$1: no write was attempted: $(cat "$work_directory/signal-output")"
+  wait_for_file "$FAKE_STATE/${2-writes}" "$run_pid" ||
+    fail "$1: the run never filled ${2-writes}: $(cat "$work_directory/signal-output")"
 }
 # left_nothing <case name>: the sign-in file and the scratch directory are gone.
 left_nothing() {
@@ -236,6 +236,17 @@ wait "$run_pid" || true
 left_nothing term-at-removal
 completes term-at-removal
 echo "a TERM to the group while the sign-in file is removed leaves no sign-in file"
+
+# A signal while a forward is still starting, here Keycloak's, before kubectl says that it listens, ends it with the task.
+FAKE_SILENT_FORWARD=yes signal_run starting-forward silent-forward
+kill -TERM -- "-$run_pid"
+wait_for_session "$run_pid" ||
+  fail "starting-forward: a process of the task, the starting forward among them, outlived the signal: $(cat "$work_directory/signal-output")"
+status=0
+wait "$run_pid" || status=$?
+[ "$status" = 143 ] || fail "starting-forward: mise run ended $status, not 143: $(cat "$work_directory/signal-output")"
+left_nothing starting-forward
+echo "a TERM while a forward is still starting leaves no forward, sign-in file or scratch directory"
 
 # While kcadm writes the membership, its redirections hold the command's stderr, where the names must not go.
 for signal_name in INT TERM HUP; do
