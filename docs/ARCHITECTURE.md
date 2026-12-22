@@ -142,8 +142,8 @@ Facts of today's boundaries, each held by a manifest or a cell:
   is the one definition of those ranges, and a Pod's other policies add to it.
 - The NetworkPolicies of board and skat each let Traefik's pods reach their app, and Keycloak's pods too for the
   back-channel logout of its client, and each app's pod sends only to cluster DNS, its Postgres, its Redis and, through
-  `public-https`, that port; board's also to `people-sharing`. Board's Pod mounts no service-account token and no Secret but its own and its Postgres'
-  password.
+  `public-https`, that port; board's also to `people-sharing`. Board's Pod mounts no service-account token and no Secret
+  but its own and its Postgres' password.
 - `people-sharing` reads the realm through a client of its own, which holds realm-management's `view-users` and no other
   admin role; that opens every account's profile, groups, roles, sessions with IP address, linked logins, consents and
   credential metadata, never a password. Its key is mounted in the poll container alone, its pod sends only to cluster

@@ -51,14 +51,15 @@ person_id() { admin GET "$realm/users?exact=true&username=$1" | jq --raw-output 
 # create_person <username> <attributes as JSON>: a person with the password of the file password_file names, no required
 # action and every profile field set; the body with the password goes through a file.
 create_person() {
-  local body_file
+  local body_file status=0
   body_file="$(mktemp "$RUNNER_TEMP/create-person.XXXXXX")"
   jq --null-input --arg username "$1" --argjson attributes "$2" --rawfile password "$password_file" \
     '{username: $username, enabled: true, email: ($username + "@example.invalid"), emailVerified: true,
       firstName: "Probe", lastName: "Person", attributes: $attributes,
       credentials: [{type: "password", value: $password, temporary: false}]}' >"$body_file"
-  admin POST "$realm/users" "@$body_file" >/dev/null
+  admin POST "$realm/users" "@$body_file" >/dev/null || status=$?
   rm -f -- "$body_file"
+  [ "$status" = 0 ] || return "$status"
   # A create adds the realm's default actions whatever it names, so only an update clears the terms.
   admin PUT "$realm/users/$(person_id "$1")" '{"requiredActions": []}' >/dev/null
 }

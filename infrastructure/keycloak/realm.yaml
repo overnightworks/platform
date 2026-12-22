@@ -33,8 +33,8 @@ adminEventsEnabled: true
 attributes:
   adminEventsExpiration: "31536000"   # admin events: 1 year
   userProfileEnabled: "true"          # config-cli applies userProfile only with this attribute set
-# Keycloak's default profile and agent_owner, which only an administrator reads and writes. config-cli sends this
-# block as the realm's whole profile, so a console change to the profile is reset on the next apply.
+# Keycloak's default profile, and agent_owner and share_with_agents, which only an administrator reads and writes.
+# config-cli sends this block as the realm's whole profile, so a console change to the profile is reset on the next apply.
 userProfile:
   attributes:
     - name: username
