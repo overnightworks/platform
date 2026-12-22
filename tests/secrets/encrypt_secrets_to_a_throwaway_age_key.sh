@@ -240,10 +240,10 @@ for plain_file in "${plain_files[@]}"; do
   sops --encrypt --age "$recipient" --encrypted-regex '^(data|stringData)$' "$plain_file" > "$encrypted_file"
 
   # Flux applies a value left outside the encrypted fields as it is, which would fake the proof or leak it. The search
-  # leaves out a Secret's own name and namespace, which stay in plain text and may equal a value; .data, whose every
-  # value must be ciphertext below; and .sops, which sops itself writes. Ciphertext and recipient can hold a short value
+  # leaves out a Secret's own name and namespace, which stay in plain text and may equal a value; .data's values, each of
+  # which must be ciphertext below; and .sops, which sops itself writes. Ciphertext and recipient can hold a short value
   # by chance.
-  encrypted="$(yq 'del(.metadata.name, .metadata.namespace, .data, .sops)' "$encrypted_file")"
+  encrypted="$(yq 'del(.metadata.name, .metadata.namespace, .sops) | .data[] = ""' "$encrypted_file")"
   while IFS= read -r value; do
     [[ $encrypted != *"$value"* && $encrypted != *"$(base64 --decode <<<"$value")"* ]] ||
       fail "$encrypted_file holds a value in plain text"
