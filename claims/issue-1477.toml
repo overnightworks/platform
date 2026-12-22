@@ -1,0 +1,7 @@
+claim_id = "fa23cdbb3ad84c85b2ca886b43f2e6c4"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "22e0abe6c07bc32a89d31c3045db52e544ebbaef"
+branch = "claude/issue-1477-board-runs-its-release-2026-12-22-3-on-t"
+scope = ["apps/board/board.yaml", "apps/board/kustomization.yaml", "apps/board/release/kustomization.yaml"]
+opened_commit = "08b9fae1a2adcc478ba76bb77c69a024e022b2f6"
