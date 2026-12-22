@@ -36,7 +36,16 @@ trap remove_config EXIT
 # An interrupt says what every failure says, on the task's own stderr, as it can come while a call's redirection holds
 # stderr. mise sends a Ctrl-C twice, so further signals are ignored and remove_config runs to its end.
 exec {task_stderr_fd}>&2
-trap 'trap "" HUP INT TERM; exec 2>&"$task_stderr_fd"; fail interrupted' HUP INT TERM
+# The dump this run created and pg_restore has not listed yet.
+unlisted_dump=""
+interrupted() {
+  trap "" HUP INT TERM
+  exec 2>&"$task_stderr_fd"
+  [ -n "$unlisted_dump" ] || fail interrupted
+  rm -f -- "$unlisted_dump"
+  fail "interrupted, so $unlisted_dump is deleted"
+}
+trap interrupted HUP INT TERM
 sign_in_kcadm
 
 find_group "$old_group"
@@ -53,15 +62,17 @@ fi
 
 # noclobber makes the creation fail on any file that exists by then, so the file this run deletes is its own.
 [ ! -e "$file" ] && (set -o noclobber && : >"$file") 2>/dev/null || fail "$file exists or cannot be created"
+unlisted_dump="$file"
 # Their messages can quote a row, so they go to the log beside the dump, never to the terminal.
 log="$file.dump.log"
 : >"$log" && chmod 0600 "$log"
-# A partial dump must not look like the backup this task promises, so a failed one is deleted.
+# A partial dump must not look like the backup this task promises, so a failed or interrupted one is deleted.
 kubectl --namespace keycloak exec postgres-0 --container postgres -- pg_dump --format=custom >>"$file" 2>"$log" ||
   { rm -f -- "$file"; fail "pg_dump failed with $(grep -c . "$log") lines in $log, so $file is deleted"; }
 kubectl --namespace keycloak exec --stdin postgres-0 --container postgres -- pg_restore --list >/dev/null <"$file" \
   2>>"$log" ||
   { rm -f -- "$file"; fail "pg_restore cannot list the dump, with $(grep -c . "$log") lines in $log, so $file is deleted"; }
+unlisted_dump=""
 say "keycloak dumped to $file; pg_dump's and pg_restore's messages, $(grep -c . "$log") lines, are in $log"
 
 group_members "$old_group" id

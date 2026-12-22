@@ -4,7 +4,8 @@
 # another user's email carries are refused with nothing changed, a person whose username starts like a service
 # account's is taken, the secret stands in no argument and the sign-in file goes on every exit, a membership write or a
 # callers group's creation that fails, or a later read back, names what was written and does not claim that nothing
-# changed, a missing /agent-callers is refused with nothing changed, and a line its caller wrote to the same file before the task survives.
+# changed, a missing /agent-callers is refused with nothing changed, and a line its caller wrote to the same file before
+# the task survives.
 # Usage: mise exec -- tests/keycloak/agent_owner_names_what_a_failed_write_left.sh
 set -euo pipefail
 
@@ -77,12 +78,14 @@ run_task() {
 }
 show_output() { sed 's/^/  /' "$output_file" >&2; }
 
-# refused_unchanged <case name> <username> <what it is>: the task refuses before any write.
+# refused_unchanged <case name> <username> <what it is> [<reason> <failing step>]: the task refuses before any write
+# with that reason, without one as no person.
 refused_unchanged() {
-  run_task "$1" "$2" no
+  local reason="${4:-no person named }"
+  run_task "$1" "$2" no "${5:-}"
   [ "$status" != 0 ] || { show_output; fail "$3 exited 0"; }
-  grep --quiet 'no person named .*nothing changed' "$output_file" ||
-    { show_output; fail "$3 was not refused as no person with nothing changed"; }
+  grep --quiet "$reason.*nothing changed" "$output_file" ||
+    { show_output; fail "$3 was not refused with '$reason' and nothing changed"; }
   [ ! -e "$FAKE_STATE/owner-written" ] || fail "$3 changed agent_owner"
   echo "$3 is refused before any write, nothing changed"
 }
@@ -90,13 +93,8 @@ refused_unchanged unknown-user nobody "an unknown username"
 refused_unchanged email-only ghost "a name only another user's email carries"
 refused_unchanged service-account service-account-agent-mozart "a service account"
 refused_unchanged service-account-upper SERVICE-ACCOUNT-AGENT-MOZART "a service account in upper case"
-
-run_task parent-missing service-account-someone no parent
-[ "$status" != 0 ] || { show_output; fail "a missing /agent-callers exited 0"; }
-grep -qF "holds no /agent-callers or Keycloak cannot be read; nothing changed" "$output_file" ||
-  { show_output; fail "a missing /agent-callers does not end in nothing changed"; }
-[ ! -e "$FAKE_STATE/owner-written" ] || fail "a missing /agent-callers changed agent_owner"
-echo "a missing /agent-callers is refused before any write, nothing changed"
+refused_unchanged parent-missing service-account-someone "a missing /agent-callers" \
+  "holds no /agent-callers or Keycloak cannot be read" parent
 
 run_task person service-account-someone no join
 [ "$status" != 0 ] || { show_output; fail "a failing membership write exited 0"; }

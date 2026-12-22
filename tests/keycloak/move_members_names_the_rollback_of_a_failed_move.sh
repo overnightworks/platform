@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Drive `mise run keycloak:move-members --delete-old` against a fake kubectl whose kcadm answers from a small model of
 # two groups, for the outcomes the cluster cannot arrange: a join that fails, a join that reports success and does not
-# take and an interrupt after a join leave the old group in place and name the rollback, a failed dump deletes its file
-# and moves nothing, and no secret stands in an argument. A join that takes deletes the old group, so the cases that keep
-# it can tell. It also proves that a relative <file> is the caller's and named absolute, and that a file inside the
-# checkout and a path without a leading slash are refused before anything is written.
+# take and an interrupt after a join leave the old group in place and name the rollback, a failed or interrupted dump
+# deletes its file and moves nothing, and no secret stands in an argument. A join that takes deletes the old group, so
+# the cases that keep it can tell. It also proves that a relative <file> is the caller's and named absolute, and that a
+# file inside the checkout and a path without a leading slash are refused before anything is written.
 # Usage: mise exec -- tests/keycloak/move_members_names_the_rollback_of_a_failed_move.sh
 set -euo pipefail
 
@@ -17,14 +17,18 @@ work_directory="$(realpath "$(mktemp -d)")"
 trap 'rm -rf "$work_directory"' EXIT
 
 # FAKE_JOIN is takes, fails, is-ignored (reported as done, nobody joins) or signal-<name> (joins, then sends the task
-# that signal); FAKE_DUMP is works or fails.
+# that signal); FAKE_DUMP is works, fails or signal-<name> (writes part of the dump, then sends the task that signal).
 cat >"$work_directory/answers" <<'ANSWERS'
 answer() {
   case " $* " in
     *" pg_dump "*)
       echo "a partial or whole dump"
-      [ "$FAKE_DUMP" = works ] || { echo "pg_dump: error: a row of the realm" >&2; exit 1; }
-      return 0 ;;
+      case "$FAKE_DUMP" in
+        works) return 0 ;;
+        fails) echo "pg_dump: error: a row of the realm" >&2 ;;
+        signal-*) kill -"${FAKE_DUMP#signal-}" "$PPID" ;;
+      esac
+      exit 1 ;;
     *" pg_restore --list "*) cat >/dev/null; return 0 ;;
   esac
   case "$kcadm_arguments" in
@@ -51,7 +55,7 @@ export FAKE_ANSWERS="$work_directory/answers"
 install_fake_kcadm "$work_directory/bin"
 
 show_output() { sed 's/^/  /' "$output_file" >&2; }
-# run_task <case name> <join: as FAKE_JOIN> <dump: works|fails>: moves /old-group to /new-group with --delete-old and
+# run_task <case name> <join: as FAKE_JOIN> <dump: as FAKE_DUMP>: moves /old-group to /new-group with --delete-old and
 # the dump's path relative to the repository's root, where it calls from; sets status, output_file, dump_file and
 # FAKE_STATE.
 run_task() {
@@ -102,6 +106,15 @@ run_task dump-fails takes fails
 grep -qF "nothing moved" "$output_file" || { show_output; fail "a failed dump does not say that nothing moved"; }
 if grep -qF "a row of the realm" "$output_file"; then show_output; fail "pg_dump's message is printed"; fi
 echo "a failed dump deletes its file, moves nothing and keeps pg_dump's message in its log"
+
+run_task dump-interrupted takes signal-INT
+[ "$status" != 0 ] || { show_output; fail "an interrupted dump exited 0"; }
+[ ! -e "$dump_file" ] || { show_output; fail "an interrupted dump left its file"; }
+[ ! -e "$FAKE_STATE/joined" ] && [ ! -e "$FAKE_STATE/old-group-deleted" ] ||
+  { show_output; fail "an interrupted dump moved or deleted something"; }
+grep -qF "interrupted, so $dump_file is deleted; nothing moved" "$output_file" ||
+  { show_output; fail "an interrupted dump does not say that its file is deleted and nothing moved"; }
+echo "an interrupt during the dump deletes its file and moves nothing"
 
 for signal in INT TERM HUP; do
   run_task "interrupted-$signal" "signal-$signal" works
