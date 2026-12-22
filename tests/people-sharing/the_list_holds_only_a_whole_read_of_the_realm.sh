@@ -146,6 +146,8 @@ refused() {
 refused "the user listing fails" '.fault = "user_listing_fails"'
 refused "the listing returns fewer distinct ids than the count" '.fault = "user_listing_repeats"'
 refused "the count is higher than the listing" '.fault = "count_is_one_higher"'
+refused "the count answers no number" '.fault = "count_is_no_number"'
+grep -qF "the accounts at yes were not counted" "$log" || fail "the failed count is not named: $(<"$log")"
 refused "an answered account holds Yes, not exactly yes" '(.users[] | select(.id == "id-yes-2") | .attributes[$attribute]) = ["Yes"]'
 refused "the /agents member listing fails" '.fault = "member_listing_fails"'
 refused "the /agents member listing answers no list" '.fault = "member_listing_is_no_list"'

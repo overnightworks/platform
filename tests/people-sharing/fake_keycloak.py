@@ -11,8 +11,8 @@ The attribute search ignores case, as Keycloak's does, and a listing pages by fi
 entries unless max says otherwise, and every entry for a negative max.
 
 Faults: user_listing_fails, user_listing_repeats (one account stands in the answer twice, in place of another),
-count_is_one_higher, member_listing_fails, member_listing_is_no_list, member_listing_is_cut_short (the connection ends
-mid-body), token_refused (the sign-in and every read answer 401), user_switches_between_pages and
+count_is_one_higher, count_is_no_number, member_listing_fails, member_listing_is_no_list, member_listing_is_cut_short
+(the connection ends mid-body), token_refused (the sign-in and every read answer 401), user_switches_between_pages and
 member_leaves_between_pages (the realm changes before a listing's second page).
 """
 
@@ -90,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "users/profile":
             self.answer(200, {"attributes": [{"name": name} for name in state["profile_attributes"]]})
         elif path == "users/count":
-            self.answer(200, len(holding(state, query)) + (state["fault"] == "count_is_one_higher"))
+            self.count(state, query)
         elif path == "users":
             self.users(state, query)
         elif path == "group-by-path/agents":
@@ -99,6 +99,12 @@ class Handler(BaseHTTPRequestHandler):
             self.members(state, query)
         else:
             self.answer(404, {"error": "no such path"})
+
+    def count(self, state, query):
+        if state["fault"] == "count_is_no_number":
+            self.answer(200, {})
+            return
+        self.answer(200, len(holding(state, query)) + (state["fault"] == "count_is_one_higher"))
 
     def users(self, state, query):
         if state["fault"] == "user_listing_fails":

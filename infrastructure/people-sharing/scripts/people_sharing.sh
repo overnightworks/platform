@@ -63,7 +63,9 @@ read_realm() {
     { say "the realm's user profile lacks the attribute $AGENTS_ATTRIBUTE"; return 1; }
   # The listing and its count take the same search, so the names of accounts without a yes are never fetched.
   search="q=$AGENTS_ATTRIBUTE:yes"
-  count=$(get "users/count?$search") || { say "the accounts at yes were not counted"; return 1; }
+  # The shell's own message is dropped, as it can quote the answer.
+  count=$(get "users/count?$search") && [ "$count" -ge 0 ] 2>/dev/null ||
+    { say "the accounts at yes were not counted"; return 1; }
   listed=$(listing "users?$search&briefRepresentation=false" '.[] | {id, choice: .attributes[env.AGENTS_ATTRIBUTE]}') ||
     { say "the accounts at yes were not listed"; return 1; }
   members=$(listing "groups/$agents_group/members?briefRepresentation=true" '.[] | .id') ||
