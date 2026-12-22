@@ -1,6 +1,6 @@
 # skat, pulled from its private package through the Secret ghcr-pull and started from the Secret skat's files, both
 # from platform-secrets, on the Postgres of this namespace. The init container migrates the database to the image's
-# head, which `skat serve` demands at start; its first run may find Postgres not ready yet, and the init container's
+# head and leaves a newer one that still lists that head as served, which `skat serve` demands at start; its first run may find Postgres not ready yet, and the init container's
 # backoff heals that. Its Ingress routes skat.hallucinai.de to it, and its NetworkPolicy lets Traefik's pods and Keycloak's
 # reach it and it send only to cluster DNS, its Postgres, its Redis and, through the NetworkPolicy public-https that its
 # label takes, the public internet on port 443.
@@ -10,8 +10,7 @@ metadata:
   name: skat
   namespace: skat
   annotations:
-    # SQLAlchemy's default QueuePool (5 + 10 overflow), which skat's one engine sets nothing over, plus the health
-    # probe's own connection.
+    # skat's one engine holds a pool of 5 + 10 overflow, plus the health probe's own connection.
     hallucinai.de/postgres-connections-per-pod: "16"
 spec:
   replicas: 1
