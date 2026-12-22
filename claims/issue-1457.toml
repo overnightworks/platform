@@ -1,8 +1,0 @@
-claim_id = "0c022889fe604e96b67f58b2a610b89e"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "b23d6a19b671be691bf86747649aa0a44ff1dd8f"
-branch = "claude/issue-1457-the-deploy-key-proven-through-flux"
-scope = [".github/workflows/ci.yml", "docs/operations.md", "mise.toml", "scripts/keys_check.sh", "scripts/keys_check.yaml", "tests/keys"]
-opened_commit = "6984cd84657ffb8d3d299894acff15f9ad44d675"
-whole_reason = "One row, its verify kind and their cells."
