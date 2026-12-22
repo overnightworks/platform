@@ -31,6 +31,8 @@ issuer=https://fake.example/realms/hallucinai
 # FAKE_FAILING_WRITE=membership fails that write, applied and lost with FAKE_TRANSPORT_FAILURE, and FAKE_READBACK_FAILS=membership
 # fails the read of the groups once it was written.
 cat >"$work_directory/answers" <<'FAKE'
+# With FAKE_TERM_AT_REMOVAL a TERM reaches the run's process group while the sign-in file is removed.
+at_removal() { [ -z "${FAKE_TERM_AT_REMOVAL-}" ] || go_tool_terms "$(cat "$FAKE_STATE/run")"; }
 answer() {
   case "$kcadm_arguments" in
     "get users --target-realm "*"--query search=\"alice\""*)
@@ -56,6 +58,7 @@ answer() {
 }
 FAKE
 : >"$work_directory/routes"
+declare -f go_tool_terms >>"$work_directory/answers"
 export FAKE_MASTER_KEY="$master_key" FAKE_REPLY_BODY="$reply_body" FAKE_PERSON_ID="$person_id" FAKE_ISSUER="$issuer" \
   FAKE_ANSWERS="$work_directory/answers" FAKE_ROUTES="$work_directory/routes"
 install_fake_litellm "$fake_bin"
@@ -223,6 +226,16 @@ for signal_end in "${signal_ends[@]}"; do
   completes "$signal_end"
 done
 echo "HUP, INT and TERM after an attempted write name it, leave no sign-in file or scratch directory and a rerun completes it"
+
+# A second TERM to the group while the sign-in file is removed, which kubectl, a Go program, would take, does not stop the
+# removal.
+FAKE_TERM_AT_REMOVAL=yes signal_run term-at-removal
+kill -TERM -- "-$run_pid"
+wait_for_session "$run_pid" || fail "term-at-removal: the run did not end: $(cat "$work_directory/signal-output")"
+wait "$run_pid" || true
+left_nothing term-at-removal
+completes term-at-removal
+echo "a TERM to the group while the sign-in file is removed leaves no sign-in file"
 
 # While kcadm writes the membership, its redirections hold the command's stderr, where the names must not go.
 for signal_name in INT TERM HUP; do

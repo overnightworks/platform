@@ -87,6 +87,14 @@ case "$*" in
 esac
 FAKE
 chmod +x "$fake_bin/sleep" "$fake_bin/timeout" "$fake_bin/kubectl"
+# A yq in front of the real one: once the file ending exists, each call gets a TERM to the run's process group first.
+mkdir "$work_directory/go-bin"
+{
+  echo '#!/usr/bin/env bash'
+  declare -f go_tool_terms
+  printf '[ ! -e "$FAKE_WORK/ending" ] || go_tool_terms "$(cat "$FAKE_WORK/run")" || exit\nexec %q "$@"\n' "$(command -v yq)"
+} >"$work_directory/go-bin/yq"
+chmod +x "$work_directory/go-bin/yq"
 
 # new_gateway <name> <faults> <seeded keys> [<hold file name>]: the directory $work_directory/<name> and a new fake
 # gateway with the faults; sets directory and port, the gateway's pid in the file server-pid.
@@ -413,14 +421,17 @@ count_of models_failed '^litellm:gateway-probe: the probe key gateway-probe-[0-9
 ended_cleanly models_failed
 echo "a failed run of question 4 deletes its key"
 
-# held_run <case name> <faults> <close|signal end>: runs `mise run litellm:gateway-probe` against a gateway that holds its
-# first model call, once the probe's key exists, ends it by the signal end or by closing its terminal, and waits for every
-# process of it; sets directory, status, output and errors, which a closed terminal joins in output.
+# held_run <case name> <faults> <close|go-tools|signal end>: runs `mise run litellm:gateway-probe` against a gateway that
+# holds its first model call, once the probe's key exists, ends it by the signal end or by closing its terminal, and waits
+# for every process of it; sets directory, status, output and errors, which a closed terminal joins in output. With
+# go-tools a TERM ends it and every yq call of its clean-up gets another to the run's process group.
 held_run() {
   local name="$1" faults="$2" end="$3" reach signal_name
   new_gateway "$name" "$faults" 0 held
-  local environment=(env FAKE_WORK="$directory" FAKE_STATE="$directory" FAKE_PORT="$port" PATH="$fake_bin:$guard_bin:$PATH"
-    KUBECONFIG=/nonexistent MISE_DISABLE_TOOLS=kubectl,gh TMPDIR="$directory/tmp")
+  local path="$fake_bin:$guard_bin:$PATH" disabled=kubectl,gh
+  [ "$end" != go-tools ] || path="$work_directory/go-bin:$path" disabled=kubectl,gh,yq
+  local environment=(env FAKE_WORK="$directory" FAKE_STATE="$directory" FAKE_PORT="$port" PATH="$path" KUBECONFIG=/nonexistent
+    MISE_DISABLE_TOOLS="$disabled" TMPDIR="$directory/tmp")
   status=0
   errors=""
   if [ "$end" = close ]; then
@@ -437,6 +448,9 @@ held_run() {
       fail "$name: the probe never reached its first call: $(cat "$directory/output" "$directory/errors")"
     if [ "$reach" = run ]; then
       FAKE_STATE="$directory" interrupt_run "$signal_name"
+    elif [ "$end" = go-tools ]; then
+      touch "$directory/ending"
+      kill -TERM -- "-$run_pid"
     else
       end_by_signal "$end" "$run_pid"
     fi
@@ -467,6 +481,12 @@ held_run closed-terminal "" close
 [ "$status" = 129 ] || fail "closed-terminal: mise run ended $status, not 129: $output"
 ended_cleanly closed-terminal
 echo "a closed terminal deletes the key, ends the forward and removes the scratch directory"
+
+held_run go-tools "" go-tools
+grep -Eq '^litellm:gateway-probe: the probe key gateway-probe-[0-9]+-[0-9]+-main is gone$' <<<"$errors" ||
+  fail "go-tools: a TERM to the group during the clean-up keeps the key from being deleted: $errors"
+ended_cleanly go-tools
+echo "a TERM to the group while the clean-up runs, which yq would take, leaves no probe key"
 
 held_run undeletable-signal delete_fails group:TERM:0
 [ "$status" = 1 ] || fail "undeletable-signal: mise run ended $status, not 1: $output $errors"

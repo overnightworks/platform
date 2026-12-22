@@ -90,8 +90,9 @@ in_cluster() {
   shift
   bounded "$step" kubectl "$@"
 }
-# json <yq expression>...: yq over the last reply.
-json() { printf '%s' "$reply" | yq --input-format json "$@"; }
+# json <yq expression>...: yq over the last reply. A clean-up reads replies too, and yq, a Go program, takes an ignored
+# TERM again, so it runs in a process group of its own, which no signal to the command's group reaches.
+json() { printf '%s' "$reply" | timeout -k 5 "$deadline" yq --input-format json "$@"; }
 
 scratch=""
 forwards=()
@@ -109,6 +110,7 @@ on_exit() {
   fi
   stop_forward
   for pid in "${forwards[@]}"; do kill "$pid" 2>/dev/null || true; done
+  keycloak_group=()
   remove_config
   rm -rf "$scratch"
 }

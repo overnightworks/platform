@@ -12,6 +12,16 @@ for name in ("SIGHUP", "SIGINT", "SIGTERM", "SIGPIPE"):
 os.setsid()
 os.execvp(sys.argv[1], sys.argv[1:])')
 
+# go_tool_terms <process group>: what a Go program in that group does at a TERM sent to it, as yq and kubectl are: it takes
+# the TERM again although it was started with it ignored, and ends. A stand-in calls it before it does its work, and goes
+# on only when no signal to the group reaches it.
+go_tool_terms() {
+  python3 -I -c '
+import os, signal, sys
+signal.signal(signal.SIGTERM, signal.SIG_DFL)
+os.killpg(int(sys.argv[1]), signal.SIGTERM)' "$1"
+}
+
 # signal_ends: every signal a task meets, as <reach>:<signal>:<seconds between the two>: HUP, INT and TERM twice to the
 # process group, and HUP and TERM once to the `mise run` process alone, since mise can lose an INT sent to it alone.
 signal_ends=()

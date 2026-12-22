@@ -11,8 +11,10 @@ kcadm_path=/opt/keycloak/bin/kcadm.sh
 config_file=""
 unreadable="Keycloak cannot be read"
 # A call ends past the limit, as a hung cluster would otherwise hold the task and its clean-up; without --foreground a
-# call that reads the terminal stops, and the limit with it.
-keycloak_exec() { timeout --foreground -k 5 "$read_timeout_seconds" kubectl --namespace keycloak exec "$@"; }
+# call that reads the terminal stops, and the limit with it. A clean-up, whose calls read none, empties keycloak_group:
+# kubectl, a Go program, takes an ignored TERM again, so its call has to leave the group a signal reaches.
+keycloak_group=(--foreground)
+keycloak_exec() { timeout "${keycloak_group[@]}" -k 5 "$read_timeout_seconds" kubectl --namespace keycloak exec "$@"; }
 # delete_config_file [path]: deletes the current sign-in file or the path named; returns 1 when it stays in the
 # container; remove_config, which a task's clean-up runs, only reports that.
 delete_config_file() {
