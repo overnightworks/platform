@@ -5,7 +5,9 @@
 # the password reaches neither the output (tracing included) nor any argument and the master key is never read; a busy
 # port, a LiteLLM whose Deployment is not Available (a Failed pod beside a Ready one does not refuse) and a username or
 # password that is empty or longer than one line are refused before any forward starts or anything reaches the
-# clipboard. The page, the clipboard and the username are proven by the k3d cell
+# clipboard. However a run through `mise run` ends short of SIGKILL, by HUP, INT or TERM, during the copy, by a closed
+# terminal or by the forward ending, the password leaves the clipboard and no forward or scratch directory stays, and a
+# clear that fails is said. The page, the clipboard and the username are proven by the k3d cell
 # tests/litellm/page_signs_in_through_a_port_forward_and_keeps_a_keys_fields.sh.
 # Usage: mise exec -- tests/litellm/ui_task_forwards_the_services_port_on_the_loopback_keeps_the_password_unprinted_and_refuses_what_it_cannot_serve.sh
 set -euo pipefail
@@ -15,10 +17,20 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repository_root/tests/failure.sh"
 # shellcheck source=desktop_stand_ins.sh
 source "$repository_root/tests/litellm/desktop_stand_ins.sh"
+# shellcheck source=own_session.sh
+source "$repository_root/tests/litellm/own_session.sh"
 work_directory="$(mktemp -d)"
 fake_bin="$work_directory/bin"
 mkdir "$fake_bin"
-trap 'kill $(jobs -p) 2>/dev/null || true; wait 2>/dev/null || true; rm -rf "$work_directory"' EXIT
+task_pid=""
+# stop_all: ends the run a failed case leaves, with its session, and the listener, then the directory.
+stop_all() {
+  [ -z "$task_pid" ] || kill -KILL -- "-$task_pid" 2>/dev/null || true
+  kill $(jobs -p) 2>/dev/null || true
+  wait 2>/dev/null || true
+  rm -rf "$work_directory"
+}
+trap stop_all EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -40,8 +52,12 @@ case "$*" in
   *"get secret litellm "*"ui_username"*) printf '%s' "$FAKE_USERNAME" | base64 --wrap=0 ;;
   *"get secret litellm "*"ui_password"*) printf '%s' "$FAKE_PASSWORD" | base64 --wrap=0 ;;
   *port-forward*)
-    echo started >>"$FAKE_WORK/forwards"
+    echo "$$" >>"$FAKE_WORK/forwards"
     echo "Forwarding from 127.0.0.1:$FAKE_PORT -> 4000"
+    [ -z "${FAKE_FORWARD_ENDS-}" ] || {
+      until [ -s "$FAKE_WORK/address" ]; do "$FAKE_SLEEP" 0.01; done
+      exit 1
+    }
     exec "$FAKE_SLEEP" 3600 ;;
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
 esac
@@ -73,28 +89,38 @@ server.bind(("127.0.0.1", 0))
 print(server.getsockname()[1])'
 }
 
-# drive <name> <ready: yes|no> <username> <password> [<port>]: runs the task in $work_directory/<name> in the background,
-# with tracing on, and sets directory and port; `finish` waits for it and sets status.
-directory="" port="" task_pid=""
-drive() {
-  local name="$1"
-  directory="$work_directory/$name"
-  mkdir "$directory"
+# prepare <name> <ready: yes|no> <username> <password> [<port>]: a fresh directory $work_directory/<name>; sets
+# directory, port and environment, the command a run of the task starts under.
+directory="" port="" environment=()
+prepare() {
+  directory="$work_directory/$1"
+  mkdir -p "$directory/tmp"
   port="${5-$(free_port)}"
-  FAKE_WORK="$directory" STAND_INS="$directory" FAKE_PORT="$port" FAKE_READY="$2" FAKE_USERNAME="$3" FAKE_PASSWORD="$4" FAKE_SLEEP="$real_sleep" \
-    FAKE_TIMEOUT="$real_timeout" PATH="$fake_bin:$PATH" KUBECONFIG=/nonexistent MISE_DISABLE_TOOLS=kubectl \
-    bash -x "$repository_root/scripts/litellm_ui.sh" >"$directory/output" 2>&1 &
+  environment=(env FAKE_WORK="$directory" STAND_INS="$directory" FAKE_PORT="$port" FAKE_READY="$2" FAKE_USERNAME="$3"
+    FAKE_PASSWORD="$4" FAKE_SLEEP="$real_sleep" FAKE_TIMEOUT="$real_timeout" PATH="$fake_bin:$PATH" TMPDIR="$directory/tmp"
+    KUBECONFIG=/nonexistent MISE_DISABLE_TOOLS=kubectl,gh)
+}
+# drive <prepare argument>...: runs `runner`, by default the task's script with tracing on, in the background; `finish`
+# waits for it, and for every process of its session when it leads one, and sets status.
+runner=(bash -x "$repository_root/scripts/litellm_ui.sh")
+drive() {
+  prepare "$@"
+  "${environment[@]}" "${runner[@]}" >"$directory/output" 2>&1 &
   task_pid=$!
 }
 status=0
 finish() {
+  [ "${runner[0]}" != "${in_own_session[0]}" ] || wait_for_session "$task_pid" ||
+    fail "a process of the task outlived its end: $(cat "$directory/output")"
   status=0
   wait "$task_pid" || status=$?
+  task_pid=""
 }
 # keeps_values_out <name>: the password is in no traced output, argument of a call or browser address, and no call asks
 # for the master key.
 keeps_values_out() {
-  ! grep -rqF -- "$password" "$directory/output" "$directory/kubectl-arguments" "$directory/timeout-arguments" "$directory/address" 2>/dev/null ||
+  ! grep -rqF -- "$password" "$directory/output" "$directory/kubectl-arguments" "$directory/timeout-arguments" \
+    "$directory/wl-copy-arguments" "$directory/address" 2>/dev/null ||
     fail "$1: the password reached the output or an argument"
   ! grep -q -- master_key "$directory/kubectl-arguments" 2>/dev/null || fail "$1: the task asked for the master key"
 }
@@ -141,3 +167,74 @@ drive two-line-password yes "$username" "$password"$'\n'"second"
 refused two-line-password "ui_password is not exactly one printable line"
 drive empty-username yes "" "$password"
 refused empty-username "ui_username is not exactly one printable line"
+
+# cleared <name>: the password reached the clipboard and is off it, no forward runs, the scratch directory is gone and
+# the password is in no output or argument.
+cleared() {
+  local forward
+  [ -s "$directory/copies" ] || fail "$1: the password never reached the clipboard: $(cat "$directory/output")"
+  [ ! -s "$directory/clipboard" ] || fail "$1: the password is still on the clipboard: $(cat "$directory/output")"
+  ended_without_a_trace "$1"
+}
+# ended_without_a_trace <name>: no forward runs, the scratch directory is gone and the password is in no output or
+# argument.
+ended_without_a_trace() {
+  local forward
+  while read -r forward; do
+    ! kill -0 "$forward" 2>/dev/null || fail "$1: the forward $forward still runs"
+  done <"$directory/forwards"
+  [ -z "$(ls -A "$directory/tmp")" ] || fail "$1: the scratch directory stays: $(ls "$directory/tmp")"
+  keeps_values_out "$1"
+}
+# signed_in <name>: waits until the task opened the page, with the password on the clipboard.
+signed_in() {
+  wait_for_file "$directory/address" "$task_pid" && [ -s "$directory/clipboard" ] ||
+    fail "$1: the task never signed in: $(cat "$directory/output")"
+}
+
+runner=("${in_own_session[@]}" mise --cd "$repository_root" run litellm:ui)
+for signal_end in "${signal_ends[@]}"; do
+  IFS=: read -r _ signal_name _ <<<"$signal_end"
+  drive "$signal_end" yes "$username" "$password"
+  signed_in "$signal_end"
+  end_by_signal "$signal_end" "$task_pid"
+  finish
+  [ "$status" = "${signal_status[$signal_name]}" ] ||
+    fail "$signal_end: mise run ended $status, not ${signal_status[$signal_name]}: $(cat "$directory/output")"
+  cleared "$signal_end"
+done
+echo "HUP, INT and TERM to the group twice and HUP and TERM to mise run alone clear the clipboard, end the forward and remove the scratch directory"
+
+for signal_name in HUP INT TERM; do
+  STAND_IN_SIGNAL_AT_COPY="$signal_name" drive "during-copy-$signal_name" yes "$username" "$password"
+  finish
+  [ "$status" = "${signal_status[$signal_name]}" ] ||
+    fail "during-copy-$signal_name: mise run ended $status, not ${signal_status[$signal_name]}: $(cat "$directory/output")"
+  cleared "during-copy-$signal_name"
+done
+echo "a HUP, INT or TERM while wl-copy takes the password clears the clipboard"
+
+prepare closed-terminal yes "$username" "$password"
+status=0
+in_terminal close "$directory/address" "$directory/output" "${environment[@]}" mise --cd "$repository_root" run litellm:ui ||
+  status=$?
+[ "$status" = 129 ] || fail "closed-terminal: mise run ended $status, not 129: $(cat "$directory/output")"
+cleared closed-terminal
+echo "a closed terminal clears the clipboard"
+
+FAKE_FORWARD_ENDS=yes drive forward-ended yes "$username" "$password"
+finish
+[ "$status" = 1 ] && grep -q "the forward ended with status 1" "$directory/output" ||
+  fail "forward-ended: the task ended $status without naming the forward: $(cat "$directory/output")"
+cleared forward-ended
+echo "a forward that ends by itself ends the task, which clears the clipboard"
+
+STAND_IN_CLEAR_FAILS=yes drive clear-fails yes "$username" "$password"
+signed_in clear-fails
+kill -TERM -- "-$task_pid"
+finish
+[ "$status" = 143 ] || fail "clear-fails: mise run ended $status, not 143: $(cat "$directory/output")"
+grep -q "the clipboard may still hold the password" "$directory/output" ||
+  fail "clear-fails: the task does not say that the clipboard may still hold the password: $(cat "$directory/output")"
+ended_without_a_trace clear-fails
+echo "a clear that fails is said, and the forward and the scratch directory still go"
