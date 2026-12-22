@@ -40,7 +40,9 @@ kubectl --namespace "$namespace" get deployment "$deployment" --watch \
   -o jsonpath='{.metadata.generation},{.status.observedGeneration},{.status.replicas},{.status.updatedReplicas},{.status.availableReplicas}{"\n"}' >"$status_log" &
 watch_pid=$!
 until_true 30 "the watch of $deployment reported its first status" [ -s "$status_log" ]
-in_namespace rollout restart "deployment/$deployment" >/dev/null
+# Flux removes what a manager whose name starts with kubectl set, the default kubectl-rollout included, which would undo
+# the restart under the watch; flux-client-side-apply is the manager its apply keeps.
+in_namespace rollout restart "deployment/$deployment" --field-manager=flux-client-side-apply >/dev/null
 until_true 300 "the watch of $deployment reported the restart complete with all $replicas replicas available" restart_is_reported_complete
 kill -0 "$watch_pid" 2>/dev/null || fail "the watch of $deployment ended before the rollout restart did"
 lowest="$(awk -F, 'NR == 1 || $5 + 0 < lowest { lowest = $5 + 0 } END { print lowest }' "$status_log")"
