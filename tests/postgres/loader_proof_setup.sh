@@ -106,11 +106,13 @@ kubectl --namespace "$layer" exec postgres-0 --container postgres -- pg_dump --f
   > "$toc_dump"
 sql "$layer" 'DROP DATABASE synthetic'
 output="$dump_dir/output"
+# A load that does not return fails its cell: the bound ends only the processes it started.
 loaded() {
   local status=0
-  mise run db:load-dump "$@" > "$output" 2>&1 || status=$?
+  timeout --kill-after=30s 3m mise run db:load-dump "$@" > "$output" 2>&1 || status=$?
   cat "$output"
   ! grep -q "$marker" "$output" || fail "db:load-dump $* printed a row"
+  [ "$status" != 124 ] && [ "$status" != 137 ] || fail "db:load-dump $* did not return within 3 minutes"
   return "$status"
 }
 }

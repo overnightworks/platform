@@ -17,7 +17,8 @@ Impact: the namespace's writers stop, and its Flux Kustomization stays suspended
 ## Fix
 
 1. An agent: `mise run backup:fetch <namespace> <file>`. It writes the latest dump to a new file at 0600 and refuses a
-   file that exists.
+   file that exists. A relative file is in the caller's directory, and one inside the repository's checkout is refused,
+   here and by step 2, since a dump holds a whole database and the repository is public.
 2. After the operator's yes to this load, an agent: `mise run db:load-dump --compare <namespace> <file>`. It verifies
    every table against the dump and only then resumes Flux. It refuses a Kustomization that is already suspended, except
    a claim layer's (step 3). Before

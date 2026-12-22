@@ -29,29 +29,19 @@ fail() {
 for group in "$old_group" "$new_group"; do
   [[ $group == /* ]] || fail "$group is no group path, which starts with /"
 done
-# mise runs the task in the repository's root, so the caller's relative path is resolved where the caller stands. A dump
-# of the whole database must not lie in the checkout of this public repository.
-file="$(cd "${MISE_ORIGINAL_CWD?}" && realpath --canonicalize-missing -- "$file")" || fail "<file> cannot be resolved"
-checkout="$(realpath -- "$(dirname "${BASH_SOURCE[0]}")/..")"
-[[ $file != "$checkout"/* ]] || fail "$file lies inside the repository's checkout"
+# shellcheck source=caller_file.sh
+source "$(dirname "${BASH_SOURCE[0]}")/caller_file.sh"
+resolve_caller_file "$file" || fail "$file_refusal"
 # shellcheck source=keycloak_kcadm.sh
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_kcadm.sh"
 # shellcheck source=keycloak_realm_groups.sh
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_realm_groups.sh"
-# shellcheck source=keycloak_list_dump.sh
-source "$(dirname "${BASH_SOURCE[0]}")/keycloak_list_dump.sh"
+# shellcheck source=dump_input.sh
+source "$(dirname "${BASH_SOURCE[0]}")/dump_input.sh"
 # kcadm's messages can quote a member's id.
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
 trap remove_config EXIT
-# An interrupt says what every failure says, on the task's own stderr, as it can come while a call's redirection holds
-# stderr. mise sends a Ctrl-C twice, so further signals are ignored and remove_config runs to its end.
-exec {task_stderr_fd}>&2
-interrupted() {
-  trap "" HUP INT TERM
-  exec 2>&"$task_stderr_fd"
-  fail interrupted
-}
-trap interrupted HUP INT TERM
+fail_on_interrupt
 sign_in_kcadm
 
 find_group "$old_group"
@@ -74,7 +64,7 @@ log="$file.dump.log"
 : >"$log" && chmod 0600 "$log"
 kubectl --namespace keycloak exec postgres-0 --container postgres -- pg_dump --format=custom >>"$file" 2>"$log" ||
   fail "pg_dump failed with $(grep -c . "$log") lines in $log"
-list_keycloak_dump keycloak <"$file" 2>>"$log" ||
+list_dump keycloak <"$file" 2>>"$log" ||
   fail "pg_restore cannot list the dump, with $(grep -c . "$log") lines in $log"
 unlisted_dump=""
 say "keycloak dumped to $file; pg_dump's and pg_restore's messages, $(grep -c . "$log") lines, are in $log"

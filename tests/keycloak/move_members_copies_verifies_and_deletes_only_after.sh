@@ -12,8 +12,8 @@ export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
 namespace="$KEYCLOAK_NAMESPACE"
 # shellcheck source=admin_api.sh
 source "$(dirname "${BASH_SOURCE[0]}")/admin_api.sh"
-# shellcheck source=../../scripts/keycloak_list_dump.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/keycloak_list_dump.sh"
+# shellcheck source=../../scripts/dump_input.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/dump_input.sh"
 
 old_group=/move-members-old
 new_group=/move-members-new
@@ -111,7 +111,7 @@ moved() {
   grep -qF "old group: $2 members; new group: $2 members, every one of the old group among them" <<<"$command_output" ||
     fail "$3 did not print the two counts of $2"
   [ "$(stat -c %a "$1")" = 600 ] && [ "$(stat -c %a "$1.dump.log")" = 600 ] || fail "$3 left the dump or its log readable"
-  list_keycloak_dump "$namespace" <"$1" ||
+  list_dump "$namespace" <"$1" ||
     fail "pg_restore does not list the dump of $3"
 }
 # Random bytes do not compress, so the dump stays about as large as the 2 MiB they are.
@@ -124,7 +124,7 @@ first_dump="$scratch/first.dump"
 move "$old_group" "$new_group" "$first_dump"
 moved "$first_dump" 2 "the first move"
 # A custom-format dump starts with its table of contents, so these bytes end inside it.
-! head -c 1024 "$first_dump" | list_keycloak_dump "$namespace" 2>/dev/null || fail "a dump cut short is listed"
+! head -c 1024 "$first_dump" | list_dump "$namespace" 2>/dev/null || fail "a dump cut short is listed"
 echo "a dump cut short is not listed"
 [ "$(members_of "$old_group")" = "move-first move-second" ] && [ "$(members_of "$new_group")" = "move-first move-second" ] ||
   fail "without --delete-old the groups hold '$(members_of "$old_group")' and '$(members_of "$new_group")', not both members"

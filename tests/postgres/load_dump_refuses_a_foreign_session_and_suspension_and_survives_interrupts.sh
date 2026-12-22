@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Proves, on the proof layer's Postgres loaded once from a synthetic dump, that db:load-dump waits for a foreign
 # session once, names it once, loads nothing and resumes the layer; that it refuses a suspension it did not make and
-# names --resume; and that pg_restore lists the toc-heavy dump and the loader recovers from an INT and a KILL at the
-# restore of each dump. Needs PROOF_LAYER, PROBE_IMAGE and RUNNER_TEMP.
+# names --resume; that a load whose pg_restore fails early, with most of the dump unread, ends by itself with the data
+# as before; and that pg_restore lists the toc-heavy dump and the loader recovers from an INT and a KILL at the restore
+# of each dump. Needs PROOF_LAYER, PROBE_IMAGE and RUNNER_TEMP.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=loader_proof_setup.sh
 source "$(dirname "${BASH_SOURCE[0]}")/loader_proof_setup.sh"
+# shellcheck source=../../scripts/dump_input.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/dump_input.sh"
 # The loader and the interrupt test run as on the PC, against this cluster.
 export KUBECONFIG="$HOME/.kube/config"
 layer="$PROOF_LAYER"
@@ -46,11 +49,28 @@ grep -qF -- "--resume $layer" "$output" || fail "the refusal does not name --res
 flux resume kustomization "$layer" --wait
 echo "the load refused a suspension it did not make and named --resume"
 
+# A view outside the dump keeps pg_restore --clean from dropping the table it reads, so the restore fails at its first
+# statements and reads almost none of a dump larger than the buffers on the way to it.
+[ "$(stat -c %s "$dump")" -ge $((1024 * 1024)) ] || fail "the synthetic dump is smaller than 1 MiB"
+sql "$layer" 'CREATE VIEW reads_spend_logs AS SELECT id FROM spend_logs'
+# A subshell, so that a load that does not return still leaves the restore's own error in this cell's output.
+(loaded "$layer" "$dump") && fail "the load ran through a DROP that a view forbids"
+grep '^pg_restore: error' "$dump.load.log" | grep -F 'cannot drop table' || fail "pg_restore did not fail at the DROP"
+grep -qF 'db:load-dump: pg_restore exited 1 with' "$output" &&
+  grep -qF "the data is unchanged; resuming the Kustomization $layer" "$output" ||
+  fail "a load whose pg_restore fails early did not end with its own message and the data unchanged"
+[ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
+  fail "the Kustomization $layer stayed suspended after the early failure"
+writers_ran
+[ "$(sql "$layer" 'SELECT count(*) FROM reads_spend_logs')" = 200000 ] &&
+  [ "$(sql "$layer" "SELECT count(*) FROM \"$key_table\"")" = 7 ] || fail "the failed load changed the database"
+sql "$layer" 'DROP VIEW reads_spend_logs'
+echo "an early pg_restore failure ended the load by itself, the data unchanged and the Kustomization $layer resumed"
+
 # pg_restore cannot list the first half of the toc-heavy dump, so its table of contents is the larger half.
-list_dump() { kubectl --namespace "$layer" exec --stdin postgres-0 --container postgres -- pg_restore --list > /dev/null; }
-list_dump 2> /dev/null < <(head -c "$(($(stat -c %s "$toc_dump") / 2))" "$toc_dump") &&
+list_dump "$layer" 2> /dev/null < <(head -c "$(($(stat -c %s "$toc_dump") / 2))" "$toc_dump") &&
   fail "pg_restore listed the first half of the toc-heavy dump"
-list_dump < "$toc_dump" || fail "pg_restore cannot list the toc-heavy dump"
+list_dump "$layer" < "$toc_dump" || fail "pg_restore cannot list the toc-heavy dump"
 
 for interrupted_dump in "$dump" "$toc_dump"; do
   for signal in INT KILL; do
