@@ -3,8 +3,8 @@
 # its Deployment against a fake Keycloak (fake_keycloak.py) and a fake sleep that holds the loop between two reads, so
 # each read is one step. A whole read lists every account whose choice is yes, a disabled one included, and every member
 # of /agents, also when the realm holds more than one page of them and changes meanwhile; a read any part of which
-# failed, came up short or answered a choice other than exactly yes writes no list;
-# the token is reused between reads, no choice but yes is ever asked for, and the log holds no id, username or e-mail.
+# failed, came up short or answered a choice other than exactly yes writes no list; the token is reused between reads, no
+# choice but yes is ever asked for, and the log holds no id, username or e-mail.
 # A request that outlasts its time limit is cut, and a TERM ends the loop with status 0.
 # Needs yq, jq, curl and python3, and no cluster.
 set -euo pipefail
@@ -149,6 +149,7 @@ refused "the count is higher than the listing" '.fault = "count_is_one_higher"'
 refused "an answered account holds Yes, not exactly yes" '(.users[] | select(.id == "id-yes-2") | .attributes[$attribute]) = ["Yes"]'
 refused "the /agents member listing fails" '.fault = "member_listing_fails"'
 refused "the /agents member listing answers no list" '.fault = "member_listing_is_no_list"'
+refused "the /agents member listing ends mid-body" '.fault = "member_listing_is_cut_short"'
 : >"$log"
 refused "the realm's user profile lacks the served attribute" '.profile_attributes = ["username"]'
 grep -qF "lacks the attribute $attribute" "$log" || fail "the missing attribute is not named: $(<"$log")"
@@ -169,8 +170,11 @@ whole_or_none "a switch each way between two user pages" user_switches_between_p
 whole_or_none "a member leaves between two member pages" member_leaves_between_pages agent_accounts id-agent-101
 
 change '.members_delay = 3'
+rm -f -- "$list"
 next_read
-[ "$(($(jq '.valid_until | fromdate' "$list") - 60))" -le "$((before + 1))" ] ||
+whole_list "a slow read"
+# A stamp taken at the read's end is at least 3 seconds after before; 2 leaves a loaded machine a second of slack.
+[ "$(($(jq '.valid_until | fromdate' "$list") - 60))" -le "$((before + 2))" ] ||
   fail "a slow read: valid_until is not 60 seconds after the start of the read"
 change '.members_delay = 0'
 echo "a slow read: valid_until counts from its start"

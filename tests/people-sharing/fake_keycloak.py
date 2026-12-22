@@ -5,13 +5,15 @@ tests/people-sharing/the_list_holds_only_a_whole_read_of_the_realm.sh.
 Usage: fake_keycloak.py <state file> <request log>
 Writes the loopback port it listens on as its first line, then serves until it is ended. It reads the state file anew for
 every request: realm, client_id, client_secret, issuer, profile_attributes, users (id, username, email, enabled,
-attributes), agent_members (user ids), members_delay (the seconds a listing of the members takes) and fault. It logs one line per request, the method and the path with its query.
+attributes), agent_members (user ids), members_delay (the seconds a listing of the members takes) and fault. It logs one
+line per request, the method and the path with its query.
 The attribute search ignores case, as Keycloak's does, and a listing pages by first and max as Keycloak's does: 100
 entries unless max says otherwise, and every entry for a negative max.
 
 Faults: user_listing_fails, user_listing_repeats (one account stands in the answer twice, in place of another),
-count_is_one_higher, member_listing_fails, member_listing_is_no_list, token_refused (the sign-in and every read answer
-401), user_switches_between_pages and member_leaves_between_pages (the realm changes before a listing's second page).
+count_is_one_higher, member_listing_fails, member_listing_is_no_list, member_listing_is_cut_short (the connection ends
+mid-body), token_refused (the sign-in and every read answer 401), user_switches_between_pages and
+member_leaves_between_pages (the realm changes before a listing's second page).
 """
 
 import base64
@@ -53,13 +55,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *arguments):
         pass
 
-    def answer(self, status, body):
+    def answer(self, status, body, *, cut_short=False):
         payload = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
-        self.wfile.write(payload)
+        self.wfile.write(payload[: len(payload) // 2] if cut_short else payload)
 
     def record(self):
         with REQUEST_LOG.open("a") as log:
@@ -122,7 +124,8 @@ class Handler(BaseHTTPRequestHandler):
         if first_of(query) > 0 and state["fault"] == "member_leaves_between_pages":
             members = members[1:]
         by_id = {user["id"]: user for user in state["users"]}
-        self.answer(200, page([by_id[member] for member in members], query))
+        listed = page([by_id[member] for member in members], query)
+        self.answer(200, listed, cut_short=state["fault"] == "member_listing_is_cut_short")
 
 
 server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
