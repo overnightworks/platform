@@ -501,7 +501,7 @@ while IFS= read -r line; do
   line_number=$((line_number + 1))
   [[ $line =~ ^github\.com\ ([^ ]+\ [^ ]+)$ ]] ||
     fail "known_hosts line $line_number is not exactly 'github.com <type> <blob>'"
-  printf '%s\n' "$github_keys" | grep --quiet --line-regexp --fixed-strings -- "${BASH_REMATCH[1]}" ||
+  grep --quiet --line-regexp --fixed-strings -- "${BASH_REMATCH[1]}" <<<"$github_keys" ||
     fail "the key on known_hosts line $line_number is none of the ssh_keys $meta_url lists"
 done < <(printf '%s\n' "$known_hosts")
 
@@ -907,11 +907,13 @@ set -euo pipefail
 fail() { echo "bootstrap:docker-group: $1" >&2; exit 1; }
 
 members="$(getent group docker)" || fail "the group docker does not exist; run scripts/bootstrap_pc.sh --only files,packages first"
-if ! tr ',' '\n' <<<"${members##*:}" | grep -qxF "$USER"; then
+member_names="${members##*:}"
+if ! grep -qxF "$USER" <<<"${member_names//,/$'\n'}"; then
   sudo usermod --append --groups docker "$USER"
   echo "bootstrap:docker-group: $USER added to docker"
 fi
-if ! id --name --groups | tr ' ' '\n' | grep -qxF docker; then
+login_groups="$(id --name --groups)" || fail "the groups of this login cannot be read"
+if ! grep -qxF docker <<<"${login_groups// /$'\n'}"; then
   fail "$USER is in docker, but this login has not read it yet; log in again and run the bootstrap again"
 fi
 echo "bootstrap:docker-group: $USER is in docker"

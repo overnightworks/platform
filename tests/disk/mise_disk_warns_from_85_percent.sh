@@ -54,8 +54,8 @@ exit 1
 FAKE
 chmod +x "$scratch/partial-du/du"
 output="$(run_disk 50 partial-du)" || fail "mise run disk failed on a partial du: $output"
-grep -F 'cache/uv' <<<"$output" | grep -qF 'incomplete' || fail "the unreadable directory's row is not marked incomplete: $output"
-grep -F 'the rest of ~' <<<"$output" | grep -qE '^ *\? ' || fail "the rest of ~ is no unknown line: $output"
-grep -F 'outside ~' <<<"$output" | grep -qE '^ *\? ' || fail "outside ~ is no unknown line: $output"
+{ row="$(grep -F 'cache/uv' <<<"$output")" && grep -qF 'incomplete' <<<"$row"; } || fail "the unreadable directory's row is not marked incomplete: $output"
+{ row="$(grep -F 'the rest of ~' <<<"$output")" && grep -qE '^ *\? ' <<<"$row"; } || fail "the rest of ~ is no unknown line: $output"
+{ row="$(grep -F 'outside ~' <<<"$output")" && grep -qE '^ *\? ' <<<"$row"; } || fail "outside ~ is no unknown line: $output"
 echo "mise run disk named its table, warned at 85 % and 100 % and not at 84 %, warned and named a silent Docker" \
   "daemon in one line, and marked an unreadable directory incomplete with unknown remainders"
