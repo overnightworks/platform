@@ -204,9 +204,9 @@ checks the answers as owner; a line not yet held names its owning item and stays
    backed up and restored into one consistent state; a restore driven once and verified at the application level (the
    app serves the restored data), not by row counts alone. What a lost queue or lock costs goes to the operator when it
    is a data loss.
-5. **Rollout and migration safety.** Who runs migrations and when; whether old and new versions run side by side (rule 9)
-   or, while that gap is open, writers stop first; what a failed migration leaves; how a rollback works once the schema
-   has moved.
+5. **Rollout and migration safety.** Who runs migrations and when; whether old and new versions run side by side
+   (rule 9) or, while that gap is open, writers stop first; what a failed migration leaves; how a rollback works once the
+   schema has moved.
 6. **Security boundary.** What each process runs under `restricted`, its network senders and receivers, and where it
    runs code it does not trust. A pod passes `restricted`, or the move carries an explicit operator-ruled deviation
    under marketplace's standards deviation clause; a review alone cannot authorise one.
