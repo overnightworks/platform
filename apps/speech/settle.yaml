@@ -1,9 +1,10 @@
 # After a speech GPU release rolled, waits until the new GPU pod is Ready and lowers speech's small image to none again, the
 # count `gpu:use speech` leaves (speech_bridge.sh, mode settle). Its pod template carries the release's GPU ref in the
 # annotation gpu-image, as the Job bridge's does, so a new release re-creates it. It runs after the Deployments of this layer
-# are applied, so it reads the GPU Deployment until that holds the release's image. The deadline is the GPU image's pull,
-# its start and the small image's drain, below the layer's timeout of an hour. The ServiceAccount bridge and its Role stand in
-# the layer speech-bridge.
+# are applied, so it reads the GPU Deployment until that holds the release's image. The deadline, 6 hours, allows a slow pull
+# of the GPU image, its start and the small image's drain. It stands above the layer's timeout of an hour: a layer that times
+# out retries, and turns Ready once the Job completed. The ServiceAccount bridge and its Role stand in the layer
+# speech-bridge.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -26,7 +27,7 @@ spec:
           containerName: settle
           operator: NotIn
           values: [0]
-  activeDeadlineSeconds: 3300
+  activeDeadlineSeconds: 21600
   template:
     metadata:
       annotations:
