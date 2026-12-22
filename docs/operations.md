@@ -187,16 +187,17 @@ pods and the timer still armed. `gpu:use songs` stops an armed timer before its 
 stopped halfway with `speech-gpu` still at 1, which leaves the same counts, is left alone. Otherwise `return` says that
 nothing returned, so it never takes the card from songmaker and never restarts a voice already restored. A
 `gpu:use songs` that fails inside a free window after stopping the timer leaves none, so nothing returns the card by
-itself: `gpu:use speech` gives it back, as does `gpu:use return` while `acestep-worker` still stands at 0.
+itself: `gpu:use speech` gives it back, as does `gpu:use return` while `acestep-worker` and `speech-gpu` both stand at 0.
 `mise run gpu:use return` runs the timer's `return` at once and, once the voice is back, stops the timer, so that it
-cannot end a later window; an agent runs it only for a window it freed itself. An early return that failed before the
-voice was back leaves the timer armed, so running it again finishes it, as the timer's run does. A failed run of the
+cannot end a later window; an agent runs it only for a window it freed itself. With an armed timer, an early return that
+failed before the voice was back leaves it armed, so running it again finishes it, as the timer's run does; without
+one, `gpu:use speech` finishes it. A failed run of the
 timer itself leaves none armed: the small `speech` stays at two pods until `gpu:use speech`.
 The timer fires within a minute after its time; its journal is `journalctl --user -u gpu-use-return`, a failed return
 shows in `systemctl --user --failed`. A reboot loses the timer, so the user unit `dev.mise.gpu-use-return-at-boot`
 (journal: `journalctl --user -u dev.mise.gpu-use-return-at-boot`) runs `return` once at boot, after the API server
 answers `/readyz`: after a reboot inside a window the voice comes back without anyone, and at every other boot it changes
-nothing; a killed user manager loses the timer and leaves the voice small until `gpu:use return`. The timer runs the
+nothing; a killed user manager loses the timer and leaves the voice small until `gpu:use return`, or `gpu:use speech` while `speech-gpu` stands at 1. The timer runs the
 script at the path it was armed from, so run `free` from the main checkout.
 
 ## The PC's disk and its bounds (`host/disk/` and the user units of `mise.toml`)
