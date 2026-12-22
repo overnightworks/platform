@@ -124,7 +124,7 @@ case "$user" in
       "${BASH_SOURCE[0]}" speech
       stop_return_timer "the voice is already back, so end it with 'systemctl --user stop $return_unit.timer'"
     else
-      say "the card has another user since free; nothing returned"
+      say "nothing returned: the card is not free, as $songs_worker stands at $worker_replicas and $speech_gpu at $gpu_replicas"
     fi
     ;;
   *)
