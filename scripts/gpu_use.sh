@@ -76,10 +76,13 @@ small_voice_serves() {
   wait_gone "$speech_namespace" "$speech_gpu" "$2"
 }
 
-# stop_return_timer <way back if it stays armed>: stops the bound's timer if one is armed.
+# stop_return_timer <way back if it stays armed>: stops the bound's timer if one is armed. The state is read with `show`,
+# which fails only when systemd cannot be asked, where `is-active` ends non-zero for that as for a timer that is not armed.
 stop_return_timer() {
-  local timer="$return_unit.timer"
-  if systemctl --user is-active --quiet "$timer"; then
+  local timer="$return_unit.timer" timer_state
+  timer_state="$(systemctl --user show --property=ActiveState --value "$timer")" ||
+    fail "could not ask systemd whether $timer is armed; look at 'systemctl --user status $timer', $1"
+  if [ "$timer_state" != inactive ]; then
     systemctl --user stop "$timer" || fail "could not stop the armed $timer; look at 'systemctl --user status $timer', $1"
   fi
 }

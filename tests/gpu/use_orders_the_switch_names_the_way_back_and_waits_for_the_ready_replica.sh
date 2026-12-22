@@ -138,7 +138,7 @@ switch_to free
 expect_calls "free" \
   "kubectl get --namespace songmaker deployment/acestep-worker" \
   "kubectl get --namespace speech deployment/speech-gpu" \
-  "systemctl --user is-active" \
+  "systemctl --user show" \
   "systemd-run --user" \
   "kubectl scale --namespace speech deployment/speech --replicas=2" \
   "kubectl wait --namespace speech deployment/speech --for=jsonpath={.status.readyReplicas}=2" \
@@ -272,6 +272,14 @@ FAKE_FAILING_CALL="systemctl --user stop" switch_to return
 [[ "$output" == *"systemctl --user stop gpu-use-return.timer"* && "$output" != *"run it again"* ]] ||
   fail "a return that left the timer armed named no way that stops it: $output"
 
+# A user manager that cannot be reached leaves the bound's state unknown: return ends non-zero and names how to stop it.
+set_replicas 0 0
+: >"$state/armed"
+FAKE_FAILING_CALL="systemctl --user" switch_to return
+[ "$status" -ne 0 ] || fail "return ended 0 although nobody could say whether the bound is armed: $output"
+[[ "$output" == *"systemctl --user stop gpu-use-return.timer"* ]] ||
+  fail "a return that could not ask about the bound named no way that stops it: $output"
+
 # Without an armed timer, as at boot, return stops nothing.
 set_replicas 0 0
 rm "$state/armed"
@@ -295,7 +303,7 @@ expect_calls "return" \
   "kubectl scale --namespace speech deployment/speech-gpu --replicas=1" \
   "kubectl wait --namespace speech deployment/speech-gpu --for=jsonpath={.status.readyReplicas}=1" \
   "kubectl scale --namespace speech deployment/speech --replicas=0" \
-  "systemctl --user is-active --quiet $unit_name.timer" \
+  "systemctl --user show --property=ActiveState --value $unit_name.timer" \
   "systemctl --user stop $unit_name.timer"
 
 # An unknown user is refused before any call.
