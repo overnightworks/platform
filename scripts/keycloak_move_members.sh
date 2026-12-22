@@ -38,6 +38,8 @@ checkout="$(realpath -- "$(dirname "${BASH_SOURCE[0]}")/..")"
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_kcadm.sh"
 # shellcheck source=keycloak_realm_groups.sh
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_realm_groups.sh"
+# shellcheck source=keycloak_list_dump.sh
+source "$(dirname "${BASH_SOURCE[0]}")/keycloak_list_dump.sh"
 # kcadm's messages can quote a member's id.
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
 trap remove_config EXIT
@@ -72,8 +74,8 @@ log="$file.dump.log"
 : >"$log" && chmod 0600 "$log"
 kubectl --namespace keycloak exec postgres-0 --container postgres -- pg_dump --format=custom >>"$file" 2>"$log" ||
   fail "pg_dump failed with $(grep -c . "$log") lines in $log"
-kubectl --namespace keycloak exec --stdin postgres-0 --container postgres -- pg_restore --list >/dev/null <"$file" \
-  2>>"$log" || fail "pg_restore cannot list the dump, with $(grep -c . "$log") lines in $log"
+list_keycloak_dump keycloak <"$file" 2>>"$log" ||
+  fail "pg_restore cannot list the dump, with $(grep -c . "$log") lines in $log"
 unlisted_dump=""
 say "keycloak dumped to $file; pg_dump's and pg_restore's messages, $(grep -c . "$log") lines, are in $log"
 

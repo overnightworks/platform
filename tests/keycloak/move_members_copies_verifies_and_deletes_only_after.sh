@@ -2,14 +2,18 @@
 # move_members_copies_verifies_and_deletes_only_after.sh: `mise run keycloak:move-members` between throwaway groups of
 # the realm of REALM_FILE, with its dump of the throwaway Keycloak's database. It copies every member, keeps the old
 # group until --delete-old asks and refuses, with nothing moved, a missing group, the same group twice, an existing file
-# and --delete-old on a declared group or one with subgroups. Prints names, counts and outcomes, never a token, a secret
-# or the dump; every throwaway user, group and dump is deleted on every exit.
+# and --delete-old on a declared group or one with subgroups. The moves dump a database that a throwaway table of random
+# bytes makes larger than the buffers between kubectl and pg_restore, and a run that does not return fails the cell.
+# Prints names, counts and outcomes, never a token, a secret or the dump; every throwaway user, group, table and dump is
+# deleted on every exit.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
 namespace="$KEYCLOAK_NAMESPACE"
 # shellcheck source=admin_api.sh
 source "$(dirname "${BASH_SOURCE[0]}")/admin_api.sh"
+# shellcheck source=../../scripts/keycloak_list_dump.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/keycloak_list_dump.sh"
 
 old_group=/move-members-old
 new_group=/move-members-new
@@ -17,8 +21,10 @@ parent_group=/move-members-parent
 child_group=$parent_group/move-members-child
 missing_group=/move-members-missing
 declared_group=/agent-adders
+ballast_table=move_members_ballast
 people=(move-first move-second move-late)
 scratch="$(mktemp -d "$RUNNER_TEMP/move-members.XXXXXX")"
+in_postgres() { kubectl --namespace "$namespace" exec postgres-0 --container postgres -- "$@"; }
 remove_throwaways() {
   local username id group
   for username in "${people[@]}"; do
@@ -30,6 +36,8 @@ remove_throwaways() {
     id="$(group_id_of "$group" 2>/dev/null)" || continue
     admin DELETE "$realm/groups/$id" || echo "::warning::the throwaway group $group was not deleted"
   done
+  in_postgres psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --command="DROP TABLE IF EXISTS $ballast_table" ||
+    echo "::warning::the throwaway table $ballast_table was not dropped"
   rm -rf -- "$scratch" "$admin_secret_file"
   kill "$forward_pid" 2>/dev/null || true
 }
@@ -70,8 +78,9 @@ groups_state() {
 # move <argument>...: the command through its real entry point; sets command_status and command_output.
 move() {
   command_status=0
-  command_output="$(mise run keycloak:move-members "$@" 2>&1)" || command_status=$?
+  command_output="$(timeout --kill-after=30s 3m mise run keycloak:move-members "$@" 2>&1)" || command_status=$?
   printf '%s\n' "$command_output"
+  [ "$command_status" != 124 ] && [ "$command_status" != 137 ] || fail "keycloak:move-members did not return within 3 minutes"
 }
 # refused_unmoved <what it is> <reason it names> <old> <new> <file> [--delete-old]
 refused_unmoved() {
@@ -102,12 +111,21 @@ moved() {
   grep -qF "old group: $2 members; new group: $2 members, every one of the old group among them" <<<"$command_output" ||
     fail "$3 did not print the two counts of $2"
   [ "$(stat -c %a "$1")" = 600 ] && [ "$(stat -c %a "$1.dump.log")" = 600 ] || fail "$3 left the dump or its log readable"
-  kubectl -n "$namespace" exec --stdin postgres-0 --container postgres -- pg_restore --list >/dev/null <"$1" ||
+  list_keycloak_dump "$namespace" <"$1" ||
     fail "pg_restore does not list the dump of $3"
 }
+# Random bytes do not compress, so the dump stays about as large as the 2 MiB they are.
+in_postgres psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --command="CREATE TABLE $ballast_table AS
+  SELECT sha512(convert_to(random()::text || i::text, 'UTF8')) AS noise FROM generate_series(1, 32768) AS i"
+dump_bytes="$(in_postgres pg_dump --format=custom | wc -c)"
+[ "$dump_bytes" -ge $((1024 * 1024)) ] || fail "the dump of keycloak has $dump_bytes bytes, less than 1 MiB"
+echo "a dump of keycloak has $dump_bytes bytes"
 first_dump="$scratch/first.dump"
 move "$old_group" "$new_group" "$first_dump"
 moved "$first_dump" 2 "the first move"
+# A custom-format dump starts with its table of contents, so these bytes end inside it.
+! head -c 1024 "$first_dump" | list_keycloak_dump "$namespace" 2>/dev/null || fail "a dump cut short is listed"
+echo "a dump cut short is not listed"
 [ "$(members_of "$old_group")" = "move-first move-second" ] && [ "$(members_of "$new_group")" = "move-first move-second" ] ||
   fail "without --delete-old the groups hold '$(members_of "$old_group")' and '$(members_of "$new_group")', not both members"
 echo "a move copies both members, keeps the old group and dumps keycloak at 0600"
