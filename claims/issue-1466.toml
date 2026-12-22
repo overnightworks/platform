@@ -1,0 +1,8 @@
+claim_id = "82d72b171331411da578be8f64374faf"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "7ad1421d0f22009fb88ec05a0d173598a89e814a"
+branch = "claude/issue-1466-litellm-s-tasks-clean-up-through-one-own"
+scope = [".github/workflows/ci.yml", "docs/operations.md", "mise.toml", "scripts", "tests/litellm"]
+opened_commit = "1ece0b8e72e8c73b52f69088c7fde699b810a07d"
+whole_reason = "One owner of the clean-up and LiteLLM's tasks that take it."
