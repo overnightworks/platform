@@ -157,6 +157,9 @@ refused_at_once file-inside tests/keycloak /old-group /new-group "${inside##*/}"
 [ ! -e "$repository_root/$inside" ] && [ ! -e "$repository_root/${inside##*/}" ] ||
   { show_output; fail "a refused file inside the checkout was written"; }
 echo "a relative file is the caller's and, inside the checkout, refused before anything is written"
+refused_at_once missing-directory . /old-group /new-group "$work_directory/no-such-dir/x.dump" \
+  "no-such-dir/x.dump exists or cannot be created"
+echo "a file in a missing directory is refused as one that cannot be created"
 outside="$work_directory/no-slash.dump"
 refused_at_once old-without-slash . old-group /new-group "$outside" "old-group is no group path, which starts with /"
 refused_at_once new-without-slash . /old-group new-group "$outside" "new-group is no group path, which starts with /"

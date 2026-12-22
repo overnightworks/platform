@@ -72,7 +72,8 @@ echo "backup:fetch takes a relative file as the caller's and refuses one inside 
 
 for unwritable in "$work_directory/missing/" "$work_directory/missing/../unwritten_dump"; do
   fetch "PGDMP and the rest" "$unwritable"
-  { [ "$task_status" = 1 ] && [ ! -e "$work_directory/missing" ] && [ ! -e "$work_directory/unwritten_dump" ]; } ||
+  { [ "$task_status" = 1 ] && [ ! -e "$work_directory/missing" ] && [ ! -e "$work_directory/unwritten_dump" ] &&
+    [[ $task_output == *"exists or cannot be created; nothing fetched"* ]]; } ||
     fail "a file named $unwritable ended $task_status with '$task_output'"
 done
 echo "backup:fetch writes nothing for a name that ends in a slash or passes through a missing directory"
