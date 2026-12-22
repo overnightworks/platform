@@ -493,7 +493,7 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
 - OPS-84: A sign-out that fails, or a lost jar (power loss, a reboot, a cleared runtime directory), when Keycloak's
   back-channel finds no pod either, leaves the person's session row in that app until its own session lifetime.
 
-- OPS-85: Skat, board and songmaker roll out by `Recreate`, so Keycloak's back-channel finds no pod during a rollout.
+- OPS-85: Board and songmaker roll out by `Recreate`, so Keycloak's back-channel finds no pod during a rollout.
 
 - OPS-86: The person has no credential by then, and its account row in each app's database is that app's own data and
   stays.
