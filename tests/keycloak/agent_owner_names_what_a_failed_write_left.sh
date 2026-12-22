@@ -4,8 +4,9 @@
 # another user's email carries are refused with nothing changed, a person whose username starts like a service
 # account's is taken, the secret stands in no argument and the sign-in file goes on every exit, a membership write or a
 # callers group's creation that fails, or a later read back, names what was written and does not claim that nothing
-# changed, a missing /agent-callers is refused with nothing changed, and a line its caller wrote to the same file before
-# the task survives.
+# changed, a missing /agent-callers is refused with nothing changed, a line its caller wrote to the same file before
+# the task survives, and a signal to the mise run alone names what was written, or before the first write that nothing
+# changed.
 # Usage: mise exec -- tests/keycloak/agent_owner_names_what_a_failed_write_left.sh
 set -euo pipefail
 
@@ -20,10 +21,14 @@ trap 'rm -rf "$work_directory"' EXIT
 # The answers are what the task asks kcadm. Its user search behaves like Keycloak's: a quoted value matches a username
 # or an email exactly, case-insensitively, and a service account never answers. FAKE_OWNER_SET is "yes" when the
 # agent's account already names the person; FAKE_FAILS is the step that fails: parent, join, create or read-back.
+# FAKE_SIGNAL_AT is the call during which the mise run alone gets FAKE_SIGNAL: read, before the first write, or join,
+# after the owner's.
 cat >"$work_directory/answers" <<'ANSWERS'
 answer() {
   case "$kcadm_arguments" in
-    "get clients --target-realm "*"--query clientId="*) echo agent-client-id ;;
+    "get clients --target-realm "*"--query clientId="*)
+      [ "${FAKE_SIGNAL_AT:-}" != read ] || interrupt_run "$FAKE_SIGNAL"
+      echo agent-client-id ;;
     "get clients/agent-client-id/service-account-user "*) echo agent-account-id ;;
     "get users --target-realm "*"--query search="*)
       searched="$(sed -n 's/.*--query search="\([^"]*\)".*/\1/p' <<<"$kcadm_arguments")"
@@ -48,7 +53,9 @@ USERS
     "get group-by-path/agent-owners "*) echo owners-group-id,/agent-owners ;;
     "get users/person-id/groups "*"--fields id "*) ;;
     "get users/person-id/groups "*"--fields path "*) [ "$FAKE_FAILS" = read-back ] || echo /agent-owners ;;
-    "update users/person-id/groups/owners-group-id "*) [ "$FAKE_FAILS" != join ] || exit 1 ;;
+    "update users/person-id/groups/owners-group-id "*)
+      [ "${FAKE_SIGNAL_AT:-}" != join ] || interrupt_run "$FAKE_SIGNAL"
+      [ "$FAKE_FAILS" != join ] || exit 1 ;;
     "get group-by-path/agent-callers "*) [ "$FAKE_FAILS" != parent ] || exit 1; echo callers-id,/agent-callers ;;
     "get groups/callers-id/children "*"--offset 0 "*) [ ! -e "$FAKE_STATE/group-created" ] || echo person-id ;;
     "get groups/callers-id/children "*) ;;
@@ -131,3 +138,25 @@ run_task created service-account-someone no
 grep -qF "service-account-someone's callers group is /agent-callers/person-id" "$output_file" ||
   { show_output; fail "the callers group is not printed beside the username"; }
 echo "with nothing failing the group is created from stdin and printed beside the username"
+
+# interrupted_run <signal> <call, as FAKE_SIGNAL_AT> <line it ends on>: the task, signalled during that call, ends
+# non-zero with that line, removes the sign-in file and creates no callers group.
+interrupted_run() {
+  export FAKE_STATE="$work_directory/state-$1-$2" FAKE_OWNER_SET=no FAKE_FAILS="" FAKE_SIGNAL="$1" FAKE_SIGNAL_AT="$2"
+  mkdir "$FAKE_STATE"
+  output_file="$work_directory/output-$1-$2"
+  status=0
+  run_in_terminal "$output_file" keycloak:agent-owner agent-mozart service-account-someone || status=$?
+  [ "$status" != 0 ] || { show_output; fail "SIG$1 during the $2 ended 0"; }
+  grep -qF "keycloak:agent-owner: interrupted; $3" "$output_file" ||
+    { show_output; fail "SIG$1 during the $2 does not end on 'interrupted; $3'"; }
+  [ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "SIG$1 during the $2 left the sign-in file"; }
+  [ ! -e "$FAKE_STATE/group-created" ] || fail "SIG$1 during the $2 went on to create the callers group"
+}
+for signal in INT TERM HUP; do
+  interrupted_run "$signal" read "nothing changed"
+  [ ! -e "$FAKE_STATE/owner-written" ] || fail "SIG$signal before the first write went on to write agent_owner"
+  interrupted_run "$signal" join \
+    "written or possibly written: agent_owner of agent-mozart, service-account-someone in /agent-owners; run again to complete it"
+  echo "SIG$signal to mise run alone names what was written, or before the first write that nothing changed"
+done

@@ -22,20 +22,6 @@ trap 'rm -rf "$work_directory"' EXIT
 # run alone that signal); FAKE_DUMP is works, fails, unlisted (pg_restore refuses to list it) or signal-<name> (writes
 # part of the dump, then sends the same).
 cat >"$work_directory/answers" <<'ANSWERS'
-# interrupt_run <signal>: sends it to the mise run alone, as a supervisor that knows only its child does, and returns
-# once it reached the task. The task, this call's parent, sleeps in its wait for the call, so only a signal wakes it and
-# adds to its switches; a task the signal does not reach goes on after five seconds.
-switches() { awk '$1 == "voluntary_ctxt_switches:" { print $2 }' "/proc/$PPID/status"; }
-interrupt_run() {
-  local asleep
-  until grep -q '^State:.S' "/proc/$PPID/status"; do sleep 0.01; done
-  asleep="$(switches)"
-  kill -"$1" "$(cat "$FAKE_STATE/run")"
-  for _ in $(seq 500); do
-    [ "$(switches)" = "$asleep" ] || return 0
-    sleep 0.01
-  done
-}
 answer() {
   case " $* " in
     *" pg_dump "*)
@@ -74,16 +60,6 @@ ANSWERS
 export FAKE_ANSWERS="$work_directory/answers"
 install_fake_kcadm "$work_directory/bin"
 
-# The run has a terminal as its input, as in an operator's shell, where mise passes a signal to its own child alone.
-# The pipe ends only with the last process that holds it, so a task that outlives its mise run has finished too.
-cat >"$work_directory/run-in-terminal" <<'RUN'
-set -euo pipefail
-cd "$repository_root"
-(echo "$BASHPID" >"$FAKE_STATE/run" && exec mise run keycloak:move-members /old-group /new-group \
-  "$(realpath --relative-to="$repository_root" "$dump_file")" --delete-old) 2>&1 | cat >"$output_file"
-RUN
-export repository_root work_directory
-
 show_output() { sed 's/^/  /' "$output_file" >&2; }
 # run_task <case name> <join: as FAKE_JOIN> <dump: as FAKE_DUMP> [<dump file name>]: moves /old-group to /new-group with
 # --delete-old and the dump's path relative to the repository's root, where it calls from; sets status, output_file,
@@ -91,9 +67,10 @@ show_output() { sed 's/^/  /' "$output_file" >&2; }
 run_task() {
   export FAKE_STATE="$work_directory/state-$1" FAKE_JOIN="$2" FAKE_DUMP="$3"
   mkdir "$FAKE_STATE"
-  export output_file="$work_directory/output-$1" dump_file="$work_directory/${4:-dump-$1}"
+  output_file="$work_directory/output-$1" dump_file="$work_directory/${4:-dump-$1}"
   status=0
-  script --quiet --return --command 'bash "$work_directory/run-in-terminal"' /dev/null </dev/null || status=$?
+  run_in_terminal "$output_file" keycloak:move-members /old-group /new-group \
+    "$(realpath --relative-to="$repository_root" "$dump_file")" --delete-old || status=$?
   [ -e "$FAKE_STATE/signed-in" ] || { show_output; fail "$1: the task never signed in"; }
   [ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "$1: the sign-in file was not removed"; }
 }

@@ -41,15 +41,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/keycloak_list_dump.sh"
 # kcadm's messages can quote a member's id.
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
 trap remove_config EXIT
-# An interrupt says what every failure says, on the task's own stderr, as it can come while a call's redirection holds
-# stderr. mise sends a Ctrl-C twice, so further signals are ignored and remove_config runs to its end.
-exec {task_stderr_fd}>&2
-interrupted() {
-  trap "" HUP INT TERM
-  exec 2>&"$task_stderr_fd"
-  fail interrupted
-}
-trap interrupted HUP INT TERM
+fail_on_interrupt
 sign_in_kcadm
 
 find_group "$old_group"

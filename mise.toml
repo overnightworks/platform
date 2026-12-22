@@ -1667,7 +1667,7 @@ task_name=keycloak:agent-owner
 # shellcheck source=scripts/keycloak_kcadm.sh
 source scripts/keycloak_kcadm.sh
 trap remove_config EXIT
-trap 'exit 143' TERM INT
+fail_on_interrupt
 sign_in_kcadm
 
 CLIENT="$client" yq --exit-status '.clients[] | select(.clientId == strenv(CLIENT) and .serviceAccountsEnabled == true

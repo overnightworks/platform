@@ -2,7 +2,7 @@
 # Sourced by the tasks that read a person, a group or its members and write a group membership through kcadm in
 # Keycloak's own container, signed in as config-cli, so no secret reaches the caller's shell. The caller sets task_name,
 # realm, the functions fail (which ends the task) and, in attempted, the writes it sent or may have sent; it sets an EXIT
-# trap that calls remove_config before sign_in_kcadm runs.
+# trap that calls remove_config before sign_in_kcadm runs, and one that writes calls fail_on_interrupt there too.
 kcadm_path=/opt/keycloak/bin/kcadm.sh
 config_file=""
 unreadable="Keycloak cannot be read"
@@ -15,6 +15,18 @@ delete_config_file() {
 }
 remove_config() {
   delete_config_file || echo "$task_name: could not remove $config_file in Keycloak's container" >&2
+}
+# fail_on_interrupt: from here a HUP, INT or TERM ends the task through fail, which names what was written. An interrupt
+# says it on the task's own stderr, as it can come while a call's redirection holds stderr. mise sends a Ctrl-C twice, so
+# further signals are ignored and the EXIT trap runs to its end.
+fail_on_interrupt() {
+  exec {task_stderr_fd}>&2
+  trap interrupted HUP INT TERM
+}
+interrupted() {
+  trap "" HUP INT TERM
+  exec 2>&"$task_stderr_fd"
+  fail interrupted
 }
 # sign_in_kcadm: kcadm signs in once with the secret in Keycloak's environment variable KC_CLI_CLIENT_SECRET, never in
 # an argument list that another host user could read, and keeps its token in a private file of the container that
