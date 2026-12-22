@@ -222,12 +222,12 @@ FAKE_FAILING_CALL="wait --namespace speech --for=delete" switch_to free
 [[ "$output" == *"gpu:use return"* && "$output" != *"run it again"* ]] ||
   fail "a failed wait for the GPU voice's pod named a way back that free refuses: $output"
 
-# return with an unreadable state fails and does not claim another user has the card.
+# return with an unreadable state fails and does not say it returned nothing because the card is not free.
 set_replicas 0 0
 rm "$state/acestep-worker"
 switch_to return
 [ "$status" -ne 0 ] || fail "return ended 0 with an unreadable state"
-[[ "$output" != *"nothing returned"* ]] || fail "return reported another user for an unreadable state: $output"
+[[ "$output" != *"nothing returned"* ]] || fail "return said the card is not free for an unreadable state: $output"
 if grep -qE 'scale|systemd-run|systemctl' "$calls"; then fail "return acted on an unreadable state"; fi
 
 # return acts only while nobody took the card: it makes no scale call and ends 0 when the worker or the GPU voice runs.
@@ -236,7 +236,8 @@ for state_case in "1 0" "0 1" "1 1"; do
   switch_to return
   [ "$status" -eq 0 ] || fail "return ended $status from '$state_case': $output"
   if grep -qE 'scale|systemd-run|systemctl' "$calls"; then fail "return acted from '$state_case'"; fi
-  [[ "$output" == *"nothing returned"* ]] || fail "return from '$state_case' did not say it returned nothing: $output"
+  [[ "$output" == *"nothing returned"* && "$output" == *"acestep-worker stands at ${state_case% *} and speech-gpu at ${state_case#* }"* ]] ||
+    fail "return from '$state_case' did not say it returned nothing and what it found: $output"
 done
 # A return that fails leaves the bound armed, so the timer still gives the card back.
 set_replicas 0 0
