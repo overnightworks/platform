@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Proves that the bootstrap's packages part installs what mise.toml declares for Docker, from nothing and again.
+# Proves that the bootstrap's packages part leaves every apt package mise.toml declares installed, with Docker's clients
+# and group, and that a second run leaves no difference.
 set -eo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
