@@ -8,8 +8,9 @@
 # would fail; a wait that fails ends non-zero, names the
 # Deployment and the way back and makes none of the later calls; `free` runs only while speech holds the card, arms the
 # user timer before its first scale, runs the voice half `songs` runs and leaves the worker alone, and a repeated `free`
-# stops the timer it armed; the guarded `return` the timer runs acts only while nobody took the card since; `songs` and
-# `speech` make no systemd call; an unknown user is refused before any call.
+# stops the timer it armed; the guarded `return`, the timer's and the early one, acts only while nobody took the card
+# since, stops the armed timer once the card is back and leaves it armed when the return failed; `songs` and `speech` make
+# no systemd call; an unknown user is refused before any call.
 # Usage: mise exec -- tests/gpu/use_orders_the_switch_names_the_way_back_and_waits_for_the_ready_replica.sh
 set -euo pipefail
 
@@ -153,7 +154,7 @@ read -ra armed_arguments <<<"$armed_call"
 [[ "$armed_call" == *"--setenv=PATH"* && "$armed_call" == *"--setenv=KUBECONFIG"* ]] ||
   fail "the bound does not pass PATH and KUBECONFIG: $armed_call"
 if grep -q 'acestep-worker --replicas' "$calls"; then fail "free scaled the worker"; fi
-[[ "$output" == *"the card is free"* ]] || fail "free printed no success line: $output"
+[[ "$output" == *"the card is free"* && "$output" == *"gpu:use return"* ]] || fail "free printed no success line with the early return: $output"
 
 # A second free stops the timer it armed, by the name it armed, before it arms again.
 set_replicas 0 1
@@ -171,7 +172,7 @@ for state_case in "1 1" "0 0" "0 2"; do
   set_replicas $state_case
   switch_to free
   [ "$status" -ne 0 ] || fail "free ended 0 from the state '$state_case'"
-  [[ "$output" == *acestep-worker* && "$output" == *speech-gpu* && "$output" == *"gpu:use speech"* && "$output" == *"gpu:use songs"* ]] ||
+  [[ "$output" == *acestep-worker* && "$output" == *speech-gpu* && "$output" == *"gpu:use speech"* && "$output" == *"gpu:use songs"* && "$output" == *"gpu:use return"* ]] ||
     fail "free's refusal from '$state_case' names no state and way back: $output"
   if grep -qE 'scale|systemd-run|systemctl' "$calls"; then fail "free made a scale or systemd call from '$state_case'"; fi
 done
@@ -210,14 +211,15 @@ grep -q '^systemd-run' "$calls" || fail "free armed no bound before the failed w
 if grep -q 'speech-gpu --replicas' "$calls" || grep -q 'systemctl --user stop' "$calls"; then
   fail "a failed wait scaled the GPU voice or stopped the bound"
 fi
-[[ "$output" == *"gpu:use speech"* ]] || fail "a failed wait in free named no way back: $output"
+[[ "$output" == *"run it again"* && "$output" != *"gpu:use return"* ]] ||
+  fail "a failed wait for the small voice, with the GPU voice still up, named no way that works: $output"
 
 # A failed wait for the GPU voice's pod to go in free names a way back that works while the voice stands at 0.
 set_replicas 0 1
 rm -f "$state/armed"
 FAKE_FAILING_CALL="wait --namespace speech --for=delete" switch_to free
 [ "$status" -ne 0 ] || fail "a failed wait for the GPU voice's pod ended 0 in free"
-[[ "$output" == *"gpu:use speech"* && "$output" != *"run it again"* ]] ||
+[[ "$output" == *"gpu:use return"* && "$output" != *"run it again"* ]] ||
   fail "a failed wait for the GPU voice's pod named a way back that free refuses: $output"
 
 # return with an unreadable state fails and does not claim another user has the card.
@@ -236,6 +238,30 @@ for state_case in "1 0" "0 1" "1 1"; do
   if grep -qE 'scale|systemd-run|systemctl' "$calls"; then fail "return acted from '$state_case'"; fi
   [[ "$output" == *"nothing returned"* ]] || fail "return from '$state_case' did not say it returned nothing: $output"
 done
+# A return that fails leaves the bound armed, so the timer still gives the card back.
+set_replicas 0 0
+: >"$state/armed"
+FAKE_FAILING_CALL="scale --namespace speech deployment/speech-gpu" switch_to return
+[ "$status" -ne 0 ] || fail "a failed return ended 0"
+if grep -q '^systemctl --user stop' "$calls"; then fail "a failed return stopped the bound"; fi
+
+# A timer that cannot be stopped after the return ends non-zero and names it.
+set_replicas 0 0
+FAKE_FAILING_CALL="systemctl --user stop" switch_to return
+[ "$status" -ne 0 ] || fail "return ended 0 although the timer was not stopped"
+[[ "$output" == *"gpu-use-return.timer"* ]] || fail "a return that left the timer armed did not name it: $output"
+
+# Without an armed timer, as at boot, return stops nothing.
+set_replicas 0 0
+rm "$state/armed"
+switch_to return
+[ "$status" -eq 0 ] || fail "return without a timer ended $status: $output"
+if grep -q '^systemctl --user stop' "$calls"; then fail "return stopped a timer that was not armed"; fi
+
+# The early return: after free, it gives the card back to speech and then ends the armed timer.
+set_replicas 0 1
+switch_to free
+[ "$status" -eq 0 ] || fail "free before the early return ended $status: $output"
 set_replicas 0 0
 switch_to return
 [ "$status" -eq 0 ] || fail "return ended $status with both at 0: $output"
@@ -246,7 +272,9 @@ expect_calls "return" \
   "kubectl wait --namespace songmaker --for=delete pod" \
   "kubectl scale --namespace speech deployment/speech-gpu --replicas=1" \
   "kubectl wait --namespace speech deployment/speech-gpu --for=jsonpath={.status.readyReplicas}=1" \
-  "kubectl scale --namespace speech deployment/speech --replicas=0"
+  "kubectl scale --namespace speech deployment/speech --replicas=0" \
+  "systemctl --user is-active --quiet $unit_name.timer" \
+  "systemctl --user stop $unit_name.timer"
 
 # An unknown user is refused before any call.
 switch_to everyone

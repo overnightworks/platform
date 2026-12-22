@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `mise run gpu:use <songs|speech|free>`: gives the PC's one card to songmaker's music or to speech's GPU image, or
+# `mise run gpu:use <songs|speech|free|return>`: gives the PC's one card to songmaker's music or to speech's GPU image, or
 # frees it for a measurement window (AGENTS.md says who may run which user). Git names no replica count
 # for a card's user, so Flux keeps what this sets. One card serves one user at a time only because the PC holds one:
 # each user requests one GPU, and with a second card both may run. `songs` starts speech's small image on the CPU at two
@@ -13,15 +13,16 @@
 # at 0, the GPU image at 1). It stops a stale timer, arms the user timer gpu-use-return to run `gpu_use.sh return` after
 # the bound, then runs the voice half `songs` runs (the small image at two pods Ready, the GPU image at 0 and gone) and
 # leaves the worker alone. The bound is armed before the first scale, so a failure or kill later still returns the card,
-# and an arm that fails refuses before any scale. `return` is the timer's, no choice of the task: it runs `speech` only
-# while the worker and the GPU image both stand at 0, else it returns nothing and ends 0, so it never takes the card
-# from songmaker nor restarts a restored voice. A reboot loses the timer, so the user unit
+# and an arm that fails refuses before any scale. `return` is the timer's run and the early end of a window: it runs
+# `speech` only while the worker and the GPU image both stand at 0, else it returns nothing and ends 0, so it never takes
+# the card from songmaker nor restarts a restored voice. Once `speech` succeeded it stops the armed timer, so that the
+# timer cannot act on a later window; a failed return leaves it armed. A reboot loses the timer, so the user unit
 # gpu-use-return-at-boot of mise.toml runs `return` once at boot after the API server answers; the timer runs this script
 # at the path it was armed from.
-# Usage: scripts/gpu_use.sh <songs|speech|free>
+# Usage: scripts/gpu_use.sh <songs|speech|free|return>
 set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-user="${1:?usage: gpu_use.sh <songs|speech|free>}"
+user="${1:?usage: gpu_use.sh <songs|speech|free|return>}"
 say() { echo "gpu:use: $1"; }
 fail() { echo "gpu:use: $1" >&2; exit 1; }
 
@@ -73,12 +74,17 @@ small_voice_serves() {
   wait_gone "$speech_namespace" "$speech_gpu" "$2"
 }
 
-# arm_return: stops a stale timer and arms the bound, which runs this script's `return` after the minutes.
-arm_return() {
+# stop_return_timer: stops the bound's timer if one is armed.
+stop_return_timer() {
   local timer="$return_unit.timer"
   if systemctl --user is-active --quiet "$timer"; then
     systemctl --user stop "$timer" || fail "could not stop the armed $timer; look at 'systemctl --user status $timer', then run it again"
   fi
+}
+
+# arm_return: stops a stale timer and arms the bound, which runs this script's `return` after the minutes.
+arm_return() {
+  stop_return_timer
   systemd-run --user --unit="$return_unit" --collect --on-active="${return_minutes}m" --setenv=PATH --setenv=KUBECONFIG \
     -- "$(realpath "${BASH_SOURCE[0]}")" return >/dev/null 2>&1 ||
     fail "could not arm the $return_unit timer, a return of an earlier window may still run; nothing was scaled, so look at 'systemctl --user status $return_unit', then run it again"
@@ -104,22 +110,24 @@ case "$user" in
     worker_replicas="$(replicas_of "$songs_namespace" "$songs_worker")"
     gpu_replicas="$(replicas_of "$speech_namespace" "$speech_gpu")"
     if [ "$worker_replicas" != 0 ] || [ "$gpu_replicas" != 1 ]; then
-      fail "the card is not speech's: $songs_worker stands at $worker_replicas and $speech_gpu at $gpu_replicas; run 'mise run gpu:use speech' to give it to speech, or 'mise run gpu:use songs' to give it to songmaker, then run it again"
+      fail "the card is not speech's: $songs_worker stands at $worker_replicas and $speech_gpu at $gpu_replicas; run 'mise run gpu:use speech' to give it to speech, or 'mise run gpu:use songs' to give it to songmaker, then run it again; a free window ends early with 'mise run gpu:use return'"
     fi
     arm_return
-    small_voice_serves "the $return_unit timer stays armed and gives the card back to speech in $return_minutes minutes, or run 'mise run gpu:use speech' now; look at $speech_small's pods in namespace $speech_namespace" \
-      "the $return_unit timer stays armed and gives the card back to speech in $return_minutes minutes, or run 'mise run gpu:use speech' now; look at $speech_gpu's pod in namespace $speech_namespace"
-    say "the card is free: $speech_small runs its small image at $speech_small_replicas pods on the CPU, $speech_gpu and $songs_worker stand at 0; it goes back to speech by itself in $return_minutes minutes (journalctl --user -u $return_unit), or now with 'mise run gpu:use speech'"
+    small_voice_serves "the GPU image still holds the card and runs, so look at $speech_small's pods in namespace $speech_namespace, then run it again" \
+      "the $return_unit timer stays armed and gives the card back to speech in $return_minutes minutes, or run 'mise run gpu:use return' now; look at $speech_gpu's pod in namespace $speech_namespace"
+    say "the card is free: $speech_small runs its small image at $speech_small_replicas pods on the CPU, $speech_gpu and $songs_worker stand at 0; it goes back to speech by itself in $return_minutes minutes (journalctl --user -u $return_unit), or now with 'mise run gpu:use return'"
     ;;
   return)
     worker_replicas="$(replicas_of "$songs_namespace" "$songs_worker")"
     gpu_replicas="$(replicas_of "$speech_namespace" "$speech_gpu")"
     if [ "$worker_replicas" = 0 ] && [ "$gpu_replicas" = 0 ]; then
-      exec "${BASH_SOURCE[0]}" speech
+      "${BASH_SOURCE[0]}" speech
+      stop_return_timer
+    else
+      say "the card has another user since free; nothing returned"
     fi
-    say "the card has another user since free; nothing returned"
     ;;
   *)
-    fail "unknown user '$user'; name songs, speech or free"
+    fail "unknown user '$user'; name songs, speech, free or return"
     ;;
 esac

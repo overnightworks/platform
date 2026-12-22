@@ -1503,10 +1503,10 @@ exec scripts/take_platform_offline_or_online.sh online
 '''
 
 [tasks."gpu:use"]
-description = "Give the PC's card to songmaker's music or to speech, or free it for an hour (free returns it to speech by itself)"
+description = "Give the PC's card to songmaker's music or to speech, or free it for an hour (free returns it to speech by itself, return does so early)"
 usage = '''
-arg "<user>" help="songs, speech or free" {
-  choices "songs" "speech" "free"
+arg "<user>" help="songs, speech, free or return" {
+  choices "songs" "speech" "free" "return"
 }
 '''
 quiet = true
