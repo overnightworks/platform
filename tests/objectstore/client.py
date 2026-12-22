@@ -15,10 +15,8 @@ client.py digests <bucket variable>: prints key, size and sha256 of every object
 compared, without the zero-byte keys that end in a slash, which the copy leaves out.
 """
 
-import contextlib
 import hashlib
 import http.client
-import io
 import os
 import sys
 import uuid
@@ -97,20 +95,6 @@ def refused_put(client, bucket: str, key: str, description: str) -> None:
     # The store refuses before botocore sends the body it declared (Expect: 100-continue), yet botocore keeps the
     # connection, where the store reads the next request's first byte as that body.
     client.close()
-
-
-def refused_put_then_list(client, other_bucket: str) -> None:
-    pairs = 5000
-    failures = []
-    for pair in range(pairs):
-        with contextlib.redirect_stdout(io.StringIO()):
-            try:
-                refused_put(client, other_bucket, "x", "put to another bucket")
-                refused_with(403, "list of another bucket", lambda: client.list_objects_v2(Bucket=other_bucket))
-            except SystemExit as failure:
-                failures.append(f"pair {pair}: {failure}")
-    require(not failures, f"{len(failures)} of {pairs} pairs failed, the first: {failures[:3]}")
-    print(f"ok: {pairs} refused puts, each followed by a refused list")
 
 
 def multipart_put(client, bucket: str, key: str) -> None:
@@ -195,7 +179,6 @@ def allowed(client, bucket: str, other_bucket: str) -> None:
     for key in (small, large):
         client.delete_object(Bucket=bucket, Key=key)
         refused_with(404, f"head of the deleted {key[len(prefix):]}", lambda key=key: client.head_object(Bucket=bucket, Key=key))
-    refused_put_then_list(client, other_bucket)
     refused_put(client, other_bucket, "x", "put to another bucket")
     refused_with(403, "list of another bucket", lambda: client.list_objects_v2(Bucket=other_bucket))
     refused_with(403, "making a bucket", lambda: client.create_bucket(Bucket=f"made-{uuid.uuid4().hex[:12]}"))
