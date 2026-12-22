@@ -42,7 +42,13 @@ case "${arguments}" in
   *) echo "fake kubectl: unexpected ${arguments}" >&2; exit 1 ;;
 esac
 FAKE
-printf '#!/bin/sh\necho %s\n' "'{\"ssh_keys\":[\"ssh-ed25519 FAKEBLOB\"]}'" >"${fake_bin}/curl"
+cat >"${fake_bin}/curl" <<'FAKE'
+#!/usr/bin/env bash
+set -euo pipefail
+# As curl does, read the configuration given on stdin first: a caller that pipes it in fails when its reader is gone.
+case " $* " in *" --config - "*) cat >/dev/null ;; esac
+echo '{"ssh_keys":["ssh-ed25519 FAKEBLOB"]}'
+FAKE
 chmod +x "${fake_bin}/kubectl" "${fake_bin}/curl"
 key_file="${work_directory}/keys.txt"
 : >"${key_file}"
