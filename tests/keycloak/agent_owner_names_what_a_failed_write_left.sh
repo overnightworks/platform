@@ -6,7 +6,7 @@
 # callers group's creation that fails, or a later read back, names what was written and does not claim that nothing
 # changed, a missing /agent-callers is refused with nothing changed, a line its caller wrote to the same file before
 # the task survives, and a signal to the mise run alone names what was written, or before the first write that nothing
-# changed.
+# changed, while one during the removal of a finished run's sign-in file leaves it successful.
 # Usage: mise exec -- tests/keycloak/agent_owner_names_what_a_failed_write_left.sh
 set -euo pipefail
 
@@ -21,9 +21,10 @@ trap 'rm -rf "$work_directory"' EXIT
 # The answers are what the task asks kcadm. Its user search behaves like Keycloak's: a quoted value matches a username
 # or an email exactly, case-insensitively, and a service account never answers. FAKE_OWNER_SET is "yes" when the
 # agent's account already names the person; FAKE_FAILS is the step that fails: parent, join, create or read-back.
-# FAKE_SIGNAL_AT is the call during which the mise run alone gets FAKE_SIGNAL: read, before the first write, or join,
-# after the owner's.
+# FAKE_SIGNAL_AT is the call during which the mise run alone gets FAKE_SIGNAL: read, before the first write, join,
+# after the owner's, or removal, of the sign-in file.
 cat >"$work_directory/answers" <<'ANSWERS'
+at_removal() { [ "${FAKE_SIGNAL_AT:-}" != removal ] || interrupt_run "$FAKE_SIGNAL"; }
 answer() {
   case "$kcadm_arguments" in
     "get clients --target-realm "*"--query clientId="*)
@@ -160,3 +161,16 @@ for signal in INT TERM HUP; do
     "written or possibly written: agent_owner of agent-mozart, service-account-someone in /agent-owners; run again to complete it"
   echo "SIG$signal to mise run alone names what was written, or before the first write that nothing changed"
 done
+
+# TERM, after which mise run exits with its task's status: after INT it ends 130 whatever the task did.
+export FAKE_STATE="$work_directory/state-removal" FAKE_OWNER_SET=no FAKE_FAILS="" FAKE_SIGNAL=TERM FAKE_SIGNAL_AT=removal
+mkdir "$FAKE_STATE"
+output_file="$work_directory/output-removal"
+status=0
+run_in_terminal "$output_file" keycloak:agent-owner agent-mozart service-account-someone || status=$?
+[ "$status" = 0 ] || { show_output; fail "SIGTERM during the removal of a finished run's sign-in file ended $status"; }
+grep -qF "service-account-someone's callers group is /agent-callers/person-id" "$output_file" ||
+  { show_output; fail "the finished run signalled during the removal does not report what it set"; }
+if grep -qF interrupted "$output_file"; then show_output; fail "a finished run is reported as interrupted"; fi
+[ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "SIGTERM during the removal left the sign-in file"; }
+echo "a signal during the removal of the sign-in file leaves a finished run successful"
