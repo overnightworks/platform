@@ -1,8 +1,0 @@
-claim_id = "85ca7070145e4271a9f01d6a57f78494"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "e7e42c395728c7fa877fa3327e9a93ad58bc8b4e"
-branch = "claude/issue-1455-a-grep-that-stops-at-its-first-match-no"
-scope = ["mise.toml", "scripts/keycloak_hold.sh", "scripts/release_bump_publish.sh", "tests/bootstrap", "tests/disk", "tests/docker", "tests/flux", "tests/fresh-machine", "tests/keycloak", "tests/live-check", "tests/postgres", "tests/release_bump", "tests/speech"]
-opened_commit = "d9cac6f21840c27aaaac483152d665ed2d3141bc"
-whole_reason = "One defect class, about twenty lines of the same change."
