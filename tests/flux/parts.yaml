@@ -537,6 +537,7 @@ presentator:
         REDIS_URL_VARIABLE: PRESENTATOR_REDIS_URL
     - run: tests/presentator/build_workers_are_two_pods_behind_one_service_with_one_key.sh
     - run: tests/presentator/a_used_worker_pod_is_replaced_by_a_fresh_one.sh
+    - run: tests/presentator/a_rollout_restart_keeps_every_web_replica_available.sh
 # The attestation probe patches a live presentator Pod, and speech's cell of the two small pods needs the speech layer.
 presentator-2:
   layers: [presentator, speech]
