@@ -7,7 +7,7 @@
 # and registering the Secret's value; a failure between the delete and the registration says that the alias holds no key
 # and the command without --replace makes it, a lost answer that it may hold the new one; a failed delete says the alias
 # may hold no key, and a signal or a read-back that differs after the registration says the alias may hold or was given the new key
-# and names no command that completes it; a key keeps its live amount, which --plan lists beside the table's and counts
+# and names no command that completes it; a signal after a write of litellm:keys says so and names --plan; a key keeps its live amount, which --plan lists beside the table's and counts
 # as no change, and a new key carries the table's amount or the replaced key's; a change of one field sends no period; a
 # row's prompt_caching reaches its key as enable_prompt_caching, true by default, and is read back from the key's metadata; a table that is no table of numbers
 # or holds a prompt_caching that is no boolean, a revision that is absent or changes while the table is read and a value with a newline are refused before any write; and neither a key's value, the master
@@ -65,7 +65,8 @@ FAKE
 # answered 200. It records each write's path, the body of the updates, registrations and deletions, and whether the key
 # value reached its stdin, and keeps a stored key's enable_prompt_caching in its metadata as LiteLLM does. After it
 # applied a registration, FAKE_GENERATE_DRIFT=field reads the row back with another
-# limit and =token under another value, and FAKE_SIGNAL_TERM sends TERM to the script before the answer arrives.
+# limit and =token under another value. FAKE_SIGNAL_TERM sends TERM to the script before the answer to a key's update
+# or registration arrives.
 cat >"$fake_bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -140,7 +141,8 @@ case "$path" in
           for row in "$FAKE_STATE"/row-*.json; do
             [ "$(yq --output-format yaml '.token' "$row")" != "$(yq --input-format json '.key' <<<"$data")" ] ||
               { json -i ". * $data" "$row"; keep_caching_in_metadata "$row"; }
-          done ;;
+          done
+          [ -z "$FAKE_SIGNAL_TERM" ] || kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d ' ')" ;;
         /key/generate)
           echo "register $data" >>"$FAKE_STATE/bodies"
           value="$(yq --input-format json '.key' <<<"$data")"
@@ -229,6 +231,11 @@ FAKE_TRANSPORT_FAILURE=1 run_task lost-last-answer 1 hash-test-b litellm:keys
 grep -q 'failed: key:test-b; not made: none$' <<<"$output" ||
   fail "lost-last-answer: the last write is not named as failed with nothing left: $output"
 echo "a write whose answer is lost is named as failed, apart from the ones never tried"
+
+FAKE_SIGNAL_TERM=1 run_task signalled-keys 143 "" litellm:keys
+grep -q '^litellm:keys: interrupted after a write; mise run litellm:keys --plan lists what is left$' <<<"$output" ||
+  fail "signalled-keys: a signal after a write is not said: $output"
+echo "a signal to litellm:keys after a write says so and names the way to list what is left"
 
 run_task failed-registration 1 /key/generate litellm:key hopin
 grep -q 'making the key of hopin answered with status 500, not 200' <<<"$output" ||

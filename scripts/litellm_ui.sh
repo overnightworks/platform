@@ -69,8 +69,9 @@ value=""
 
 start_forward "$namespace" litellm "$port" "$scratch/forward.log" "$port" ||
   fail "kubectl port-forward to the Service litellm did not start on 127.0.0.1:$port: $(tail -n 1 "$scratch/forward.log")"
-printf '%s' "$password" | wl-copy || fail "wl-copy did not take the password"
+# Set before the copy, so that a signal during it still clears the clipboard.
 clipboard_holds_password=true
+printf '%s' "$password" | wl-copy || fail "wl-copy did not take the password"
 password=""
 
 page="http://127.0.0.1:$port/ui"
