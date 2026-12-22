@@ -13,7 +13,7 @@ tag="${gate#* }"
 quality --help >/dev/null || fail "quality does not start"
 # quality runs as its pinned commit only where the installer recorded the release's download address (quality's PIN-51).
 venv="$(dirname "$(dirname "$(readlink -f "$HOME/.local/bin/quality")")")"
-"$venv/bin/python" -I -c 'import importlib.metadata; print(importlib.metadata.distribution("overnightworks-quality").read_text("direct_url.json"))' |
-  grep -qF "https://github.com/overnightworks/quality/releases/download/$tag/" ||
+{ record="$("$venv/bin/python" -I -c 'import importlib.metadata; print(importlib.metadata.distribution("overnightworks-quality").read_text("direct_url.json"))')" &&
+  grep -qF "https://github.com/overnightworks/quality/releases/download/$tag/" <<<"$record"; } ||
   fail "the installer's record of quality does not name the release $tag"
 [ "$(git config --global --get core.hooksPath)" = "$hooks_directory" ] || fail "core.hooksPath does not name $hooks_directory"

@@ -88,7 +88,11 @@ teardown() {
 }
 
 # True while a process of the session $1 leads, a zombie apart.
-session_runs() { ps -o stat= --sid "$1" 2>/dev/null | grep -qv '^Z'; }
+session_runs() {
+  local states
+  states="$(ps -o stat= --sid "$1" 2>/dev/null)" || return
+  grep -q '^[^Z]' <<<"$states"
+}
 
 await_session_gone() {
   local attempt=0

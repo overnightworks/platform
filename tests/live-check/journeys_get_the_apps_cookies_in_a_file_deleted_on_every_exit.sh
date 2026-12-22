@@ -274,7 +274,8 @@ done
 
 journeys_run kill-inner signal:KILL:inner
 expect_result kill-inner 1 red
-grep '^live:check: hopin ' "$output_file" | tail -n 1 | grep -qE '^live:check: hopin red \(gate=137\)$' || refuse "kill-inner: the last line is not the gate's red"
+{ last_line="$(grep '^live:check: hopin ' "$output_file" | tail -n 1)" &&
+  grep -qE '^live:check: hopin red \(gate=137\)$' <<<"$last_line"; } || refuse "kill-inner: the last line is not the gate's red"
 [ "$(<"$state/enabled")" = true ] && [ -e "$runtime/live-check/cookies-hopin" ] && [ -e "$runtime/live-check/storage-state-hopin.json" ] ||
   refuse "kill-inner: the killed run left no person, jar and file for the heal"
 checked_app=skat

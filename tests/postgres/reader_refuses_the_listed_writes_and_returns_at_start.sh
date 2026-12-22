@@ -139,7 +139,8 @@ superuser_sql "$layer" "CREATE ROLE reader LOGIN NOSUPERUSER NOCREATEDB NOCREATE
 keep
 [ "$(sql "$layer" "SELECT shobj_description(oid, 'pg_authid') IS NULL FROM pg_roles WHERE rolname = 'reader'")" = t ] ||
   fail "keep declared a role reader it had not made"
-kubectl --namespace "$layer" logs postgres-0 --container postgres | grep -qF 'that this script did not declare exists' ||
+{ postgres_log="$(kubectl --namespace "$layer" logs postgres-0 --container postgres)" &&
+  grep -qF 'that this script did not declare exists' <<<"$postgres_log"; } ||
   fail "the log of postgres-0 holds no line of keep leaving the foreign role alone"
 refuses_naming 'the role carries no declaration'
 echo "keep left a role reader it did not declare alone, named it in the log, and db:read refused it"

@@ -88,7 +88,8 @@ expect_result realm-logout-proof 0 green
 kept_secret realm-logout-proof
 left_clean realm-logout-proof
 in_order realm-logout-proof 'curl: public back-channel' 'curl: logout' 'keycloak-logout'
-sed -n '/^curl: logout$/,/^kubectl: keycloak-logout$/p' "$state/log" | grep -q 'curl: sign-in form' ||
+{ between_logouts="$(sed -n '/^curl: logout$/,/^kubectl: keycloak-logout$/p' "$state/log")" &&
+  grep -q 'curl: sign-in form' <<<"$between_logouts"; } ||
   refuse "realm-logout-proof: no second sign-in between the app's sign-out and Keycloak's logout"
 echo "hopin: the public back-channel route is refused, and after the app's own sign-out a second sign-in ends with the realm logout and reads signed out"
 

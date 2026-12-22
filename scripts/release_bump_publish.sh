@@ -90,7 +90,7 @@ if [ -n "${number}" ]; then
   # The command substitution drops the newline jq adds after the body, so the body does not grow by a line per run.
   current_body="$(gh pr view "${number}" --json body --jq .body)"
   {
-    printf '%s\n' "${current_body}" | grep -q '^Release: ' || printf '%s\n' "${release_line}"
+    grep -q '^Release: ' <<<"${current_body}" || printf '%s\n' "${release_line}"
     [ -z "${current_body}" ] || printf '%s\n' "${current_body}" |
       release="${release_line}" awk '/^Release: / { if (!written) print ENVIRON["release"]; written = 1; next } { print }'
   } >"${workspace}/body"

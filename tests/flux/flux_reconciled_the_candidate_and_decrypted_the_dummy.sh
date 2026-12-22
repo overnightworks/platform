@@ -108,7 +108,8 @@ assert_sources_and_inventories() {
   substituted="$(jq --raw-output '.items[] | .metadata.namespace as $namespace | (.spec.postBuild.substituteFrom // [])[]
     | select(.kind == "ConfigMap") | $namespace + "_" + .name + "__ConfigMap"' <<<"$kustomizations" | sort -u)"
   for configmap in $substituted; do
-    jq --raw-output '.items[].status.inventory.entries[]?.id' <<<"$kustomizations" | grep -qxF "$configmap" ||
+    { inventory_ids="$(jq --raw-output '.items[].status.inventory.entries[]?.id' <<<"$kustomizations")" &&
+      grep -qxF "$configmap" <<<"$inventory_ids"; } ||
       fail "a Kustomization substitutes from $configmap, which no inventory holds"
   done
   echo "the cluster reads ${sources//$'\n'/ and }, every Kustomization is on one of them, no Flux object is in two inventories and the root in none, and every substituted ConfigMap is in an inventory"

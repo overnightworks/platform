@@ -66,7 +66,9 @@ scan_arguments_and_environment() {
   shift
   [ ! -s "$FAKE_STATE/password" ] || known="$(<"$FAKE_STATE/password")"
   if [[ " $* " =~ $shape ]] || { [ -n "$known" ] && [[ "$*" == *"$known"* ]]; }; then violate "$name: a password in an argument"; fi
-  if env | grep -Eq "$shape" || { [ -n "$known" ] && env | grep -qF -- "$known"; }; then violate "$name: a password in the environment"; fi
+  local environment
+  environment="$(env)"
+  if grep -Eq "$shape" <<<"$environment" || { [ -n "$known" ] && grep -qF -- "$known" <<<"$environment"; }; then violate "$name: a password in the environment"; fi
   if [ -s "$FAKE_STATE/cookie-values" ]; then
     while read -r known; do
       [[ " $* " != *"$known"* ]] || violate "$name: a cookie value in an argument"
@@ -365,7 +367,8 @@ shift 2
 for name in KUBECONFIG XDG_RUNTIME_DIR; do
   [ -z "${!name:-}" ] || violate "mise: $name reaches the app's command"
 done
-if env | grep -q '^MISE_'; then violate "mise: a mise variable reaches the app's command"; fi
+environment="$(env)"
+if grep -q '^MISE_' <<<"$environment"; then violate "mise: a mise variable reaches the app's command"; fi
 case "$*" in
   "tasks ls --name-only")
     log_event "mise: tasks of the checkout"
