@@ -1,0 +1,8 @@
+claim_id = "3b271fb221ae4f7cac995259050c7e68"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "9f47fdac4a218b56de739d648bfe79d98d2b3b5d"
+branch = "claude/issue-1505-keys-check-proves-litellm-s-provider-key"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "docs/operations.md", "docs/personal-data.md", "mise.toml", "scripts", "tests"]
+opened_commit = "71a38096f31deed04561d2eb364a91bfd3761d63"
+whole_reason = "One request through LiteLLM with its judgement, and the rows that use it."
