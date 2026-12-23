@@ -14,8 +14,6 @@ source "$repository_root/tests/failure.sh"
 source "$repository_root/tests/litellm/desktop_stand_ins.sh"
 # shellcheck source=../litellm/own_session.sh
 source "$repository_root/tests/litellm/own_session.sh"
-# shellcheck source=../../scripts/age_recipients.sh
-source "$repository_root/scripts/age_recipients.sh"
 umask 077
 work_directory="$(mktemp -d)"
 fake_bin="$work_directory/bin"
@@ -166,10 +164,10 @@ written() {
   fi
   [ "$(recipients "$key_file")" = "$expected" ] || fail "${case_directory##*/}: the key file holds other keys than expected"
   last="$(command tail -n 1 "$case_directory/output")"
-  [[ $last == *"password manager holds a copy of the new key $(recipient_labels "$new_recipient")"* ]] ||
+  [[ $last == *"password manager holds a copy of the new key ${new_recipient:0:12}"* ]] ||
     fail "${case_directory##*/}: the last line does not say that the copy is proven: $last"
   while IFS= read -r recipient; do
-    [[ $last == *"$(recipient_labels "$recipient")"* ]] ||
+    [[ $last == *"${recipient:0:12}"* && $last == *"${recipient: -6}"* ]] ||
       fail "${case_directory##*/}: the last line lacks a key of the file: $last"
   done <<<"$expected"
   ! grep -qF -- "$new_recipient" "$case_directory/output" || fail "${case_directory##*/}: the whole recipient is printed"
