@@ -47,20 +47,20 @@ client_id = "agent-mozart"
 secret_file = "/run/secrets/mozart_client_secret"
 persona_file = "/app/characters/mozart.md"
 model = "text/haiku-fast"
-figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/mozart.vrm", sha256 = "938eab13df81abf09be2e3bcfb11554a51510d4df73bda36fad68ad87a6ec3b8", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/mozart.wave.vrma", sha256 = "2246ced853f73a57c761850ba39211c6b262213aa2f2342484d2901adc02d70d" } } }
+figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/mozart.vrm", sha256 = "938eab13df81abf09be2e3bcfb11554a51510d4df73bda36fad68ad87a6ec3b8", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/mozart.wave.vrma", sha256 = "2246ced853f73a57c761850ba39211c6b262213aa2f2342484d2901adc02d70d" } } }
 # ryan exists only in speech's GPU image; Thorsten is speech's male German Piper voice for the CPU.
 voice = { names = ["ryan", "de_DE-thorsten-medium"] }
-room = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/mozart.room.glb", sha256 = "def5d5dc1acbd1ff689ea9e6d20f09d69b3c1272ebd166dafa383541caee0795" }
+room = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/mozart.room.glb", sha256 = "def5d5dc1acbd1ff689ea9e6d20f09d69b3c1272ebd166dafa383541caee0795" }
 quiet_seconds = 45
 
 [[agents]]
 client_id = "agent-leonardo"
 secret_file = "/run/secrets/leonardo_client_secret"
 persona_file = "/app/characters/leonardo.md"
-figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/leonardo.vrm", sha256 = "d06bc5b2381da16231d31b8283891ae79bd96a6f2062f87ad8e808e39bfd2f4a", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/leonardo.wave.vrma", sha256 = "86a32aa6d9d9383a02a4e2caf6fd32fc14a498367b3abb2d1794aca1e2e06db3" } } }
+figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/leonardo.vrm", sha256 = "d06bc5b2381da16231d31b8283891ae79bd96a6f2062f87ad8e808e39bfd2f4a", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/leonardo.wave.vrma", sha256 = "86a32aa6d9d9383a02a4e2caf6fd32fc14a498367b3abb2d1794aca1e2e06db3" } } }
 # ryan exists only in speech's GPU image; Thorsten is speech's male German Piper voice for the CPU.
 voice = { names = ["ryan", "de_DE-thorsten-medium"] }
-room = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/leonardo.room.glb", sha256 = "de0198142b69a0883cca307d56dc5a767c152af95b5ef6cdb0b0e785f0498c9d" }
+room = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/leonardo.room.glb", sha256 = "de0198142b69a0883cca307d56dc5a767c152af95b5ef6cdb0b0e785f0498c9d" }
 quiet_seconds = 90
 
 # The four test agents run on gateway models of their own, so that one call compares a lower effort and Haiku. Each
@@ -71,7 +71,7 @@ client_id = "agent-humboldt"
 secret_file = "/run/secrets/humboldt_client_secret"
 persona_file = "/app/characters/humboldt.md"
 model = "text/sonnet-medium"
-figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/humboldt.vrm", sha256 = "e569212ae657d2d64351c502577eb9de5e895855acc7167b0f39c8658d5b61c2", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/humboldt.wave.vrma", sha256 = "24b250c6ab1e79b73d5def7ad51870deeb28b099255a57dd2e488e52e077a15d" } } }
+figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/humboldt.vrm", sha256 = "e569212ae657d2d64351c502577eb9de5e895855acc7167b0f39c8658d5b61c2", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/humboldt.wave.vrma", sha256 = "24b250c6ab1e79b73d5def7ad51870deeb28b099255a57dd2e488e52e077a15d" } } }
 voice = { names = ["de_DE-thorsten-medium", "en_US-norman-medium"] }
 quiet_seconds = 60
 
@@ -80,7 +80,7 @@ client_id = "agent-curie"
 secret_file = "/run/secrets/curie_client_secret"
 persona_file = "/app/characters/curie.md"
 model = "text/sonnet-low"
-figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/curie.vrm", sha256 = "d16ea1ec9a6494b75a166cbc4cefa104e4813182aa87ad0f8c43d232a5f844fd", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/curie.wave.vrma", sha256 = "4cc36baf5fe550eba67ee81bee38969950f4525ab102433895bfeb2e74e7fc49" } } }
+figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/curie.vrm", sha256 = "d16ea1ec9a6494b75a166cbc4cefa104e4813182aa87ad0f8c43d232a5f844fd", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/curie.wave.vrma", sha256 = "4cc36baf5fe550eba67ee81bee38969950f4525ab102433895bfeb2e74e7fc49" } } }
 voice = { names = ["de_DE-kerstin-medium", "en_US-ljspeech-medium"] }
 quiet_seconds = 120
 
@@ -89,7 +89,7 @@ client_id = "agent-lovelace"
 secret_file = "/run/secrets/lovelace_client_secret"
 persona_file = "/app/characters/lovelace.md"
 model = "text/haiku-medium"
-figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/lovelace.vrm", sha256 = "e096be5697384d1858316213030ccc7e4576d147c45460f10922ea478049c018", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/lovelace.wave.vrma", sha256 = "e850e35149c19e911111e0c5390ff66a7a7b83d39c40a9158bd21c1a57b4911f" } } }
+figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/lovelace.vrm", sha256 = "e096be5697384d1858316213030ccc7e4576d147c45460f10922ea478049c018", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/lovelace.wave.vrma", sha256 = "e850e35149c19e911111e0c5390ff66a7a7b83d39c40a9158bd21c1a57b4911f" } } }
 voice = { names = ["de_DE-kerstin-medium", "en_GB-cori-medium"] }
 quiet_seconds = 75
 
@@ -98,6 +98,6 @@ client_id = "agent-hildegard"
 secret_file = "/run/secrets/hildegard_client_secret"
 persona_file = "/app/characters/hildegard.md"
 model = "text/haiku-low"
-figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/hildegard.vrm", sha256 = "55555268e07e84fc03f83c530a3b6fd826759cfb2c66e24de207438168cea745", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.3/hildegard.wave.vrma", sha256 = "b7052f7e8f328282a8d0364e1e406a2022e3261a57fcd7459914b3a7fb44c2b5" } } }
+figure = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/hildegard.vrm", sha256 = "55555268e07e84fc03f83c530a3b6fd826759cfb2c66e24de207438168cea745", gestures = { wave = { url = "https://github.com/overnightworks/personas/releases/download/v2026.12.23.4/hildegard.wave.vrma", sha256 = "b7052f7e8f328282a8d0364e1e406a2022e3261a57fcd7459914b3a7fb44c2b5" } } }
 voice = { names = ["de_DE-kerstin-medium", "en_GB-cori-medium"] }
 quiet_seconds = 180
