@@ -5,8 +5,9 @@
 # cannot arrange: that the per-run password stands in no argument, no output, no child's environment and no file of the
 # run's runtime and temporary directories, and reaches kcadm and curl on stdin only; that no cookie or code is printed;
 # that the enable write clears the required actions and the brute-force clear comes before the sign-in; that for each app
-# a success and a red sign-in, and for hopin a TERM during the sign-in and a failed write, each end with the person signed
-# out, its credentials deleted and the person disabled, read back;
+# a success and a red sign-in, and for hopin a failed write, each end with the person signed
+# out, its credentials deleted and the person disabled, read back; that a first read of the person that fails writes
+# nothing, and a read-back after the disable that fails is named with the person disabled all the same;
 # that a failing sign-out or credential delete does not stop the steps after it and is named; that an undeclared
 # person, live groups that differ from the file, a missing or unknown app, a held lock and a Deployment that is not
 # Available are refused or skipped with no write; that a client whose hosts and rows in scripts/live_check_apps.sh disagree is
@@ -133,15 +134,6 @@ no_event 'curl: public back-channel' || refuse "no-back-channel-declared: the ed
 echo "hopin: an app whose client declares no back-channel logout runs neither the edge refusal nor the realm-logout pass"
 
 # ---------------------------------------------------------------------------- each exit that is not a success (hopin)
-prepare_case term-during-sign-in
-run_command term-during-sign-in FAKE_TERM_AT=login-page
-[ "$status" = 1 ] || refuse "term-during-sign-in: exit $status, not 1"
-grep -qE '^live:check: hopin red' "$output_file" || refuse "term-during-sign-in: no red result line"
-kept_secret term-during-sign-in
-left_clean term-during-sign-in
-cleanup_order term-during-sign-in
-echo "a TERM during the sign-in ends red, and the person is signed out and disabled"
-
 prepare_case transport-fails
 run_command transport-fails FAKE_TRANSPORT_FAILS=start
 expect_result transport-fails 1 red
@@ -207,7 +199,22 @@ left_clean credential-delete-fails credential
 in_order credential-delete-fails 'keycloak-logout' 'write enabled=false'
 echo "a credential that cannot be deleted is named, and the person is still disabled"
 
+prepare_case read-back-fails
+run_command read-back-fails FAKE_FAIL=person-read-2
+expect_result read-back-fails 1 red
+grep -q "may remain: .*the person, who may be enabled" "$output_file" || refuse "read-back-fails: the output names no person"
+kept_secret read-back-fails
+left_clean read-back-fails
+echo "a read of the person that fails after the disable is named, and the person is disabled all the same"
+
 # ------------------------------------------------------------------------------- what stops the run before a write
+prepare_case first-read-fails
+run_command first-read-fails FAKE_FAIL=person-read-1
+expect_result first-read-fails 1 red
+no_event 'write\|brute-force\|password-set\|credential-deleted\|keycloak-logout' ||
+  refuse "first-read-fails: a write was made: $(paste -sd'|' "$state/log")"
+echo "a first read of the person that fails ends red with no write"
+
 refused_before_any_call() {
   local case_name="$1" change="$2" refusal="$3" realm_without="$work_directory/realm-$1.yaml"
   yq "$change" "$realm_file" >"$realm_without"

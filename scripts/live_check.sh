@@ -10,7 +10,7 @@
 # counts, never a password, a cookie, a code or a page.
 #
 # The password is made per run, lives in this process's memory and reaches Keycloak and the sign-in form on stdin only.
-# On every exit the command can trap (success, error, TERM, INT) one EXIT trap signs out at every app whose cookie jar
+# On every exit the command can trap (success, error, HUP, INT, TERM) one cleanup signs out at every app whose cookie jar
 # exists, proves the realm logout reaches the app (sign-in tier), ends the person's Keycloak sessions, reads a second host's session back, deletes its password credentials,
 # disables it and reads each back; a step that fails does not stop the next, and the run names what may remain. A run
 # that was killed untrapped leaves the person enabled: the next run, for any app, finds that first and runs the same cleanup.
@@ -22,13 +22,19 @@ export LC_ALL=C
 realm_file="${REALM_FILE:-infrastructure/keycloak/realm.yaml}"
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 person=live-check
-# Each call of the cluster or the app ends past this bound, as a hung one would hold the cleanup, which mise.toml's
-# timeout -k covers with its calls: 19 at most (one credential, the read-back of a second host, the realm-logout pass of
-# eight), the two listings of the journeys drive's processes and their stop, which is cleanup_seconds
-# (live_check_journeys.sh), the whole budget of one pass. A cleanup pass meets at most one cookie jar, of hopin, skat,
-# board, presentator or songmaker: a run makes its own only after a heal that deleted every leftover, and a heal with
-# leftovers ends the run.
+# Each call of the cluster or the app ends past this bound, as a hung one would hold the cleanup, whose calls are
+# counted in cleanup_seconds (live_check_journeys.sh): 18 at most (one credential, the read-back of a second host, the
+# realm-logout pass of eight), the two listings of the journeys drive's processes and their stop, the whole budget of one
+# pass. A cleanup pass meets at most one cookie jar, of hopin, skat, board, presentator or songmaker: a run makes its own
+# only after a heal that deleted every leftover, and a heal with leftovers ends the run.
 call_seconds=20
+# bounded_call <command>...: in a process group of its own, out of reach of a signal to the command's group, so a call
+# under way finishes, and a second signal cuts no step of the cleanup; KILL ends one that ignores TERM, as a cleanup's
+# call may. A call that opens /dev/tty itself would still stop there, and uutils' limit with it.
+bounded_call() { timeout -k 1 "$((call_seconds - 1))" "$@"; }
+yq() { bounded_call yq "$@"; }
+# A call outside the terminal's group that read the terminal would stand still.
+exec </dev/null
 
 cleaning=false
 healing=false
@@ -58,7 +64,9 @@ fail() {
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_kcadm.sh"
 # shellcheck source=keycloak_login_form.sh
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_login_form.sh"
-keycloak_exec() { timeout --foreground "$call_seconds" kubectl --namespace keycloak exec "$@"; }
+# shellcheck source=clean_up.sh
+source "$(dirname "${BASH_SOURCE[0]}")/clean_up.sh"
+keycloak_exec() { bounded_call kubectl --namespace keycloak exec "$@"; }
 exec {kcadm_diagnostics_fd}>/dev/null
 kcadm_update_output_fd=$kcadm_diagnostics_fd
 
@@ -178,11 +186,15 @@ attempt() {
   done
   leftovers+=("$what")
 }
+# finish <exit status> [<signal>]: a heal may have written before a signal, so it never says that nothing was written.
 finish() {
-  local exit_status=$?
-  set +e
-  trap '' TERM INT
+  local exit_status="$1" signal="$2"
   cleaning=true
+  if [ -n "$signal" ] && [ "$person_touched" = true ]; then
+    echo "live:check: interrupted; signing the person out and disabling it" >&2
+  elif [ -n "$signal" ]; then
+    echo "live:check: interrupted" >&2
+  fi
   [ "$person_touched" = false ] || clean_up_person
   local result=red
   [ "$exit_status" != 0 ] || result=green
@@ -193,11 +205,12 @@ finish() {
   fi
   [ "$refused" = false ] || result=refused
   [ "$result" != red ] || exit_status=1
-  echo "live:check: $app $result${codes[*]:+ (${codes[*]})}${sign_in_step:+ step=$sign_in_step}"
+  # A signal can come while a call's redirection holds stdout.
+  echo "live:check: $app $result${codes[*]:+ (${codes[*]})}${sign_in_step:+ step=$sign_in_step}" >&"$result_fd"
   exit "$exit_status"
 }
-trap finish EXIT
-trap 'exit 143' TERM INT
+exec {result_fd}>&1
+clean_up_at_end finish
 
 # The refusals that need no cluster: nothing is read or written before them.
 realm="$(yq '.realm' "$realm_file")"
@@ -221,11 +234,10 @@ if ! flock --nonblock "$lock_descriptor"; then
 fi
 
 # ------------------------------------------------------------------------------------------ the person's state
-person_json() { kcadm get "users/$person_id" --target-realm "$realm"; }
 # enabled_state: prints true or false.
 enabled_state() {
   local user
-  user="$(person_json)" || return 1
+  user="$(kcadm get "users/$person_id" --target-realm "$realm")" || return 1
   yq -p json '.enabled' <<<"$user"
 }
 # password_credential_ids: prints the id of each password credential, one per line.
@@ -239,11 +251,11 @@ session_count() {
   sessions="$(kcadm get "users/$person_id/sessions" --target-realm "$realm")" || return 1
   yq -p json 'length' <<<"$sessions"
 }
-# set_enabled <true|false>: the whole representation goes back with the required actions cleared, which config-cli's
-# first create filled with the realm's default.
+# set_enabled <true|false>: sends only what it decides, so no write is built from a read that failed: Keycloak keeps what
+# the body leaves out. The required actions, which config-cli's first create filled with the realm's default, are cleared.
 set_enabled() {
-  person_json | ENABLED="$1" yq -p json -o json '.enabled = (strenv(ENABLED) == "true") | .requiredActions = []' |
-    kcadm update "users/$person_id" --target-realm "$realm" --file - --no-merge >&"$kcadm_update_output_fd"
+  kcadm update "users/$person_id" --target-realm "$realm" --file - --no-merge >&"$kcadm_update_output_fd" \
+    <<<"{\"enabled\": $1, \"requiredActions\": []}"
 }
 person_needs_cleaning() {
   local enabled credential_ids sessions
@@ -408,7 +420,7 @@ live_groups="$(yq -p json -r '.[].path' <<<"$live_groups" | sort)"
 [ "$live_groups" = "$declared_groups" ] ||
   fail "$person is in $(paste -sd ' ' - <<<"$live_groups"), the file declares $(paste -sd ' ' - <<<"$declared_groups"); nothing was written. Wait for config-cli's apply of the file, or remove the membership the file does not declare"
 
-available="$(timeout --foreground "$call_seconds" kubectl --namespace "$deployment_namespace" get deployment "$deployment" \
+available="$(bounded_call kubectl --namespace "$deployment_namespace" get deployment "$deployment" \
   --output jsonpath='{.status.conditions[?(@.type=="Available")].status}')" || fail "the Deployment $deployment cannot be read"
 if [ "$available" != True ]; then
   skipped=true
@@ -422,8 +434,10 @@ kcadm delete "attack-detection/brute-force/users/$person_id" --target-realm "$re
   fail "the person's failed sign-ins could not be cleared"
 set_enabled true || fail "the person could not be enabled"
 password="$(openssl rand -hex 24)"
-printf '{"type": "password", "value": "%s", "temporary": false}' "$password" |
-  kcadm update "users/$person_id/reset-password" --target-realm "$realm" --file - --no-merge >&"$kcadm_update_output_fd" ||
+# A write is never a member of a pipe or of a command substitution: HUP or TERM would end that member's subshell and start
+# the cleanup while the write is under way, which would leave the credential.
+kcadm update "users/$person_id/reset-password" --target-realm "$realm" --file - --no-merge >&"$kcadm_update_output_fd" \
+  < <(printf '{"type": "password", "value": "%s", "temporary": false}' "$password") ||
   fail "the person's password could not be set"
 
 # fetch_page <url>: sets page and page_status.
@@ -475,7 +489,7 @@ sign_in_through_form() {
   [ "$page_status" = 200 ] || fail "the login page answered $page_status, not 200" || return 1
   sign_in_step="${prefix}sign-in-form"
   answer="$(printf '%s' "$password" | post_form <(printf '%s' "$page") "${login_url%%/realms/*}" \
-    --data-urlencode "username=$person" --data-urlencode password@-)"
+    --data-urlencode "username=$person" --data-urlencode password@- --max-time "$call_seconds")"
   expect_status "${prefix}sign-in-form" 302 || return 1
   return_through_callback "$prefix" "the sign-in form" "$callback_url" "$account_path" 200
 }

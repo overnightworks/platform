@@ -219,7 +219,10 @@ jobs:
       - name: Check that live:check signs the test person in with its password on stdin only, leaves it signed out and disabled on every exit it can trap, names what a failed step may leave, cleans up an earlier run's leftovers first, signs in at every host of the app's client and reads a second host back after Keycloak's back-channel, and refuses or skips with no write
         run: mise exec -- tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh
 
-      - name: Check that live:check --tier journeys hands the app's command its origin and a 0600 storage state of the app's own cookies at every host of its client, never the password or a Keycloak cookie, in a minimal environment with its output kept out of the command's, stops the drive's group before deleting the file and reads the handed-over session back on every exit it can trap, maps the app's exit 0, 1 and 3 and the gate's statuses, passes a TERM or INT on once, heals what a killed run left, and refuses a checkout of another repository or without the task with no write
+      - name: Check that live:check, at HUP, INT and TERM once and twice, a typed Ctrl-C, a closed terminal and a call that hangs, under uutils' timeout and GNU's, ends with the person signed out and disabled or names what may remain
+        run: mise exec -- tests/keycloak/live_check_cleans_up_at_every_signal_and_a_closed_terminal.sh
+
+      - name: Check that live:check --tier journeys hands the app's command its origin and a 0600 storage state of the app's own cookies at every host of its client, never the password or a Keycloak cookie, in a minimal environment with its output kept out of the command's, stops the drive's group before deleting the file and reads the handed-over session back on every exit it can trap, maps the app's exit 0, 1 and 3 and the gate's statuses, passes a HUP, INT or TERM on once, heals what a killed run left, and refuses a checkout of another repository or without the task with no write
         run: mise exec -- tests/live-check/journeys_get_the_apps_cookies_in_a_file_deleted_on_every_exit.sh
 
       - name: Check that live:report pushes each final green or red once, reruns a red or skipped app once, opens one item at the app for a red after the rerun and names the step and the side of the cause, waits for the command's lock without pushing red, serializes on its own lock, pushes and opens nothing while offline, and keeps the token off every argument, environment and output
@@ -662,7 +665,7 @@ jobs:
           tests/bootstrap/every_file_notify_names_a_declared_service.sh
           tests/bootstrap/every_file_notify_names_each_breach.sh
 
-      - name: Check that the nightly live check's timer parses in UTC, starts the one service that runs live:report nightly, and that the service's start limit stays below the timer's period and its stop delay above live:check's kill delay
+      - name: Check that the nightly live check's timer parses in UTC, starts the one service that runs live:report nightly, and that the service's start limit stays below the timer's period and its stop delay above the seconds of live:check's cleanup
         run: tests/live-check/nightly_timer_parses_in_utc_and_its_start_limit_stays_below_its_period.sh
 
       - name: Check that the daily key check's timer is persistent and starts the one oneshot service that runs keys:check, which no apply starts, so a run that ends 1 is a failed unit, and that the fresh machine's guard reads the timer

@@ -50,9 +50,11 @@ end_by_signal() {
 # own; once the file holds something, types Ctrl-C, or closes the terminal and hangs up the command's process group, as
 # the operator's shell does to its job, since mise passes a HUP on to its own child alone. It writes what the terminal
 # showed to the transcript and returns, once no process of the session is left, with the command's status.
+# in_terminal interrupt-double ... as interrupt, with a second Ctrl-C as soon as the echo is back, and after half a
+# second at the latest.
 in_terminal() {
   python3 -I -c '
-import os, pty, select, signal, subprocess, sys, time
+import os, pty, select, signal, subprocess, sys, termios, time
 
 action, marker, transcript, command = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 session, terminal = pty.fork()
@@ -94,8 +96,14 @@ def marked():
 while not marked():
     if not show() and not marked():
         give_up("the command ended before it wrote " + marker)
-if action == "interrupt":
+if action in ("interrupt", "interrupt-double"):
     os.write(terminal, b"\x03")
+if action == "interrupt-double":
+    latest = time.monotonic() + 0.5
+    while not termios.tcgetattr(terminal)[3] & termios.ECHO and time.monotonic() < latest and show():
+        pass
+    os.write(terminal, b"\x03")
+if action != "close":
     while show():
         pass
 os.close(terminal)
