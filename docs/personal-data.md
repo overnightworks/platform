@@ -118,23 +118,22 @@ the `[memory]` table of `personas.toml`, in these tables:
   line or view, its party records by `people` id. Each entry also records, by `people` id (`derived_from`), whose words or
   views the request that yielded it held. The runner removes an entry 30 days after its time once the agent's
   history no longer holds it, once at its start and then every `sweep_minutes` (60 unless set); `memory erase` clears it
-  too. `keep_days = 30` is stated in `personas.toml` so that a new default of a release does not change it.
+  too. `keep_days = 30` is stated in `personas.toml` so that a new default of a release does not change it. A skill the
+  agent read and a tool it loaded are in this table only while its history holds them.
 - `people`: the account (issuer and subject) the party records of an agent's rows and answered turns name, one row per
-  agent and account. A cut of the history, the sweep's age cut included, also deletes the accounts that only the rows
-  and turns it deletes named; removing an entry of `kept_entries` after its 30 days deletes none, so an account only
-  such an entry still named stays until `memory erase` clears the table, or until it is named again and a later cut
-  frees it.
+  agent and account. A cut of the history, and the hourly sweep when it removes a `kept_entries` entry after its 30
+  days, also delete the account of a person whom no row and no answered turn of the agent names any more.
 - `release_floor`: one row holding the oldest database revision a release may still run against, no personal data. A
-  release below it refuses to start; the oldest release it admits is v2026.12.08.1.
+  release below it refuses to start; the oldest release it admits is v2026.12.22.1.
 - `read_marks`: for each place an agent read, its visit and the highest line number kept of it. A new visit replaces the
   mark; it stays across `memory erase` and the sweep.
-- Four tables hold an agent's working state: `history_entries` (lines, table states, calls, spoken sentences, skills and
-  tools it loaded), `answered_turns`, `agent_turns` and `agent_owner`. The sweep also removes history entries first read
-  before `keep_days`, with the answered turns they ended. The cut past `history_bytes` and `memory erase` clear
-  `history_entries`; `answered_turns` goes when the entries it told leave or at `memory erase`; `agent_turns` is
+- `history_entries`: rows of history entries (lines, table states, calls, spoken sentences, skills and tools it loaded)
+  that nothing writes or loads. They leave when a write or the sweep cuts the agent's history past them, or at
+  `memory erase`, which does not count them.
+- Three tables hold an agent's working state: `answered_turns`, `agent_turns` and `agent_owner`. The sweep also removes
+  history entries first read before `keep_days`, with the answered turns they ended. `answered_turns` goes when the
+  entries it told leave the history, by that age or the cut past `history_bytes`, or at `memory erase`; `agent_turns` is
   overwritten by the next write; `agent_owner` is renewed at every takeover and every erase.
-  `history_entries` is still written and cut, but no turn loads his history from it and the age cut no longer reads it;
-  only `memory erase` deletes and counts it.
   An answered turn keeps its listeners in `answered_turns.listeners`: the persons and agents present at the place at its
   latest read, the agent himself apart, each by `people` id with its kind, null where unknown. They are deleted with the
   turn, and a person nothing names any more is freed by the same cut.

@@ -120,6 +120,9 @@ Rules:
 - **Sessions.** The app ends the person's sessions itself; it does not rely on Keycloak's logout.
 - **Copies the app cannot trace** (for example lines already delivered to other participants' in-memory buffers) are
   not counted; the app's own documentation names them.
+- **Short-lived copies.** An app's copy of data that another app owns, which ends by itself within five minutes, is in
+  neither the export, `withheld` included, nor the counts of `kinds` and `affects_others`; an erasure still drops it. A
+  copy kept longer, such as one held for a whole session, falls under the rules above like any other data.
 - **Audit rows and logs.** Audit rows in the app's database about the person are exported (withheld with reason
   `others` where they name another person) and erased. Server logs are neither exported nor erased by these routes.
 - **An app without durable data** still answers every route: the export lists what it holds in memory, the erasure
