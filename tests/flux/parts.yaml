@@ -21,7 +21,7 @@ core:
   layers: all
   paths: [tests/generated/*, docs/*, "*.md", host/apparmor/*, tests/apparmor/*, tests/bootstrap/*, tests/docker/*,
     tests/journald/*, tests/nvidia-toolkit/*, tests/live-check/*, tests/gpu/*, tests/keys/*, tests/renovate/*,
-    tests/opentofu/*, tests/cloudflare/*, tests/cloudflared/*, tests/release_bump/*, tests/fresh-machine/*,
+    tests/opentofu/*, tests/cloudflare/*, tests/release_bump/*, tests/fresh-machine/*,
     scripts/release_bump*, .github/workflows/release-bump.yml, .github/workflows/fresh-machine.yml, src/opentofu/*,
     src/legal/*]
   cells:
@@ -133,7 +133,7 @@ access:
 ingress:
   layers: [traefik, legal, tunnel]
   paths: [infrastructure/grafana/rendered.yaml, infrastructure/prometheus/rendered.yaml,
-    infrastructure/prometheus/rules.yaml, apps/personas/*]
+    infrastructure/prometheus/rules.yaml, apps/personas/*, tests/cloudflared/*]
   cells:
     - {run: tests/prometheus/rules_pass_promtool_and_their_tests.sh, after: before-cluster}
     - {run: tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh, after: before-cluster}
