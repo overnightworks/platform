@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Spec: OPS-74.
 # kcadm_signs_in_on_every_call_and_leaves_no_file.sh: kcadm() of scripts/keycloak_kcadm.sh against the Keycloak of
 # KEYCLOAK_NAMESPACE. A read and a write with its body on stdin work, say nothing of their sign-in and leave no new file
 # in the container's /tmp or in kcadm's directory in its home. With a wrong client secret a task's first call ends
