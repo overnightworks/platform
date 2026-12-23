@@ -220,18 +220,30 @@ for typing in paste suspend abort abort-twice; do
 done
 echo "a key pasted at either prompt of a terminal is not shown, also after a Ctrl-Z"
 
-# A job of the operator's shell that does not own the terminal is stopped when it sets the terminal or reads from it. A
-# run stopped with the key on the clipboard and continued with bg is ended with `kill %1`, whose clean-up empties it.
-prepare continued-in-the-background classic
-status=0
-STAND_IN_STOP_AT_COPY=yes in_terminal paste "$case_directory/stand-ins/started" "$case_directory/output" \
-  -- bash --norc --noprofile -i -c \
-  "echo >'$case_directory/stand-ins/started'; \"\$@\"; bg %1; wait %1; [ -n \"\$(jobs -s)\" ] || exit 9; kill %1; wait -f %1" \
-  bash "${task_command[@]}" || status=$?
-ended 143
-[ -s "$case_directory/stand-ins/copies" ] || fail "continued-in-the-background: the key never reached the clipboard"
-unchanged
-echo "kill ends a job continued in the background and leaves the clipboard empty"
+# A job of the operator's shell that does not own the terminal is stopped when it sets the terminal or reads from it, and
+# `kill %1` ends it: a run started with `&` before it makes a key, and one stopped with the key on the clipboard and
+# continued with bg after it, whose clean-up empties the clipboard.
+end_job='[ -n "$(jobs -s)" ] || exit 9; kill %1; wait -f %1'
+for job in started-in-the-background continued-in-the-background; do
+  prepare "$job" classic
+  if [ "$job" = started-in-the-background ]; then
+    shell_runs='"$@" & wait %1' stop_at_copy=""
+  else
+    shell_runs='"$@"; bg %1; wait %1' stop_at_copy=yes
+  fi
+  status=0
+  STAND_IN_STOP_AT_COPY="$stop_at_copy" in_terminal paste "$case_directory/stand-ins/started" "$case_directory/output" \
+    -- bash --norc --noprofile -i -c "echo >'$case_directory/stand-ins/started'; $shell_runs; $end_job" bash \
+    "${task_command[@]}" || status=$?
+  ended 143
+  unchanged
+  if [ "$job" = started-in-the-background ]; then
+    [ ! -e "$case_directory/stand-ins/copies" ] || fail "$job: the key reached the clipboard of a run without the terminal"
+  else
+    [ -s "$case_directory/stand-ins/copies" ] || fail "$job: the key never reached the clipboard"
+  fi
+done
+echo "kill ends a job without the terminal and leaves the clipboard empty; one started with & never takes the key there"
 
 prepare no-final-newline classic
 printf '%s' "$(command cat "$key_file")" >"$key_file"
