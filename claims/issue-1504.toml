@@ -1,0 +1,7 @@
+claim_id = "37573bb738b141339b13e23655740258"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "9f47fdac4a218b56de739d648bfe79d98d2b3b5d"
+branch = "claude/issue-1504-the-clean-up-s-cell-no-longer-turns-ci-r"
+scope = [".github/workflows/ci.yml", "tests/litellm/every_end_runs_the_clean_up_once.sh", "tests/litellm/own_session.sh"]
+opened_commit = "0e712d9980a856b461a657b9286f62186ca739b9"
