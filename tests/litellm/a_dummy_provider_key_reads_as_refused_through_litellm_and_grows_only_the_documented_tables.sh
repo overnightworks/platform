@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: PD-18.
+# Spec: OPS-100, OPS-101, PD-18.
 # In k3d, the real LiteLLM with the job's dummy provider keys, asked over a port-forward through the key check's own
 # request and judgement (scripts/litellm_provider_key.sh): every anthropic/ and openai/ model of LiteLLM's configuration
 # names the key variable the pass-through reads; each provider's refusal of its dummy key reads as red; the two requests

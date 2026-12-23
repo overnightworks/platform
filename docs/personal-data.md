@@ -85,8 +85,8 @@ The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
 - PD-18: The key check's provider requests through LiteLLM write rows with no person, prompt or answer: a
-  `LiteLLM_SpendLogs` row, deleted after 30 days, and counters in `LiteLLM_DailyUserSpend` and `LiteLLM_DailyModelUsage`,
-  which do not expire.
+  `LiteLLM_SpendLogs` row, deleted after 30 days, and counters in `LiteLLM_DailyUserSpend`, `LiteLLM_DailyTeamSpend` and
+  `LiteLLM_DailyModelUsage`, which do not expire.
 
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
