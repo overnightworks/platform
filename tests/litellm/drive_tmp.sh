@@ -123,7 +123,7 @@ twice_runs=${TWICE_RUNS:-200} once_runs=${ONCE_RUNS:-100}
 # The temporary drive of one end. strace, detached from the run so that mise keeps its pid and leads its session, names
 # who calls kill and what the task receives.
 command -v strace >/dev/null || fail "strace is missing"
-in_own_session+=(strace -DDD -f -qq -e trace=kill,wait4 -e signal=INT,TERM -o "$work_directory/strace")
+in_own_session+=(strace -DDD -f -q -e trace=kill,wait4 -e signal=INT,TERM -o "$work_directory/strace")
 drive() {
   local case_name="$1" index outcome status name sent task_pid mise_pid deadline term_shown=""
   declare -A counts=()
