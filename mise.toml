@@ -1630,23 +1630,10 @@ description = "Forward Grafana's page to this PC's loopback and print its addres
 quiet = true
 run = "mise run page:forward grafana grafana:open"
 
-# kcadm runs in Keycloak's own container and signs in as config-cli with the secret that container holds, so no
-# secret reaches this shell; every line is a name, a count or an outcome.
-[tasks."keycloak:move-members"]
-description = "Dump keycloak to a new file, add every member of one group to another and verify it; only --delete-old then deletes the old group"
-usage = '''
-flag "--delete-old" help="After the verified copy, delete <old>; refused for a group with subgroups or one realm.yaml declares"
-arg "<old>" help="The path of the group whose members are copied, starting with /, for example /agent-adders"
-arg "<new>" help="The path of the group they are added to, starting with /"
-arg "<file>" help="A new file outside the repository's checkout, a relative one in the caller's directory, for the custom-format dump of keycloak, mode 0600, with <file>.dump.log beside it for the messages of pg_dump and pg_restore; db:load-dump keycloak <file> rolls back"
-'''
-quiet = true
-run = "exec scripts/keycloak_move_members.sh"
-
 # Sets the person-linked facts of an agent's service account, which no realm file holds: kcadm runs in Keycloak's own
 # container signed in as config-cli, so no secret reaches this shell.
 [tasks."keycloak:agent-owner"]
-description = "Set an agent's agent_owner to a person, add that person to /agent-owners and create their callers group /agent-callers/<person-id>. Before a second person joins /agent-owners, the agents repository's per-owner split must have landed"
+description = "Set an agent's agent_owner to a person and create that person's callers group /agent-callers/<person-id>"
 usage = '''
 arg "<client>" help="A service-account client of realm.yaml with agent-identity among its default scopes"
 arg "<username>" help="A person, which no service account is"
@@ -1657,7 +1644,6 @@ run = '''
 set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 client="${usage_client?}" username="${usage_username?}" realm_file=infrastructure/keycloak/realm.yaml
-owners_group=/agent-owners
 realm="$(yq '.realm' "$realm_file")"
 say() { echo "keycloak:agent-owner: $1"; }
 # A refusal before the first write ends in "nothing changed"; after one it names what was written or may have been.
@@ -1709,7 +1695,6 @@ if [ -z "$owner" ]; then
     kcadm update "users/$account_id" --target-realm "$realm" --file - --no-merge ||
     fail "$client's agent_owner could not be written"
 fi
-ensure_member "$owners_group"
 if [ "$callers_group_exists" = false ]; then
   attempted+=("the group $callers_group")
   printf '{"name": "%s"}' "$person_id" |
@@ -1720,13 +1705,10 @@ fi
 read_back="$(kcadm get "users/$account_id" --target-realm "$realm")" || fail "$unreadable"
 [ "$(yq -p json '.attributes.agent_owner // [] | join(",")' <<<"$read_back")" = "$person_id" ] ||
   fail "$client's agent_owner did not read back as $username"
-person_groups="$(kcadm get "users/$person_id/groups" --target-realm "$realm" --fields path --format csv --noquotes)" ||
-  fail "$unreadable"
-grep -qxF "$owners_group" <<<"$person_groups" || fail "$username did not read back in $owners_group"
 find_callers_group
 [ "$callers_group_exists" = true ] || fail "$callers_group did not read back"
 all_read_back=true
-say "$client's agent_owner is $username; $username is in $owners_group; $username's callers group is $callers_group"
+say "$client's agent_owner is $username; $username's callers group is $callers_group"
 [ -n "${attempted[*]:-}" ] || say "nothing changed"
 '''
 

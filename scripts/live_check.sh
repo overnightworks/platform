@@ -400,8 +400,8 @@ if person_needs_cleaning; then
   echo "live:check: an earlier run's leftovers were cleaned up first"
 fi
 
-# The person belongs to the groups the file declares and no others, so that no agent-owner membership or realm not yet
-# applied reaches the sign-in.
+# The person belongs to the groups the file declares and no others, so that no membership added beside the file and no
+# realm not yet applied reaches the sign-in.
 declared_groups="$(PERSON="$person" yq '(.users[] | select(.username == strenv(PERSON)) | .groups // [])[]' "$realm_file" | sort)"
 live_groups="$(kcadm get "users/$person_id/groups" --target-realm "$realm")" || fail "$unreadable"
 live_groups="$(yq -p json -r '.[].path' <<<"$live_groups" | sort)"

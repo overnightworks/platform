@@ -2,11 +2,11 @@
 # Drive `mise run keycloak:agent-owner` against a fake kubectl whose kcadm answers from fixed data, for the outcomes the
 # cluster cannot arrange: a name no person carries, a service account's name (in any case) and a name that only
 # another user's email carries are refused with nothing changed, a person whose username starts like a service
-# account's is taken, the secret stands in no argument, a membership write or a callers group's creation that fails, or a
-# later read back, names what was written and does not claim that nothing changed, a missing /agent-callers is refused
-# with nothing changed, a refused sign-in is named with nothing changed, a line its caller wrote to the same file before
-# the task survives, and a signal to the mise run alone names what was written, or before the first write that nothing
-# changed, and one after the read back says that everything is written; each ends the run with the signal's status.
+# account's is taken, the secret stands in no argument, an owner write or a callers group's creation that fails, or a
+# group that does not read back, names exactly what was written, a missing /agent-callers is refused with nothing
+# changed, a refused sign-in is named with nothing changed, a line its caller wrote to the same file before the task
+# survives, and a signal to the mise run alone names what was written, or before the first write that nothing changed,
+# and one after the read back says that everything is written; each ends the run with the signal's status.
 # Usage: mise exec -- tests/keycloak/agent_owner_names_what_a_failed_write_left.sh
 set -euo pipefail
 
@@ -25,9 +25,9 @@ trap '[ -z "$run_pid" ] || end_session "$run_pid"; rm -rf "$work_directory"' EXI
 # The answers are what the task asks kcadm. Its user search behaves like Keycloak's: a quoted value matches a username
 # or an email exactly, case-insensitively, and a service account never answers. FAKE_OWNER_SET is "yes" when the
 # agent's account already names the person; FAKE_FAILS is the step that fails: sign-in (every call is refused), parent,
-# join, create or read-back.
-# FAKE_SIGNAL_AT is the call during which the mise run alone gets FAKE_SIGNAL: read, before the first write, or join,
-# after the owner's.
+# owner, create or read-back.
+# FAKE_SIGNAL_AT is the call during which the mise run alone gets FAKE_SIGNAL: read, before the first write, or owner,
+# the first write.
 cat >"$work_directory/answers" <<'ANSWERS'
 answer() {
   if [ "$FAKE_FAILS" = sign-in ]; then echo "Invalid client or Invalid client credentials [unauthorized_client]" >&2; exit 1; fi
@@ -55,15 +55,13 @@ USERS
       if [ "$FAKE_OWNER_SET" = yes ] || [ -e "$FAKE_STATE/owner-written" ]; then
         echo '{"id": "agent-account-id", "attributes": {"agent_owner": ["person-id"]}}'
       else echo '{"id": "agent-account-id", "attributes": {}}'; fi ;;
-    "update users/agent-account-id "*) cat >"$FAKE_STATE/owner-written" ;;
-    "get group-by-path/agent-owners "*) echo owners-group-id,/agent-owners ;;
-    "get users/person-id/groups "*"--fields id "*) ;;
-    "get users/person-id/groups "*"--fields path "*) [ "$FAKE_FAILS" = read-back ] || echo /agent-owners ;;
-    "update users/person-id/groups/owners-group-id "*)
-      [ "${FAKE_SIGNAL_AT:-}" != join ] || interrupt_run "$FAKE_SIGNAL"
-      [ "$FAKE_FAILS" != join ] || exit 1 ;;
-    "get group-by-path/agent-callers "*) [ "$FAKE_FAILS" != parent ] || exit 1; echo callers-id,/agent-callers ;;
-    "get groups/callers-id/children "*"--offset 0 "*) [ ! -e "$FAKE_STATE/group-created" ] || echo person-id ;;
+    "update users/agent-account-id "*)
+      [ "${FAKE_SIGNAL_AT:-}" != owner ] || interrupt_run "$FAKE_SIGNAL"
+      [ "$FAKE_FAILS" != owner ] || exit 1
+      cat >"$FAKE_STATE/owner-written" ;;
+    "get group-by-path/agent-callers "*) [ "$FAKE_FAILS" != parent ] || exit 1; echo callers-id ;;
+    "get groups/callers-id/children "*"--offset 0 "*)
+      [ "$FAKE_FAILS" = read-back ] || [ ! -e "$FAKE_STATE/group-created" ] || echo person-id ;;
     "get groups/callers-id/children "*) ;;
     "create groups/callers-id/children "*)
       [ "$FAKE_FAILS" != create ] || exit 1
@@ -109,33 +107,26 @@ refused_unchanged parent-missing service-account-someone "a missing /agent-calle
 refused_unchanged sign-in service-account-someone "a refused sign-in" \
   "keycloak:agent-owner: Keycloak cannot be signed in to or read" sign-in
 
-run_task person service-account-someone no join
-[ "$status" != 0 ] || { show_output; fail "a failing membership write exited 0"; }
+# failed_write <case name> <owner set: yes|no> <failing step> <what failed> <what was written> <that case in words>: the
+# task fails and names that step and exactly what it wrote or may have written.
+failed_write() {
+  run_task "$1" service-account-someone "$2" "$3"
+  [ "$status" != 0 ] || { show_output; fail "$6 exited 0"; }
+  grep -qxF "keycloak:agent-owner: $4; written or possibly written: $5; run again to complete it" "$output_file" ||
+    { show_output; fail "$6 does not name the step and exactly: $5"; }
+  echo "$6 names exactly $5"
+}
+owner_write="agent_owner of agent-mozart" group_write="the group /agent-callers/person-id"
+failed_write owner-write no owner "agent-mozart's agent_owner could not be written" "$owner_write" "a failed owner write"
+[ ! -e "$FAKE_STATE/group-created" ] || fail "a failed owner write went on to create the callers group"
+failed_write group-create no create "/agent-callers/person-id could not be created" "$owner_write, $group_write" \
+  "a failed group creation"
 [ -e "$FAKE_STATE/owner-written" ] || { show_output; fail "a person named like a service account was not taken as owner"; }
-if grep --quiet 'nothing changed' "$output_file"; then show_output; fail "a failure after the owner write claims nothing changed"; fi
-grep --quiet 'agent_owner of agent-mozart.*run again to complete it' "$output_file" || { show_output; fail "the failure names no written agent_owner and no way back"; }
-echo "a failure after the owner write names what was written and that running again completes it"
-
-run_task owner-already-set service-account-someone yes join
-[ "$status" != 0 ] || { show_output; fail "a failing membership write exited 0 with the owner set"; }
+failed_write owner-already-set yes create "/agent-callers/person-id could not be created" "$group_write" \
+  "a failed group creation with the owner already set"
 [ ! -e "$FAKE_STATE/owner-written" ] || fail "an owner that was already set was written again"
-if grep --quiet 'nothing changed' "$output_file"; then show_output; fail "a failed membership write claims nothing changed"; fi
-grep --quiet 'written or possibly written: service-account-someone in /agent-owners; run again to complete it' "$output_file" ||
-  { show_output; fail "the failed membership write is not named"; }
-echo "a failed membership write with the owner already set names the membership and that running again completes it"
-
-written='written or possibly written: agent_owner of agent-mozart, service-account-someone in /agent-owners, the group /agent-callers/person-id; run again to complete it'
-run_task group-create service-account-someone no create
-[ "$status" != 0 ] || { show_output; fail "a failing group creation exited 0"; }
-grep -qF "/agent-callers/person-id could not be created; $written" "$output_file" ||
-  { show_output; fail "the failed group creation does not name what was written"; }
-echo "a failed group creation names the owner, the membership and the group"
-
-run_task read-back service-account-someone no read-back
-[ "$status" != 0 ] || { show_output; fail "a failing read back exited 0"; }
-grep -qF "did not read back in /agent-owners; $written" "$output_file" ||
-  { show_output; fail "a failure after the group creation does not name the group"; }
-echo "a failure after the group creation names the group among what was written"
+failed_write read-back no read-back "/agent-callers/person-id did not read back" "$owner_write, $group_write" \
+  "a group that does not read back"
 
 run_task created service-account-someone no
 [ "$status" = 0 ] || { show_output; fail "the run with nothing failing did not exit 0"; }
@@ -169,8 +160,7 @@ interrupted_run() {
 for signal in INT TERM HUP; do
   interrupted_run "$signal" read "nothing changed"
   [ ! -e "$FAKE_STATE/owner-written" ] || fail "SIG$signal before the first write went on to write agent_owner"
-  interrupted_run "$signal" join \
-    "written or possibly written: agent_owner of agent-mozart, service-account-someone in /agent-owners; run again to complete it"
+  interrupted_run "$signal" owner "written or possibly written: agent_owner of agent-mozart; run again to complete it"
   echo "SIG$signal to mise run alone names what was written, or before the first write that nothing changed"
 done
 

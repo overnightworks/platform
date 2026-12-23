@@ -289,7 +289,7 @@ done
 
 # ------------------------------------------------------------------------------------ what the command refuses to start
 prepare_case other-group
-echo '[{"path": "/apps/hopin"}, {"path": "/agent-owners"}]' >"$state/groups"
+echo '[{"path": "/apps/hopin"}, {"path": "/added-in-the-console"}]' >"$state/groups"
 run_command other-group
 [ "$status" = 1 ] || refuse "other-group: exit $status, not 1"
 grep -q "remove the membership the file does not declare" "$output_file" || refuse "other-group: the refusal names no remedy"

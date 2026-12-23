@@ -417,7 +417,7 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
 
 - OPS-19: One run at a time: a second is refused before it reads or writes anything, as is a missing or unknown app, which prints
   the usage and the table's app names. A run refuses, with no write, a person whose live groups differ from the file's
-  (for example after `keycloak:agent-owner` added it to `/agent-owners`, or before config-cli applied a landing), naming
+  (for example before config-cli applied a landing), naming
   the remedy: wait for the apply, or remove the membership the file does not declare. Otherwise it clears the person's
   failed sign-ins, enables it with no required action in one write (config-cli's first create adds the realm's default action,
   which this write clears), sets a random hex password through kcadm on stdin and signs in without a browser through the
