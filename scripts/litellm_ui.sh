@@ -68,7 +68,8 @@ value=""
 
 start_forward "$namespace" litellm "$port" "$scratch/forward.log" "$port" ||
   fail "kubectl port-forward to the Service litellm did not start on 127.0.0.1:$port: $(tail -n 1 "$scratch/forward.log")"
-copy_secret password || fail "wl-copy did not take the password"
+copy_secret password ||
+  fail "wl-copy failed or did not finish copying the password; run the task again in your desktop session"
 password=""
 
 page="http://127.0.0.1:$port/ui"

@@ -97,7 +97,8 @@ fi
 new_key_text="$(age-keygen -pq 2>/dev/null)" || fail "age-keygen made no key" "run the task again"
 new_key="${new_key_text##*$'\n'}"
 new_recipient="$(printf '%s\n' "$new_key" | age-keygen -y)"
-copy_secret new_key || fail "wl-copy did not take the key" "run the task in your desktop session"
+copy_secret new_key ||
+  fail "wl-copy failed or did not finish copying the key" "run the task again in your desktop session"
 new_key=""
 
 if [ -n "$held_recipients" ]; then
