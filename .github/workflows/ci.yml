@@ -379,7 +379,7 @@ jobs:
       matrix:
         part: ${{ fromJSON(needs.scope.outputs.parts) }}
     runs-on: ubuntu-latest
-    # The core leg, which applies every layer, is the longest: its wait for the reconcile alone takes 5 to 9 minutes.
+    # The core leg applies every layer: its wait for the reconcile alone takes 5 to 9 minutes.
     timeout-minutes: 17
     permissions:
       contents: read
