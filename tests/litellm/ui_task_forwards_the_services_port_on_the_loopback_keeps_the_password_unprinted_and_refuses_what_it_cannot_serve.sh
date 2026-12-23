@@ -250,23 +250,18 @@ finish
 cleared forward-ended
 echo "a forward that ends by itself ends the task, which clears the clipboard"
 
-STAND_IN_CLEAR_FAILS=yes drive clear-fails yes "$username" "$password"
-signed_in clear-fails
-kill -TERM -- "-$task_pid"
-finish
-[ "$status" = 143 ] || fail "clear-fails: mise run ended $status, not 143: $(cat "$directory/output")"
-grep -q "the clipboard may still hold the password" "$directory/output" ||
-  fail "clear-fails: the task does not say that the clipboard may still hold the password: $(cat "$directory/output")"
-[ -s "$directory/forwards-at-clear" ] || fail "clear-fails: the forward was ended before the clipboard was cleared"
-ended_without_a_trace clear-fails
-echo "a clear that fails is said, and the forward and the scratch directory still go"
-
-STAND_IN_CLEAR_HANGS=yes drive clear-hangs yes "$username" "$password"
-signed_in clear-hangs
-kill -TERM -- "-$task_pid"
-finish
-[ "$status" = 143 ] || fail "clear-hangs: mise run ended $status, not 143: $(cat "$directory/output")"
-grep -q "the clipboard may still hold the password" "$directory/output" ||
-  fail "clear-hangs: the task does not say that the clipboard may still hold the password: $(cat "$directory/output")"
-ended_without_a_trace clear-hangs
-echo "a clear that does not end is cut and said, and the forward and the scratch directory still go"
+for clear_failure in clear-fails:STAND_IN_CLEAR_FAILS clear-hangs:STAND_IN_CLEAR_HANGS; do
+  IFS=: read -r case_name stand_in <<<"$clear_failure"
+  export "$stand_in=yes"
+  drive "$case_name" yes "$username" "$password"
+  unset "$stand_in"
+  signed_in "$case_name"
+  kill -TERM -- "-$task_pid"
+  finish
+  [ "$status" = 143 ] || fail "$case_name: mise run ended $status, not 143: $(cat "$directory/output")"
+  grep -q "the clipboard may still hold the password" "$directory/output" ||
+    fail "$case_name: the task does not say that the clipboard may still hold the password: $(cat "$directory/output")"
+  [ -s "$directory/forwards-at-clear" ] || fail "$case_name: the forward was ended before the clipboard was cleared"
+  ended_without_a_trace "$case_name"
+done
+echo "a clear that fails or is cut because it does not end is said, and the forward and the scratch directory still go"
