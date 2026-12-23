@@ -5,13 +5,12 @@
 # never does prints it only after the reads that sufficed for the first.
 # The Secret sops-age follows the key file: a missing one is created, one with the file's keys is kept, a file with more
 # keys replaces it, and a file that lacks a key the Secret holds, or holds none, changes nothing. Every run that ends well
-# saw the Kustomization Ready after a reconcile it asked for itself. No private key is printed or put in an argument.
+# saw the Kustomization Ready after a reconcile it asked for itself. No private key is printed or put in an argument. A
+# refusal names each key by its recipient's start and end, and no run prints the whole hybrid recipient.
 # Usage: mise exec -- tests/secrets/bootstrap_secrets.sh
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# shellcheck source=../../scripts/age_recipients.sh
-source "${repository_root}/scripts/age_recipients.sh"
 umask 077
 work_directory="$(mktemp -d)"
 trap 'rm -rf "${work_directory}"' EXIT
@@ -100,7 +99,7 @@ cat "${keys}/classic" "${keys}/hybrid" >"${keys}/both"
 : >"${keys}/empty"
 grep '^#' "${keys}/classic" >"${keys}/comments-only"
 echo "no age key" >"${keys}/garbage"
-label() { recipient_labels "$(age-keygen -y "${keys}/$1")"; }
+hybrid_recipient="$(age-keygen -y "${keys}/hybrid")"
 
 # The task's clock is bash's SECONDS, so a sleep that advances it keeps the run instant.
 sleep() { SECONDS=$((SECONDS + ${1%.*})); }
@@ -123,9 +122,17 @@ run_task() {
   writes="$(cat "${FAKE_STATE}/writes" 2>/dev/null || echo none)"
   ! grep --quiet --fixed-strings AGE-SECRET-KEY- "${output_file}" "${FAKE_STATE}/arguments" 2>/dev/null ||
     fail "a private key is in the output or an argument"
+  ! grep --quiet --fixed-strings "${hybrid_recipient}" "${output_file}" || fail "the whole hybrid recipient is printed"
 }
 fail() { echo "bootstrap:secrets test: ${case_name}: $1" >&2; sed 's/^/  /' "${output_file}" >&2; exit 1; }
 says() { grep --quiet --fixed-strings -- "$1" "${output_file}" || fail "the output lacks '$1'"; }
+# names_key <key>: the output holds the start and the end of the key's recipient.
+names_key() {
+  local recipient
+  recipient="$(age-keygen -y "${keys}/$1")"
+  says "${recipient:0:12}"
+  says "${recipient: -6}"
+}
 
 ready_at_read=5
 run_task late-source classic classic "${ready_at_read}"
@@ -162,8 +169,8 @@ for row in lacks-the-classic:both:hybrid:classic lacks-the-hybrid:both:classic:h
   run_task "${name}" "${held}" "${file}"
   [ "${status}" != 0 ] || fail "exited 0"
   [ "${writes}" = none ] || fail "the Secret was ${writes}"
-  says "$(label "${missing}")"
-  if [ "${held}" = both ]; then says "$(label classic)"; says "$(label hybrid)"; fi
+  names_key "${missing}"
+  if [ "${held}" = both ]; then names_key classic; names_key hybrid; fi
   says 'put the missing key back into'
   says 'delete secret sops-age'
   echo "${name}: refused, naming the keys, and nothing written"
