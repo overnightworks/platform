@@ -157,7 +157,7 @@ ingress:
         TUNNEL_LAYER: flux-system/tunnel
         OFFLINE_SCRIPT: scripts/take_platform_offline_or_online.sh
 # The agents' runs of the P2 cells: a run takes about two minutes, so the part keycloak holds agent-mozart's alone, and
-# the four test agents stand in the parts agents and presentator, none with more than two.
+# the other agents that hold its groups stand in the parts agents and presentator.
 agents:
   layers: [keycloak]
   cells:
