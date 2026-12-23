@@ -1,7 +1,0 @@
-claim_id = "187dc5777f824cf5bdd62694ac6b83fb"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "bcfa7b9d4be473f288717c81f7b1d0d3dd3c76ce"
-branch = "claude/issue-1499-platform-pins-quality-v0-38-0"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml"]
-opened_commit = "5fc87fc5925a6319b9fe6be69eb129493b89d067"
