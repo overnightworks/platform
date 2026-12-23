@@ -53,7 +53,7 @@ end_by_signal() {
 # in_terminal paste <file> <transcript> <prompt>... -- <command>...: the same, but it types what the file holds at the
 # first prompt, and a newline, at each of the prompts in turn, as an operator pastes, and waits for the command to end.
 # in_terminal suspend ... as paste, but the command is a job of an interactive shell, and at each prompt Ctrl-Z comes
-# before the paste: a job it stops is resumed with fg.
+# before the paste: a job it stops is resumed with fg, and a terminal that suspends nothing takes the Ctrl-Z as input.
 # in_terminal abort ... as paste, but it types Ctrl-C at the last prompt.
 # in_terminal abort-twice ... as paste, but it types Ctrl-C at each of the last two prompts, the second of which says that
 # the command still ends, so it waits for no hidden prompt there.
@@ -138,8 +138,6 @@ for prompt in prompts:
         while stops and b"resumed" not in unanswered:
             if not show():
                 give_up("the command ended at a Ctrl-Z")
-        # Drops the Ctrl-Z that a terminal which suspends nothing took as input.
-        os.write(terminal, b"\x15")
         await_hidden()
     unanswered.clear()
     os.write(terminal, b"\x03" if prompt in aborted_at else pasted + b"\n")

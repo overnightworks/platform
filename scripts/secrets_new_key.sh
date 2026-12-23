@@ -117,6 +117,8 @@ echo "secrets:new-key: the clipboard is empty now. Paste the key from your new e
 Enter:"
 while true; do
   read -r pasted || fail "the input ended before the new key was pasted" "run the task again"
+  # The terminal suspends nothing, so a Ctrl-Z typed before the paste is a byte of the line.
+  pasted="${pasted//$'\x1a'/}"
   [ "$(printf '%s\n' "$pasted" | age-keygen -y 2>/dev/null)" != "$new_recipient" ] || break
   echo "secrets:new-key: that is not the new key (empty, or another one). Copy the key from your new entry and paste it \
 again (it is not shown); if you did not save it, press Ctrl-C and run the task again."
