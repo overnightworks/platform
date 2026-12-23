@@ -1,8 +1,0 @@
-claim_id = "3042f9a8dcd14f4d8a5f0543fc78ae57"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "7db7ee5221d1347559fa1b202c17afb2868c8cf7"
-branch = "claude/issue-1459-the-pc-and-the-cluster-can-hold-a-hybrid"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/runbooks/install-the-pc.md", "mise.toml", "scripts", "tests/flux/parts.yaml", "tests/litellm", "tests/secrets"]
-opened_commit = "58cc2cf4ae6d0721a074726365ee44f8753a61a3"
-whole_reason = "One key's way onto the PC and into the cluster, with the one clipboard owner it shares."
