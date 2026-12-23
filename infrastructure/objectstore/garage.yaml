@@ -128,8 +128,8 @@ spec:
       port: 3903
       targetPort: admin
 ---
-# The S3 port admits only the pods that carry a bucket's key, the web of presentator and of songmaker, the pods of
-# songmaker's PreBackupPod, whose container bucket reads with the backup's key (k8up labels them
+# The S3 port admits only the pods that carry a bucket's key, the web of presentator and of songmaker, board's pods, the
+# pods of songmaker's PreBackupPod, whose container bucket reads with the backup's key (k8up labels them
 # k8up.io/preBackupPod), and songmaker's restore test, whose bucket steps read with it (the pod label of the Component
 # infrastructure/postgres/backup/files/bucket), and the loader of `mise run db:load-dump`, which writes with the app's
 # key while the writers are stopped (its label is scripts/load_snapshot.yaml's); a namespace that gets a bucket joins
@@ -180,6 +180,12 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: db-load-snapshot
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: board
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: board
       ports:
         - port: 3900
           protocol: TCP
