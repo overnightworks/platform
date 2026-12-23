@@ -7,7 +7,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=loader_proof_setup.sh
 source "$(dirname "${BASH_SOURCE[0]}")/loader_proof_setup.sh"
-# The loader and the interrupt test run as on the PC, against this cluster.
+# The loader runs as on the PC, against this cluster.
 export KUBECONFIG="$HOME/.kube/config"
 layer="$PROOF_LAYER"
 
