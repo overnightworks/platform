@@ -364,6 +364,15 @@ ended 143
 unchanged
 echo "a TERM to mise run alone while the copy does not end ends the task, which empties the clipboard"
 
+prepare copy-times-out classic
+STAND_IN_COPY_HANGS=yes start
+finish
+ended 1
+output | grep -qF "wl-copy failed or did not finish copying the key" || fail "copy-times-out: $(output)"
+[ -s "$case_directory/stand-ins/copies" ] || fail "copy-times-out: the key never reached the clipboard"
+unchanged
+echo "a copy that runs into its limit fails the task, which empties the clipboard"
+
 # The second Ctrl-C makes `mise run` return at once, so the first must have ended the copy for the terminal to be its own.
 prepare copy-hangs-interrupted classic
 status=0 saved=""

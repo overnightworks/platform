@@ -233,6 +233,13 @@ finish
 cleared copy-hangs
 echo "a TERM to mise run alone while the copy does not end ends the task, which clears the clipboard"
 
+STAND_IN_COPY_HANGS=yes drive copy-times-out yes "$username" "$password"
+finish
+[ "$status" = 1 ] && grep -q "wl-copy failed or did not finish copying the password" "$directory/output" ||
+  fail "copy-times-out: the task ended $status without naming the copy: $(cat "$directory/output")"
+cleared copy-times-out
+echo "a copy that runs into its limit fails the task, which clears the clipboard"
+
 prepare closed-terminal yes "$username" "$password"
 status=0
 in_terminal close "$directory/address" "$directory/output" "${environment[@]}" mise --cd "$repository_root" run litellm:ui ||
