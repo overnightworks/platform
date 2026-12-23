@@ -331,7 +331,7 @@ reach() {
   esac
 }
 reach "$postgres_target" || fail "Keycloak's container does not reach its Postgres at $postgres_target"
-# The P7a step shows a Pod without Keycloak's labels reaching the outside target.
+# The egress probe of a Pod without Keycloak's labels shows it reaching the outside target.
 for target in "$cluster_target" "$OUTSIDE_TARGET" "$target_address"; do
   if reach "$target"; then fail "Keycloak's container reaches $target"; fi
 done

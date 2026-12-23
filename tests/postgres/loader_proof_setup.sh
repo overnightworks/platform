@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced by the scripts that prove the loader on the proof layer and by the reader cells, which take its sql from it;
+# Sourced by the scripts that prove the loader on the proof layer and by the cells that take its sql;
 # defines functions only.
 # prepare_loader_proof reads $layer (the proof layer), $PROBE_IMAGE, $RUNNER_TEMP and tests/postgres/writers from the
 # working directory, and sets for its caller: layer_path, key_tables, key_table, dump, toc_dump, marker and output
@@ -31,6 +31,12 @@ empty_database() {
     WHERE nspname NOT IN ('pg_catalog', 'information_schema') AND nspname NOT LIKE 'pg_toast%'")" = 0 ] ||
     fail "the database of $layer still holds a relation after its public schema was re-created"
   echo "the database of $layer holds no relation, as on a fresh claim"
+}
+
+# held_back: the Kustomization $layer stays suspended and its Deployment writer at 0.
+held_back() {
+  [ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" = true ] &&
+    [ "$(kubectl --namespace "$layer" get deployment writer -o jsonpath='{.spec.replicas}')" = 0 ]
 }
 
 prepare_loader_proof() {
