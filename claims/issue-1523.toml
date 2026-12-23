@@ -1,0 +1,8 @@
+claim_id = "9c48d740143d4b1fabd3eb175ac73522"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "db8cf308db62de39f8cdc84b1900ce7eca8d5013"
+branch = "claude/issue-1523-live-check-never-leaves-the-test-person"
+scope = [".github/workflows/ci.yml", "docs/operations.md", "mise.toml", "scripts/live_check.sh", "scripts/live_check_journeys.sh", "tests/keycloak", "tests/litellm/own_session.sh"]
+opened_commit = "22c298c44ddad9d7cb2d837b034a0b03de4737c3"
+whole_reason = "One script, its two tiers and the cells and fakes that drive its ends."
