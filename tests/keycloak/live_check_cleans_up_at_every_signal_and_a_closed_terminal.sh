@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-20, OPS-71, OPS-72.
+# Spec: OPS-20, OPS-72, OPS-106, OPS-107, OPS-108.
 # Drive `mise run live:check hopin` against the fakes of live_check_fakes.sh in a session or a terminal of its own, for
 # the ways it ends short of SIGKILL: HUP, INT and TERM to its process group once and twice, at named calls of the run and
 # of its cleanup, a typed Ctrl-C once and twice, a closed terminal and a call that hangs and ignores TERM. Each time the
