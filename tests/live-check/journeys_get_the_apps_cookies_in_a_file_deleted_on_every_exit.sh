@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-25.
+# Spec: OPS-25, OPS-105.
 # Drive `mise run live:check <app> --tier journeys --checkout <dir>` against the fakes of tests/keycloak/live_check_fakes.sh
 # (kubectl, curl, probe-run, ps and the app's own mise) and a real temporary git repository as the
 # checkout, for what the live stack cannot arrange: that the app's command gets the origin and a 0600 storage state of
@@ -8,7 +8,8 @@
 # deleted and the handed-over session is signed out and read back with the very cookies handed over, a second host's after Keycloak's back-channel; that exit 0, 1 and
 # 3 of the app are green, red and skipped and each status of the gate is mapped; that a TERM or INT reaches the gate once;
 # that what a run killed untrapped left is cleaned up by the next run of any app; and that a checkout outside the app's
-# repository, no work tree and one without the task are refused with no write, and are never changed.
+# repository, no work tree and one without the task are refused with no write, and are never changed; and that the longest
+# cleanup makes as many calls as the limit counts.
 # Usage: mise exec -- tests/live-check/journeys_get_the_apps_cookies_in_a_file_deleted_on_every_exit.sh
 set -euo pipefail
 
@@ -20,7 +21,8 @@ source "$repository_root/tests/keycloak/live_check_fakes.sh"
 
 call_seconds="$(sed -n 's/^call_seconds=//p' "$repository_root/scripts/live_check.sh")"
 drive_stop_seconds="$(sed -n 's/^drive_stop_seconds=//p' "$repository_root/scripts/live_check_journeys.sh")"
-cleanup_seconds="$(call_seconds="$call_seconds" bash -c 'source "$1"; echo "$cleanup_seconds"' _ "$repository_root/scripts/live_check_journeys.sh")"
+read -r cleanup_calls cleanup_seconds < <(call_seconds="$call_seconds" bash -c 'source "$1"; echo "$cleanup_calls $cleanup_seconds"' _ \
+  "$repository_root/scripts/live_check_journeys.sh")
 gate_bound_seconds=1830
 
 # make_checkout <name> <repository> [tasks]: a git work tree whose origin (checkout_origin, else the https form) names the
@@ -101,8 +103,8 @@ host="$(app_host "$checked_app")"
 ! grep -q '^lock inherited' "$state/drive-record" || refuse "green: the drive inherited the lock descriptor"
 ! grep -q 'the drive printed this' "$output_file" || refuse "green: the drive's output reached the command's"
 grep -q 'account=200 journeys=0 sign-out=200 account-after=401' "$output_file" || refuse "green: the result line holds not the codes"
-in_order green 'kubectl: kcadm-signed-in' 'write enabled=true' 'drive: started' 'drive: stopped' 'curl: logout' 'keycloak-logout' \
-  'write enabled=false' 'config-removed'
+in_order green 'write enabled=true' 'drive: started' 'drive: stopped' 'curl: logout' 'keycloak-logout' \
+  'write enabled=false'
 stopped_before_deleting green
 grep -q 'curl: logout read-only' "$state/log" || refuse "green: the handed-over jar was rewritten by the sign-out"
 [ "$(grep -c '^probe-run: ' "$state/log")" = 1 ] || refuse "green: not exactly one call of the gate: $(paste -sd'|' "$state/log")"
@@ -460,3 +462,15 @@ expect_result sign-in-tier 0 green
 no_event 'probe-run\|drive' || refuse "sign-in-tier: the gate or the drive was used: $(paste -sd'|' "$state/log")"
 left_clean sign-in-tier
 echo "the sign-in tier runs with no gate and no drive"
+
+# The limit counts the calls of one cleanup. The longest is the sign-in tier's for an app with a back-channel logout and a
+# second host, with its one credential; it starts after the request to the public back-channel route.
+checked_app=presentator
+prepare_case longest-cleanup
+run_command longest-cleanup
+expect_result longest-cleanup 0 green
+left_clean longest-cleanup
+calls_of_the_cleanup="$(sed '1,\|/auth/backchannel-logout$|d' "$state/calls" | wc -l)"
+[ "$calls_of_the_cleanup" -eq "$cleanup_calls" ] ||
+  refuse "longest-cleanup: the cleanup made $calls_of_the_cleanup calls, the limit counts $cleanup_calls"
+echo "the longest cleanup makes as many calls as the limit counts"

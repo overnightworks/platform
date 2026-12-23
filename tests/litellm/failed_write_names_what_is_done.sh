@@ -38,7 +38,7 @@ cat >"$fake_bin/kubectl" <<'FAKE'
 set -euo pipefail
 case " $* " in *" sk-"*) echo "fake kubectl: a key in the arguments" >&2; exit 1 ;; esac
 case "$*" in
-  *" rm -f -- "* | *" bash -c "*"config credentials"* | *"groups/agents-group-id/members "*) ;;
+  *"groups/agents-group-id/members "*) ;;
   *"get group-by-path/agents "*) echo agents-group-id ;;
   *"get secret litellm "*) printf '%s' "$FAKE_MASTER_KEY" | base64 --wrap=0 ;;
   *"get service litellm "*) printf 4000 ;;

@@ -60,6 +60,8 @@ done
 # holds no 48-digit hex string (the password's shape) and not the password once the realm model has recorded it.
 cat >"$work_directory/fake_lib.sh" <<'FAKE'
 log_event() { echo "$1" >>"$FAKE_STATE/log"; }
+# log_call <line>: every call of kubectl and curl, reads included, one line each.
+log_call() { echo "$1" >>"$FAKE_STATE/calls"; }
 violate() { echo "$1" >>"$FAKE_STATE/violation"; }
 scan_arguments_and_environment() {
   local name="$1" known="" shape='(^|[^0-9a-f])[0-9a-f]{48}($|[^0-9a-f])'
@@ -79,18 +81,18 @@ FAKE
 
 # The realm model. State files: enabled (true or false), required (the person's required actions as JSON), credentials
 # (one id per line), groups (the person's groups as Keycloak lists them), keycloak-session and session-<app> (present
-# while the session exists), signed-in (kcadm's config file exists), password (what the reset wrote). FAKE_FAIL names the one write that fails; FAKE_DROP_CONFIG_AT=enable
-# removes kcadm's config file after the enable write and =heal after the first read of the person's sessions;
-# FAKE_FAIL=remove-first-config fails every removal of the first config file that is removed;
-# FAKE_DEPLOYMENT=unavailable makes the app's Deployment, named by FAKE_DEPLOYMENT_REF, not Available; kcadm's sign-in prints
-# its notice on stderr. Keycloak's logout of the person reaches every app's back-channel, which ends their sessions, unless
-# FAKE_BACKCHANNEL=fails (every app's) or fails-second-host (the sessions at an app's own host end, the second hosts' stay).
+# while the session exists), password (what the reset wrote). FAKE_FAIL names the one write that fails, which prints what
+# kcadm prints then: the request's URL with the person's id. FAKE_DEPLOYMENT=unavailable makes the app's Deployment,
+# named by FAKE_DEPLOYMENT_REF, not Available. Keycloak's logout of the person reaches every app's back-channel, which ends
+# their sessions, unless FAKE_BACKCHANNEL=fails (every app's) or fails-second-host (the sessions at an app's own host end,
+# the second hosts' stay).
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
 source "$FAKE_LIB"
 arguments=("$@")
 scan_arguments_and_environment kubectl "$@"
+log_call kubectl
 case " ${arguments[*]} " in
   *" get deployment "*)
     [[ " ${arguments[*]} " == *" --namespace ${FAKE_DEPLOYMENT_REF%/*} get deployment ${FAKE_DEPLOYMENT_REF#*/} "* ]] ||
@@ -98,24 +100,18 @@ case " ${arguments[*]} " in
     log_event "kubectl: deployment read"
     if [ "${FAKE_DEPLOYMENT:-available}" = unavailable ]; then echo False; else echo True; fi
     exit 0 ;;
-  *" rm -f -- "*)
-    if [ "${FAKE_FAIL:-}" = remove-first-config ]; then
-      [ -e "$FAKE_STATE/first-config" ] || echo "${arguments[-1]}" >"$FAKE_STATE/first-config"
-      if [ "${arguments[-1]}" = "$(<"$FAKE_STATE/first-config")" ]; then log_event "kubectl: config-removal-failed"; exit 1; fi
-    fi
-    rm -f "$FAKE_STATE/signed-in"; log_event "kubectl: config-removed"; exit 0 ;;
-  *" bash -c "*"config credentials"*)
-    echo "Logging into http://localhost:8080 as service-account-config-cli of realm master" >&2
-    touch "$FAKE_STATE/signed-in"; log_event "kubectl: kcadm-signed-in"; exit 0 ;;
 esac
-[ -e "$FAKE_STATE/signed-in" ] || { echo "fake kubectl: kcadm has no config" >&2; log_event "kubectl: refused, no config"; exit 1; }
 for index in "${!arguments[@]}"; do
   [ "${arguments[$index]}" = /opt/keycloak/bin/kcadm.sh ] && break
 done
 kcadm_arguments=("${arguments[@]:$((index + 1))}")
-[ "${kcadm_arguments[-2]}" = --config ] || { echo "fake kubectl: a call without the sign-in file" >&2; exit 1; }
-call="${kcadm_arguments[*]::${#kcadm_arguments[@]}-2}"
+call="${kcadm_arguments[*]}"
 state() { cat "$FAKE_STATE/$1"; }
+# fail_write <path below the person>: fails the write under way.
+fail_write() {
+  echo "Resource not found for url: http://localhost:8080/admin/realms/$FAKE_REALM/users/person-id$1" >&2
+  exit 1
+}
 case "$call" in
   "get users --target-realm "*"--query search="*)
     if [[ "$call" == *"--offset 0 "* ]]; then echo '[{"id": "person-id", "username": "'"$FAKE_PERSON"'"}]'; else echo '[]'; fi ;;
@@ -125,32 +121,28 @@ case "$call" in
   "get users/person-id/credentials "*)
     echo "[$(sed 's/.*/{"id": "&", "type": "password"}/' "$FAKE_STATE/credentials" | paste -sd, -)]" ;;
   "get users/person-id/sessions "*)
-    if [ -e "$FAKE_STATE/keycloak-session" ]; then echo '[{"id": "session-id"}]'; else echo '[]'; fi
-    if [ "${FAKE_DROP_CONFIG_AT:-}" = heal ] && [ ! -e "$FAKE_STATE/config-dropped" ]; then
-      touch "$FAKE_STATE/config-dropped"; rm -f "$FAKE_STATE/signed-in"; log_event "kubectl: config dropped"
-    fi ;;
+    if [ -e "$FAKE_STATE/keycloak-session" ]; then echo '[{"id": "session-id"}]'; else echo '[]'; fi ;;
   "delete attack-detection/brute-force/users/person-id "*) log_event "kubectl: brute-force-cleared" ;;
   "update users/person-id --target-realm "*)
     body="$(cat)"
     [ -z "$(<"$FAKE_STATE/password")" ] || [[ "$body" != *"$(<"$FAKE_STATE/password")"* ]] || violate "kubectl: the password in a write that is no reset"
     enabled="$(yq -p json '.enabled' <<<"$body")"
     if [ "$enabled" = true ]; then
-      [ "${FAKE_FAIL:-}" != enable ] || exit 1
+      [ "${FAKE_FAIL:-}" != enable ] || fail_write ""
       yq -p json -o json -I0 '.requiredActions' <<<"$body" >"$FAKE_STATE/enable-required-actions"
     fi
     echo "$enabled" >"$FAKE_STATE/enabled"
     yq -p json -o json -I0 '.requiredActions' <<<"$body" >"$FAKE_STATE/required"
-    log_event "kubectl: write enabled=$enabled"
-    if [ "$enabled" = true ] && [ "${FAKE_DROP_CONFIG_AT:-}" = enable ]; then rm -f "$FAKE_STATE/signed-in"; log_event "kubectl: config dropped"; fi ;;
+    log_event "kubectl: write enabled=$enabled" ;;
   "update users/person-id/reset-password --target-realm "*)
     body="$(cat)"
-    [ "${FAKE_FAIL:-}" != password ] || exit 1
+    [ "${FAKE_FAIL:-}" != password ] || fail_write /reset-password
     yq -p json '.value' <<<"$body" >"$FAKE_STATE/password"
     touch "$FAKE_STATE/password-on-kcadm-stdin"
     echo credential-new >"$FAKE_STATE/credentials"
     log_event "kubectl: password-set" ;;
   "delete users/person-id/credentials/"*)
-    [ "${FAKE_FAIL:-}" != delete-credential ] || exit 1
+    [ "${FAKE_FAIL:-}" != delete-credential ] || fail_write /credentials
     : >"$FAKE_STATE/credentials"
     log_event "kubectl: credential-deleted" ;;
   "create users/person-id/logout "*)
@@ -200,6 +192,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+log_call "curl $url"
 code="" redirect="" body="" ray=""
 # jar_has_session: the jar holds the app's session cookie for the host of the request.
 jar_has_session() {
@@ -518,8 +511,8 @@ in_order() {
     earlier="$line"
   done
 }
-# kept_secret <case>: the password, the cookie and the code stand in no output and no file of the run, and no fake saw
-# the password anywhere but stdin.
+# kept_secret <case>: the password stands in no output and no file of the run and no fake saw it anywhere but stdin; a
+# cookie, a code and the person's id stand in no output.
 kept_secret() {
   local name="$1" password
   [ ! -s "$state/violation" ] || refuse "$name: $(paste -sd';' "$state/violation")"
@@ -529,7 +522,7 @@ kept_secret() {
     [ "${#password}" = 48 ] || refuse "$name: the password is not 48 hex digits"
   fi
   ! grep -qE "$cookie_value|$keycloak_cookie_value|FAKECODE" "$output_file" || refuse "$name: a cookie or code is in the output"
-  ! grep -q "Logging into" "$output_file" || refuse "$name: kcadm's sign-in notice is in the output"
+  ! grep -q person-id "$output_file" || refuse "$name: the person's id is in the output"
 }
 # no_job_notice <case>: no bash job notice and no path of the drive stands in the output.
 no_job_notice() {
@@ -538,23 +531,21 @@ no_job_notice() {
 # process_alive <pid>: the process lives and is no zombie.
 process_alive() { [[ "$(ps -o stat= -p "$1" 2>/dev/null)" =~ ^[^Z] ]]; }
 # left_clean <case> [credential]: the person is disabled with no session and, unless a credential is named, no
-# credential; the sign-in file is gone, no app's jar is left and the last event is its removal.
+# credential, and no app's jar is left.
 left_clean() {
   local name="$1"
   [ "$(<"$state/enabled")" = false ] || refuse "$name: the person is enabled"
   ! compgen -G "$state/session-*" >/dev/null && [ ! -e "$state/keycloak-session" ] || refuse "$name: a session remains"
   { [ "${2:-}" = credential ] || [ ! -s "$state/credentials" ]; } || refuse "$name: a credential remains"
-  [ ! -e "$state/signed-in" ] || refuse "$name: kcadm's sign-in file remains"
   ! compgen -G "$runtime/live-check/cookies-*" >/dev/null || refuse "$name: a cookie jar remains"
   ! compgen -G "$runtime/live-check/storage-state-*" >/dev/null || refuse "$name: a storage state remains"
   ! compgen -G "$runtime/live-check/handed-over-*" >/dev/null || refuse "$name: a handed-over marker remains"
   ! process_alive "$(cat "$state/straggler" 2>/dev/null || echo 0)" || refuse "$name: a process of the drive remains"
-  [ "$(tail -n 1 "$state/log")" = "kubectl: config-removed" ] || refuse "$name: the sign-in file was not removed last"
 }
 expect_result() {
   local name="$1" expected_status="$2" result="$3"
   [ "$status" = "$expected_status" ] || refuse "$name: exit $status, not $expected_status"
   grep -qE "^live:check: $checked_app $result( |\$)" "$output_file" || refuse "$name: no result line '$result'"
 }
-# cleanup_order <case>: sign-out at the app, Keycloak's sessions, the credential, the disable, the removal of the file.
-cleanup_order() { in_order "$1" 'curl: logout' 'keycloak-logout' 'credential-deleted' 'write enabled=false' 'config-removed'; }
+# cleanup_order <case>: sign-out at the app, Keycloak's sessions, the credential, the disable.
+cleanup_order() { in_order "$1" 'curl: logout' 'keycloak-logout' 'credential-deleted' 'write enabled=false'; }

@@ -71,8 +71,6 @@ run_task() {
   status=0
   run_in_terminal "$output_file" keycloak:move-members /old-group /new-group \
     "$(realpath --relative-to="$repository_root" "$dump_file")" --delete-old || status=$?
-  [ -e "$FAKE_STATE/signed-in" ] || { show_output; fail "$1: the task never signed in"; }
-  [ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "$1: the sign-in file was not removed"; }
 }
 # rolled_back <what failed> [<dump path as the line spells it>]: the run failed, kept the old group and named the rollback
 # with its own dump.
@@ -136,7 +134,7 @@ for signal in INT TERM HUP; do
   rolled_back "an interrupt by SIG$signal after a join"
   grep -qF "interrupted; mise run db:load-dump" "$output_file" ||
     { show_output; fail "an interrupt by SIG$signal is not named"; }
-  echo "an interrupt by SIG$signal after a join removes the sign-in file and names the rollback"
+  echo "an interrupt by SIG$signal after a join names the rollback"
 done
 
 # refused_at_once <case name> <caller's directory in the repository> <old> <new> <file> <reason it names>: refused with

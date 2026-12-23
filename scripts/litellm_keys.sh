@@ -46,7 +46,7 @@ key_prefix=sk-
 key_minimum_length=16
 
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
-command_name="" task_name="" realm="" username="" reported=false
+command_name="" realm="" username="" reported=false
 # The writes of the keys, admin, reset-agent and key commands, each recorded before it is sent, since an answer lost on
 # the way leaves it unknown; a key registration the server answered with a failure is taken out again.
 attempted=()
@@ -96,9 +96,9 @@ json() { printf '%s' "$reply" | timeout -k 5 "$deadline" yq --input-format json 
 
 scratch=""
 forwards=()
-# on_exit <exit status> [<signal>]: ends the port-forwards, one still starting included, the Keycloak sign-in and the
-# scratch directory; a run that sent a write and ends with a failure it has not said (a signal) names what it wrote, or
-# for keys the way to list what is left.
+# on_exit <exit status> [<signal>]: ends the port-forwards, one still starting included, and the scratch directory; a
+# run that sent a write and ends with a failure it has not said (a signal) names what it wrote, or for keys the way to
+# list what is left.
 on_exit() {
   local exit_status="$1" pid
   if [ "$reported" = false ] && [ "$exit_status" != 0 ] && [ "${#attempted[@]}" != 0 ]; then
@@ -108,9 +108,6 @@ on_exit() {
       keys) echo "litellm:keys: interrupted after a write; mise run litellm:keys --plan lists what is left" >&2 ;;
     esac
   fi
-  # The sign-in file goes first, as a forward that does not end must not keep it in Keycloak's container.
-  keycloak_group=()
-  remove_config
   stop_forward
   for pid in "${forwards[@]}"; do kill "$pid" 2>/dev/null || true; done
   rm -rf "$scratch"
@@ -359,11 +356,10 @@ add_change() {
   done <<<"$change_text"
 }
 
-# sign_in_realm: signs kcadm in and sets realm, the realm of infrastructure/keycloak/realm.yaml, and issuer, the public
-# issuer its discovery document names.
-sign_in_realm() {
+# read_realm: sets realm, the realm of infrastructure/keycloak/realm.yaml, and issuer, the public issuer its discovery
+# document names.
+read_realm() {
   realm="$(yq '.realm' "$(dirname "${BASH_SOURCE[0]}")/../infrastructure/keycloak/realm.yaml")"
-  sign_in_kcadm
   forward_to keycloak keycloak http
   reply="$(curl --silent --fail --max-time 30 "http://127.0.0.1:$forward_port/realms/$realm/.well-known/openid-configuration" \
     </dev/null)" || fail "Keycloak's discovery document of the realm cannot be read"
@@ -448,7 +444,7 @@ keys_command() {
   esac
   connect
   read_table
-  sign_in_realm
+  read_realm
   read_agents
 
   # The person budget, each agent's budget and link, then each app in name order.
@@ -617,11 +613,11 @@ admin_command() {
   username="${1-}"
   [ "$#" = 1 ] && [ -n "$username" ] || fail "usage: scripts/litellm_keys.sh admin <username>"
   connect
-  sign_in_realm
+  read_realm
   find_person "$username"
   fingerprint_of "$person_id"
   kcadm get "group-by-path$admin_group" --target-realm "$realm" --fields id --format csv --noquotes >/dev/null ||
-    fail "$realm holds no $admin_group or Keycloak cannot be read"
+    fail "$realm holds no $admin_group or $unreadable"
 
   # The state this preflight enumerates is read before the first write, and each step is written and read back in this order, so a customer without a limit never stands without the marker.
   read_customer
@@ -654,7 +650,7 @@ reset_agent_command() {
   [ "$#" = 1 ] && [ -n "$agent" ] || fail "usage: scripts/litellm_keys.sh reset-agent <agent>"
   forward_limit="$reset_forward_limit"
   connect
-  sign_in_realm
+  read_realm
   read_agents
   for index in "${!agent_ids[@]}"; do
     [ "${agent_ids[$index]}" != "$agent" ] || position=$index
@@ -691,25 +687,21 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1-}" in
     keys)
       command_name=keys
-      task_name=litellm:keys
       shift
       keys_command "$@"
       ;;
     key)
       command_name=key
-      task_name=litellm:key
       shift
       key_command "$@"
       ;;
     admin)
       command_name="admin"
-      task_name=litellm:admin
       shift
       admin_command "$@"
       ;;
     reset-agent)
       command_name=reset-agent
-      task_name=litellm:reset-agent
       shift
       reset_agent_command "$@"
       ;;

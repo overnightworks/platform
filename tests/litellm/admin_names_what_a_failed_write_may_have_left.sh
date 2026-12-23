@@ -5,7 +5,7 @@
 # writes, and a failed read-back after each of three, name what was written or may have been and never claim that
 # nothing changed, a customer row that cannot be read before the first write stops the run with nothing written, and running again completes the work without resetting a customer's spend; HUP, INT and TERM after an
 # attempted write, during the membership write included, name the writes, exit with the signal's status and leave no
-# sign-in file, scratch directory or process, as a closed terminal does; and no output holds the person's id, the fingerprint, a key or a reply
+# scratch directory or process, as a closed terminal does; and no output holds the person's id, the fingerprint, a key or a reply
 # body.
 # Usage: mise exec -- tests/litellm/admin_names_what_a_failed_write_may_have_left.sh
 set -euo pipefail
@@ -31,8 +31,6 @@ issuer=https://fake.example/realms/hallucinai
 # FAKE_FAILING_WRITE=membership fails that write, applied and lost with FAKE_TRANSPORT_FAILURE, and FAKE_READBACK_FAILS=membership
 # fails the read of the groups once it was written.
 cat >"$work_directory/answers" <<'FAKE'
-# With FAKE_TERM_AT_REMOVAL a TERM reaches the run's process group while the sign-in file is removed.
-at_removal() { [ -z "${FAKE_TERM_AT_REMOVAL-}" ] || go_tool_terms "$(cat "$FAKE_STATE/run")"; }
 answer() {
   case "$kcadm_arguments" in
     "get users --target-realm "*"--query search=\"alice\""*)
@@ -58,7 +56,6 @@ answer() {
 }
 FAKE
 : >"$work_directory/routes"
-declare -f go_tool_terms >>"$work_directory/answers"
 export FAKE_MASTER_KEY="$master_key" FAKE_REPLY_BODY="$reply_body" FAKE_PERSON_ID="$person_id" FAKE_ISSUER="$issuer" \
   FAKE_ANSWERS="$work_directory/answers" FAKE_ROUTES="$work_directory/routes"
 install_fake_litellm "$fake_bin"
@@ -197,10 +194,9 @@ signal_run() {
   wait_for_file "$FAKE_STATE/${2-writes}" "$run_pid" ||
     fail "$1: the run never filled ${2-writes}: $(cat "$work_directory/signal-output")"
 }
-# left_nothing <case name>: the sign-in file and the scratch directory are gone.
+# left_nothing <case name>: the scratch directory is gone.
 left_nothing() {
-  [ -e "$FAKE_STATE/config-removed" ] && [ -z "$(ls -A "$FAKE_STATE/scratch")" ] ||
-    fail "$1: the sign-in file or the scratch directory was left: $(ls -A "$FAKE_STATE/scratch")"
+  [ -z "$(ls -A "$FAKE_STATE/scratch")" ] || fail "$1: the scratch directory was left: $(ls -A "$FAKE_STATE/scratch")"
 }
 # A signal after an attempted write names it and ends with the signal's status. A signal to mise run alone reaches the
 # task while its write is still unanswered.
@@ -225,17 +221,7 @@ for signal_end in "${signal_ends[@]}"; do
   scan_for_secrets "$signal_end" "$(cat "$work_directory/signal-output")"
   completes "$signal_end"
 done
-echo "HUP, INT and TERM after an attempted write name it, leave no sign-in file or scratch directory and a rerun completes it"
-
-# A second TERM to the group while the sign-in file is removed, which kubectl, a Go program, would take, does not stop the
-# removal.
-FAKE_TERM_AT_REMOVAL=yes signal_run term-at-removal
-kill -TERM -- "-$run_pid"
-wait_for_session "$run_pid" || fail "term-at-removal: the run did not end: $(cat "$work_directory/signal-output")"
-wait "$run_pid" || true
-left_nothing term-at-removal
-completes term-at-removal
-echo "a TERM to the group while the sign-in file is removed leaves no sign-in file"
+echo "HUP, INT and TERM after an attempted write name it, leave no scratch directory and a rerun completes it"
 
 # A signal while a forward is still starting, here Keycloak's, before kubectl says that it listens, ends it with the task.
 FAKE_SILENT_FORWARD=yes signal_run starting-forward silent-forward
@@ -246,7 +232,7 @@ status=0
 wait "$run_pid" || status=$?
 [ "$status" = 143 ] || fail "starting-forward: mise run ended $status, not 143: $(cat "$work_directory/signal-output")"
 left_nothing starting-forward
-echo "a TERM while a forward is still starting leaves no forward, sign-in file or scratch directory"
+echo "a TERM while a forward is still starting leaves no forward or scratch directory"
 
 # While kcadm writes the membership, its redirections hold the command's stderr, where the names must not go.
 for signal_name in INT TERM HUP; do
@@ -277,4 +263,4 @@ status=0
 [ "$status" = 129 ] || fail "closed-terminal: mise run ended $status, not 129: $(cat "$work_directory/signal-output")"
 left_nothing closed-terminal
 completes closed-terminal
-echo "a closed terminal after an attempted write leaves no sign-in file or scratch directory, and a rerun completes the work"
+echo "a closed terminal after an attempted write leaves no scratch directory, and a rerun completes the work"

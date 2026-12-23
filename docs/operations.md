@@ -400,7 +400,7 @@ LiteLLM binds spend to a key, so a replaced key's spend does not carry over and 
 
 ## The live check (`scripts/live_check.sh`)
 
-Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25 and OPS-66 to OPS-86.
+Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25, OPS-66 to OPS-86 and OPS-105.
 
 `mise run live:check <app>` checks that a person can sign in to the app on the live stack, through one test person that
 `infrastructure/keycloak/realm.yaml` declares disabled and with no credential, and that no other part of the platform
@@ -452,16 +452,16 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
 - OPS-70: A host that does not answer 401 is `step=<label>-sign-out` when no step is set, and `may remain` names the
   person's `<label>` session.
 
-- OPS-71: It deletes every password credential, disables the person, reads each back, deletes the cookie jar and removes
-  kcadm's sign-in file last. Each step runs whatever an earlier one did, and signs kcadm in again when its file is gone.
+- OPS-71: It deletes every password credential, disables the person, reads each back and deletes the cookie jar. Each
+  step runs whatever an earlier one did.
 
 - OPS-72: A step that fails makes the run exit 1 and names what may remain.
 
 - OPS-73: An exit it cannot trap (SIGKILL, the cap's kill, power loss) leaves the person enabled with a credential, its
   sessions and the 0600 cookie jar `cookies-<app>` in `$XDG_RUNTIME_DIR/live-check`; the password died with the process.
 
-- OPS-74: After an exit it cannot trap, kcadm's sign-in file stays in Keycloak's container until its pod restarts, and no
-  later run learns of it; these leftovers all stay inside OPS-18's boundary.
+- OPS-74: kcadm signs in on every call and writes no sign-in file in Keycloak's container, so no exit leaves one there;
+  what OPS-73 names stays inside OPS-18's boundary.
 
 - OPS-75: The next run, for any app, finds such a jar first and cleans it the same way, signing out at that app with the
   codes of the result line carrying its name (`skat-sign-out=… skat-account-after=…`).
@@ -557,12 +557,11 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   with `step=checkout`, exit 1 and no write, a directory that is not the top of a git work tree whose `origin` names the
   table's `app_repository`, and one whose mise, under the drive's environment, lists no task `live:journeys`; an unknown
   tier, a checkout with the sign-in tier and the journeys tier without one print the usage. The sign-in, the drive and the
-  trapped cleanup are the live check's drive under probe-run, since nothing is built or installed: the command calls itself
-  once as `probe-run -k 560 1270 scripts/live_check.sh <app> journeys <checkout> inside-gate`, so probe-run's own load wait
-  is the only wait and comes before the lock, the heal and the first write; K is the cleanup's 560 seconds (24 calls of
-  20 seconds, two listings of the drive's processes of 20 seconds and the drive's stop of 40), CAP is 1830 − K. The fourth
-  argument is an aid for cooperative callers. Inside, after the lock, the heal deletes a leftover `storage-state-<app>.json`
-  and signs out a jar whose marker `handed-over-<app>` remains as below; then comes OPS-19's sign-in. The jar is rewritten to the
+  trapped cleanup are the live check's drive under probe-run, since nothing is built or installed: the command calls
+  itself once so probe-run's own load wait is the only wait and comes before the lock, the heal and the first write; K
+  is the cleanup's seconds, CAP is 1830 − K. The fourth argument is an aid for cooperative callers. Inside, after the
+  lock, the heal deletes a leftover `storage-state-<app>.json` and signs out a jar whose marker `handed-over-<app>`
+  remains as below; then comes OPS-19's sign-in. The jar is rewritten to the
   cookies of the app's hosts, so no Keycloak cookie stands in a file of the run during the drive, and the same cookies are
   written as Playwright's storage state, 0600 in the 0700 `$XDG_RUNTIME_DIR/live-check`, with the marker beside the jar; a
   jar line the conversion cannot read is red with `step=storage-state`. The app's task runs as `mise -C <checkout> run
@@ -591,3 +590,6 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   and reruns after it (`docs/app.md`), and `live:report` polls for 30 minutes and then reports `skipped reason=command-busy`
   for a run that used its whole cap. Never from CI: a live proof drives it on the PC, and
   `tests/live-check/journeys_get_the_apps_cookies_in_a_file_deleted_on_every_exit.sh` proves the handoff against fakes.
+
+- OPS-105: The command calls itself as `probe-run -k 460 1370 scripts/live_check.sh … inside-gate`: K, 460 seconds, is
+  the cleanup's 19 calls of 20 seconds, two 20-second process listings and the 40-second drive stop.
