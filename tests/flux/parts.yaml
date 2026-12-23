@@ -225,8 +225,9 @@ litellm:
         LITELLM_NAMESPACE: litellm
         KEYCLOAK_NAMESPACE: keycloak
         REALM_FILE: infrastructure/keycloak/realm.yaml
-# P9c's cells alone: the step takes about 11 minutes, which with the others would pass the part's 17-minute limit.
-# The cell suspends the Kustomization litellm, which would otherwise restore the table it changes.
+# P9c's cell, which with litellm's other cells would pass the part's 17-minute limit, and after it the cells of a deleted
+# Kustomization and of Keycloak's egress, which need only these layers and take about a minute.
+# P9c's cell suspends the Kustomization litellm, which would otherwise restore the table it changes, and resumes it.
 litellm-2:
   layers: [litellm, keycloak]
   cells:
@@ -236,6 +237,14 @@ litellm-2:
         KEYCLOAK_NAMESPACE: keycloak
         REALM_FILE: infrastructure/keycloak/realm.yaml
         APP_NAMESPACE: hopin
+    - run: tests/postgres/a_deleted_kustomization_leaves_claim_volume_and_namespace.sh
+      env:
+        PROOF_LAYER: litellm
+    - run: tests/keycloak/keycloaks_labels_reach_only_dns_and_their_postgres.sh
+      env:
+        EGRESS_NAMESPACE: keycloak
+        CLUSTER_SERVICE: default/kubernetes
+        OUTSIDE_TARGET: github.com:443
 # Prometheus scrapes songmaker's web and Gatus, and reads litellm's CronJob; Grafana's cell reads a Loki stream, which only alloy ships.
 observability:
   layers: [prometheus, grafana, loki, alloy, gatus, speech, songmaker, litellm]
@@ -323,13 +332,9 @@ apps:
 load-1:
   layers: [board, hopin, keycloak, litellm, personas, presentator, skat, songmaker, nvidia, traefik]
   cells:
-    - run: tests/postgres/postgres_storage_prune_load_and_egress.sh
+    - run: tests/postgres/each_postgres_holds_its_claim_on_the_retaining_default_class.sh
       env:
-        PROOF_LAYER: litellm
         POSTGRES_LAYER_DEPENDENCIES: "admission platform-secrets storage"
-        EGRESS_NAMESPACE: keycloak
-        CLUSTER_SERVICE: default/kubernetes
-        OUTSIDE_TARGET: github.com:443
     - run: tests/postgres/every_postgres_reads_as_its_declared_reader.sh
     - run: tests/postgres/every_app_role_owns_its_database_and_is_no_superuser.sh
     - run: tests/songmaker/postgres_is_ready_non_root_and_closed.sh
@@ -392,6 +397,20 @@ load-3:
       env:
         PROOF_LAYER: litellm
     - run: tests/postgres/reader_refuses_the_listed_writes_and_returns_at_start.sh
+      env:
+        PROOF_LAYER: litellm
+# load-3 has no room for the loader's cells of a full load and of a failed one; each calls prepare_loader_proof, which a
+# job takes once, so each has a part of its own.
+load-4:
+  layers: [litellm]
+  cells:
+    - run: tests/postgres/load_dump_verifies_every_table_and_holds_the_layer_back_on_a_difference.sh
+      env:
+        PROOF_LAYER: litellm
+load-5:
+  layers: [litellm]
+  cells:
+    - run: tests/postgres/load_dump_fails_on_a_truncated_dump_and_the_layer_gets_its_path_back.sh
       env:
         PROOF_LAYER: litellm
 # The backup cells loop over the backup namespaces whose layer the part applies (tests/backup/backup_namespaces.sh), and

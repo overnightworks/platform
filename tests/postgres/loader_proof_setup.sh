@@ -33,6 +33,12 @@ empty_database() {
   echo "the database of $layer holds no relation, as on a fresh claim"
 }
 
+# held_back: the Kustomization $layer stays suspended and its Deployment writer at 0.
+held_back() {
+  [ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" = true ] &&
+    [ "$(kubectl --namespace "$layer" get deployment writer -o jsonpath='{.spec.replicas}')" = 0 ]
+}
+
 prepare_loader_proof() {
 # The writers: the Postgres base and a Deployment and a Job Flux applies from tests/postgres/writers, in place of
 # the layer's own path and with the probe image, so the loader and the interrupts stop and restore real
