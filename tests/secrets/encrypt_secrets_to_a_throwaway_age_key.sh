@@ -10,7 +10,9 @@ private_dir="$RUNNER_TEMP/decryption-proof"
 artifact_dir="$RUNNER_TEMP/platform-secrets"
 mkdir "$private_dir" "$artifact_dir"
 key_file="$private_dir/ci.agekey"
+# A classic and a hybrid key, as the PC's key file holds during the move; every file is encrypted to the hybrid one.
 age-keygen -o "$key_file" 2>/dev/null
+age-keygen -pq 2>/dev/null >>"$key_file"
 # Each Secret's data holds the files of its own directory, keyed by file name; the same name in two
 # namespaces is two Secrets.
 files_dir="$private_dir/files"
@@ -232,8 +234,8 @@ done < <(for layer in $SECRET_KEY_LAYERS; do kubectl kustomize "$layer"; echo --
 [ "${#key_secrets[@]}" -gt 0 ] || fail "no container of $SECRET_KEY_LAYERS reads a Secret by key"
 for secret in "${key_secrets[@]}"; do plain_secret "${secret#*/}" "${secret%/*}" Opaque; done
 
-# The recipient is the key's public half, so sops encrypts without reading any private key.
-recipient="$(age-keygen -y "$key_file")"
+# The recipient is the hybrid key's public half, so sops encrypts without reading any private key.
+recipient="$(age-keygen -y "$key_file" | grep '^age1pq1')"
 data_values() { yq '.data // {} | .[]' "$1"; }
 for plain_file in "${plain_files[@]}"; do
   encrypted_file="$artifact_dir/${plain_file##*/}"

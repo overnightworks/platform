@@ -1,0 +1,322 @@
+#!/usr/bin/env bash
+# Drive `mise run secrets:new-key` (scripts/secrets_new_key.sh) on throwaway key files, with the clipboard's stand-in and
+# the operator as the cell: it saves what lies on the clipboard at the Enter prompt and pastes it at the hidden prompt.
+# A hybrid key enters the key file only after that proof, beside the keys the file holds, and every other end leaves the
+# file as it was and the clipboard empty. No private key reaches the output, an argument, an environment or another file.
+# Usage: mise exec -- tests/secrets/new_key_writes_only_after_the_copy_is_proven.sh
+set -euo pipefail
+
+repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=../failure.sh
+source "$repository_root/tests/failure.sh"
+# shellcheck source=../litellm/desktop_stand_ins.sh
+source "$repository_root/tests/litellm/desktop_stand_ins.sh"
+# shellcheck source=../litellm/own_session.sh
+source "$repository_root/tests/litellm/own_session.sh"
+umask 077
+work_directory="$(mktemp -d)"
+fake_bin="$work_directory/bin"
+mkdir "$fake_bin"
+task_pid="" input=""
+# stop_all: ends the run a failed case leaves, with its session, then the directory.
+stop_all() {
+  [ -z "$task_pid" ] || kill -KILL -- "-$task_pid" 2>/dev/null || true
+  rm -rf "$work_directory"
+}
+trap stop_all EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+write_desktop_stand_ins "$fake_bin"
+# Each program the task runs beside the keys records its arguments and environment and runs the real one. With
+# STAND_IN_COPY_HANGS timeout cuts the limit of the copy short and keeps its -k, so the case does not wait it out.
+for program in timeout mv mktemp cat tail stat; do
+  printf '%s\n' '#!/usr/bin/env bash' \
+    "echo \"$program \$*\" >>\"\$STAND_INS/arguments\"" \
+    '/usr/bin/env >>"$STAND_INS/environments"' \
+    "if [ $program = timeout ] && [ \"\${*: -1}\" = wl-copy ] && [ -n \"\${STAND_IN_COPY_HANGS-}\" ]; then set -- -k 2 2 wl-copy; fi" \
+    "exec $(command -v "$program") \"\$@\"" >"$fake_bin/$program"
+  chmod +x "$fake_bin/$program"
+done
+
+enter_prompt='press Enter.'
+paste_prompt='(it is not shown) and press Enter:'
+asked_again='is not the new key'
+worthless='is worthless'
+
+# recipients <key file>: the public halves of its keys, one per line.
+recipients() { age-keygen -y "$1"; }
+label() { printf '%s...%s' "${1:0:16}" "${1: -8}"; }
+
+# prepare <case> <key file: missing|classic|hybrid|both>: a fresh directory with the key file; sets case_directory,
+# key_file, before (a copy of the key file as the run starts, or none) and old_key.
+case_directory="" key_file="" before="" old_key=""
+prepare() {
+  case_directory="$work_directory/$1"
+  mkdir -p "$case_directory/age" "$case_directory/tmp" "$case_directory/stand-ins"
+  key_file="$case_directory/age/keys.txt"
+  old_key=""
+  case "$2" in
+    classic) age-keygen -o "$key_file" 2>/dev/null ;;
+    hybrid) age-keygen -pq -o "$key_file" 2>/dev/null ;;
+    both)
+      age-keygen -o "$key_file" 2>/dev/null
+      age-keygen -pq 2>/dev/null >>"$key_file" ;;
+  esac
+  before="$case_directory/before"
+  if [ -e "$key_file" ]; then
+    cp "$key_file" "$before"
+    old_key="$(grep -m 1 '^AGE-SECRET-KEY-' "$key_file")"
+  else
+    before=""
+  fi
+}
+# start: runs the task in a session of its own with its input held open in input; sets task_pid.
+start() {
+  mkfifo "$case_directory/input"
+  : >"$case_directory/output"
+  exec {input}<>"$case_directory/input"
+  # The names the task keeps keys under, exported as a caller's shell may hold them, must not carry a key to a child.
+  new_key_text=exported new_key=exported pasted=exported \
+    SOPS_AGE_KEY_FILE="$key_file" STAND_INS="$case_directory/stand-ins" TMPDIR="$case_directory/tmp" PATH="$fake_bin:$PATH" \
+    "${in_own_session[@]}" mise --cd "$repository_root" run secrets:new-key \
+    <"$case_directory/input" >"$case_directory/output" 2>&1 {input}>&- &
+  task_pid=$!
+}
+output() { cat "$case_directory/output"; }
+# await <text> [<times>]: waits until the output holds the text that many times.
+await() {
+  local deadline=$((SECONDS + 60))
+  until [ "$(grep -cF -- "$1" "$case_directory/output")" -ge "${2:-1}" ]; do
+    kill -0 "$task_pid" 2>/dev/null || break
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 0.01
+  done
+  [ "$(grep -cF -- "$1" "$case_directory/output")" -ge "${2:-1}" ] ||
+    fail "${case_directory##*/}: the task never printed '$1' ${2:-1} times: $(output)"
+}
+answer() { printf '%s\n' "$1" >&"$input"; }
+end_input() { exec {input}>&-; input=""; }
+status=0
+finish() {
+  wait_for_session "$task_pid" || fail "${case_directory##*/}: a process of the task outlived its end: $(output)"
+  status=0
+  wait "$task_pid" || status=$?
+  task_pid=""
+  [ -z "$input" ] || end_input
+}
+ended() { [ "$status" = "$1" ] || fail "${case_directory##*/}: the task ended $status, not $1: $(output)"; }
+clipboard() { command cat "$case_directory/stand-ins/clipboard" 2>/dev/null || true; }
+# save: what the operator puts into his password manager, the key on the clipboard at the Enter prompt; sets saved.
+saved=""
+save() {
+  await "$enter_prompt"
+  saved="$(clipboard)"
+  [[ $saved == AGE-SECRET-KEY-PQ-1* ]] || fail "${case_directory##*/}: the clipboard holds no hybrid key at the Enter prompt"
+}
+# enter: saves, presses Enter and waits for the hidden prompt, at which the clipboard is empty.
+enter() {
+  save
+  answer ""
+  await "$paste_prompt"
+  [ -z "$(clipboard)" ] || fail "${case_directory##*/}: the clipboard still holds something at the hidden prompt"
+}
+# kept_secret: no private key is in the output, an argument or an environment, or in a file beside the key file and its
+# copy, and nothing is left beside the key file or in the temporary directory.
+kept_secret() {
+  local key found
+  for key in "$saved" "$old_key"; do
+    [ -n "$key" ] || continue
+    found="$(grep -rlF -- "$key" "$case_directory" | grep -vxF -e "$key_file" -e "$case_directory/before" || true)"
+    [ -z "$found" ] || fail "${case_directory##*/}: a private key is in ${found//$'\n'/, }"
+  done
+  ! grep -rqF -- AGE-SECRET-KEY- "$case_directory/output" || fail "${case_directory##*/}: the output holds a private key"
+  [ -z "$(ls -A "$case_directory/tmp")" ] || fail "${case_directory##*/}: a temporary file stays: $(ls -A "$case_directory/tmp")"
+  [ "$(ls -A "$case_directory/age" 2>/dev/null || true)" = "$([ -e "$key_file" ] && echo keys.txt || true)" ] ||
+    fail "${case_directory##*/}: beside the key file lies $(ls -A "$case_directory/age")"
+}
+# unchanged: the key file is as the run found it and the clipboard is empty.
+unchanged() {
+  if [ -n "$before" ]; then
+    cmp -s "$before" "$key_file" || fail "${case_directory##*/}: the key file changed"
+  else
+    [ ! -e "$key_file" ] || fail "${case_directory##*/}: a key file was made"
+  fi
+  [ -z "$(clipboard)" ] || fail "${case_directory##*/}: the clipboard is not empty"
+  kept_secret
+}
+# written: the task ended 0 after the proof; the key file has mode 600, begins with the file as it was, holds the old
+# keys and the saved one and nothing else, and the last line names the copy and each key by its start and end.
+written() {
+  local expected new_recipient recipient last
+  finish
+  ended 0
+  [ "$(command stat --format=%a "$key_file")" = 600 ] || fail "${case_directory##*/}: the key file has no mode 600"
+  new_recipient="$(age-keygen -y <<<"$saved")"
+  expected="$new_recipient"
+  if [ -n "$before" ]; then
+    expected="$(recipients "$before")"$'\n'"$new_recipient"
+    cmp -s -n "$(command stat --format=%s "$before")" "$before" "$key_file" ||
+      fail "${case_directory##*/}: the old lines of the key file changed"
+  fi
+  [ "$(recipients "$key_file")" = "$expected" ] || fail "${case_directory##*/}: the key file holds other keys than expected"
+  last="$(command tail -n 1 "$case_directory/output")"
+  [[ $last == *"password manager holds a copy of the new key $(label "$new_recipient")"* ]] ||
+    fail "${case_directory##*/}: the last line does not say that the copy is proven: $last"
+  while IFS= read -r recipient; do
+    [[ $last == *"$(label "$recipient")"* ]] || fail "${case_directory##*/}: the last line lacks a key of the file: $last"
+  done <<<"$expected"
+  ! grep -qF -- "$new_recipient" "$case_directory/output" || fail "${case_directory##*/}: the whole recipient is printed"
+  [ -z "$(clipboard)" ] || fail "${case_directory##*/}: the clipboard is not empty"
+  kept_secret
+}
+
+for state in missing classic; do
+  prepare "created-$state" "$state"
+  start
+  save
+  if [ "$state" = classic ]; then
+    for words in "NEW entry" "Keep the old entry and rename it" "alone opens everything stored before the move"; do
+      output | grep -qF -- "$words" || fail "classic: before the Enter prompt the output lacks '$words': $(output)"
+    done
+  else
+    output | grep -qF "new entry" || fail "missing: the prompt asks for no new entry: $(output)"
+  fi
+  [ -z "$before" ] && [ ! -e "$key_file" ] || cmp -s "$before" "$key_file" || fail "$state: written before the proof"
+  enter
+  answer "$saved"
+  written
+  echo "$state key file: written after the copy was proven"
+done
+
+prepare no-final-newline classic
+printf '%s' "$(command cat "$key_file")" >"$key_file"
+cp "$key_file" "$before"
+start
+enter
+answer "$saved"
+written
+echo "a classic key file without a final newline keeps its line and gains the hybrid key"
+
+prepare linked-directory missing
+rmdir "$case_directory/age"
+mkdir "$case_directory/target"
+ln -s target "$case_directory/age"
+start
+enter
+answer "$saved"
+finish
+ended 0
+[ "$(command stat --format=%a "$case_directory/target/keys.txt")" = 600 ] ||
+  fail "linked-directory: no key file at mode 600 in the link's target"
+echo "a linked key directory is judged by its target"
+
+for state in hybrid both; do
+  # A hybrid key alone, and one beside a classic key.
+  prepare "kept-$state" "$state"
+  start
+  finish
+  ended 0
+  output | grep -qF "already holds a hybrid key, nothing made" || fail "kept-$state: the task does not say so: $(output)"
+  cmp -s "$before" "$key_file" || fail "kept-$state: the key file changed"
+  [ ! -e "$case_directory/stand-ins/copies" ] || fail "kept-$state: the clipboard was used"
+  kept_secret
+  echo "$state: a key file that holds a hybrid key is kept and nothing made"
+done
+
+prepare asked-again classic
+start
+enter
+times=0
+for paste in "not-a-key" "" "$old_key" "$(age-keygen -pq 2>/dev/null | command tail -n 1)"; do
+  answer "$paste"
+  times=$((times + 1))
+  await "$asked_again" "$times"
+  cmp -s "$before" "$key_file" || fail "asked-again: written after a wrong paste"
+done
+answer "$saved"
+written
+echo "a wrong paste, an empty one, the old key and another hybrid key are asked again, and nothing is written until the new one"
+
+for state in missing classic; do
+  for stage in before-enter after-enter; do
+    prepare "input-ends-$stage-$state" "$state"
+    start
+    if [ "$stage" = before-enter ]; then save; else enter; fi
+    end_input
+    finish
+    ended 1
+    unchanged
+    if [ "$stage" = after-enter ]; then
+      output | grep -qF "$worthless" || fail "${case_directory##*/}: the saved entry is not named worthless: $(output)"
+    else
+      ! output | grep -qF "$worthless" || fail "${case_directory##*/}: an entry is named worthless before Enter: $(output)"
+    fi
+  done
+done
+echo "input that ends at a prompt aborts, leaves the file and empties the clipboard; after Enter the entry is named worthless"
+
+for stage in before-enter after-enter; do
+  for signal_end in "${signal_ends[@]}"; do
+    IFS=: read -r _ signal_name _ <<<"$signal_end"
+    prepare "$stage-$signal_end" classic
+    start
+    if [ "$stage" = before-enter ]; then save; else enter; fi
+    end_by_signal "$signal_end" "$task_pid"
+    finish
+    ended "${signal_status[$signal_name]}"
+    unchanged
+    # A closed or signalled run that still has its output says what to do with the entry.
+    if [ "$stage" = after-enter ]; then
+      output | grep -qF "$worthless" || fail "$stage-$signal_end: the saved entry is not named worthless: $(output)"
+    fi
+  done
+  echo "HUP, INT and TERM to the group twice and HUP and TERM to mise run alone $stage leave the file and empty the clipboard"
+done
+
+for signal_name in HUP INT TERM; do
+  prepare "during-copy-$signal_name" classic
+  STAND_IN_SIGNAL_AT_COPY="$signal_name" start
+  finish
+  ended "${signal_status[$signal_name]}"
+  [ -s "$case_directory/stand-ins/copies" ] || fail "during-copy-$signal_name: the key never reached the clipboard"
+  unchanged
+done
+echo "a HUP, INT or TERM while wl-copy takes the key empties the clipboard"
+
+prepare copy-hangs classic
+STAND_IN_COPY_HANGS=yes start
+wait_for_file "$case_directory/stand-ins/copies" "$task_pid" || fail "copy-hangs: the key never reached the clipboard: $(output)"
+kill -TERM "$task_pid"
+finish
+ended 143
+unchanged
+echo "a TERM to mise run alone while the copy does not end ends the task, which empties the clipboard"
+
+prepare clear-fails classic
+STAND_IN_CLEAR_FAILS=yes start
+save
+answer ""
+finish
+ended 1
+output | grep -qF "a paste would prove nothing" || fail "clear-fails: the task does not name the clear: $(output)"
+output | grep -qF "may still hold the new key" || fail "clear-fails: the task does not say what the clipboard holds: $(output)"
+! output | grep -qF "$paste_prompt" || fail "clear-fails: the task asked for a paste"
+cmp -s "$before" "$key_file" || fail "clear-fails: the key file changed"
+echo "a clipboard that cannot be cleared asks for no paste and writes nothing"
+
+# Another run or an editor writes the key file while this one waits for the paste.
+for state in missing classic; do
+  prepare "changed-meanwhile-$state" "$state"
+  start
+  enter
+  age-keygen 2>/dev/null >>"$key_file"
+  cp "$key_file" "$case_directory/before"
+  before="$case_directory/before"
+  answer "$saved"
+  finish
+  ended 1
+  output | grep -qF "would not hold exactly the expected keys" || fail "${case_directory##*/}: $(output)"
+  unchanged
+done
+echo "a key file that changed during the prompts is not replaced"
