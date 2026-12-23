@@ -46,13 +46,25 @@ sign_in_kcadm() {
       --server http://localhost:8080 --realm master --client "$KC_BOOTSTRAP_ADMIN_CLIENT_ID"' "$config_file" >/dev/null 2>&"$kcadm_diagnostics_fd" ||
     fail "Keycloak cannot be signed in to"
 }
-# kcadm_diagnostics_fd: the descriptor kcadm's diagnostics go to (its sign-in notice included), a descriptor and not a path since opening /dev/stderr
+# kcadm_diagnostics_fd: the descriptor kcadm's diagnostics go to, a descriptor and not a path since opening /dev/stderr
 # truncates the file the caller's stderr is and fails on a socket. They can quote a request URL that holds a person's id,
 # so a task that never prints one opens /dev/null on a descriptor and sets that. kcadm_update_output_fd is the same for
 # the output of a write, which holds nothing the task prints.
 kcadm_diagnostics_fd=2
 kcadm_update_output_fd=1
-kcadm() { keycloak_exec --stdin deployment/keycloak --container keycloak -- "$kcadm_path" "$@" --config "$config_file" 2>&"$kcadm_diagnostics_fd"; }
+# kcadm <argument>...: signs in as config-cli for this call alone, in memory, so no sign-in file is made. Keycloak's
+# secret reaches kcadm as KC_CLI_CLIENT_SECRET, set inside the container and never an argument. Without a file kcadm
+# signs in only when an option asks for it: --alias does as a side effect, its documented use being a keystore's key, so
+# its value is never read. The container's shell drops the notice kcadm prints for each sign-in and passes every other
+# line of its diagnostics, and its exit status.
+kcadm() {
+  keycloak_exec --stdin deployment/keycloak --container keycloak -- bash -c '
+    { KC_CLI_CLIENT_SECRET="$KC_BOOTSTRAP_ADMIN_CLIENT_SECRET" "$0" "$@" --no-config --server http://localhost:8080 \
+        --realm master --client "$KC_BOOTSTRAP_ADMIN_CLIENT_ID" --alias sign-in 2>&1 >&3 |
+      while IFS= read -r line || [ -n "$line" ]; do [[ $line == "Logging into "* ]] || printf "%s\n" "$line" >&2; done
+      exit "${PIPESTATUS[0]}"
+    } 3>&1' "$kcadm_path" "$@" 2>&"$kcadm_diagnostics_fd"
+}
 # find_person <username>: sets person_id. Keycloak's search leaves out service accounts, and a value in quotes matches a
 # username, email or name exactly, so only the entries whose username is the requested one, which Keycloak stores in
 # lowercase, are the person. Another user's email or name can match too and a page holds at most 100, so every page is

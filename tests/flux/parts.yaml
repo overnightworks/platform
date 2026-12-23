@@ -231,6 +231,10 @@ litellm:
 litellm-2:
   layers: [litellm, keycloak]
   cells:
+    - run: tests/keycloak/kcadm_signs_in_on_every_call_and_leaves_no_file.sh
+      env:
+        KEYCLOAK_NAMESPACE: keycloak
+        REALM_FILE: infrastructure/keycloak/realm.yaml
     - run: tests/litellm/keys_table_drives_budgets_and_the_app_key.sh
       env:
         LITELLM_NAMESPACE: litellm
