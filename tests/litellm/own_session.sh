@@ -57,13 +57,14 @@ end_by_signal() {
 # in_terminal abort ... as paste, but it types Ctrl-C at the last prompt.
 # in_terminal abort-twice ... as paste, but it types Ctrl-C at each of the last two prompts, the second of which says that
 # the command still ends, so it waits for no hidden prompt there.
+# in_terminal abort-double ... as abort, but it types a second Ctrl-C a tenth of a second later.
 in_terminal() {
   python3 -I -c '
 import os, pty, select, signal, subprocess, sys, termios, time
 
 action, marker, transcript, command = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 prompts = []
-if action in ("paste", "suspend", "abort", "abort-twice"):
+if action in ("paste", "suspend", "abort", "abort-twice", "abort-double"):
     end = command.index("--")
     prompts, command = command[:end], command[end + 1:]
 if action == "suspend":
@@ -122,7 +123,7 @@ while not marked():
     if not show() and not marked():
         give_up("the command ended before it wrote " + marker)
 pasted = None
-aborted_at = prompts[-{"abort": 1, "abort-twice": 2}[action]:] if action.startswith("abort") else []
+aborted_at = prompts[-{"abort": 1, "abort-twice": 2, "abort-double": 1}[action]:] if action.startswith("abort") else []
 for prompt in prompts:
     while prompt.encode() not in unanswered:
         if not show():
@@ -141,6 +142,11 @@ for prompt in prompts:
         await_hidden()
     unanswered.clear()
     os.write(terminal, b"\x03" if prompt in aborted_at else pasted + b"\n")
+if action == "abort-double":
+    second = time.monotonic() + 0.1
+    while time.monotonic() < second and show():
+        pass
+    os.write(terminal, b"\x03")
 if action == "interrupt":
     os.write(terminal, b"\x03")
 if action != "close":

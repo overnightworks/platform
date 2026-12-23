@@ -195,14 +195,15 @@ done
 
 # A terminal shows what is typed unless the task hides it, so the key is pasted at both prompts of a run in one: at the
 # first, as a hurried operator may instead of only pressing Enter, and at the hidden one. A second run has a Ctrl-Z before
-# each paste, a third ends with Ctrl-C at the hidden one and a fourth with Ctrl-C at the first and again while the
-# clipboard is still being emptied. Each run leaves the terminal the settings it found by the time `mise run` returns.
+# each paste, a third ends with Ctrl-C at the hidden one, a fourth with Ctrl-C at the first and again while the
+# clipboard is still being emptied, and a fifth with two Ctrl-C while it is emptied after Enter. Each run leaves the
+# terminal the settings it found by the time `mise run` returns.
 keeps_settings='trap : INT; found="$(stty -g)"; status=0; "$@" || status=$?
 [ "$(stty -g)" = "$found" ] || echo "the terminal settings changed"; exit "$status"'
-for typing in paste suspend abort abort-twice; do
+for typing in paste suspend abort abort-twice abort-double; do
   prepare "typed-in-a-terminal-$typing" classic
   status=0 last_prompt="$paste_prompt" slow_clear=""
-  [ "$typing" != abort-twice ] || { last_prompt='the stand-in empties the clipboard' slow_clear=yes; }
+  [[ $typing != abort-?* ]] || { last_prompt='the stand-in empties the clipboard' slow_clear=yes; }
   STAND_IN_CLEAR_SLOW="$slow_clear" in_terminal "$typing" "$case_directory/stand-ins/clipboard" \
     "$case_directory/output" "$enter_prompt" "$last_prompt" -- bash -c "$keeps_settings" bash "${task_command[@]}" ||
     status=$?

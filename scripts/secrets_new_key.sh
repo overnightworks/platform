@@ -31,8 +31,8 @@ terminal_settings=""
 on_exit() {
   # A run without the terminal would be stopped as it sets it, and the clipboard would keep the key.
   trap '' TTOU
-  # Before the clipboard: a second Ctrl-C makes `mise run` return at once, and once the shell has the terminal back this
-  # task can no longer set it.
+  # Before the clipboard: a second Ctrl-C makes `mise run` return at once, and the shell takes the terminal back as it
+  # then finds it.
   [ -z "$terminal_settings" ] || stty "$terminal_settings"
   release_clipboard secrets:new-key "a private key"
   if [ -n "$new_file" ] && [ ! -e "$new_file" ]; then
@@ -112,8 +112,10 @@ read -r pasted || fail "the input ended before you pressed Enter" "run the task 
 pasted=""
 entry_saved=true
 # Else the clipboard could be pasted back, which would prove nothing. It still counts as holding a secret, as he copies a
-# key again to paste it.
-clear_clipboard || fail "the clipboard could not be cleared, so a paste would prove nothing" \
+# key again to paste it. It runs in the background, as bash runs a trap only once a foreground command returns, and the
+# clean-up gives the terminal back.
+clear_clipboard &
+wait "$!" || fail "the clipboard could not be cleared, so a paste would prove nothing" \
   "copy something else over it and run the task again"
 
 echo "secrets:new-key: the clipboard is empty now. Paste the key from your new entry here (it is not shown) and press \
