@@ -28,3 +28,17 @@ echo "an open item without the step"
 expect_exit 0
 expect_line "keys:check: $(row_value name) item exists"
 expect_calls "mise run cloudflare:token-file" curl "gh issue list"
+
+for key_under_test in litellm-anthropic-key alertmanager-mail-password; do
+  fresh_world
+  case "$key_under_test" in
+    litellm-anthropic-key) litellm_says anthropic 401 '{"type":"error","error":{"type":"authentication_error"}}' ;;
+    *) mail_secret_says empty ;;
+  esac
+  board_holds_item "$(row_value step_title)"
+  run_keys_check
+  echo "$key_under_test"
+  expect_exit 0
+  expect_line "keys:check: $key_under_test item exists"
+  expect_no_aco_call
+done

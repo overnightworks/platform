@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
 # The command behind `mise run keys:check`: checks every key of scripts/keys_check.yaml at its issuer or through its
 # consumer, prints each key's name and outcome, and opens one step item on platform's board for each red key through aco's
-# `step` tool. A value sent to its issuer is held in a file or in the cluster's copy of a registry Secret; a key judged
-# through its consumer is never read, only the Ready condition of Flux's GitRepository that uses it. kubectl reads the
-# cluster through the kubeconfig of the environment.
-#   ok           the issuer accepts the key and it is not within 30 days of the end date the issuer names, or the
-#                consumer is Ready.
+# `step` tool. A value sent to its issuer is held in a file or in the cluster's copy of a registry Secret; a provider key
+# that LiteLLM holds is asked for through LiteLLM with its master key and is never read; a password is only looked for in
+# its Secret; a key judged through its consumer is never read, only the Ready condition of Flux's GitRepository that uses
+# it. kubectl reads the cluster through the kubeconfig of the environment.
+#   ok           the issuer accepts the key, asked directly or through its consumer, and it is not within 30 days of the
+#                end date the issuer names, or the consumer is Ready.
 #   red          the issuer refuses the key or says it is not active, the end date it names is within 30 days, the file
 #                holding the key is missing, empty or unreadable, the value read from the file or Secret is empty or
-#                holds a character outside a token's, or the consumer says the issuer refused the key or its Secret is
-#                missing or unusable. The step item is opened unless an item of its title is open, with or without its
-#                step; then nothing is written.
+#                holds a character outside a token's, the password is empty or missing from its Secret, or the consumer
+#                says the issuer refused the key or its Secret is missing or unusable. The step item is opened unless an
+#                item of its title is open, with or without its step; then nothing is written.
 #   not checked  the issuer did not answer or answered nothing the check can judge, the consumer is not Ready for another
-#                reason or says nothing, the task that names the key's file failed, or kubectl could not read the Secret
-#                or GitRepository; no step, and the run exits 1.
-# Exit 0 when every key is ok or red with its item open; 1 when a key is not checked or an item could not be written.
+#                reason or says nothing, LiteLLM cannot be forwarded to or its master key is not usable, the task that
+#                names the key's file failed, or kubectl could not read the Secret or GitRepository; no step, and the run
+#                exits 1.
+#   not proven   the password is in its Secret, and nothing is sent that could show the issuer accepts it.
+# Exit 0 when every key is ok, not proven or red with its item open; 1 when a key is not checked or an item could not be
+# written.
 # Every run then writes the operator's key page, 0600, at the path the task keys:page-file prints, and prints its file link: per
 # key what it is for, where it is held, its issuer and its renewal paste, then the master keys read from the one plaintext
 # file of the platform-secrets checkout (named on the page when it is missing, never a failure), then the day and the
@@ -22,21 +26,29 @@
 # ends the run with 1.
 # Output is names and outcomes, never a value. A value travels from its file or from kubectl's output through pipes and a
 # shell variable to curl's standard input only, so no argument, environment variable, file, step or trace holds it:
-# tracing and allexport, which an environment may switch on, end before it is read, and a key_value the environment
-# holds is dropped.
+# tracing and allexport, which an environment may switch on, end before it is read, and every name the script keeps a key
+# or an answer in is dropped from the environment, since bash keeps the export mark of an inherited name.
 { set +xa; } 2>/dev/null
 set -euo pipefail
-unset key_value
+unset key_value decoded encoded_key encoded_config answer body
 export LC_ALL=C
 
 script_directory="$(dirname "${BASH_SOURCE[0]}")"
 # shellcheck source=board_item.sh
 source "$script_directory/board_item.sh"
+# shellcheck source=clean_up.sh
+source "$script_directory/clean_up.sh"
+# shellcheck source=loopback_forward.sh
+source "$script_directory/loopback_forward.sh"
+# shellcheck source=litellm_provider_key.sh
+source "$script_directory/litellm_provider_key.sh"
 
 table="$script_directory/keys_check.yaml"
 board_repository=overnightworks/platform
 read_timeout_seconds="${KEYS_CHECK_READ_TIMEOUT_SECONDS:-20}"
 warning_days=30
+# LiteLLM's Service, which sits in the namespace of its name; its port is forwarded to this machine's loopback.
+litellm_service=litellm
 # The issuers' hosts: a row picks a verify kind and never a host, so no row sends a value anywhere else.
 cloudflare_verify_url=https://api.cloudflare.com/client/v4/user/tokens/verify
 github_verify_url=https://api.github.com/user
@@ -65,14 +77,6 @@ row_field() {
 # Where the key being checked is held, for the page: the file once its task has named it, else the task or the Secret; for
 # a key judged through its consumer, the Secret the GitRepository names.
 held_at=
-
-# The verdict of one key: outcome is ok, red or unchecked; reason says why, without a value.
-outcome=
-reason=
-verdict() {
-  outcome="$1"
-  reason="${2:-}"
-}
 
 # accept_value <where>: judges key_value, trimmed of surrounding blanks, which was read from <where>: a verdict of red, and
 # a failure, when it is empty or holds a character outside a token's.
@@ -145,15 +149,11 @@ judge_end_date() {
   fi
 }
 
-# ask_issuer <url> [curl option...]: sends key_value as a bearer token to the issuer's url, the one request every kind
-# makes: the value only on curl's standard input, TLS only, within the read bound. Prints curl's output, then a line
-# that holds the HTTP code.
+# ask_issuer <url> [curl option...]: the request to an issuer's host, TLS only.
 ask_issuer() {
   local url="$1"
   shift
-  printf 'header = "Authorization: Bearer %s"\n' "$key_value" |
-    timeout --foreground "$read_timeout_seconds" curl --silent --proto '=https' --tlsv1.2 --config - \
-      --write-out $'\n%{http_code}' "$@" "$url" 2>/dev/null
+  ask_with_bearer "$url" --proto '=https' --tlsv1.2 "$@"
 }
 
 # verify_cloudflare_token: asks Cloudflare's token verify with key_value and judges the answer.
@@ -248,6 +248,61 @@ verify_flux_git_source() {
   esac
 }
 
+# verify_litellm_provider_key <name> <anthropic|openai>: judges the provider key LiteLLM holds by asking LiteLLM, over one
+# port-forward per run, for the provider's model list with LiteLLM's master key, the value of key master_key in the row's
+# Secret; a verdict of unchecked when there is no forward, no usable master key or no answer.
+verify_litellm_provider_key() {
+  local name="$1" namespace secret port encoded_key answer
+  namespace="$(row_field "$name" secret_namespace)"
+  secret="$(row_field "$name" secret_name)"
+  held_at="the cluster's Secret $namespace/$secret"
+  if [ -z "$forward_port" ]; then
+    port="$(service_port "$litellm_service" 2>/dev/null)" &&
+      start_forward "$litellm_service" "$litellm_service" "$port" "$scratch/forward.log" || {
+      verdict unchecked "no port-forward to LiteLLM's Service"
+      return
+    }
+  fi
+  encoded_key="$(timeout --foreground "$read_timeout_seconds" kubectl --namespace "$namespace" get secret "$secret" \
+    --output 'jsonpath={.data.master_key}' 2>/dev/null)" || {
+    verdict unchecked "kubectl could not read the Secret $namespace/$secret"
+    return
+  }
+  decode "$encoded_key" 2>/dev/null || decoded=
+  encoded_key=
+  key_value="$decoded"
+  decoded=
+  [[ $key_value =~ ^[!-~]+$ ]] || {
+    verdict unchecked "the Secret $namespace/$secret holds no usable master key"
+    return
+  }
+  answer="$(ask_litellm_for_models "$2" "$forward_port")" || {
+    verdict unchecked "LiteLLM did not answer"
+    return
+  }
+  judge_litellm_answer "$2" "$answer"
+}
+
+# verify_secret_present <name>: whether the row's Secret holds the key secret_key, which kubectl's template says without
+# printing it; a password that is there is not proven, since nothing is sent.
+verify_secret_present() {
+  local namespace secret key presence
+  namespace="$(row_field "$1" secret_namespace)"
+  secret="$(row_field "$1" secret_name)"
+  key="$(row_field "$1" secret_key)"
+  held_at="the cluster's Secret $namespace/$secret"
+  presence="$(timeout --foreground "$read_timeout_seconds" kubectl --namespace "$namespace" get secret "$secret" \
+    --output "go-template={{with .data}}{{if index . \"$key\"}}present{{end}}{{end}}" 2>/dev/null)" || {
+    verdict unchecked "kubectl could not read the Secret $namespace/$secret"
+    return
+  }
+  if [ "$presence" = present ]; then
+    verdict unproven "present only"
+  else
+    verdict red "the Secret $namespace/$secret holds no $key"
+  fi
+}
+
 # step_request <name> <reason>: the one JSON-RPC line that makes aco's `step` tool open the key's item. The row fixes
 # every field but the purpose, which carries the day's reason.
 step_request() {
@@ -299,6 +354,9 @@ check_key() {
     cloudflare-token) if read_value "$name"; then verify_cloudflare_token; fi ;;
     github-registry-token) if read_value "$name"; then verify_github_registry_token; fi ;;
     flux-git-source) verify_flux_git_source "$name" ;;
+    litellm-anthropic) verify_litellm_provider_key "$name" anthropic ;;
+    litellm-openai) verify_litellm_provider_key "$name" openai ;;
+    secret-present) verify_secret_present "$name" ;;
     *)
       echo "keys:check: $name names the verify kind $kind, which the script lacks" >&2
       return 1 ;;
@@ -307,6 +365,8 @@ check_key() {
   case "$outcome" in
     ok)
       echo "keys:check: $name ok" ;;
+    unproven)
+      echo "keys:check: $name not proven: $reason" ;;
     red)
       echo "keys:check: $name red: $reason"
       open_step "$name" "$reason" ;;
@@ -393,52 +453,58 @@ file_link() {
   printf 'file://%s' "$(printf '%s' "$1" | sed -e 's/%/%25/g' -e 's/ /%20/g' -e 's/#/%23/g' -e 's/?/%3F/g')"
 }
 
-# The page's temporary file while it is written; the exit trap removes it when the run ends or is stopped before the
-# page replaces the earlier one.
+# The page's temporary file while it is written, which the clean-up removes when the run ends or is stopped before the
+# page replaces the earlier one. mktemp's name goes straight into it, as a signal's trap runs right after that assignment.
 page_temporary=
 
 # write_page: writes the page to the path of keys:page-file, 0600 since mktemp makes its file so, replacing the earlier
 # page whole, and prints its file link; returns 1, naming what failed, when it cannot, a directory at the path included.
 write_page() {
-  local page_file temporary
+  local page_file
   page_file="$(mise run keys:page-file)" || {
     echo "keys:check: the page was not written: the task that names it failed" >&2
     return 1
   }
-  temporary="$(mkdir -p "$(dirname "$page_file")" && mktemp "$page_file.XXXXXX")" || {
+  page_temporary="$(mkdir -p "$(dirname "$page_file")" && mktemp "$page_file.XXXXXX")" || {
     echo "keys:check: the page was not written: $page_file cannot be created" >&2
     return 1
   }
-  page_temporary="$temporary"
-  trap 'rm -f "$page_temporary"' EXIT
-  render_page >"$temporary" && mv -fT "$temporary" "$page_file" || {
-    rm -f "$temporary"
+  render_page >"$page_temporary" && mv -fT "$page_temporary" "$page_file" || {
+    rm -f "$page_temporary"
     echo "keys:check: the page was not written: $page_file cannot be rendered or replaced" >&2
     return 1
   }
   echo "keys:check: page $(file_link "$page_file")"
 }
 
-# summarize_run <red> <unchecked>: sets run_outcome from the counts of red and not checked keys.
-summarize_run() {
-  if [ "$1" = 0 ] && [ "$2" = 0 ]; then
-    run_outcome="every key is ok"
-  else
-    run_outcome="$1 red, $2 not checked"
-  fi
+# clean_up: ends the port-forward and removes the temporary files, on every exit but SIGKILL.
+clean_up() {
+  stop_forward
+  rm -rf "$scratch"
+  [ -z "$page_temporary" ] || rm -f "$page_temporary"
 }
+scratch=
+clean_up_at_end clean_up
+scratch="$(mktemp -d)"
 
 mapfile -t key_names < <(yq -r '.keys[].name' "$table")
 declare -A held_at_of result_of
 failed=false
+ok_count=0
 red_count=0
 unchecked_count=0
+unproven_count=0
 for key_name in "${key_names[@]}"; do
   step_status=0
   check_key "$key_name" || step_status=$?
   held_at_of[$key_name]="$held_at"
   case "$outcome" in
-    ok) result_of[$key_name]=ok ;;
+    ok)
+      ok_count=$((ok_count + 1))
+      result_of[$key_name]=ok ;;
+    unproven)
+      unproven_count=$((unproven_count + 1))
+      result_of[$key_name]="not proven: $reason" ;;
     red)
       red_count=$((red_count + 1))
       result_of[$key_name]="red: $reason"
@@ -449,6 +515,6 @@ for key_name in "${key_names[@]}"; do
   esac
   [ "$step_status" = 0 ] || failed=true
 done
-summarize_run "$red_count" "$unchecked_count"
+run_outcome="$ok_count ok, $red_count red, $unchecked_count not checked, $unproven_count not proven"
 write_page || failed=true
 [ "$failed" = false ]

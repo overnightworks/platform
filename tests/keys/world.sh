@@ -1,12 +1,12 @@
 # shellcheck shell=bash
 # Sourced by the cells under tests/keys/. It builds the world scripts/keys_check.sh runs in: fakes of mise (which prints
-# the token file's and the page's path), kubectl (which prints the registry Secret's data and Flux's
-# GitRepository), curl (which keeps what it
-# reads on stdin and answers as Cloudflare or GitHub would by the host it is asked), gh (which lists the open items of the
-# board), aco (whose `mcp` judges the step as aco's rules do and then opens its item on the board) and date (which names a
-# fixed day), with a planted value in the token file and in the Secret. After every run it proves that the value is in no
-# output, no trace, no argument or environment of a child, no field of the step and not on the page, whatever the
-# scenario.
+# the token file's and the page's path), kubectl (which prints the registry Secret's data, LiteLLM's Service and master
+# key, whether the mail Secret holds its password and Flux's GitRepository, and forwards LiteLLM's Service), curl (which
+# keeps what it reads on stdin and answers as Cloudflare, GitHub or LiteLLM would by the URL it is asked), gh (which lists
+# the open items of the board), aco (whose `mcp` judges the step as aco's rules do and then opens its item on the board)
+# and date (which names a fixed day), with a planted value in the token file and in the Secret, a planted master key and a
+# planted text in every answer of LiteLLM. After every run it proves that none of them is in any output, trace, argument or
+# environment of a child, field of the step or on the page, whatever the scenario.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -14,14 +14,18 @@ source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 key_table="$repository_root/scripts/keys_check.yaml"
 real_yq="$(command -v yq)"
+real_base64="$(command -v base64)"
 world="$(mktemp -d)"
 trap 'rm -rf "$world"' EXIT
 state="$world/state"
 fake_bin="$world/bin"
-mkdir "$fake_bin" "$world/home"
-ln -s "$real_yq" "$fake_bin/yq"
+mkdir "$fake_bin" "$world/home" "$world/tmp"
 fake_day=2026-12-08
 planted_value="planted-token-$$-${RANDOM}${RANDOM}"
+# The master key holds a quote and a backslash, which a header file takes as they are.
+planted_master="sk-planted-\"master\\-$$-${RANDOM}${RANDOM}"
+planted_answer="planted-answer-$$-${RANDOM}${RANDOM}"
+forwarded_port=41000
 
 # Each fake keeps its argv and its own environment under $state/records and appends its name to $state/calls; what curl
 # reads on stdin goes to $state/received, which holds the value on purpose and is not scanned.
@@ -38,6 +42,10 @@ case "$*" in
   *) echo "fake mise: unexpected $*" >&2; exit 2 ;;
 esac
 FAKE
+# yq and base64 run for real, and their environment is recorded like every other child's, as they read what holds a key.
+for tool in "$real_yq" "$real_base64"; do
+  printf '#!/usr/bin/env bash\n[ -z "${STATE:-}" ] || env >>"$STATE/records/%s.environment"\nexec %q "$@"\n' "${tool##*/}" "$tool" >"$fake_bin/${tool##*/}"
+done
 cat >"$fake_bin/date" <<'FAKE'
 #!/usr/bin/env bash
 if [ "$*" = "-u +%F" ]; then echo "$FAKE_DAY"; else exec /usr/bin/date "$@"; fi
@@ -51,6 +59,19 @@ case "$*" in
   "--namespace $SECRET_NAMESPACE get secret $SECRET_NAME --output jsonpath={.data.\\.dockerconfigjson}")
     [ ! -e "$STATE/kubectl.fails" ] || { echo "fake kubectl: the API server is unreachable" >&2; exit 1; }
     cat "$STATE/secret.data" ;;
+  "--namespace $LITELLM_NAMESPACE get service $LITELLM_NAMESPACE -o jsonpath={.spec.ports[0].port}")
+    echo 4000 ;;
+  "--namespace $LITELLM_NAMESPACE port-forward service/$LITELLM_NAMESPACE :4000 --address 127.0.0.1")
+    [ ! -e "$STATE/forward.fails" ] || { echo "fake kubectl: unable to forward" >&2; exit 1; }
+    echo "$$" >>"$STATE/forward.pids"
+    echo "Forwarding from 127.0.0.1:$FORWARDED_PORT -> 4000"
+    exec sleep 600 ;;
+  "--namespace $LITELLM_NAMESPACE get secret $LITELLM_SECRET --output jsonpath={.data.master_key}")
+    [ ! -e "$STATE/master.fails" ] || { echo "fake kubectl: the API server is unreachable" >&2; exit 1; }
+    cat "$STATE/master.data" ;;
+  "--namespace $MAIL_NAMESPACE get secret $MAIL_SECRET --output go-template={{with .data}}{{if index . \"$MAIL_KEY\"}}present{{end}}{{end}}")
+    [ ! -e "$STATE/mail.fails" ] || { echo "fake kubectl: the API server is unreachable" >&2; exit 1; }
+    cat "$STATE/mail.presence" ;;
   "--namespace $SOURCE_NAMESPACE get gitrepository $SOURCE_NAME --output json")
     case "$(<"$STATE/gitrepository.mode")" in
       fail) echo "fake kubectl: the API server is unreachable" >&2; exit 1 ;;
@@ -69,6 +90,8 @@ echo curl >>"$STATE/calls"
 case "${*: -1}" in
   https://api.cloudflare.com/*) issuer=cloudflare ;;
   https://api.github.com/*) issuer=github ;;
+  http://127.0.0.1:"$FORWARDED_PORT"/anthropic/v1/models) issuer=anthropic ;;
+  http://127.0.0.1:"$FORWARDED_PORT"/openai/v1/models) issuer=openai ;;
   *) echo "fake curl: unexpected $*" >&2; exit 2 ;;
 esac
 cat >"$STATE/received/$issuer.stdin"
@@ -80,7 +103,7 @@ if [ "$issuer" = github ]; then
   # --dump-header - then --write-out: the status line and headers, a blank line, then the code on its own line.
   printf 'HTTP/2 %s\r\n%s\r\n\r\n\n%s\n' "$(<"$STATE/github.code")" "$(<"$STATE/github.headers")" "$(<"$STATE/github.code")"
 else
-  printf '%s\n%s\n' "$(<"$STATE/cloudflare.body")" "$(<"$STATE/cloudflare.code")"
+  printf '%s\n%s\n' "$(<"$STATE/$issuer.body")" "$(<"$STATE/$issuer.code")"
 fi
 FAKE
 cat >"$fake_bin/gh" <<'FAKE'
@@ -128,8 +151,8 @@ FAKE
 chmod +x "$fake_bin"/*
 
 # fresh_world: the defaults of every scenario: a token file and a registry Secret holding the planted value, no open item,
-# a Cloudflare and a GitHub that answer an active token without an end date, a GitRepository that is Ready, a kubectl, a gh
-# and an aco that work.
+# a Cloudflare and a GitHub that answer an active token without an end date, a LiteLLM that answers both model lists, a
+# mail Secret that holds its password, a GitRepository that is Ready, a kubectl, a gh and an aco that work.
 fresh_world() {
   rm -rf "$state"
   mkdir -p "$state/records" "$state/received"
@@ -144,6 +167,10 @@ fresh_world() {
   cloudflare_says 200 true active ""
   secret_holds "$planted_value"
   github_says 200 ""
+  printf '%s' "$planted_master" | base64 --wrap=0 >"$state/master.data"
+  litellm_says anthropic 200 "{\"data\":[{\"id\":\"$planted_answer\"}]}"
+  litellm_says openai 200 "{\"data\":[{\"id\":\"$planted_answer\"}]}"
+  mail_secret_says present
   source_is True Succeeded "stored artifact for revision 'main@sha1:0123456789'"
 }
 
@@ -169,6 +196,28 @@ secret_holds() {
 # secret_holds_config <json>: a .dockerconfigjson that is the given text.
 secret_holds_config() { printf '%s' "$1" | base64 --wrap=0 >"$state/secret.data"; }
 kubectl_fails() { : >"$state/kubectl.fails"; }
+
+# litellm_says <anthropic|openai> <http code> <body>: LiteLLM's answer for the provider's model list.
+litellm_says() {
+  echo answer >"$state/$1.mode"
+  echo "$2" >"$state/$1.code"
+  printf '%s' "$3" >"$state/$1.body"
+}
+# litellm_does_not_answer <anthropic|openai> <fail|hang>: curl ends with an error, or runs until a signal ends it.
+litellm_does_not_answer() { echo "$2" >"$state/$1.mode"; }
+forward_fails() { : >"$state/forward.fails"; }
+master_key_secret_fails() { : >"$state/master.fails"; }
+# mail_secret_says <present or empty>: what kubectl's go-template prints for the mail Secret's password.
+mail_secret_says() { printf '%s' "${1/#empty/}" >"$state/mail.presence"; }
+mail_secret_fails() { : >"$state/mail.fails"; }
+# no_forward_is_left: every port-forward the run started has ended.
+no_forward_is_left() {
+  local pid
+  [ -e "$state/forward.pids" ] || return 0
+  while IFS= read -r pid; do
+    ! kill -0 "$pid" 2>/dev/null || fail "the port-forward $pid still runs"
+  done <"$state/forward.pids"
+}
 
 # github_says <http code> <end date or empty>: GitHub's answer for the token, with the end date in the header
 # GitHub-Authentication-Token-Expiration when there is one.
@@ -211,34 +260,46 @@ aco_answers() { echo "$1" >"$state/aco.mode"; }
 row_value() { row_value_of "$key_under_test" "$1"; }
 row_value_of() { KEY="$1" yq -r ".keys[] | select(.name == strenv(KEY)) | .$2 // \"\"" "$key_table"; }
 
-# run_keys_check: runs the script, which checks every row of the table, in an environment of synthetic values only, apart
-# from the fakes' state; sets run_status, run_output and run_errors, and proves the value stayed out. A cell asserts the row
-# key_under_test; the other rows are ok in the world fresh_world makes.
+# keys_check_command: sets command to the run of the script, which checks every row of the table, in an environment of
+# synthetic values only, apart from the fakes' state.
+keys_check_command() {
+  command=(env -i "PATH=$fake_bin:/usr/bin:/bin" "HOME=$world/home" "TMPDIR=$world/tmp" "STATE=$state" "TOKEN_FILE=$token_file" "PAGE_FILE=$page_file" "FAKE_DAY=$fake_day"
+    "SECRET_NAMESPACE=$(row_value_of ghcr-pull secret_namespace)" "SECRET_NAME=$(row_value_of ghcr-pull secret_name)"
+    "LITELLM_NAMESPACE=$(row_value_of litellm-anthropic-key secret_namespace)" "LITELLM_SECRET=$(row_value_of litellm-anthropic-key secret_name)"
+    "FORWARDED_PORT=$forwarded_port"
+    "MAIL_NAMESPACE=$(row_value_of alertmanager-mail-password secret_namespace)" "MAIL_SECRET=$(row_value_of alertmanager-mail-password secret_name)"
+    "MAIL_KEY=$(row_value_of alertmanager-mail-password secret_key)"
+    "SOURCE_NAMESPACE=$(row_value_of platform-secrets-deploy-key source_namespace)"
+    "SOURCE_NAME=$(row_value_of platform-secrets-deploy-key source_name)"
+    "KEYS_CHECK_READ_TIMEOUT_SECONDS=${read_timeout_seconds:-10}" "${extra_environment[@]}"
+    bash "${bash_options[@]}" "$repository_root/scripts/keys_check.sh")
+}
+# run_keys_check: runs it; sets run_status, run_output and run_errors, and proves the planted texts stayed out. A cell
+# asserts the row key_under_test; the other rows are ok, or present, in the world fresh_world makes.
 run_keys_check() {
   run_status=0
-  env -i "PATH=$fake_bin:/usr/bin:/bin" "HOME=$world/home" "STATE=$state" "TOKEN_FILE=$token_file" "PAGE_FILE=$page_file" "FAKE_DAY=$fake_day" \
-    "SECRET_NAMESPACE=$(row_value_of ghcr-pull secret_namespace)" "SECRET_NAME=$(row_value_of ghcr-pull secret_name)" \
-    "SOURCE_NAMESPACE=$(row_value_of platform-secrets-deploy-key source_namespace)" \
-    "SOURCE_NAME=$(row_value_of platform-secrets-deploy-key source_name)" \
-    "KEYS_CHECK_READ_TIMEOUT_SECONDS=${read_timeout_seconds:-10}" "${extra_environment[@]}" \
-    bash "${bash_options[@]}" "$repository_root/scripts/keys_check.sh" >"$world/output" 2>"$world/errors" || run_status=$?
+  keys_check_command
+  "${command[@]}" >"$world/output" 2>"$world/errors" || run_status=$?
+  read_run
+}
+# read_run: sets run_output and run_errors from the files of the run that ended with run_status.
+read_run() {
   run_output="$(<"$world/output")"
   run_errors="$(<"$world/errors")"
   echo "status $run_status; output: ${run_output//$'\n'/ | }; errors: ${run_errors//$'\n'/ | }"
-  expect_value_stays_out
+  expect_planted_texts_stay_out
 }
 extra_environment=()
 bash_options=()
 key_under_test=cloudflare-zone-token
 
-# expect_value_stays_out: neither the value nor the base64 text a Secret read prints holds in anything the run printed,
-# logged or passed to a child.
-expect_value_stays_out() {
-  local scanned forbidden encoded_config
-  encoded_config="$(<"$state/secret.data")"
+# expect_planted_texts_stay_out: neither the value, the base64 text a Secret read prints, the master key nor the text of
+# LiteLLM's answers is in anything the run printed, logged, passed to a child or wrote on the page.
+expect_planted_texts_stay_out() {
+  local scanned forbidden
   for scanned in "$world/output" "$world/errors" "$state/calls" "$state"/records/* "$page_file"; do
-    for forbidden in "$planted_value" "$encoded_config"; do
-      [ ! -f "$scanned" ] || [ -z "$forbidden" ] || ! grep -qF -- "$forbidden" "$scanned" || fail "the value is in ${scanned#"$world"/}"
+    for forbidden in "$planted_value" "$(<"$state/secret.data")" "$planted_master" "$(<"$state/master.data")" "$planted_answer"; do
+      [ ! -f "$scanned" ] || [ -z "$forbidden" ] || ! grep -qF -- "$forbidden" "$scanned" || fail "a planted text is in ${scanned#"$world"/}"
     done
   done
 }
@@ -259,6 +320,10 @@ ok_calls_of_row() {
     cloudflare-zone-token) printf '%s\n' "mise run cloudflare:token-file" curl ;;
     ghcr-pull) printf '%s\n' kubectl curl ;;
     platform-secrets-deploy-key) printf '%s\n' kubectl ;;
+    # The first provider row opens the forward, which the second one reuses.
+    litellm-anthropic-key) printf '%s\n' kubectl kubectl kubectl curl ;;
+    litellm-openai-key) printf '%s\n' kubectl curl ;;
+    alertmanager-mail-password) printf '%s\n' kubectl ;;
     *) fail "the world holds no fakes for the row $1" ;;
   esac
 }
@@ -278,6 +343,10 @@ expect_calls() {
   [ "$actual" = "$expected" ] || fail "the calls were '${actual//$'\n'/ | }', not '${expected//$'\n'/ | }'"
 }
 expect_no_aco_call() { ! grep -q '^aco ' "$state/calls" || fail "aco was called: $(<"$state/calls")"; }
+# expect_master_reached <anthropic|openai>: curl read the master key on its stdin when it asked LiteLLM for that provider.
+expect_master_reached() {
+  grep -qxF -- "Authorization: Bearer $planted_master" "$state/received/$1.stdin" || fail "curl did not read the master key on its stdin for $1"
+}
 # expect_value_reached <cloudflare|github>: curl read the value on its stdin when it asked that issuer.
 expect_value_reached() {
   grep -qF -- "$planted_value" "$state/received/$1.stdin" || fail "curl did not read the value on its stdin for $1"

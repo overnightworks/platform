@@ -5,16 +5,16 @@ scrape job, the PC's disk, the AI budgets or the live check.
 
 ## The key check (`scripts/keys_check.sh`)
 
-Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65 and OPS-87 to OPS-95.
+Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65, OPS-87 to OPS-95 and OPS-100 to OPS-104.
 
 - OPS-27: `mise run keys:check` runs as the operator's user on the PC, without a model, and checks each key of
   `scripts/keys_check.yaml`, issued outside the cluster or on the PC, at its issuer or through its consumer. It takes
   no key names.
 
 - OPS-28: A row holds the key's name, issuer, verify kind, use, step, and where its value lies (a task's file or a
-  registry Secret) or the GitRepository that uses it.
+  Secret) or the GitRepository that uses it.
 
-- OPS-29: A kind that sends a value fixes the issuer's host in the script, so no row names one.
+- OPS-29: A kind that sends a value fixes in the script where it goes, so no row names a host.
 
 - OPS-30: A sent value passes from its file or kubectl through a shell variable to curl's standard input only: no
   argument, environment, file, step, output or trace holds it. Each key prints its name and one outcome.
@@ -52,6 +52,24 @@ Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65 and OPS-
 
 - OPS-95: `not checked`: Ready is False for anything else (a timeout, DNS, the host key), where the reason's code is
   printed and never the message; Ready is Unknown or missing; or kubectl cannot read the GitRepository.
+
+- OPS-100: The kinds `litellm-anthropic` and `litellm-openai` ask for the provider's model list through LiteLLM's
+  pass-through, over a port-forward, with LiteLLM's master key; LiteLLM adds the provider key, so none reaches the PC.
+
+- OPS-101: For them `ok` is HTTP 200 and `red` is 401 in the provider's own shape, Anthropic's `authentication_error` or
+  OpenAI's `invalid_api_key`; anything else is `not checked`, with the status.
+
+- OPS-102: `secret-present` asks kubectl only whether the Secret holds the key: present is `not proven`, empty or missing
+  is `red`, an unreadable Secret `not checked`. Nothing is sent.
+
+- OPS-103: `not proven` opens no step and exits 0, and the page's run line counts the ok, red, not checked and not
+  proven keys.
+
+- OPS-104: Every exit but SIGKILL ends the port-forward and removes the temporary files, through `scripts/clean_up.sh`.
+
+A renewed provider key reaches LiteLLM, and a renewed mail password Alertmanager, only at a restart: once the pull
+request in platform-secrets is merged, the head restarts the Deployment `litellm`, or for the mail password
+Alertmanager's StatefulSet, since no running pod takes a new value up.
 
 - OPS-56: `ghcr-pull`, the token that pulls the apps' private images, is read from `hopin`'s copy of the Secret `ghcr-pull`
   through kubectl: the password of its `ghcr.io` entry. Every copy is the one Secret platform-secrets serves.

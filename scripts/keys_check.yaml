@@ -1,9 +1,11 @@
 # The keys that an issuer outside the cluster made or that lie on the PC, one row each; scripts/keys_check.sh checks
 # every row. A row holds no value and no host: `verify` names one of the script's kinds, which fixes how the key is judged
-# and, for a value sent to its issuer, the issuer's host.
+# and, for a value that is sent, where it goes.
 # name: the key's name in the output. A value sent to its issuer is held in one of two places: path_task names the mise
 # task that prints the file holding it, or secret_namespace and secret_name name the cluster's copy of a registry Secret.
-# A key judged through its consumer is not read: source_namespace and source_name name Flux's GitRepository that uses it.
+# A provider key that LiteLLM holds is not read: secret_namespace and secret_name name LiteLLM's Secret, whose master key
+# asks LiteLLM. A password that nothing can prove is only looked for: secret_key names its entry of that Secret. A key
+# judged through its consumer is not read: source_namespace and source_name name Flux's GitRepository that uses it.
 # used_for: what the key is for. step_title and step: the title of the item and the line of the step that renew the key;
 # paste: the one command that renews it; expected: what the operator sees when it worked. The key page shows each row's
 # name, used_for, issuer and paste, and where the key is held.
@@ -39,3 +41,37 @@ keys:
     step: Run the paste and add the printed key at GitHub without write access
     paste: cd ~/git/platform && mise run bootstrap:secrets
     expected: The command ends with Kustomization platform-secrets Ready, and keys:check then reports this key ok.
+
+  - name: litellm-anthropic-key
+    secret_namespace: litellm
+    secret_name: litellm
+    issuer: Anthropic
+    verify: litellm-anthropic
+    used_for: Lets LiteLLM call Anthropic's models for every app and agent.
+    step_title: Renew LiteLLM's Anthropic key
+    step: Create an Anthropic API key, no expiry or the longest offered, and paste it
+    paste: cd ~/git/platform-secrets && mise run secrets:renew litellm litellm anthropic_key
+    expected: A pull request in platform-secrets is open; once merged and LiteLLM restarted, mise run keys:check reports this key ok.
+
+  - name: litellm-openai-key
+    secret_namespace: litellm
+    secret_name: litellm
+    issuer: OpenAI
+    verify: litellm-openai
+    used_for: Lets LiteLLM call OpenAI's picture model for the apps.
+    step_title: Renew LiteLLM's OpenAI key
+    step: Create an OpenAI project key, no expiry or the longest offered, and paste it
+    paste: cd ~/git/platform-secrets && mise run secrets:renew litellm litellm openai_key
+    expected: A pull request in platform-secrets is open; once merged and LiteLLM restarted, mise run keys:check reports this key ok.
+
+  - name: alertmanager-mail-password
+    secret_namespace: prometheus
+    secret_name: alertmanager
+    secret_key: password
+    issuer: The mail provider
+    verify: secret-present
+    used_for: Signs Alertmanager in to the mail provider when it sends an alert.
+    step_title: Renew Alertmanager's mail password
+    step: Create an app password at the mail provider and paste it
+    paste: cd ~/git/platform-secrets && mise run secrets:renew prometheus alertmanager password
+    expected: "A pull request in platform-secrets is open; once merged, mise run keys:check reports: not proven: present only."

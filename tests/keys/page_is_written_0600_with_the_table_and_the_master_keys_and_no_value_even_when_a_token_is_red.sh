@@ -2,7 +2,7 @@
 # Spec: OPS-87, OPS-88, OPS-89, OPS-91: the page.
 # Drive scripts/keys_check.sh with a Cloudflare that refuses the token, a master-key file of the operator's and an earlier
 # page that anyone could read: the page is replaced and lies 0600 at the path the page task prints, holds per key what it
-# is for, where it is held, its issuer and its renewal paste, the master-key file's text, the day and every key's outcome,
+# is for, where it is held, its issuer and its renewal paste, the master-key file's text, the day, every key's outcome and the count of each of the four outcomes,
 # holds no value, leaves the master-key file as it was, and the run prints the page's file link.
 # Usage: tests/keys/page_is_written_0600_with_the_table_and_the_master_keys_and_no_value_even_when_a_token_is_red.sh
 # shellcheck source=world.sh
@@ -34,8 +34,16 @@ while IFS= read -r row; do
     held_at="$(row_value_of "$row" secret_namespace)/$(row_value_of "$row" secret_name)"
   fi
   grep -qF -- "$held_at" <<<"$page" || fail "the page lacks where $row is held: $held_at"
-  [ "$row" = "$key_under_test" ] || grep -qxF -- "<li>$row: ok</li>" <<<"$page" || fail "the page lacks the outcome ok of $row"
+  case "$row" in
+    "$key_under_test") continue ;;
+    alertmanager-mail-password) row_outcome="not proven: present only" ;;
+    *) row_outcome=ok ;;
+  esac
+  grep -qxF -- "<li>$row: $row_outcome</li>" <<<"$page" || fail "the page lacks the outcome $row_outcome of $row"
 done < <(yq -r '.keys[].name' "$key_table")
+# One key is red and the mail password is only present; every other key of the table is ok.
+grep -qF -- "Outcome: $(($(yq '.keys | length' "$key_table") - 2)) ok, 1 red, 0 not checked, 1 not proven." <<<"$page" ||
+  fail "the page's run line does not count the four outcomes: $(grep -F 'Outcome:' <<<"$page")"
 for text in "$master_keys_text" "Day: $fake_day" "$(row_value name): red: Cloudflare refuses the token"; do
   grep -qF -- "$text" <<<"$page" || fail "the page lacks '$text'"
 done

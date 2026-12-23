@@ -292,7 +292,7 @@ unit = "live-check"
 # boot starts before the desktop session gives the user manager a PATH with them. The start limit ends a stuck run; a failed
 # run shows in `systemctl --user --failed`.
 [bootstrap.linux.systemd.units.keys-check]
-description = "Check each key at its issuer and open a step for each red one"
+description = "Check each key at its issuer or through its consumer and open a step for each red one"
 type = "oneshot"
 exec_start = "~/.local/bin/mise run keys:check"
 working_directory = "~/git/platform"
@@ -302,7 +302,7 @@ start = false
 wanted_by = []
 
 [bootstrap.linux.systemd.units.keys-check-daily]
-description = "Check each key at its issuer daily"
+description = "Check each key at its issuer or through its consumer daily"
 on_calendar = "daily"
 persistent = true
 unit = "keys-check"

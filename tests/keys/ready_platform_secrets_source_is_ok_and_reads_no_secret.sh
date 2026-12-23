@@ -13,5 +13,6 @@ expect_exit 0
 expect_row_output ok
 expect_calls kubectl
 expect_no_aco_call
-[ "$(grep -c ' get secret ' "$state/records/kubectl.argv")" = 1 ] || fail "a Secret but ghcr-pull's was read: $(<"$state/records/kubectl.argv")"
+! grep -qF -- "--namespace $(row_value source_namespace) get secret " "$state/records/kubectl.argv" ||
+  fail "a Secret of the GitRepository's namespace was read: $(<"$state/records/kubectl.argv")"
 grep -qF -- "GitRepository $(row_value source_namespace)/$(row_value source_name)" "$page_file" || fail "the page lacks where the key is held"

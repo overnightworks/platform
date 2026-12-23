@@ -48,7 +48,7 @@ The promise: [keycloak](../infrastructure/legal/sections/keycloak/datenschutz.ht
 
 ## LiteLLM, its front `litellm-front` and its egress `agent-egress` (`infrastructure/litellm/`)
 
-Ruled by the operator: PD-4, PD-6 and PD-7; decided by the head: PD-5, PD-14, PD-15 and PD-16.
+Ruled by the operator: PD-4, PD-6 and PD-7; decided by the head: PD-5, PD-14, PD-15, PD-16 and PD-18.
 
 - PD-4: LiteLLM, one pod with `Recreate` at uid 1000 with a read-only root, reads its master and provider keys from the Secret
   `litellm` and builds `DATABASE_URL` from the Secret `postgres`, both from `platform-secrets`, and does not start unless
@@ -81,6 +81,12 @@ The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html
 
 - PD-16: LiteLLM's own page, reached only through `litellm:ui` (OPS-40), reads the spend logs: each customer's spend under its
   id, for a person or an agent the `fp-` fingerprint, and rows with model, tokens, cost and key, never a prompt or reply.
+
+The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
+
+- PD-18: The key check's provider requests through LiteLLM write rows with no person, prompt or answer: a
+  `LiteLLM_SpendLogs` row, deleted after 30 days, and counters in `LiteLLM_DailyUserSpend`, `LiteLLM_DailyTeamSpend` and
+  `LiteLLM_DailyModelUsage`, which do not expire.
 
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
