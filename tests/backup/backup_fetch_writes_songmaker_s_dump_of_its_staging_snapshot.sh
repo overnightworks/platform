@@ -40,9 +40,11 @@ fetch_output="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && mise run backup:fet
 [[ $fetch_output != *"$marker"* ]] || fail "the output of backup:fetch holds a row of the dump"
 [ "$(stat --format=%a "$fetched")" = 600 ] && [ ! -e "$fetched.partial" ] ||
   fail "backup:fetch left the dump readable by others, or its partial file"
+# The task ends its Pod's name in eight hex digits. k8up's Pods of the Backup fetch-first start with backup-fetch- too and
+# stay until the exit trap deletes that Backup.
 no_fetch_pod() {
   local pods
-  pods="$(kubectl --namespace "$namespace" get pods --output name)" && ! grep -q '^pod/backup-fetch-' <<<"$pods"
+  pods="$(kubectl --namespace "$namespace" get pods --output name)" && ! grep -qE '^pod/backup-fetch-[0-9a-f]{8}$' <<<"$pods"
 }
 until_true 120 "the fetch pod of $namespace is gone" no_fetch_pod
 echo "backup:fetch $namespace wrote the dump of the staging snapshot, equal to its MANIFEST's sha256, at mode 0600, printed no row and left no fetch pod"
