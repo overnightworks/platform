@@ -56,7 +56,7 @@ The ZIP may stream. `export.json` has these shared keys; everything else is the 
 | `withheld` | list of `{kind, count, reason}`; `reason` is `secret` or `others` |
 
 What the export leaves out (a secret, or data that belongs to other people) is listed in `withheld`, never dropped
-silently. An unknown subject answers `200` with empty `data`, `files` and `withheld`, never `404`.
+silently; a short-lived copy (Short-lived copies, under Erase) is the one thing left out unlisted. An unknown subject answers `200` with empty `data`, `files` and `withheld`, never `404`.
 
 ## Erase
 
@@ -125,7 +125,7 @@ Rules:
   copy kept longer, such as one held for a whole session, falls under the rules above like any other data.
 - **Audit rows and logs.** Audit rows in the app's database about the person are exported (withheld with reason
   `others` where they name another person) and erased. Server logs are neither exported nor erased by these routes.
-- **An app without durable data** still answers every route: the export lists what it holds in memory, the erasure
+- **An app without durable data** still answers every route: the export lists what it holds in memory (a short-lived copy aside, under Erase), the erasure
   removes it and answers zeros when nothing is held. A restart is not an erasure.
 - **A bad `dry_run`.** `dry_run` absent is a real erasure. Given once with exactly `true` or `false`, it is a dry run
   or a real erasure. Any other value (empty, `1`, `True`, a repeated parameter) answers `422` and deletes nothing. It is
