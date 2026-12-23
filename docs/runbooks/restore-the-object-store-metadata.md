@@ -2,7 +2,8 @@
 
 Symptom: the pod `garage-0` in Namespace `objectstore` crash-loops after a power loss or a kill, with an error from its
 metadata database, or the store answers that every object is missing.
-Impact: every app with a bucket (presentator and songmaker) cannot read or write its objects until Garage is back.
+Impact: every app with a bucket (board, presentator and songmaker) cannot read or write its objects until Garage is
+back.
 
 ## Check
 
@@ -14,8 +15,9 @@ Impact: every app with a bucket (presentator and songmaker) cannot read or write
 ## Fix
 
 1. The operator's yes, since the store stops: an agent suspends the apps' layers and the store's, `flux suspend
-   kustomization presentator`, `flux suspend kustomization songmaker` and `flux suspend kustomization objectstore`,
-   scales the apps' web pods away, `kubectl -n presentator scale deployment web --replicas 0` and
+   kustomization board`, `flux suspend kustomization presentator`, `flux suspend kustomization songmaker` and `flux
+   suspend kustomization objectstore`, scales the pods that hold a bucket's key away, `kubectl -n board scale deployment
+   board --replicas 0`, `kubectl -n presentator scale deployment web --replicas 0` and
    `kubectl -n songmaker scale deployment web --replicas 0`, which keeps S3 access closed until step 6 has reconciled
    the restored store, then scales the store away, `kubectl -n objectstore scale statefulset garage --replicas 0`, and
    deletes the Job, `kubectl -n objectstore delete job apply`.
@@ -33,16 +35,17 @@ Impact: every app with a bucket (presentator and songmaker) cannot read or write
    lacks the current one. An agent resumes the store's layer, `flux resume kustomization objectstore`, which recreates
    the Job `apply`: it imports the current key from each namespace's Secret `object-store`, and the backup's key from its
    Secret `object-store-backup` where one exists, and revokes every other key's rights, and the layer is Ready only when the
-   Job has completed. Only then an agent resumes the apps, `flux resume kustomization presentator` and `flux resume
-   kustomization songmaker`, which starts the web again, and checks that `kubectl -n objectstore logs job/apply` ends with
-   one line `bucket <namespace> holds key <id>` per bucket, each followed by `holds backup key <id> read only` or `has no
-   backup key granted`.
+   Job has completed. Only then an agent resumes the apps, `flux resume kustomization board`, `flux resume kustomization
+   presentator` and `flux resume kustomization songmaker`, which starts their pods again, and checks that
+   `kubectl -n objectstore logs job/apply` ends with one line `bucket <namespace> holds key <id>` per bucket, each
+   followed by `holds backup key <id> read only` or `has no backup key granted`.
 
 Objects written after the snapshot lose their metadata: they are unreachable, and their blocks stay on the claim until
-Garage's own sweep. presentator rebuilds what its bucket holds, and songmaker's bucket holds only what it can rebuild
-(its queue's stream snapshots); an app that keeps a file only in a declared bucket can load that bucket from its
-latest weekly backup with `mise run db:load-dump` (restore-a-database.md), which brings back only what existed at that
-backup and rewinds the app's database and claim to the same snapshot.
+Garage's own sweep. presentator rebuilds what its bucket holds, songmaker's bucket holds only what it can rebuild
+(its queue's stream snapshots), and board's bucket is empty, since its app cannot upload yet. An app that keeps a file
+only in a declared bucket can load that bucket from its latest weekly backup with `mise run db:load-dump`
+(restore-a-database.md), which brings back only what existed at that backup and rewinds the app's database and claim to
+the same snapshot.
 
 Rollback: the corrupt file stays at `/data/meta/db.sqlite.corrupt` until the operator deletes it; copying it back
 returns to the state before step 3.

@@ -133,17 +133,18 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - Namespaces enforce Pod Security `restricted`. `presentator` only warns, since its build worker's init container
   holds `NET_ADMIN` to load a packet filter that leaves the worker no connection but replies to its web.
   `nvidia` and `local-path-storage` carry no label, as both mount a hostPath.
-- Postgres and Redis admit only their own namespace, and Garage admits only the web pods of presentator and songmaker
-  and songmaker's backup pod, restore test and the loader of `db:load-dump`; Keycloak admits Traefik and its own namespace; backup repositories admit only a
-  namespace's own user. The build worker's NetworkPolicy lets it send nothing.
+- Postgres and Redis admit only their own namespace, and Garage admits only the web pods of presentator and songmaker,
+  board's pods and songmaker's backup pod, restore test and the loader of `db:load-dump`; Keycloak admits Traefik and
+  its own namespace; backup repositories admit only a namespace's own user. The build worker's NetworkPolicy lets it
+  send nothing.
 - The NetworkPolicy `public-https` (`infrastructure/network/public-https`, a component board, skat and songmaker
   include) lets a Pod that carries the label `hallucinai.de/public-https-egress` send to TCP 443 outside the private,
   shared-address, loopback and link-local ranges, so no pod, node service or address of the PC's network is a target; it
   is the one definition of those ranges, and a Pod's other policies add to it.
 - The NetworkPolicies of board and skat each let Traefik's pods reach their app, and Keycloak's pods too for the
   back-channel logout of its client, and each app's pod sends only to cluster DNS, its Postgres, its Redis and, through
-  `public-https`, that port; board's also to `people-sharing`. Board's Pod mounts no service-account token and no Secret
-  but its own and its Postgres' password.
+  `public-https`, that port; board's also to `people-sharing` and Garage's S3 port. Board's Pod mounts no
+  service-account token and no Secret but its own, its Postgres' password and its bucket's key.
 - `people-sharing` reads the realm through a client of its own, which holds realm-management's `view-users` and no other
   admin role; that opens every account's profile, groups, roles, sessions with IP address, linked logins, consents and
   credential metadata, never a password. Its key is mounted in the poll container alone, its pod sends only to cluster

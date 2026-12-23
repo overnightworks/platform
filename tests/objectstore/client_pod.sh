@@ -1,28 +1,28 @@
 # shellcheck shell=bash
-# Sourced by the cells that drive an app's bucket from a client Pod. The Pod is built from the app's web Deployment and
-# holds only the environment and the key file that manifest gives it, and runs client.py of this directory with the image
-# the web of LiteLLM runs, which holds botocore. It needs APP_NAMESPACE and APP_MANIFEST (the app's web manifest), and
-# reads, never restates, what that manifest and litellm's give.
+# Sourced by the cells that drive an app's bucket from a client Pod. The Pod is built from the Deployment that serves the
+# app and holds only its labels and the environment and the key file it gives its first container, and runs client.py of
+# this directory with the image the web of LiteLLM runs, which holds botocore. It needs APP_NAMESPACE and APP_MANIFEST
+# (the manifest of that Deployment), and reads, never restates, what that manifest and litellm's give.
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 client_directory="$(dirname "${BASH_SOURCE[0]}")"
-web="$(yq 'select(.kind == "Deployment")' "$APP_MANIFEST")"
-web_env() { NAME="$1" yq '.spec.template.spec.containers[0].env[] | select(.name == strenv(NAME)) | .value' <<<"$web"; }
-bucket_variable="$(yq '.spec.template.spec.containers[0].env[] | select(.name | test("_S3_BUCKET$")) | .name' <<<"$web")"
-bucket="$(web_env "$bucket_variable")"
-credentials_path="$(web_env AWS_SHARED_CREDENTIALS_FILE)"
-secrets_mount="$(yq '.spec.template.spec.containers[0].volumeMounts[] | select(.name == "secrets") | .mountPath' <<<"$web")"
+app_deployment="$(yq 'select(.kind == "Deployment")' "$APP_MANIFEST")"
+app_env() { NAME="$1" yq '.spec.template.spec.containers[0].env[] | select(.name == strenv(NAME)) | .value' <<<"$app_deployment"; }
+bucket_variable="$(yq '.spec.template.spec.containers[0].env[] | select(.name | test("_S3_BUCKET$")) | .name' <<<"$app_deployment")"
+bucket="$(app_env "$bucket_variable")"
+credentials_path="$(app_env AWS_SHARED_CREDENTIALS_FILE)"
+secrets_mount="$(yq '.spec.template.spec.containers[0].volumeMounts[] | select(.name == "secrets") | .mountPath' <<<"$app_deployment")"
 credentials_item="${credentials_path#"$secrets_mount"/}"
 credentials_secret="$(CREDENTIALS_ITEM="$credentials_item" yq '.spec.template.spec.volumes[] | select(.name == "secrets")
-  | .projected.sources[] | select(.secret.items[0].path == strenv(CREDENTIALS_ITEM)) | .secret.name' <<<"$web")"
+  | .projected.sources[] | select(.secret.items[0].path == strenv(CREDENTIALS_ITEM)) | .secret.name' <<<"$app_deployment")"
 credentials_key="$(CREDENTIALS_ITEM="$credentials_item" yq '.spec.template.spec.volumes[] | select(.name == "secrets")
-  | .projected.sources[] | select(.secret.items[0].path == strenv(CREDENTIALS_ITEM)) | .secret.items[0].key' <<<"$web")"
+  | .projected.sources[] | select(.secret.items[0].path == strenv(CREDENTIALS_ITEM)) | .secret.items[0].key' <<<"$app_deployment")"
 litellm_images="$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[].image' infrastructure/litellm/litellm.yaml)"
 client_image="$(grep -m1 '^ghcr[.]io/berriai/litellm:' <<<"$litellm_images")"
 [ -n "$bucket" ] && [ -n "$credentials_secret" ] && [ -n "$credentials_key" ] && [ -n "$client_image" ] ||
   fail "the manifests name no bucket, credentials Secret or client image to test with"
 
-# client_pod <name> <Secret of the key file> <client argument>...: a Pod labelled and furnished as the web is.
+# client_pod <name> <Secret of the key file> <client argument>...: a Pod labelled and furnished as the app's pod is.
 client_pod() {
   local name="$1" secret="$2"
   shift 2
@@ -40,7 +40,7 @@ client_pod() {
            + [{"name": "cell", "mountPath": "/cell", "readOnly": true}, {"name": "tmp", "mountPath": "/tmp"}]}],
        "volumes": [($spec.volumes[] | select(.name == "secrets")
            | .projected.sources |= map(select(.secret.items[0].path == strenv(CREDENTIALS_ITEM)) | .secret.name = strenv(SECRET))),
-         {"name": "cell", "configMap": {"name": "object-store-client"}}, {"name": "tmp", "emptyDir": {"medium": "Memory"}}]}}' <<<"$web" |
+         {"name": "cell", "configMap": {"name": "object-store-client"}}, {"name": "tmp", "emptyDir": {"medium": "Memory"}}]}}' <<<"$app_deployment" |
     kubectl -n "$APP_NAMESPACE" create -f -
 }
 pod_finished() {
