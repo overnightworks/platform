@@ -79,10 +79,11 @@ FAKE
 
 # The realm model. State files: enabled (true or false), required (the person's required actions as JSON), credentials
 # (one id per line), groups (the person's groups as Keycloak lists them), keycloak-session and session-<app> (present
-# while the session exists), password (what the reset wrote). FAKE_FAIL names the one write that fails;
-# FAKE_DEPLOYMENT=unavailable makes the app's Deployment, named by FAKE_DEPLOYMENT_REF, not Available.
-# Keycloak's logout of the person reaches every app's back-channel, which ends their sessions, unless
-# FAKE_BACKCHANNEL=fails (every app's) or fails-second-host (the sessions at an app's own host end, the second hosts' stay).
+# while the session exists), password (what the reset wrote). FAKE_FAIL names the one write that fails, which prints what
+# kcadm prints then: the request's URL with the person's id. FAKE_DEPLOYMENT=unavailable makes the app's Deployment,
+# named by FAKE_DEPLOYMENT_REF, not Available. Keycloak's logout of the person reaches every app's back-channel, which ends
+# their sessions, unless FAKE_BACKCHANNEL=fails (every app's) or fails-second-host (the sessions at an app's own host end,
+# the second hosts' stay).
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -103,6 +104,11 @@ done
 kcadm_arguments=("${arguments[@]:$((index + 1))}")
 call="${kcadm_arguments[*]}"
 state() { cat "$FAKE_STATE/$1"; }
+# fail_write <path below the person>: fails the write under way.
+fail_write() {
+  echo "Resource not found for url: http://localhost:8080/admin/realms/$FAKE_REALM/users/person-id$1" >&2
+  exit 1
+}
 case "$call" in
   "get users --target-realm "*"--query search="*)
     if [[ "$call" == *"--offset 0 "* ]]; then echo '[{"id": "person-id", "username": "'"$FAKE_PERSON"'"}]'; else echo '[]'; fi ;;
@@ -119,7 +125,7 @@ case "$call" in
     [ -z "$(<"$FAKE_STATE/password")" ] || [[ "$body" != *"$(<"$FAKE_STATE/password")"* ]] || violate "kubectl: the password in a write that is no reset"
     enabled="$(yq -p json '.enabled' <<<"$body")"
     if [ "$enabled" = true ]; then
-      [ "${FAKE_FAIL:-}" != enable ] || exit 1
+      [ "${FAKE_FAIL:-}" != enable ] || fail_write ""
       yq -p json -o json -I0 '.requiredActions' <<<"$body" >"$FAKE_STATE/enable-required-actions"
     fi
     echo "$enabled" >"$FAKE_STATE/enabled"
@@ -127,13 +133,13 @@ case "$call" in
     log_event "kubectl: write enabled=$enabled" ;;
   "update users/person-id/reset-password --target-realm "*)
     body="$(cat)"
-    [ "${FAKE_FAIL:-}" != password ] || exit 1
+    [ "${FAKE_FAIL:-}" != password ] || fail_write /reset-password
     yq -p json '.value' <<<"$body" >"$FAKE_STATE/password"
     touch "$FAKE_STATE/password-on-kcadm-stdin"
     echo credential-new >"$FAKE_STATE/credentials"
     log_event "kubectl: password-set" ;;
   "delete users/person-id/credentials/"*)
-    [ "${FAKE_FAIL:-}" != delete-credential ] || exit 1
+    [ "${FAKE_FAIL:-}" != delete-credential ] || fail_write /credentials
     : >"$FAKE_STATE/credentials"
     log_event "kubectl: credential-deleted" ;;
   "create users/person-id/logout "*)
@@ -501,8 +507,8 @@ in_order() {
     earlier="$line"
   done
 }
-# kept_secret <case>: the password, the cookie and the code stand in no output and no file of the run, and no fake saw
-# the password anywhere but stdin.
+# kept_secret <case>: the password stands in no output and no file of the run and no fake saw it anywhere but stdin; a
+# cookie, a code and the person's id stand in no output.
 kept_secret() {
   local name="$1" password
   [ ! -s "$state/violation" ] || refuse "$name: $(paste -sd';' "$state/violation")"
@@ -512,6 +518,7 @@ kept_secret() {
     [ "${#password}" = 48 ] || refuse "$name: the password is not 48 hex digits"
   fi
   ! grep -qE "$cookie_value|$keycloak_cookie_value|FAKECODE" "$output_file" || refuse "$name: a cookie or code is in the output"
+  ! grep -q person-id "$output_file" || refuse "$name: the person's id is in the output"
 }
 # no_job_notice <case>: no bash job notice and no path of the drive stands in the output.
 no_job_notice() {
