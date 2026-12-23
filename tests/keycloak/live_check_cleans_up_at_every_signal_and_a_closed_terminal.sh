@@ -140,9 +140,12 @@ for timeout_path in "${timeouts[@]}"; do
   for action in interrupt interrupt-double; do
     case_name="typed-$action-${timeout_path:+gnu}"
     prepare_case "$case_name"
-    terminal_run "$case_name" "$action" PATH="$timeout_path$PATH" FAKE_MARK_AT=password-write
+    # After a second Ctrl-C the prompt is back while the cleanup runs on: its disable waits for that.
+    awaits_the_prompt=false
+    [ "$action" = interrupt ] || awaits_the_prompt=true
+    terminal_run "$case_name" "$action" PATH="$timeout_path$PATH" FAKE_MARK_AT=password-write \
+      FAKE_DISABLE_AWAITS_THE_PROMPT="$awaits_the_prompt"
     [ "$status" = 130 ] || refuse "$case_name: exit $status, not 130"
-    # After a second Ctrl-C the prompt is back while the cleanup runs on, so only the end state is judged.
     if [ "$action" = interrupt ]; then
       said "$case_name" "$interrupted_signing"
       expect_result "$case_name" 130 red

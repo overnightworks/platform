@@ -121,7 +121,8 @@ declare -f go_tool_terms >>"$work_directory/fake_lib.sh"
 # while the session exists), password (what the reset wrote). FAKE_FAIL names the one write that fails, which prints what
 # kcadm prints then: the request's URL with the person's id; person-read-<n> fails the n-th read of the person.
 # FAKE_ENABLE_HANGS=<seconds> makes the enable ignore TERM and last that long, noting while it lives the time
-# (microseconds since the epoch) in the enable-alive file of the case. FAKE_PASSWORD_LANDS=late lets the password
+# (microseconds since the epoch) in the enable-alive file of the case. FAKE_DISABLE_AWAITS_THE_PROMPT=true holds the
+# disable until the command in in_terminal has returned. FAKE_PASSWORD_LANDS=late lets the password
 # write land only once a cleanup that did not wait for it would have disabled the person, or after 5 seconds.
 # FAKE_DEPLOYMENT=unavailable makes the app's Deployment,
 # named by FAKE_DEPLOYMENT_REF, not Available. Keycloak's logout of the person reaches every app's back-channel, which ends
@@ -189,6 +190,8 @@ case "$call" in
       yq -p json -o json -I0 '.requiredActions' <<<"$body" >"$FAKE_STATE/enable-required-actions"
     else
       at_event disable
+      [ "${FAKE_DISABLE_AWAITS_THE_PROMPT:-}" != true ] ||
+        hold_until "$FAKE_STATE/marked.returned" "the command did not return while the cleanup ran"
     fi
     echo "$enabled" >"$FAKE_STATE/enabled"
     yq -p json -o json -I0 '.requiredActions' <<<"$body" >"$FAKE_STATE/required"
