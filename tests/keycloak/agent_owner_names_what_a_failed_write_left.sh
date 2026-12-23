@@ -6,7 +6,7 @@
 # later read back, names what was written and does not claim that nothing changed, a missing /agent-callers is refused
 # with nothing changed, a refused sign-in is named with nothing changed, a line its caller wrote to the same file before
 # the task survives, and a signal to the mise run alone names what was written, or before the first write that nothing
-# changed.
+# changed, and one after the read back says that everything is written; each ends the run with the signal's status.
 # Usage: mise exec -- tests/keycloak/agent_owner_names_what_a_failed_write_left.sh
 set -euo pipefail
 
@@ -15,8 +15,17 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repository_root/tests/failure.sh"
 # shellcheck source=fake_kcadm.sh
 source "$repository_root/tests/keycloak/fake_kcadm.sh"
+# shellcheck source=../litellm/own_session.sh
+source "$repository_root/tests/litellm/own_session.sh"
 work_directory="$(mktemp -d)"
-trap 'rm -rf "$work_directory"' EXIT
+run_pid=""
+# stop_all: ends what a failed case leaves: the last run's session, then the directory.
+stop_all() {
+  local member
+  [ -z "$run_pid" ] || for member in $(pgrep --session "$run_pid"); do kill -KILL "$member" 2>/dev/null || true; done
+  rm -rf "$work_directory"
+}
+trap stop_all EXIT
 
 # The answers are what the task asks kcadm. Its user search behaves like Keycloak's: a quoted value matches a username
 # or an email exactly, case-insensitively, and a service account never answers. FAKE_OWNER_SET is "yes" when the
@@ -149,7 +158,8 @@ interrupted_run() {
   output_file="$work_directory/output-$1-$2"
   status=0
   run_in_terminal "$output_file" keycloak:agent-owner agent-mozart service-account-someone || status=$?
-  [ "$status" != 0 ] || { show_output; fail "SIG$1 during the $2 ended 0"; }
+  [ "$status" = "${signal_status[$1]}" ] ||
+    { show_output; fail "SIG$1 during the $2 ended $status, not ${signal_status[$1]}"; }
   grep -qF "keycloak:agent-owner: interrupted; $3" "$output_file" ||
     { show_output; fail "SIG$1 during the $2 does not end on 'interrupted; $3'"; }
   [ ! -e "$FAKE_STATE/group-created" ] || fail "SIG$1 during the $2 went on to create the callers group"
@@ -160,4 +170,47 @@ for signal in INT TERM HUP; do
   interrupted_run "$signal" join \
     "written or possibly written: agent_owner of agent-mozart, service-account-someone in /agent-owners; run again to complete it"
   echo "SIG$signal to mise run alone names what was written, or before the first write that nothing changed"
+done
+
+# read_back_run <signal>: the task's output is a pipe filled to its capacity, so its last line stands still after the
+# read back, where the signal to its process group meets it.
+read_back_run() {
+  local pipe task deadline=$((SECONDS + 60))
+  export FAKE_STATE="$work_directory/state-read-back-$1" FAKE_OWNER_SET=no FAKE_FAILS="" FAKE_SIGNAL_AT=""
+  mkdir "$FAKE_STATE"
+  output_file="$work_directory/output-read-back-$1"
+  mkfifo "$FAKE_STATE/output-pipe"
+  exec {full}<>"$FAKE_STATE/output-pipe"
+  python3 -I -c '
+import os, sys
+pipe = os.open(sys.argv[1], os.O_WRONLY | os.O_NONBLOCK)
+for block in (b"x" * 4096, b"x"):
+    try:
+        while True:
+            os.write(pipe, block)
+    except BlockingIOError:
+        pass' "$FAKE_STATE/output-pipe"
+  (cd "$repository_root" && exec "${in_own_session[@]}" mise run keycloak:agent-owner agent-mozart service-account-someone) \
+    >&"$full" 2>"$output_file" &
+  run_pid=$!
+  until task="$(pgrep -P "$run_pid")" && grep -qs pipe_write "/proc/$task/wchan"; do
+    kill -0 "$run_pid" 2>/dev/null && [ "$SECONDS" -lt "$deadline" ] ||
+      { show_output; fail "SIG$1 after the read back: the task never stood at its last line"; }
+    sleep 0.02
+  done
+  kill "-$1" -- "-$run_pid"
+  wait_for_session "$run_pid" || { show_output; fail "SIG$1 after the read back did not end the task"; }
+  status=0
+  wait "$run_pid" || status=$?
+  run_pid=""
+  exec {full}>&-
+  [ "$status" = "${signal_status[$1]}" ] ||
+    { show_output; fail "SIG$1 after the read back ended $status, not ${signal_status[$1]}"; }
+  grep -qF "keycloak:agent-owner: interrupted; everything is written and read back" "$output_file" ||
+    { show_output; fail "SIG$1 after the read back does not say that everything is written"; }
+  [ -e "$FAKE_STATE/group-created" ] || fail "SIG$1 after the read back came before the last write"
+}
+for signal in HUP TERM; do
+  read_back_run "$signal"
+  echo "SIG$signal after the read back says that everything is written and ends with ${signal_status[$signal]}"
 done

@@ -1,9 +1,7 @@
 # shellcheck shell=bash
-# Sourced by the tasks that read a person, a group or its members and write a group membership through kcadm in
-# Keycloak's own container, signed in as config-cli, so no secret reaches the caller's shell. The caller sets realm, the
-# functions fail (which ends the task) and, in attempted, the writes it sent or may have sent. keycloak:agent-owner and
-# keycloak:move-members name their writes on a signal through fail_on_interrupt; the other callers see to their own
-# signals.
+# Reads a person, a group or its members and writes a group membership through kcadm in Keycloak's own container, signed
+# in as config-cli, so no secret reaches the caller's shell. The script that sources it sets realm, the functions fail
+# (which ends the task) and, in attempted, the writes it sent or may have sent.
 # shellcheck source=loopback_forward.sh
 source "$(dirname "${BASH_SOURCE[0]}")/loopback_forward.sh"
 kcadm_path=/opt/keycloak/bin/kcadm.sh
@@ -12,18 +10,6 @@ unreadable="Keycloak cannot be signed in to or read"
 # A call ends past the limit, as a hung cluster would otherwise hold the task; without --foreground a call that reads the
 # terminal stops, and the limit with it.
 keycloak_exec() { timeout --foreground -k 5 "$read_timeout_seconds" kubectl --namespace keycloak exec "$@"; }
-# fail_on_interrupt: from here a HUP, INT or TERM ends the task through fail, which names what was written. An interrupt
-# says it on the task's own stderr, as it can come while a call's redirection holds stderr. mise sends a Ctrl-C twice, so
-# further signals are ignored and the failure runs to its end.
-fail_on_interrupt() {
-  exec {task_stderr_fd}>&2
-  trap interrupted HUP INT TERM
-}
-interrupted() {
-  trap "" HUP INT TERM
-  exec 2>&"$task_stderr_fd"
-  fail interrupted
-}
 # kcadm_diagnostics_fd: the descriptor kcadm's diagnostics go to, a descriptor and not a path since opening /dev/stderr
 # truncates the file the caller's stderr is and fails on a socket. They can quote a request URL that holds a person's id,
 # so a task that never prints one opens /dev/null on a descriptor and sets that. kcadm_update_output_fd is the same for

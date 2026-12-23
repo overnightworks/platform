@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # keycloak:move-members <old> <new> <file> [--delete-old]: dumps keycloak to the new file, adds every member of the group
 # <old> to the group <new>, verifies that none is missing and, only with --delete-old, deletes <old>. It prints counts,
-# never a member; db:load-dump keycloak <file> rolls back. A relative <file> is the caller's, and one inside the
-# repository's checkout is refused.
+# never a member; db:load-dump keycloak <file> rolls back. The dump bears <file> only once pg_restore has listed it. A
+# relative <file> is the caller's, and one inside the repository's checkout is refused.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
@@ -11,26 +11,22 @@ realm_file=infrastructure/keycloak/realm.yaml
 realm="$(yq '.realm' "$realm_file")"
 task_name=keycloak:move-members
 say() { echo "$task_name: $1"; }
-# The dump this run created and pg_restore has not listed yet. A partial one must not look like the backup this task
-# promises, so a failure, an interrupt included, deletes it.
-unlisted_dump=""
 # A failure before the first write to Keycloak ends in "nothing moved"; after one it names the way back.
 attempted=()
-fail() {
-  local reason="$1"
-  if [ -n "$unlisted_dump" ]; then
-    rm -f -- "$unlisted_dump"
-    reason+=", so $unlisted_dump is deleted"
-  fi
-  if [ -z "${attempted[*]:-}" ]; then echo "$task_name: $reason; nothing moved" >&2
-  else echo "$task_name: $reason; mise run db:load-dump keycloak $(printf '%q' "$file") rolls back" >&2; fi
-  exit 1
+reported=false
+report() {
+  if [ -z "${attempted[*]:-}" ]; then echo "$task_name: $1; nothing moved" >&2
+  else echo "$task_name: $1; mise run db:load-dump keycloak $(printf '%q' "$file") rolls back" >&2; fi
+  reported=true
 }
+fail() { report "$1"; exit 1; }
 for group in "$old_group" "$new_group"; do
   [[ $group == /* ]] || fail "$group is no group path, which starts with /"
 done
 # shellcheck source=caller_file.sh
 source "$(dirname "${BASH_SOURCE[0]}")/caller_file.sh"
+# shellcheck source=clean_up.sh
+source "$(dirname "${BASH_SOURCE[0]}")/clean_up.sh"
 resolve_caller_file "$file" || fail "$file_refusal"
 # shellcheck source=keycloak_kcadm.sh
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_kcadm.sh"
@@ -40,7 +36,13 @@ source "$(dirname "${BASH_SOURCE[0]}")/keycloak_realm_groups.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/dump_input.sh"
 # kcadm's messages can quote a member's id.
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
-fail_on_interrupt
+# clean_up <status> <signal>
+clean_up() {
+  drop_partial_file
+  [ -z "$2" ] || [ "$reported" = true ] || report interrupted
+}
+clean_up_at_end clean_up
+make_partial_file || fail "$file_refusal"
 
 find_group "$old_group"
 old_id="$group_id" old_path="$group_path"
@@ -54,17 +56,14 @@ if [ "$delete_old" = true ]; then
   [ -z "$list_rows" ] || fail "$old_group has subgroups, which its deletion would take along"
 fi
 
-# noclobber makes the creation fail on any file that exists by then, so the file this run deletes is its own.
-[ ! -e "$file" ] && (set -o noclobber && : >"$file") 2>/dev/null || fail "$file exists or cannot be created"
-unlisted_dump="$file"
 # Their messages can quote a row, so they go to the log beside the dump, never to the terminal.
 log="$file.dump.log"
 : >"$log" && chmod 0600 "$log"
-kubectl --namespace keycloak exec postgres-0 --container postgres -- pg_dump --format=custom >>"$file" 2>"$log" ||
+kubectl --namespace keycloak exec postgres-0 --container postgres -- pg_dump --format=custom >&"$partial_fd" 2>"$log" ||
   fail "pg_dump failed with $(grep -c . "$log") lines in $log"
-list_dump keycloak <"$file" 2>>"$log" ||
+list_dump keycloak <"$partial_file" 2>>"$log" ||
   fail "pg_restore cannot list the dump, with $(grep -c . "$log") lines in $log"
-unlisted_dump=""
+name_partial_file || fail "$file_refusal"
 say "keycloak dumped to $file; pg_dump's and pg_restore's messages, $(grep -c . "$log") lines, are in $log"
 
 group_members "$old_group" id

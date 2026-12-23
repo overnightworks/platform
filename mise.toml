@@ -1657,17 +1657,29 @@ realm="$(yq '.realm' "$realm_file")"
 say() { echo "keycloak:agent-owner: $1"; }
 # A refusal before the first write ends in "nothing changed"; after one it names what was written or may have been.
 attempted=()
-fail() {
+reported=false
+report() {
   if [ -z "${attempted[*]:-}" ]; then echo "keycloak:agent-owner: $1; nothing changed" >&2
   else
     written="$(printf '%s, ' "${attempted[@]}")"
     echo "keycloak:agent-owner: $1; written or possibly written: ${written%, }; run again to complete it" >&2
   fi
-  exit 1
+  reported=true
 }
+fail() { report "$1"; exit 1; }
 # shellcheck source=scripts/keycloak_kcadm.sh
 source scripts/keycloak_kcadm.sh
-fail_on_interrupt
+# shellcheck source=scripts/clean_up.sh
+source scripts/clean_up.sh
+all_read_back=false
+# clean_up <status> <signal>
+clean_up() {
+  [ -n "$2" ] && [ "$reported" = false ] || return 0
+  # All is written and read back, so a signal leaves nothing to complete.
+  if [ "$all_read_back" = true ]; then echo "keycloak:agent-owner: interrupted; everything is written and read back" >&2
+  else report interrupted; fi
+}
+clean_up_at_end clean_up
 
 CLIENT="$client" yq --exit-status '.clients[] | select(.clientId == strenv(CLIENT) and .serviceAccountsEnabled == true
   and (.defaultClientScopes // [] | contains(["agent-identity"])))' "$realm_file" >/dev/null 2>&1 ||
@@ -1707,8 +1719,7 @@ person_groups="$(kcadm get "users/$person_id/groups" --target-realm "$realm" --f
 grep -qxF "$owners_group" <<<"$person_groups" || fail "$username did not read back in $owners_group"
 find_callers_group
 [ "$callers_group_exists" = true ] || fail "$callers_group did not read back"
-# All is written and read back, so a signal leaves nothing to complete.
-trap "" HUP INT TERM
+all_read_back=true
 say "$client's agent_owner is $username; $username is in $owners_group; $username's callers group is $callers_group"
 [ -n "${attempted[*]:-}" ] || say "nothing changed"
 '''
@@ -1728,7 +1739,6 @@ username="${usage_owner_username?}" realm="$(yq '.realm' infrastructure/keycloak
 fail() { echo "keycloak:agent-callers: $1" >&2; exit 1; }
 # shellcheck source=scripts/keycloak_kcadm.sh
 source scripts/keycloak_kcadm.sh
-trap 'exit 143' TERM INT
 find_person "$username"
 find_callers_group
 [ "$callers_group_exists" = true ] ||
