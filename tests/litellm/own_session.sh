@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Sourced by the cells that end a `mise run` by a signal or a closed terminal: the run gets a session of its own, so that
-# a cell waits for every process of it and ends no other.
+# Sourced by the cells that run a `mise run` in a session or a terminal of its own, so that a cell can signal it, close
+# or interrupt its terminal or paste at its prompts, waits for every process of it and ends no other.
 
 # in_own_session, before a command and its arguments: starts them in a new session, whose id is the started process's
 # pid. Python restores the signals' defaults first, since a background job of a script ignores INT, a runner may ignore

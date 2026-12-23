@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced by the cells that drive scripts/litellm_ui.sh: the stand-ins for the desktop programs it calls, which keep what
+# Sourced by the cells that drive a task which reaches the desktop: stand-ins for wl-copy and xdg-open, which keep what
 # they are given in files of the directory $STAND_INS names when the task runs.
 # write_desktop_stand_ins <directory>: writes wl-copy and xdg-open into the directory, which the task finds first on PATH.
 # wl-copy adds its arguments to the file wl-copy-arguments, keeps its stdin as the file clipboard, adding a line to the
