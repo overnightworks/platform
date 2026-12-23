@@ -1450,7 +1450,7 @@ until phase="$(kubectl --namespace "$namespace" get pod "$pod" --output jsonpath
   sleep 2
 done
 timeout --foreground -k 5 900 kubectl --namespace "$namespace" exec "$pod" --container restic -- \
-  sh -c 'eval "$RESTORE_TEST_DUMP_SCRIPT" && cat /restore/dump' >&"$partial_fd" ||
+  sh -c 'eval "$RESTORE_TEST_DUMP_SCRIPT" && cat /restore/dump' 1>&"$partial_fd" ||
   fail "restic could not read the latest snapshot of $namespace, or the dump could not be copied out of the pod $pod"
 # restic names a format that holds no file as an error before here; this catches a file that is no dump.
 cmp --silent --bytes=5 "$partial_file" <(printf 'PGDMP') 2>/dev/null || fail "$file holds no custom-format dump; it is deleted"
