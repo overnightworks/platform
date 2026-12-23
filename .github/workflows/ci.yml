@@ -204,6 +204,9 @@ jobs:
       - name: Check that the design kit under infrastructure/design equals its release wheel and holds nothing else, and that infrastructure/legal/assets holds nothing else than legal-2.css
         run: tests/legal/design_assets_equal_their_release_wheel.sh
 
+      - name: Check that the owner of the tasks' clean-up runs it exactly once with every step, whichever way a task started through mise ends short of SIGKILL, and that the check sees it lost when the owner lets PIPE or errexit cut it
+        run: mise exec -- tests/litellm/every_end_runs_the_clean_up_once.sh
+
       - name: Check that a failed LiteLLM write stops the rest and names what was made, and that no key value reaches an argument or an output
         run: mise exec -- tests/litellm/failed_write_names_what_is_done.sh
 

@@ -3,6 +3,23 @@
 # tests/litellm/fake_litellm.sh: the caller sources tests/failure.sh, sets work_directory and exports FAKE_ANSWERS and,
 # per run, FAKE_STATE.
 
+# interrupt_run <signal>: sends it to the mise run alone, as a supervisor that knows only its child does, and returns
+# once it reached the task. The task, mise's child, sleeps in its wait for this call, so only a signal wakes it and adds
+# to its switches; a task the signal does not reach goes on after five seconds.
+interrupt_run() {
+  local run task asleep
+  run="$(cat "$FAKE_STATE/run")"
+  task="$(pgrep -P "$run")"
+  switches() { awk '$1 == "voluntary_ctxt_switches:" { print $2 }' "/proc/$task/status" 2>/dev/null; }
+  until grep -q '^State:.S' "/proc/$task/status"; do sleep 0.01; done
+  asleep="$(switches)"
+  kill -"$1" "$run"
+  for _ in $(seq 500); do
+    [ "$(switches)" = "$asleep" ] || return 0
+    sleep 0.01
+  done
+}
+
 # write_fake_kubectl <path>: writes an executable fake kubectl there, made of the caller's own lines from stdin and then
 # the end every fake shares, which follows how kcadm() in scripts/keycloak_kcadm.sh calls kcadm. That end answers
 # kcadm's sign-in and the removal of its file itself (FAKE_STATE/signed-in and config-removed; the removal first calls
@@ -19,6 +36,7 @@ set -euo pipefail
 arguments=("$@")
 FAKE
     cat
+    declare -f interrupt_run
     cat <<'FAKE'
 case " ${arguments[*]} " in
   *" bash -c "*"config credentials"*) touch "$FAKE_STATE/signed-in"; exit 0 ;;
@@ -31,22 +49,6 @@ for index in "${!arguments[@]}"; do
     break
   fi
 done
-# interrupt_run <signal>: sends it to the mise run alone, as a supervisor that knows only its child does, and returns
-# once it reached the task. The task, mise's child, sleeps in its wait for this call, so only a signal wakes it and adds
-# to its switches; a task the signal does not reach goes on after five seconds.
-interrupt_run() {
-  local run task asleep
-  run="$(cat "$FAKE_STATE/run")"
-  task="$(pgrep -P "$run")"
-  switches() { awk '$1 == "voluntary_ctxt_switches:" { print $2 }' "/proc/$task/status"; }
-  until grep -q '^State:.S' "/proc/$task/status"; do sleep 0.01; done
-  asleep="$(switches)"
-  kill -"$1" "$run"
-  for _ in $(seq 500); do
-    [ "$(switches)" = "$asleep" ] || return 0
-    sleep 0.01
-  done
-}
 # shellcheck source=/dev/null
 source "$FAKE_ANSWERS"
 case " ${arguments[*]} " in

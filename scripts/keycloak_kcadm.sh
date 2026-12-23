@@ -1,15 +1,22 @@
 # shellcheck shell=bash
 # Sourced by the tasks that read a person, a group or its members and write a group membership through kcadm in
 # Keycloak's own container, signed in as config-cli, so no secret reaches the caller's shell. The caller sets task_name,
-# realm, the functions fail (which ends the task) and, in attempted, the writes it sent or may have sent; it sets an EXIT
-# trap that calls remove_config before sign_in_kcadm runs. keycloak:agent-owner and keycloak:move-members name their
-# writes on a signal through fail_on_interrupt; the other callers set their own signal traps.
+# realm, the functions fail (which ends the task) and, in attempted, the writes it sent or may have sent; it has
+# remove_config run at its end, by an EXIT trap or clean_up_at_end, set before sign_in_kcadm runs. keycloak:agent-owner
+# and keycloak:move-members name their writes on a signal through fail_on_interrupt; the other callers see to their own
+# signals.
+# shellcheck source=loopback_forward.sh
+source "$(dirname "${BASH_SOURCE[0]}")/loopback_forward.sh"
 kcadm_path=/opt/keycloak/bin/kcadm.sh
 config_file=""
 unreadable="Keycloak cannot be read"
-keycloak_exec() { kubectl --namespace keycloak exec "$@"; }
+# A call ends past the limit, as a hung cluster would otherwise hold the task and its clean-up; without --foreground a
+# call that reads the terminal stops, and the limit with it. A clean-up, whose calls read none, empties keycloak_group:
+# kubectl, a Go program, takes an ignored TERM again, so its call has to leave the group a signal reaches.
+keycloak_group=(--foreground)
+keycloak_exec() { timeout "${keycloak_group[@]}" -k 5 "$read_timeout_seconds" kubectl --namespace keycloak exec "$@"; }
 # delete_config_file [path]: deletes the current sign-in file or the path named; returns 1 when it stays in the
-# container; remove_config, which a task's EXIT trap runs, only reports that.
+# container; remove_config, which a task's clean-up runs, only reports that.
 delete_config_file() {
   local file="${1:-$config_file}"
   [ -z "$file" ] || keycloak_exec deployment/keycloak --container keycloak -- rm -f -- "$file"

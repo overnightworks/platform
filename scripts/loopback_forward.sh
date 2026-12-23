@@ -37,6 +37,8 @@ start_forward() {
   local line
   forward_port=""
   : >"$4"
+  # A signal can come while bash forks the forward, before forward_pid holds its pid, which $! then does already.
+  forward_pid=starting
   timeout "$forward_limit" kubectl --namespace "$1" port-forward "service/$2" "${5-}:$3" --address 127.0.0.1 >"$4" 2>&1 &
   forward_pid=$!
   for _ in $(seq 150); do
@@ -52,8 +54,10 @@ start_forward() {
 }
 # stop_forward: ends the forward of start_forward, if one runs.
 stop_forward() {
+  [ "$forward_pid" != starting ] || forward_pid="${!-}"
   [ -z "$forward_pid" ] && return 0
-  kill "$forward_pid" 2>/dev/null || true
+  # A TERM that reaches the forked shell before it runs timeout is lost, so it is sent until the forward is gone.
+  while kill "$forward_pid" 2>/dev/null; do sleep 0.05; done
   wait "$forward_pid" 2>/dev/null || true
   forward_pid=""
 }

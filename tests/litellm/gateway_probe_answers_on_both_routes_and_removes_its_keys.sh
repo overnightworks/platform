@@ -12,13 +12,19 @@
 # requests it needs and deletes its key on every exit, an unknown question making none; question 19 answers on each model, in
 # a full run and alone, and a next turn that read less than the marked prefix is answered no; question 4 alone asks the models
 # given as arguments and no others, answers a refusing model as no, and ends 1 before any key for a model that is not a text
-# name the gateway lists; and no key's value or hash reaches the argument of any command.
+# name the gateway lists; a HUP, INT or TERM once a key exists, and a closed terminal, end `mise run litellm:gateway-probe`
+# with no probe key at the gateway and no port-forward or scratch directory left, a key that cannot be deleted then still
+# ending the run 1 and named; and no key's value or hash reaches the argument of any command.
 # Usage: mise exec -- tests/litellm/gateway_probe_answers_on_both_routes_and_removes_its_keys.sh
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../failure.sh
 source "$repository_root/tests/failure.sh"
+# shellcheck source=own_session.sh
+source "$repository_root/tests/litellm/own_session.sh"
+# shellcheck source=../keycloak/fake_kcadm.sh
+source "$repository_root/tests/keycloak/fake_kcadm.sh"
 work_directory="$(mktemp -d)"
 fake_bin="$work_directory/bin"
 guard_bin="$work_directory/guard-bin"
@@ -28,8 +34,10 @@ real_timeout="$(command -v timeout)"
 real_curl="$(command -v curl)"
 # stop_all: ends every run that still goes, which ends its probe and waits for it, and only then the gateways and
 # forwards the runs leave and the directory of them all.
+run_pid=""
 stop_all() {
   local pid_file
+  [ -z "$run_pid" ] || kill -KILL -- "-$run_pid" 2>/dev/null || true
   kill $(jobs -p) 2>/dev/null || true
   wait 2>/dev/null || true
   for pid_file in "$work_directory"/*/server-pid "$work_directory"/*/forward-pids; do
@@ -43,7 +51,7 @@ trap 'exit 143' TERM
 
 # The fake tools read their directories and the fake master key from the environment, and find the real tool behind them on
 # the path without the directory of the fakes.
-export FAKE_BIN="$fake_bin" FAKE_MASTER_KEY="$master_key"
+export FAKE_BIN="$fake_bin" FAKE_MASTER_KEY="$master_key" FAKE_TIMEOUT="$real_timeout"
 # Every run puts these in front of the tools of the probe, which refuse a key's value or a sha256 in their arguments,
 # which a process list shows. Each starts one process of its own and then the tool, whose path it holds.
 for tool in curl grep awk yq sed tr cut sha256sum head seq od; do
@@ -55,15 +63,15 @@ done
 # or less is for a process that starts, which the wait runs for real.
 cat >"$fake_bin/sleep" <<'FAKE'
 #!/usr/bin/env bash
-[ "$1" -gt 1 ] 2>/dev/null || exec "$(PATH="${PATH#"$FAKE_BIN:"}" command -v sleep)" "$1"
+[ "$1" -gt 1 ] 2>/dev/null || exec "$(PATH="${PATH//"$FAKE_BIN:"/}" command -v sleep)" "$1"
 echo "$1" >>"$FAKE_WORK/sleeps"
 FAKE
-# The deadline of each port-forward is recorded; the command runs as it would.
+# The deadline of each port-forward is recorded; the real timeout runs the command, which keeps the forward out of the
+# group a signal reaches.
 cat >"$fake_bin/timeout" <<'FAKE'
 #!/usr/bin/env bash
 case "$*" in *port-forward*) echo "$1" >>"$FAKE_WORK/forward-limits" ;; esac
-shift
-exec "$@"
+exec "$FAKE_TIMEOUT" "$@"
 FAKE
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
@@ -74,24 +82,38 @@ case "$*" in
   *port-forward*)
     echo $$ >>"$FAKE_WORK/forward-pids"
     echo "Forwarding from 127.0.0.1:$FAKE_PORT -> 4000"
-    exec "$(PATH="${PATH#"$FAKE_BIN:"}" command -v sleep)" 3600 ;;
+    exec "$(PATH="${PATH//"$FAKE_BIN:"/}" command -v sleep)" 3600 ;;
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
 esac
 FAKE
 chmod +x "$fake_bin/sleep" "$fake_bin/timeout" "$fake_bin/kubectl"
+# A yq in front of the real one: once the file ending exists, each call gets a TERM to the run's process group first.
+mkdir "$work_directory/go-bin"
+{
+  echo '#!/usr/bin/env bash'
+  declare -f go_tool_terms
+  printf '[ ! -e "$FAKE_WORK/ending" ] || go_tool_terms "$(cat "$FAKE_WORK/run")" || exit\nexec %q "$@"\n' "$(command -v yq)"
+} >"$work_directory/go-bin/yq"
+chmod +x "$work_directory/go-bin/yq"
 
+# new_gateway <name> <faults> <seeded keys> [<hold file name>]: the directory $work_directory/<name> and a new fake
+# gateway with the faults; sets directory and port, the gateway's pid in the file server-pid.
+new_gateway() {
+  directory="$work_directory/$1"
+  mkdir -p "$directory/tmp"
+  mkfifo "$directory/port"
+  FAKE_HOLD="${4:+$directory/$4}" python3 -I "$repository_root/tests/litellm/fake_gateway.py" "$master_key" "$2" "$3" \
+    >"$directory/port" &
+  echo $! >"$directory/server-pid"
+  read -r port <"$directory/port" || fail "$1: the fake gateway did not listen"
+}
 # drive_probe <name> <faults> <seeded keys> <argument>...: runs the probe against a new fake gateway with
 # the faults, in the directory $work_directory/<name>, which holds its status, output, the aliases the gateway holds
 # afterwards and the files the fake tools write. Runs are independent, so the cell starts them all and then judges each.
 drive_probe() {
   local name="$1" faults="$2" seeded="$3" directory port probe_pid status=0
   shift 3
-  directory="$work_directory/$name"
-  mkdir -p "$directory/tmp"
-  mkfifo "$directory/port"
-  python3 -I "$repository_root/tests/litellm/fake_gateway.py" "$master_key" "$faults" "$seeded" >"$directory/port" &
-  echo $! >"$directory/server-pid"
-  read -r port <"$directory/port" || fail "$name: the fake gateway did not listen"
+  new_gateway "$name" "$faults" "$seeded"
   FAKE_WORK="$directory" FAKE_PORT="$port" PATH="$fake_bin:$guard_bin:$PATH" KUBECONFIG=/nonexistent MISE_DISABLE_TOOLS=kubectl \
     TMPDIR="$directory/tmp" "$real_timeout" 900 "$repository_root/scripts/litellm_gateway_probe.sh" "$@" >"$directory/output" 2>&1 &
   probe_pid=$!
@@ -398,3 +420,76 @@ run_probe models_failed
 count_of models_failed '^litellm:gateway-probe: the probe key gateway-probe-[0-9]+-[0-9]+-main is gone$' 1
 ended_cleanly models_failed
 echo "a failed run of question 4 deletes its key"
+
+# held_run <case name> <faults> <close|go-tools|signal end>: runs `mise run litellm:gateway-probe` against a gateway that
+# holds its first model call, once the probe's key exists, ends it by the signal end or by closing its terminal, and waits
+# for every process of it; sets directory, status, output and errors, which a closed terminal joins in output. With
+# go-tools a TERM ends it and every yq call of its clean-up gets another to the run's process group.
+held_run() {
+  local name="$1" faults="$2" end="$3" reach signal_name
+  new_gateway "$name" "$faults" 0 held
+  local path="$fake_bin:$guard_bin:$PATH" disabled=kubectl,gh
+  [ "$end" != go-tools ] || path="$work_directory/go-bin:$path" disabled=kubectl,gh,yq
+  local environment=(env FAKE_WORK="$directory" FAKE_STATE="$directory" FAKE_PORT="$port" PATH="$path" KUBECONFIG=/nonexistent
+    MISE_DISABLE_TOOLS="$disabled" TMPDIR="$directory/tmp")
+  status=0
+  errors=""
+  if [ "$end" = close ]; then
+    in_terminal close "$directory/held" "$directory/output" "${environment[@]}" \
+      mise --cd "$repository_root" run litellm:gateway-probe || status=$?
+    touch "$directory/held.release"
+  else
+    IFS=: read -r reach signal_name _ <<<"$end"
+    "${environment[@]}" "${in_own_session[@]}" mise --cd "$repository_root" run litellm:gateway-probe \
+      >"$directory/output" 2>"$directory/errors" &
+    run_pid=$!
+    echo "$run_pid" >"$directory/run"
+    wait_for_file "$directory/held" "$run_pid" ||
+      fail "$name: the probe never reached its first call: $(cat "$directory/output" "$directory/errors")"
+    if [ "$reach" = run ]; then
+      FAKE_STATE="$directory" interrupt_run "$signal_name"
+    elif [ "$end" = go-tools ]; then
+      touch "$directory/ending"
+      kill -TERM -- "-$run_pid"
+    else
+      end_by_signal "$end" "$run_pid"
+    fi
+    touch "$directory/held.release"
+    wait_for_session "$run_pid" || fail "$name: a process of the probe outlived the signal: $(cat "$directory/errors")"
+    wait "$run_pid" || status=$?
+    run_pid=""
+    errors="$(<"$directory/errors")"
+  fi
+  output="$(<"$directory/output")"
+  held="$("$real_curl" --silent "http://127.0.0.1:$port/__keys" | yq '.[]')"
+  echo "$held" >"$directory/held-keys"
+  kill "$(<"$directory/server-pid")"
+  [ ! -f "$directory/violations" ] || fail "$name: $(<"$directory/violations")"
+}
+for signal_end in "${signal_ends[@]}"; do
+  IFS=: read -r _ signal_name _ <<<"$signal_end"
+  held_run "$signal_end" "" "$signal_end"
+  [ "$status" = "${signal_status[$signal_name]}" ] ||
+    fail "$signal_end: mise run ended $status, not ${signal_status[$signal_name]}: $output $errors"
+  grep -Eq '^litellm:gateway-probe: the probe key gateway-probe-[0-9]+-[0-9]+-main is gone$' <<<"$errors" ||
+    fail "$signal_end: the probe does not say on stderr that its key is gone: $errors"
+  ended_cleanly "$signal_end"
+done
+echo "HUP, INT and TERM once a key exists delete it, end the forward and remove the scratch directory"
+
+held_run closed-terminal "" close
+[ "$status" = 129 ] || fail "closed-terminal: mise run ended $status, not 129: $output"
+ended_cleanly closed-terminal
+echo "a closed terminal deletes the key, ends the forward and removes the scratch directory"
+
+held_run go-tools "" go-tools
+grep -Eq '^litellm:gateway-probe: the probe key gateway-probe-[0-9]+-[0-9]+-main is gone$' <<<"$errors" ||
+  fail "go-tools: a TERM to the group during the clean-up keeps the key from being deleted: $errors"
+ended_cleanly go-tools
+echo "a TERM to the group while the clean-up runs, which yq would take, leaves no probe key"
+
+held_run undeletable-signal delete_fails group:TERM:0
+[ "$status" = 1 ] || fail "undeletable-signal: mise run ended $status, not 1: $output $errors"
+grep -Eq '^litellm:gateway-probe: the probe key gateway-probe-[0-9]+-[0-9]+-main may remain; delete it with: mise run litellm:gateway-probe --remove$' <<<"$errors" ||
+  fail "undeletable-signal: the key that stays is not named: $errors"
+echo "a key that cannot be deleted after a signal ends the run 1 and is named"

@@ -4,7 +4,8 @@ memory and answers the routes the gateway probe uses, as a healthy gateway shoul
 
 Usage: fake_gateway.py <master key> <faults, comma separated> <seeded keys>
 Writes the loopback port it listens on as its first line, then serves until it is ended. A GET on /__keys lists the key
-aliases it holds, without authorization.
+aliases it holds, without authorization. With FAKE_HOLD naming a file, the first model call writes that file and is
+answered only once the file named with .release after it exists.
 
 Faults: delete_fails (a key deletion answers 500), messages_ignores_budget (/v1/messages passes a key past its budget),
 unnamed_budget_refusal (a refusal for the budget says nothing of a budget), short_read (a cache hit reads twenty tokens
@@ -26,6 +27,8 @@ message's last word and the first value of each enum of its definition.
 
 import hashlib
 import json
+import os
+import pathlib
 import sys
 import threading
 import time
@@ -43,6 +46,17 @@ MODEL_INFO = {"max_input_tokens": 100000 if "small_model_limit" in FAULTS else 1
 PAGE_LIMIT = 100
 state = {"keys": {}, "cache": {}, "inflight": {}, "logs": [], "calls": 0, "answered": 0}
 lock = threading.Lock()
+HOLD = os.environ.get("FAKE_HOLD", "")
+
+
+def hold():
+    held, release = pathlib.Path(HOLD), pathlib.Path(HOLD + ".release")
+    if held.exists():
+        return
+    held.write_text("held\n")
+    deadline = time.monotonic() + 60
+    while not release.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
 
 
 def key_hash(value):
@@ -169,6 +183,8 @@ class Gateway(BaseHTTPRequestHandler):
         if path == "/customer/delete":
             return self.send_json(200, {})
         if path in ("/v1/messages", "/v1/chat/completions"):
+            if HOLD:
+                hold()
             return self.complete(path.endswith("completions"), body)
         return self.send_json(404, {})
 
@@ -278,6 +294,13 @@ class Gateway(BaseHTTPRequestHandler):
         return self.send_json(200, self.answer_body(chat, compaction, completion, usage, call), header)
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Gateway)
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # A client that a signal ended has closed its connection before the reply.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
+server = Server(("127.0.0.1", 0), Gateway)
 print(server.server_port, flush=True)
 server.serve_forever()
