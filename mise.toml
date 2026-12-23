@@ -264,8 +264,8 @@ unit = "trash-prune"
 # The nightly sign-in of every app, reported to Gatus: `persistent` runs a night the PC missed at its next boot or resume,
 # and 01:30 UTC is 02:30 CET and 03:30 CEST, outside the DST hour and before litellm-expire's 04:00 UTC. working_directory
 # names the checkout the runbook and the apply name, which mise's `{{ config_root }}` would replace by the checkout the apply
-# runs from. The start limit ends a stuck run well before the next night; the stop delay lets a run's cleanup, whose calls
-# live:check bounds at 440 seconds together, finish after a stop's TERM. The unit sets its own PATH, mise's directory first and then
+# runs from. The start limit ends a stuck run well before the next night; the stop delay lets a run's cleanup, which
+# live:check bounds at 440 seconds, finish after a stop's TERM. The unit sets its own PATH, mise's directory first and then
 # /etc/environment's, because a run at boot starts before the desktop session gives the user manager a PATH with
 # ~/.local/bin; mise does not expand `~` in `environment`, so the path names systemd's home specifier %h.
 [bootstrap.linux.systemd.units.live-check]
