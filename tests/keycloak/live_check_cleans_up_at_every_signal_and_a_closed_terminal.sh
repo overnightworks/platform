@@ -158,14 +158,17 @@ for timeout_path in "${timeouts[@]}"; do
 done
 echo "under both timeouts, a typed Ctrl-C once and twice and a terminal closed after the password or in the cleanup end with the person signed out and disabled"
 
+call_seconds="$(sed -n 's/^call_seconds=//p' "$repository_root/scripts/live_check.sh")"
 prepare_case enable-hangs
-hang_seconds=60 started=$SECONDS
-run_command enable-hangs FAKE_ENABLE_HANGS="$hang_seconds"
-[ $((SECONDS - started)) -lt "$hang_seconds" ] || refuse "enable-hangs: the call was not ended"
+run_command enable-hangs FAKE_ENABLE_HANGS=$((3 * call_seconds))
+lasted=$(($(tail -n 1 "$state/enable-alive") - $(head -n 1 "$state/enable-alive")))
+# The fake starts after the call's limit does, so the second more is for a loaded runner's late wake.
+[ "$lasted" -le $(((call_seconds + 1) * 1000000)) ] ||
+  refuse "enable-hangs: the call lasted $lasted microseconds, more than $call_seconds seconds"
 expect_result enable-hangs 1 red
 grep -q 'the person could not be enabled' "$output_file" || refuse "enable-hangs: the run names not the enable"
 ends_clean enable-hangs
-echo "an enable that hangs and ignores TERM is ended, and the person is disabled"
+echo "an enable that hangs and ignores TERM is ended within a call's seconds, and the person is disabled"
 
 prepare_case interrupted-credential-stays
 signalled_run interrupted-credential-stays FAKE_SIGNAL=INT FAKE_SIGNAL_AT=back-channel FAKE_FAIL=delete-credential
