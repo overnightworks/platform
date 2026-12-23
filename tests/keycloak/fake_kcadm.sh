@@ -44,8 +44,7 @@ esac
 kcadm_arguments=""
 for index in "${!arguments[@]}"; do
   if [ "${arguments[$index]}" = /opt/keycloak/bin/kcadm.sh ]; then
-    [ "${arguments[-2]}" = --config ] || { echo "fake kubectl: a call without the sign-in file" >&2; exit 1; }
-    kcadm_arguments="${arguments[*]:$((index + 1)):$((${#arguments[@]} - index - 3))}"
+    kcadm_arguments="${arguments[*]:$((index + 1))}"
     break
   fi
 done

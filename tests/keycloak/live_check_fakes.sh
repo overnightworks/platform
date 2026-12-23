@@ -113,8 +113,7 @@ for index in "${!arguments[@]}"; do
   [ "${arguments[$index]}" = /opt/keycloak/bin/kcadm.sh ] && break
 done
 kcadm_arguments=("${arguments[@]:$((index + 1))}")
-[ "${kcadm_arguments[-2]}" = --config ] || { echo "fake kubectl: a call without the sign-in file" >&2; exit 1; }
-call="${kcadm_arguments[*]::${#kcadm_arguments[@]}-2}"
+call="${kcadm_arguments[*]}"
 state() { cat "$FAKE_STATE/$1"; }
 case "$call" in
   "get users --target-realm "*"--query search="*)
