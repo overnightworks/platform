@@ -9,7 +9,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../keycloak/fake_kcadm.sh"
 #
 # The fake kubectl answers the master key Secret, the Service ports and the port-forwards, and records each call in
 # FAKE_STATE/calls. With FAKE_SILENT_FORWARD the port-forward to Keycloak records its pid in FAKE_STATE/silent-forward
-# and never says that it listens. kcadm's sign-in, its calls and what else a cell reads from the cluster it answers as
+# and never says that it listens. kcadm's calls and what else a cell reads from the cluster it answers as
 # write_fake_kubectl (tests/keycloak/fake_kcadm.sh) says.
 #
 # The fake LiteLLM keeps the budgets (a JSON list) in FAKE_STATE/budgets.json and each customer row in

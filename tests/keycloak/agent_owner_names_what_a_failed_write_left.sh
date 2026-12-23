@@ -2,11 +2,11 @@
 # Drive `mise run keycloak:agent-owner` against a fake kubectl whose kcadm answers from fixed data, for the outcomes the
 # cluster cannot arrange: a name no person carries, a service account's name (in any case) and a name that only
 # another user's email carries are refused with nothing changed, a person whose username starts like a service
-# account's is taken, the secret stands in no argument and the sign-in file goes on every exit, a membership write or a
-# callers group's creation that fails, or a later read back, names what was written and does not claim that nothing
-# changed, a missing /agent-callers is refused with nothing changed, a line its caller wrote to the same file before
+# account's is taken, the secret stands in no argument, a membership write or a callers group's creation that fails, or a
+# later read back, names what was written and does not claim that nothing changed, a missing /agent-callers is refused
+# with nothing changed, a refused sign-in is named with nothing changed, a line its caller wrote to the same file before
 # the task survives, and a signal to the mise run alone names what was written, or before the first write that nothing
-# changed, while one during the removal of a finished run's sign-in file leaves it successful.
+# changed.
 # Usage: mise exec -- tests/keycloak/agent_owner_names_what_a_failed_write_left.sh
 set -euo pipefail
 
@@ -20,12 +20,13 @@ trap 'rm -rf "$work_directory"' EXIT
 
 # The answers are what the task asks kcadm. Its user search behaves like Keycloak's: a quoted value matches a username
 # or an email exactly, case-insensitively, and a service account never answers. FAKE_OWNER_SET is "yes" when the
-# agent's account already names the person; FAKE_FAILS is the step that fails: parent, join, create or read-back.
-# FAKE_SIGNAL_AT is the call during which the mise run alone gets FAKE_SIGNAL: read, before the first write, join,
-# after the owner's, or removal, of the sign-in file.
+# agent's account already names the person; FAKE_FAILS is the step that fails: sign-in (every call is refused), parent,
+# join, create or read-back.
+# FAKE_SIGNAL_AT is the call during which the mise run alone gets FAKE_SIGNAL: read, before the first write, or join,
+# after the owner's.
 cat >"$work_directory/answers" <<'ANSWERS'
-at_removal() { [ "${FAKE_SIGNAL_AT:-}" != removal ] || interrupt_run "$FAKE_SIGNAL"; }
 answer() {
+  if [ "$FAKE_FAILS" = sign-in ]; then echo "Invalid client or Invalid client credentials [unauthorized_client]" >&2; exit 1; fi
   case "$kcadm_arguments" in
     "get clients --target-realm "*"--query clientId="*)
       [ "${FAKE_SIGNAL_AT:-}" != read ] || interrupt_run "$FAKE_SIGNAL"
@@ -81,8 +82,6 @@ run_task() {
     >"$output_file" 2>&1
   [ "$(head -n 1 "$output_file")" = "line before the task" ] ||
     { show_output; fail "$1: the task overwrote what its caller had written to the same file"; }
-  [ -e "$FAKE_STATE/signed-in" ] || { show_output; fail "$1: the task never signed in"; }
-  [ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "$1: the sign-in file was not removed"; }
 }
 show_output() { sed 's/^/  /' "$output_file" >&2; }
 
@@ -102,7 +101,9 @@ refused_unchanged email-only ghost "a name only another user's email carries"
 refused_unchanged service-account service-account-agent-mozart "a service account"
 refused_unchanged service-account-upper SERVICE-ACCOUNT-AGENT-MOZART "a service account in upper case"
 refused_unchanged parent-missing service-account-someone "a missing /agent-callers" \
-  "holds no /agent-callers or Keycloak cannot be read" parent
+  "holds no /agent-callers or Keycloak cannot be signed in to or read" parent
+refused_unchanged sign-in service-account-someone "a refused sign-in" \
+  "keycloak:agent-owner: Keycloak cannot be signed in to or read" sign-in
 
 run_task person service-account-someone no join
 [ "$status" != 0 ] || { show_output; fail "a failing membership write exited 0"; }
@@ -141,7 +142,7 @@ grep -qF "service-account-someone's callers group is /agent-callers/person-id" "
 echo "with nothing failing the group is created from stdin and printed beside the username"
 
 # interrupted_run <signal> <call, as FAKE_SIGNAL_AT> <line it ends on>: the task, signalled during that call, ends
-# non-zero with that line, removes the sign-in file and creates no callers group.
+# non-zero with that line and creates no callers group.
 interrupted_run() {
   export FAKE_STATE="$work_directory/state-$1-$2" FAKE_OWNER_SET=no FAKE_FAILS="" FAKE_SIGNAL="$1" FAKE_SIGNAL_AT="$2"
   mkdir "$FAKE_STATE"
@@ -151,7 +152,6 @@ interrupted_run() {
   [ "$status" != 0 ] || { show_output; fail "SIG$1 during the $2 ended 0"; }
   grep -qF "keycloak:agent-owner: interrupted; $3" "$output_file" ||
     { show_output; fail "SIG$1 during the $2 does not end on 'interrupted; $3'"; }
-  [ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "SIG$1 during the $2 left the sign-in file"; }
   [ ! -e "$FAKE_STATE/group-created" ] || fail "SIG$1 during the $2 went on to create the callers group"
 }
 for signal in INT TERM HUP; do
@@ -161,16 +161,3 @@ for signal in INT TERM HUP; do
     "written or possibly written: agent_owner of agent-mozart, service-account-someone in /agent-owners; run again to complete it"
   echo "SIG$signal to mise run alone names what was written, or before the first write that nothing changed"
 done
-
-# TERM, after which mise run exits with its task's status: after INT it ends 130 whatever the task did.
-export FAKE_STATE="$work_directory/state-removal" FAKE_OWNER_SET=no FAKE_FAILS="" FAKE_SIGNAL=TERM FAKE_SIGNAL_AT=removal
-mkdir "$FAKE_STATE"
-output_file="$work_directory/output-removal"
-status=0
-run_in_terminal "$output_file" keycloak:agent-owner agent-mozart service-account-someone || status=$?
-[ "$status" = 0 ] || { show_output; fail "SIGTERM during the removal of a finished run's sign-in file ended $status"; }
-grep -qF "service-account-someone's callers group is /agent-callers/person-id" "$output_file" ||
-  { show_output; fail "the finished run signalled during the removal does not report what it set"; }
-if grep -qF interrupted "$output_file"; then show_output; fail "a finished run is reported as interrupted"; fi
-[ -e "$FAKE_STATE/config-removed" ] || { show_output; fail "SIGTERM during the removal left the sign-in file"; }
-echo "a signal during the removal of the sign-in file leaves a finished run successful"

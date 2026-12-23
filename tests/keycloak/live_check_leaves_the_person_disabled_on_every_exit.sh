@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Spec: OPS-18, OPS-19, OPS-20, OPS-21, OPS-66, OPS-67, OPS-68, OPS-69, OPS-70, OPS-71, OPS-72, OPS-73, OPS-74, OPS-75, OPS-76, OPS-77, OPS-78, OPS-79, OPS-80, OPS-81, OPS-82, OPS-83, OPS-84, OPS-85, OPS-86.
+# Spec: OPS-18, OPS-19, OPS-20, OPS-21, OPS-66, OPS-67, OPS-68, OPS-69, OPS-70, OPS-71, OPS-72, OPS-73, OPS-75, OPS-76, OPS-77, OPS-78, OPS-79, OPS-80, OPS-81, OPS-82, OPS-83, OPS-84, OPS-85, OPS-86.
 # Drive `mise run live:check <app>` against a fake kubectl, whose kcadm answers from a small model of the realm's test
 # person, and a fake curl, which models each app's sign-in routes and Keycloak's login form, for what the live stack
 # cannot arrange: that the per-run password stands in no argument, no output, no child's environment and no file of the
-# run's runtime and temporary directories, and reaches kcadm and curl on stdin only; that no cookie, code or kcadm notice
-# is printed; that the enable write clears the required actions and the brute-force clear comes before the sign-in; that
-# for each app a success and a red sign-in, and for hopin a TERM during the sign-in, a failed write and a kcadm whose
-# sign-in file is gone, each end with the person signed out, its credentials deleted and the person disabled, read back;
+# run's runtime and temporary directories, and reaches kcadm and curl on stdin only; that no cookie or code is printed;
+# that the enable write clears the required actions and the brute-force clear comes before the sign-in; that for each app
+# a success and a red sign-in, and for hopin a TERM during the sign-in and a failed write, each end with the person signed
+# out, its credentials deleted and the person disabled, read back;
 # that a failing sign-out or credential delete does not stop the steps after it and is named; that an undeclared
 # person, live groups that differ from the file, a missing or unknown app, a held lock and a Deployment that is not
 # Available are refused or skipped with no write; that a client whose hosts and rows in scripts/live_check_apps.sh disagree is
@@ -170,32 +170,8 @@ run_command failed-password-write FAKE_FAIL=password
 expect_result failed-password-write 1 red
 kept_secret failed-password-write
 left_clean failed-password-write
-in_order failed-password-write 'write enabled=true' 'write enabled=false' 'config-removed'
+in_order failed-password-write 'write enabled=true' 'write enabled=false'
 echo "a failed password write ends red after the enable, and the person is disabled"
-
-prepare_case config-dropped
-run_command config-dropped FAKE_DROP_CONFIG_AT=enable
-expect_result config-dropped 1 red
-kept_secret config-dropped
-left_clean config-dropped
-[ "$(grep -c 'kcadm-signed-in' "$state/log")" = 2 ] || refuse "config-dropped: kcadm did not sign in again for the cleanup"
-echo "a lost kcadm sign-in file is made again for the cleanup, and the person is disabled"
-
-prepare_case config-removal-fails
-run_command config-removal-fails FAKE_DROP_CONFIG_AT=enable FAKE_FAIL=remove-first-config
-[ "$status" = 1 ] || refuse "config-removal-fails: exit $status, not 1"
-grep -q "may remain: .*sign-in file /tmp/kcadm-.* of kcadm" "$output_file" || refuse "config-removal-fails: the output names no sign-in file"
-kept_secret config-removal-fails
-left_clean config-removal-fails
-echo "a sign-in file of kcadm that cannot be removed before the new sign-in is named with its path"
-
-prepare_case heal-config-removal-fails enabled
-run_command heal-config-removal-fails FAKE_DROP_CONFIG_AT=heal FAKE_FAIL=remove-first-config
-[ "$status" = 1 ] || refuse "heal-config-removal-fails: exit $status, not 1"
-grep -q "may remain: .*sign-in file /tmp/kcadm-.* of kcadm" "$output_file" || refuse "heal-config-removal-fails: the output names no sign-in file"
-kept_secret heal-config-removal-fails
-left_clean heal-config-removal-fails
-echo "a sign-in file of kcadm that cannot be removed during the first cleanup is still named after the run ends"
 
 prepare_case hopin-sign-out-fails
 run_command hopin-sign-out-fails FAKE_LOGOUT_STATUS=502
@@ -228,7 +204,7 @@ run_command credential-delete-fails FAKE_FAIL=delete-credential
 grep -q "may remain: .*the person's password credential" "$output_file" || refuse "credential-delete-fails: the output names no credential"
 kept_secret credential-delete-fails
 left_clean credential-delete-fails credential
-in_order credential-delete-fails 'keycloak-logout' 'write enabled=false' 'config-removed'
+in_order credential-delete-fails 'keycloak-logout' 'write enabled=false'
 echo "a credential that cannot be deleted is named, and the person is still disabled"
 
 # ------------------------------------------------------------------------------- what stops the run before a write
