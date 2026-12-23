@@ -95,11 +95,23 @@ signal_at() {
     kill "-$FAKE_SIGNAL" -- "-$group"
   fi
 }
-# at_event <event>: signal_at, and, at the event FAKE_MARK_AT names, the file in_terminal waits for, then a second for
-# what it does to the terminal while the call is under way.
+# hold_until <file> <what did not happen>: holds the call until the file is there; after 10 seconds, which end within the
+# call's own limit, the case fails.
+hold_until() {
+  local deadline=$((SECONDS + 10))
+  until [ -e "$1" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || { violate "$2"; return 0; }
+    sleep 0.01
+  done
+}
+# at_event <event>: signal_at, and, at the event FAKE_MARK_AT names, the file in_terminal waits for, then holds the call
+# until in_terminal has typed or closed.
 at_event() {
   signal_at "$1"
-  [ "${FAKE_MARK_AT:-}" != "$1" ] || [ -e "$FAKE_STATE/marked" ] || { echo "$1" >"$FAKE_STATE/marked"; sleep 1; }
+  [ "${FAKE_MARK_AT:-}" != "$1" ] || [ -e "$FAKE_STATE/marked" ] || {
+    echo "$1" >"$FAKE_STATE/marked"
+    hold_until "$FAKE_STATE/marked.acted" "the terminal did not act while the call at $1 was under way"
+  }
 }
 FAKE
 declare -f go_tool_terms >>"$work_directory/fake_lib.sh"

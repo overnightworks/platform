@@ -48,7 +48,8 @@ end_by_signal() {
 
 # in_terminal <close|interrupt> <file> <transcript> <command>...: runs the command as the leader of a terminal of its
 # own; once the file holds something, types Ctrl-C, or closes the terminal and hangs up the command's process group, as
-# the operator's shell does to its job, since mise passes a HUP on to its own child alone. It writes what the terminal
+# the operator's shell does to its job, since mise passes a HUP on to its own child alone. Once it has typed or closed it
+# writes <file>.acted, so that a stand-in can hold its call until then. It writes what the terminal
 # showed to the transcript and returns, once no process of the session is left, with the command's status.
 # in_terminal interrupt-double ... as interrupt, with a second Ctrl-C as soon as the echo is back, and after half a
 # second at the latest.
@@ -93,6 +94,10 @@ def marked():
     return os.path.exists(marker) and os.path.getsize(marker) > 0
 
 
+def tell(event):
+    open(marker + "." + event, "w").close()
+
+
 while not marked():
     if not show() and not marked():
         give_up("the command ended before it wrote " + marker)
@@ -104,6 +109,7 @@ if action == "interrupt-double":
         pass
     os.write(terminal, b"\x03")
 if action != "close":
+    tell("acted")
     while show():
         pass
 os.close(terminal)
@@ -112,6 +118,7 @@ if action == "close":
         os.killpg(session, signal.SIGHUP)
     except ProcessLookupError:
         pass
+    tell("acted")
 while True:
     ended, status = os.waitpid(session, os.WNOHANG)
     if ended:
