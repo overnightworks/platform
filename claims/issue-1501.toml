@@ -1,8 +1,0 @@
-claim_id = "4de6b87d3e5b4ef282b94572091762ec"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "35d9734f216392cc0d707319073997824dbb0e26"
-branch = "claude/issue-1501-keycloak-s-cells-leave-ci-s-part-access"
-scope = ["docs/app.md", "tests/flux/parts.yaml", "tests/keycloak"]
-opened_commit = "0bf6e5a268c0fac5193086f8865a801b89ea0a3a"
-whole_reason = "Six cells of one owner move together with their settings and paths."
