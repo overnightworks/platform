@@ -187,12 +187,17 @@ wait_for_file() {
   [ -s "$1" ]
 }
 
+# end_session <session id>: kills every process left in the session.
+end_session() {
+  local member
+  for member in $(pgrep --session "$1"); do kill -KILL "$member" 2>/dev/null || true; done
+}
+
 # wait_for_session <session id>: returns once no process of the session is left; after 60 seconds it kills what is left
 # and returns 1.
 wait_for_session() {
   timeout 60 bash -c 'while pgrep --session "$0" >/dev/null; do sleep 0.02; done' "$1" || {
-    local member
-    for member in $(pgrep --session "$1"); do kill -KILL "$member" 2>/dev/null || true; done
+    end_session "$1"
     return 1
   }
 }

@@ -110,8 +110,8 @@ jobs:
       - name: Check that backup:now ends non-zero naming a Backup that failed or did not complete without a restore test Job, the Job it could not make or that failed after a Backup that succeeded, and refuses a namespace without exactly one Schedule or without the CronJob making no object
         run: mise exec -- tests/backup/backup_now_ends_non_zero_naming_a_failed_backup_or_the_job_it_could_not_make.sh
 
-      - name: Check that backup:fetch ends non-zero naming a file that holds no custom-format dump and deletes it, and keeps a dump at mode 0600
-        run: mise exec -- tests/backup/backup_fetch_deletes_a_file_that_holds_no_custom_format_dump.sh
+      - name: Check that backup:fetch leaves a whole dump under its name or no file however it ends, asks its Pod's deletion once, names a Pod it cannot delete and replaces no file
+        run: mise exec -- tests/backup/backup_fetch_leaves_a_whole_dump_or_no_file_however_it_ends.sh
 
       - name: Check that the load's source step picks the older snapshot whose MANIFEST holds the dump past a newer snapshot of another dump, and the newest of the snapshots that hold it
         run: mise exec -- tests/backup/load_source_finds_the_older_snapshot_of_the_dump.sh
