@@ -64,7 +64,7 @@ esac
 FAKE
 # timeout records its arguments and runs the real one, so that the limit of the forward is seen. With
 # STAND_IN_CLEAR_HANGS or STAND_IN_COPY_HANGS it cuts the limit of the clipboard's clear or copy short and keeps its -k,
-# so the case does not wait it out.
+# and what stands before it, so the case does not wait it out.
 cat >"$fake_bin/timeout" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_WORK/timeout-arguments"
@@ -75,7 +75,9 @@ if [ "${*: -2}" = "wl-copy --clear" ]; then
   done <"$FAKE_WORK/forwards"
   [ -z "${STAND_IN_CLEAR_HANGS-}" ] || [ "$1" != -k ] || set -- -k 0.5 0.5 wl-copy --clear
 fi
-if [ "${*: -1}" = wl-copy ] && [ -n "${STAND_IN_COPY_HANGS-}" ] && [ "$1" = -k ]; then set -- -k 2 2 wl-copy; fi
+if [ "${*: -1}" = wl-copy ] && [ -n "${STAND_IN_COPY_HANGS-}" ] && [ "${*: -4:1}" = -k ]; then
+  set -- "${@:1:$#-4}" -k 2 2 wl-copy
+fi
 exec "$FAKE_TIMEOUT" "$@"
 FAKE
 write_desktop_stand_ins "$fake_bin"

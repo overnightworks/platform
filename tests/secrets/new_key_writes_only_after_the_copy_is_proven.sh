@@ -30,12 +30,13 @@ trap 'exit 143' TERM
 
 write_desktop_stand_ins "$fake_bin"
 # Each program the task runs beside the keys records its arguments and environment and runs the real one. With
-# STAND_IN_COPY_HANGS timeout cuts the limit of the copy short and keeps its -k, so the case does not wait it out.
+# STAND_IN_COPY_HANGS timeout cuts the limit of the copy short and keeps its -k and what stands before it, so the cases do
+# not wait it out.
 for program in timeout mv mktemp cat tail stat; do
   printf '%s\n' '#!/usr/bin/env bash' \
     "echo \"$program \$*\" >>\"\$STAND_INS/arguments\"" \
     '/usr/bin/env >>"$STAND_INS/environments"' \
-    "if [ $program = timeout ] && [ \"\${*: -1}\" = wl-copy ] && [ -n \"\${STAND_IN_COPY_HANGS-}\" ]; then set -- -k 2 2 wl-copy; fi" \
+    "if [ $program = timeout ] && [ \"\${*: -1}\" = wl-copy ] && [ -n \"\${STAND_IN_COPY_HANGS-}\" ]; then set -- \"\${@:1:\$#-4}\" -k 2 2 wl-copy; fi" \
     "exec $(command -v "$program") \"\$@\"" >"$fake_bin/$program"
   chmod +x "$fake_bin/$program"
 done
@@ -362,6 +363,16 @@ finish
 ended 143
 unchanged
 echo "a TERM to mise run alone while the copy does not end ends the task, which empties the clipboard"
+
+# The second Ctrl-C makes `mise run` return at once, so the first must have ended the copy for the terminal to be its own.
+prepare copy-hangs-interrupted classic
+status=0 saved=""
+STAND_IN_COPY_HANGS=yes in_terminal interrupt-double "$case_directory/stand-ins/copies" "$case_directory/output" \
+  bash -c "$keeps_settings" bash "${task_command[@]}" || status=$?
+! output | grep -qF "the terminal settings changed" || fail "${case_directory##*/}: the terminal settings changed"
+ended 130
+unchanged
+echo "two Ctrl-C at a copy that does not end end the task and leave the terminal the settings it found"
 
 prepare clear-fails classic
 STAND_IN_CLEAR_FAILS=yes start
