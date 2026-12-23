@@ -130,10 +130,14 @@ require_a_checkout_of_the_app() {
   sign_in_step=""
 }
 
-# forward_signal_to_gate: one TERM to probe-run whatever the signal, then the command keeps waiting for its end.
+# forward_signal_to_gate: one TERM to probe-run whatever the signal, then the command keeps waiting for its end. A signal
+# that comes before probe-run has a pid is only noted, and run_the_gate passes it on once it has one.
 forward_signal_to_gate() {
-  [ "$signal_forwarded" = true ] || kill -TERM "$gate_pid" 2>/dev/null || true
+  [ "$signal_forwarded" != true ] || return 0
+  signal_forwarded=noted
+  [ -n "$gate_pid" ] || return 0
   signal_forwarded=true
+  kill -TERM "$gate_pid" 2>/dev/null || true
 }
 # run_the_gate: runs the whole run again as `probe-run -k K CAP live_check.sh <app> journeys <checkout> inside-gate
 # <report>`, whose own wait is the only one; the fourth and fifth arguments are an aid for cooperative callers. Never
@@ -146,12 +150,14 @@ run_the_gate() {
   local gate_status=0 report reported_status
   report="$(mktemp)" || fail "no file for the run inside the gate to report to"
   signal_forwarded=false
+  gate_pid=""
   trap - EXIT
   trap forward_signal_to_gate HUP INT TERM
   # The run inside the gate keeps its own outputs, and this one's would reach the drive.
   probe-run -k "$gate_kill_seconds" "$gate_cap_seconds" "$live_check_command" "$app" journeys "$checkout" inside-gate \
     "$report" {clean_up_stderr_fd}>&- {result_fd}>&- &
   gate_pid=$!
+  [ "$signal_forwarded" != noted ] || forward_signal_to_gate
   wait "$gate_pid" 2>/dev/null || gate_status=$?
   while kill -0 "$gate_pid" 2>/dev/null; do
     wait "$gate_pid" 2>/dev/null && gate_status=0 || gate_status=$?
