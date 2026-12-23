@@ -21,7 +21,7 @@ core:
   layers: all
   paths: [tests/generated/*, docs/*, "*.md", host/apparmor/*, tests/apparmor/*, tests/bootstrap/*, tests/docker/*,
     tests/journald/*, tests/nvidia-toolkit/*, tests/live-check/*, tests/gpu/*, tests/keys/*, tests/renovate/*,
-    tests/opentofu/*, tests/cloudflare/*, tests/cloudflared/*, tests/release_bump/*, tests/fresh-machine/*,
+    tests/opentofu/*, tests/cloudflare/*, tests/release_bump/*, tests/fresh-machine/*,
     scripts/release_bump*, .github/workflows/release-bump.yml, .github/workflows/fresh-machine.yml, src/opentofu/*,
     src/legal/*]
   cells:
@@ -68,12 +68,6 @@ core:
         VENDOR_LIST: infrastructure/admission/image-vendors.yaml
         POLICY_FILE: infrastructure/admission/image-policy.yaml
         ADMISSION_SCRIPT: scripts/pause_or_resume_attestation_check.sh
-    - run: tests/cloudflared/tunnel_applied_at_zero_replicas.sh
-    - run: tests/cloudflared/offline_holds_against_flux_and_online_brings_it_back.sh
-      env:
-        ROOT_LAYER: flux-system/flux-system
-        TUNNEL_LAYER: flux-system/tunnel
-        OFFLINE_SCRIPT: scripts/take_platform_offline_or_online.sh
     - run: tests/cloudflared/ingress_from_pods_built_from_its_template.sh
 # The realm and its route; skat is the caller whose namespace and Service Keycloak's policies are probed against.
 access:
@@ -133,11 +127,13 @@ access:
       env:
         LITELLM_NAMESPACE: litellm
 # The cookie cell runs Traefik and legal's image; apps holds both layers but takes about 797 s, access and observability-2 lack
-# legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride along.
+# legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride along, and so do the
+# tunnel's cells that read no layer but tunnel. The cell that sends requests as cloudflared forwards them judges each
+# host by the Ingresses of the cluster, so it stays in core, which applies every app.
 ingress:
-  layers: [traefik, legal]
+  layers: [traefik, legal, tunnel]
   paths: [infrastructure/grafana/rendered.yaml, infrastructure/prometheus/rendered.yaml,
-    infrastructure/prometheus/rules.yaml, apps/personas/*]
+    infrastructure/prometheus/rules.yaml, apps/personas/*, tests/cloudflared/*]
   cells:
     - {run: tests/prometheus/rules_pass_promtool_and_their_tests.sh, after: before-cluster}
     - {run: tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh, after: before-cluster}
@@ -148,6 +144,12 @@ ingress:
     # It runs two nginx pods of legal's image in a throwaway namespace, so it needs only Traefik's layer.
     - run: tests/ingress/a_second_request_with_the_cookie_reaches_the_same_pod.sh
       env: {STICKY_NAMESPACE: sticky-cookie-proof}
+    - run: tests/cloudflared/tunnel_applied_at_zero_replicas.sh
+    - run: tests/cloudflared/offline_holds_against_flux_and_online_brings_it_back.sh
+      env:
+        ROOT_LAYER: flux-system/flux-system
+        TUNNEL_LAYER: flux-system/tunnel
+        OFFLINE_SCRIPT: scripts/take_platform_offline_or_online.sh
 # The agents' runs of the P2 cells: the access part's time limit holds no second run, and a run of the four test agents
 # takes about two minutes each, so they stand in the parts agents and presentator, none with more than two.
 agents:
