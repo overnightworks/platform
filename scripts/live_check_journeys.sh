@@ -135,29 +135,35 @@ forward_signal_to_gate() {
   [ "$signal_forwarded" = true ] || kill -TERM "$gate_pid" 2>/dev/null || true
   signal_forwarded=true
 }
-# run_the_gate: runs the whole run again as `probe-run -k K CAP live_check.sh <app> journeys <checkout> inside-gate`, whose
-# own wait is the only one; the fourth argument is an aid for cooperative callers. Never returns: the inner run's exit
-# 0, 1, 3 and 4 and its result line stand; 75 (the load stayed high) is skipped; any other status is red. The end of the
-# run's namespace ends every process the drive left, the one the cap killed included. Its waits close stderr, which is
-# where bash would name a killed job.
+# run_the_gate: runs the whole run again as `probe-run -k K CAP live_check.sh <app> journeys <checkout> inside-gate
+# <report>`, whose own wait is the only one; the fourth and fifth arguments are an aid for cooperative callers. Never
+# returns: the inner run's exit 0, 1, 3 and 4 and its result line stand; 75 (the load stayed high) is skipped; any other
+# status is red. After a signal probe-run answers with that signal's status whatever the run inside did, so that run writes
+# its exit status to the report once it has said its result line, and no line is added to it. The end of the run's
+# namespace ends every process the drive left, the one the cap killed included. Its waits close stderr, which is where
+# bash would name a killed job.
 run_the_gate() {
-  local gate_status=0
+  local gate_status=0 report reported_status
+  report="$(mktemp)" || fail "no file for the run inside the gate to report to"
   signal_forwarded=false
   trap - EXIT
   trap forward_signal_to_gate HUP INT TERM
   # The run inside the gate keeps its own outputs, and this one's would reach the drive.
   probe-run -k "$gate_kill_seconds" "$gate_cap_seconds" "$live_check_command" "$app" journeys "$checkout" inside-gate \
-    {clean_up_stderr_fd}>&- {result_fd}>&- &
+    "$report" {clean_up_stderr_fd}>&- {result_fd}>&- &
   gate_pid=$!
   wait "$gate_pid" 2>/dev/null || gate_status=$?
   while kill -0 "$gate_pid" 2>/dev/null; do
     wait "$gate_pid" 2>/dev/null && gate_status=0 || gate_status=$?
   done
+  reported_status="$(<"$report")"
+  rm -f -- "$report"
   case "$gate_status" in
     0 | 1 | 3 | 4) exit "$gate_status" ;;
     75)
       echo "live:check: $app skipped reason=load"
       exit 3 ;;
+    129 | 130 | 143) [ "$signal_forwarded" = false ] || [ -z "$reported_status" ] || exit "$reported_status" ;;
   esac
   echo "live:check: $app red (gate=$gate_status)"
   exit 1

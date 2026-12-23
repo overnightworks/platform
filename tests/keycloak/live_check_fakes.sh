@@ -338,14 +338,18 @@ format="${format//'%header{cf-ray}'/${ray/#none/}}"
 printf '%s%s' "$body" "${format//'%{redirect_url}'/$redirect}"
 FAKE
 # The gate and the process listing. probe-run runs the command it wraps (its arguments after -k K CAP) and passes a TERM on
-# to it once whichever of HUP, INT and TERM it gets, or, with FAKE_GATE_STATUS, answers that status without running it; when the command has ended it ends the
-# drive's group too, as the end of the real probe-run's namespace does; FAKE_GATE_STATUS=KILL makes it end itself by the KILL,
-# and FAKE_GATE_KILLED_AFTER_TERM=true, once the command it passed the TERM to has ended, by the KILL. ps is the real one, except that
+# to it at each HUP, INT or TERM it gets, and then, as the real one, answers 129, 130 or 143 for that signal whatever the
+# command ends with and says, or, with FAKE_GATE_STATUS, answers that status without running it; when the command has ended
+# it ends the drive's group too, as the end of the real probe-run's namespace does; FAKE_GATE_STATUS=KILL makes it end itself
+# by the KILL, FAKE_GATE_KILLED_AFTER_TERM=true, once the command it passed the TERM to has ended, by the KILL, and
+# FAKE_GATE_K_PASSES=true sends the command the KILL in place of the TERM, as when K passes. ps is the real one, except that
 # FAKE_FAIL=listing makes the listing of every process fail and that the first process listing which finds the drive's
 # straggler gone writes its time (microseconds since the epoch) to the straggler-gone file of the case.
 cat >"$fake_bin/probe-run" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
+# The command starts the gate in the background, where bash ignores INT and cannot trap it.
+[ -n "${FAKE_GATE_TAKES_INT:-}" ] || exec env --default-signal=INT FAKE_GATE_TAKES_INT=true "$0" "$@"
 source "$FAKE_LIB"
 scan_arguments_and_environment probe-run "$@"
 log_event "probe-run: $*"
@@ -353,15 +357,25 @@ log_event "probe-run: $*"
 [ -z "${FAKE_GATE_STATUS:-}" ] || exit "$FAKE_GATE_STATUS"
 [ "$1" = -k ] || { violate "probe-run: no -k K CAP before the command"; exit 2; }
 shift 3
-status=0
+status=0 signal_status=""
 "$@" &
 command_pid=$!
-trap 'log_event "probe-run: term"; kill -TERM "$command_pid" 2>/dev/null || true' HUP INT TERM
+# pass_on <status of the signal>
+pass_on() {
+  signal_status="$1"
+  log_event "probe-run: term"
+  local passed=TERM
+  [ "${FAKE_GATE_K_PASSES:-}" != true ] || passed=KILL
+  kill "-$passed" "$command_pid" 2>/dev/null || true
+}
+trap 'pass_on 129' HUP
+trap 'pass_on 130' INT
+trap 'pass_on 143' TERM
 wait "$command_pid" || status=$?
 while kill -0 "$command_pid" 2>/dev/null; do wait "$command_pid" && status=0 || status=$?; done
 [ "${FAKE_GATE_KILLED_AFTER_TERM:-}" != true ] || kill -KILL $$
 [ ! -e "$FAKE_STATE/drive-group" ] || kill -KILL -- "-$(<"$FAKE_STATE/drive-group")" 2>/dev/null || true
-exit "$status"
+exit "${signal_status:-$status}"
 FAKE
 cat >"$fake_bin/ps" <<'FAKE'
 #!/usr/bin/env bash
@@ -442,7 +456,7 @@ case "$*" in
     while [ "$pid" -gt 1 ]; do
       arguments="$(ps -o args= -p "$pid")"
       if [[ "$arguments" =~ ^[^\ ]*bash\ [^\ ]*live_check\.sh\  ]]; then
-        if [[ "$arguments" == *" inside-gate" ]]; then inner="$pid"; else outer="$pid"; fi
+        if [[ "$arguments" == *" inside-gate"* ]]; then inner="$pid"; else outer="$pid"; fi
       fi
       pid="$(ps -o ppid= -p "$pid" | tr -d ' ')"
     done

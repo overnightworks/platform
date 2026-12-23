@@ -268,7 +268,8 @@ for signal in HUP INT TERM; do
   journeys_run "$case_name" "signal:$signal:outer"
   expect_result "$case_name" 1 red
   [ "$(grep -c '^probe-run: term' "$state/log")" = 1 ] || refuse "$case_name: the gate did not get the signal once"
-  [ "$(grep -c '^live:check: hopin ' "$output_file")" = 1 ] || refuse "$case_name: not exactly the inner run's result line"
+  [ "$(grep -c '^live:check: hopin ' "$output_file")" = 1 ] && ! grep -q 'gate=' "$output_file" ||
+    refuse "$case_name: not exactly the inner run's result line"
   grep -q 'drive: terminated' "$state/log" || refuse "$case_name: the drive did not end"
   kept_secret "$case_name"
   left_clean "$case_name"
@@ -276,6 +277,27 @@ for signal in HUP INT TERM; do
   checkout_unchanged "$case_name"
   echo "a $signal to the command is passed to the gate once, and the command returns after the inner run's result line, with the person disabled"
 done
+
+# After an INT to the group mise answers 130 whatever the command returns.
+declare -A green_status=([HUP]=0 [INT]=130 [TERM]=0)
+for signal in HUP INT TERM; do
+  case_name="in-the-cleanup-$signal"
+  prepare_journeys_case "$case_name" exit:0
+  run_command "$case_name" FAKE_SIGNAL="$signal" FAKE_SIGNAL_AT=disable "${in_own_session[@]}"
+  live_check_arguments=()
+  [ -e "$state/signalled-disable" ] || refuse "$case_name: no signal at the disable: $(paste -sd'|' "$state/log")"
+  expect_result "$case_name" "${green_status[$signal]}" green
+  [ "$(grep -c '^live:check: hopin ' "$output_file")" = 1 ] || refuse "$case_name: a line beside the green one"
+  left_clean "$case_name"
+  kept_secret "$case_name"
+done
+echo "HUP, INT and TERM to the group at the cleanup's disable after a green journeys run leave the green line alone"
+
+journeys_run killed-at-k signal:TERM:outer FAKE_GATE_K_PASSES=true
+expect_result killed-at-k 1 red
+[ "$(grep '^live:check: hopin ' "$output_file")" = 'live:check: hopin red (gate=143)' ] ||
+  refuse "killed-at-k: the gate's red is not the one result line"
+echo "a signalled run whose inner run is killed before its result line gets the gate's red alone"
 
 journeys_run kill-inner signal:KILL:inner
 expect_result kill-inner 1 red

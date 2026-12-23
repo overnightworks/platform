@@ -573,7 +573,7 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   tier, a checkout with the sign-in tier and the journeys tier without one print the usage. The sign-in, the drive and the
   trapped cleanup are the live check's drive under probe-run, since nothing is built or installed: the command calls
   itself once so probe-run's own load wait is the only wait and comes before the lock, the heal and the first write; CAP is
-  1830 − K. The fourth argument is an aid for cooperative callers. Inside, after the
+  1830 − K. The fourth and fifth arguments are an aid for cooperative callers. Inside, after the
   lock, the heal deletes a leftover `storage-state-<app>.json` and signs out a jar whose marker `handed-over-<app>`
   remains as below; then comes OPS-19's sign-in. The jar is rewritten to the
   cookies of the app's hosts, so no Keycloak cookie stands in a file of the run during the drive, and the same cookies are
@@ -598,7 +598,9 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   of the drive, even one that left the group, ends with the run's namespace, which probe-run ends with its command. The app's exit 0 is green, 3 is skipped (exit 3) and 1 or any other is red with `step=journeys`, the code on the
   result line as `journeys=<n>`. The gate's own statuses: 75, the load staying high, prints `skipped reason=load` and
   exits 3 with nothing written; any other status that is not the inner run's 0, 1, 3 or 4 prints `red (gate=<status>)` after the inner
-  run's own line and exits 1. A journeys run holds the
+  run's own line, where it has one, and exits 1. After a HUP, INT or TERM probe-run answers 129, 130 or 143 whatever the
+  inner run did: an inner run that said its result line reports its exit status to the file the fifth argument names, and
+  the command exits with it and adds no line. A journeys run holds the
   command's lock from the gate's start to its end, at most K + CAP = 1830 seconds: the releasing head's sign-in gets exit 4
   and reruns after it (`docs/app.md`), and `live:report` polls for 30 minutes and then reports `skipped reason=command-busy`
   for a run that used its whole cap. Never from CI: a live proof drives it on the PC, and
@@ -607,6 +609,6 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
 - OPS-110: A HUP, INT or TERM to the journeys command is passed to probe-run once, and the command returns after the
   inner run's cleanup.
 
-- OPS-105: The command calls itself as `probe-run -k 460 1370 scripts/live_check.sh … inside-gate`: K, 460 seconds, is
+- OPS-105: The command calls itself as `probe-run -k 460 1370 scripts/live_check.sh … inside-gate <report>`: K, 460 seconds, is
   the call under way at probe-run's TERM, the cleanup's 18 calls of 20 seconds, two 20-second process listings and the
   40-second drive stop.

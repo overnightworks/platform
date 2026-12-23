@@ -165,8 +165,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/live_check_journeys.sh"
 app="${1:-}"
 tier="${2:-sign-in}"
 checkout="${3:-}"
-# The fourth argument is the gate's own call of the command for the journeys tier.
+# The fourth argument is the gate's own call of the command for the journeys tier, the fifth the file it reports to.
 inside_gate="${4:-}"
+gate_report="${5:-}"
 live_check_command="$(realpath -- "$0")"
 if [ -z "$(app_row "$app")" ] || ! tier_arguments_agree; then
   echo "usage: mise run live:check <app> [--tier journeys --checkout <dir>]" >&2
@@ -207,6 +208,7 @@ finish() {
   [ "$result" != red ] || exit_status=1
   # A signal can come while a call's redirection holds stdout.
   echo "live:check: $app $result${codes[*]:+ (${codes[*]})}${sign_in_step:+ step=$sign_in_step}" >&"$result_fd"
+  [ -z "$gate_report" ] || echo "$exit_status" >"$gate_report"
   exit "$exit_status"
 }
 exec {result_fd}>&1
