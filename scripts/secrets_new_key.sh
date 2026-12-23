@@ -65,7 +65,8 @@ if [ -e "$key_file" ]; then
   key_file_mode="$(stat --format=%a "$key_file")"
   [ "$key_file_mode" = 600 ] || fail "$key_file has mode $key_file_mode, not 600" "chmod it to 600 to go on"
   held_recipients="$(age-keygen -y "$key_file" 2>/dev/null)" ||
-    fail "$key_file holds no age key that age-keygen reads" "restore it from your password manager"
+    fail "$key_file holds no age key that age-keygen reads" \
+      "restore from your password manager the key whose recipient platform-secrets' .sops.yaml names"
   if grep --quiet '^age1pq1' <<<"$held_recipients"; then
     echo "secrets:new-key: $key_file already holds a hybrid key, nothing made; it holds \
 $(recipient_labels "$held_recipients"); next, an agent runs mise run bootstrap:secrets"

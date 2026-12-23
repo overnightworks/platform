@@ -1032,11 +1032,13 @@ ready_within() {
 }
 
 key_file="$(mise run secrets:key-file)"
-[ -f "$key_file" ] || fail "$key_file is missing; on a machine that had an age key, restore it from the password \
-manager, and on one that never had one, run mise run secrets:new-key"
+[ -f "$key_file" ] || fail "$key_file is missing; on a machine that had an age key, restore from the password \
+manager the key whose recipient platform-secrets' .sops.yaml names, and on one that never had one, run \
+mise run secrets:new-key"
 # Keys are compared by their recipients, the public halves, so no private key reaches a variable or the output.
 file_recipients="$(age-keygen -y "$key_file" 2>/dev/null)" ||
-  fail "$key_file holds no age key that age-keygen reads; restore it from the password manager"
+  fail "$key_file holds no age key that age-keygen reads; restore from the password manager the key whose \
+recipient platform-secrets' .sops.yaml names"
 delete_secret="kubectl --kubeconfig /etc/rancher/k3s/k3s.yaml --namespace flux-system delete secret sops-age"
 if secret_exists sops-age; then
   held_recipients="$(kubectl --namespace flux-system get secret sops-age --output yaml | yq '.data[] | @base64d' |
