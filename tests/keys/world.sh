@@ -14,6 +14,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 key_table="$repository_root/scripts/keys_check.yaml"
 real_yq="$(command -v yq)"
+real_base64="$(command -v base64)"
 world="$(mktemp -d)"
 trap 'rm -rf "$world"' EXIT
 state="$world/state"
@@ -41,8 +42,10 @@ case "$*" in
   *) echo "fake mise: unexpected $*" >&2; exit 2 ;;
 esac
 FAKE
-# yq runs for real, and its environment is recorded like every other child's, as it reads what holds a key.
-printf '#!/usr/bin/env bash\n[ -z "${STATE:-}" ] || env >>"$STATE/records/yq.environment"\nexec %q "$@"\n' "$real_yq" >"$fake_bin/yq"
+# yq and base64 run for real, and their environment is recorded like every other child's, as they read what holds a key.
+for tool in "$real_yq" "$real_base64"; do
+  printf '#!/usr/bin/env bash\n[ -z "${STATE:-}" ] || env >>"$STATE/records/%s.environment"\nexec %q "$@"\n' "${tool##*/}" "$tool" >"$fake_bin/${tool##*/}"
+done
 cat >"$fake_bin/date" <<'FAKE'
 #!/usr/bin/env bash
 if [ "$*" = "-u +%F" ]; then echo "$FAKE_DAY"; else exec /usr/bin/date "$@"; fi
