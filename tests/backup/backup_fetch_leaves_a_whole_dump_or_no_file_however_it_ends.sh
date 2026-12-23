@@ -18,13 +18,8 @@ source "$repository_root/tests/failure.sh"
 source "$repository_root/tests/litellm/own_session.sh"
 work_directory="$(realpath "$(mktemp -d)")"
 run_pid=""
-# stop_all: ends what a failed case leaves: the last run's session, then the directory.
-stop_all() {
-  local member
-  [ -z "$run_pid" ] || for member in $(pgrep --session "$run_pid"); do kill -KILL "$member" 2>/dev/null || true; done
-  rm -rf "$work_directory"
-}
-trap stop_all EXIT
+# A failed case may leave the last run's session behind.
+trap '[ -z "$run_pid" ] || end_session "$run_pid"; rm -rf "$work_directory"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 fake_bin="$work_directory/bin"
