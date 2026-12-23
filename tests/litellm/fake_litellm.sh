@@ -8,7 +8,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../keycloak/fake_kcadm.sh"
 # install_fake_litellm <bin directory>: writes the fake kubectl and curl there and puts the directory first on PATH.
 #
 # The fake kubectl answers the master key Secret, the Service ports and the port-forwards, and records each call in
-# FAKE_STATE/calls. kcadm's sign-in, its calls and what else a cell reads from the cluster it answers as
+# FAKE_STATE/calls. With FAKE_SILENT_FORWARD the port-forward to Keycloak records its pid in FAKE_STATE/silent-forward
+# and never says that it listens. kcadm's sign-in, its calls and what else a cell reads from the cluster it answers as
 # write_fake_kubectl (tests/keycloak/fake_kcadm.sh) says.
 #
 # The fake LiteLLM keeps the budgets (a JSON list) in FAKE_STATE/budgets.json and each customer row in
@@ -34,7 +35,9 @@ case " ${arguments[*]} " in
   *"get secret litellm "*) printf '%s' "$FAKE_MASTER_KEY" | base64 --wrap=0; exit 0 ;;
   *"get service litellm "*) printf 4000; exit 0 ;;
   *"port-forward service/litellm "*) echo "Forwarding from 127.0.0.1:4000 -> 4000"; exec "${FAKE_REAL_SLEEP:-sleep}" 600 ;;
-  *"port-forward service/keycloak "*) echo "Forwarding from 127.0.0.1:8080 -> 8080"; exec "${FAKE_REAL_SLEEP:-sleep}" 600 ;;
+  *"port-forward service/keycloak "*)
+    [ -z "${FAKE_SILENT_FORWARD-}" ] || { echo "$$" >"$FAKE_STATE/silent-forward"; exec "${FAKE_REAL_SLEEP:-sleep}" 600; }
+    echo "Forwarding from 127.0.0.1:8080 -> 8080"; exec "${FAKE_REAL_SLEEP:-sleep}" 600 ;;
 esac
 FAKE
   cat >"$fake_bin/curl" <<'FAKE'

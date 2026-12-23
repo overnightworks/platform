@@ -1543,37 +1543,37 @@ run = 'scripts/keycloak_hold.sh --scratch "${usage_scratch?}"'
 [tasks."litellm:keys"]
 description = "Make LiteLLM's person budget, the agents' budgets and the app keys follow infrastructure/litellm/keys.yaml, whose amounts only start new ones (an existing amount stays); --plan only lists the differences (exit 2 with changes)"
 quiet = true
-run = "scripts/litellm_keys.sh keys"
+run = "exec scripts/litellm_keys.sh keys"
 
 [tasks."litellm:key"]
 description = "Register the litellm_key of Secret <app> as the key of the row <app> in infrastructure/litellm/keys.yaml, with the row's budget as its starting amount; --replace first deletes another value's key under the alias and carries its amount, and refuses an alias without a key"
 quiet = true
-run = "scripts/litellm_keys.sh key"
+run = "exec scripts/litellm_keys.sh key"
 
 [tasks."litellm:admin"]
 description = "Put a person on LiteLLM's unlimited admin budget and into /services/litellm/admin"
 quiet = true
-run = "scripts/litellm_keys.sh admin"
+run = "exec scripts/litellm_keys.sh admin"
 
 [tasks."litellm:reset-agent"]
 description = "Zero one agent's LiteLLM spend of the month through the reset of its own budget, and wait up to 4 minutes for LiteLLM's reset job"
 quiet = true
-run = "scripts/litellm_keys.sh reset-agent"
+run = "exec scripts/litellm_keys.sh reset-agent"
 
 [tasks."litellm:ui"]
 description = "Open LiteLLM's own admin page (/ui) on this PC's loopback at the Service's port, where the amounts of budgets are set, sign in with the username it prints and the password it puts on the clipboard, never on the screen; Ctrl-C ends the forward and clears the clipboard"
 quiet = true
-run = "scripts/litellm_ui.sh"
+run = "exec scripts/litellm_ui.sh"
 
 [tasks."litellm:cache-probe"]
 description = "Live proof of prompt caching: send three streamed rounds, each adding one user message to the round before, with the app key in <key file> to the smallest text model under one test person, print the usage counts and the cache writes and reads LiteLLM recorded for the key (writes the test person's row and three spend log rows); --remove deletes the test person's row"
 quiet = true
-run = "scripts/litellm_cache_probe.sh"
+run = "exec scripts/litellm_cache_probe.sh"
 
 [tasks."litellm:gateway-probe"]
 description = "Live probe of what LiteLLM passes through (inline and deferred tools, a tool result that mixes text with a tool reference, a client-marked history message, compaction, max_tokens 0, cache lifetimes, prices): send synthetic requests on the chat route and /v1/messages with a key of its own (budget 5 USD, deleted on every exit) under one test person, print one line per question and route and the run's cost (spends money, writes a test person's row and one spend log row per call); --question <number> runs one question alone (4, 18 and 19 so far) with only the setup it needs, and --question 4 asks the text models named by --model <name> (repeatable) instead of the fixed pair; --remove deletes the test person's row"
 quiet = true
-run = "scripts/litellm_gateway_probe.sh"
+run = "exec scripts/litellm_gateway_probe.sh"
 
 # The one owner of the loopback forward to a Service's page, which a page the operator opens only at the PC shares.
 [tasks."page:forward"]

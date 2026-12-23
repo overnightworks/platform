@@ -2,16 +2,20 @@
 # The command behind `mise run litellm:ui`: opens LiteLLM's own admin page on this PC. It forwards service/litellm to
 # 127.0.0.1 at the Service's own port, so the page keeps one address, refuses a port that is busy and a LiteLLM whose
 # Deployment is not Available, opens /ui in the browser and puts the page's password (key ui_password of the Secret
-# litellm) on the clipboard, where it stays until the forward ends. The forward is the only way to the page, which no
-# route of the front, tunnel or NetworkPolicy passes, and the master key never enters a browser. The username is
-# printed; the password is never printed, put in an argument or a child's environment, and reaches no file but wl-copy's
-# own 0600 temporary file, which wl-copy unlinks once opened and whose contents end with the clear at the end: it goes
-# from kubectl's stdout through a shell variable to wl-copy's stdin.
+# litellm) on the clipboard, where it stays until the task ends, however it ends short of SIGKILL. The forward is the
+# only way to the page, which no route of the front, tunnel or NetworkPolicy passes, and the master key never enters a
+# browser. The username is printed; the password is never printed, put in an argument or a child's environment, and
+# reaches no file but wl-copy's own 0600 temporary file, which wl-copy unlinks once opened and whose contents end with
+# the clear at the end: it goes from kubectl's stdout through a shell variable to wl-copy's stdin.
 # Tracing would print every decoded value, so it ends before any is read, without a line of its own.
 { set +x; } 2>/dev/null
 set -euo pipefail
 # [!-~] must mean printable ASCII.
 export LC_ALL=C
+# shellcheck source=clean_up.sh
+source "$(dirname "${BASH_SOURCE[0]}")/clean_up.sh"
+# shellcheck source=clipboard_secret.sh
+source "$(dirname "${BASH_SOURCE[0]}")/clipboard_secret.sh"
 # shellcheck source=loopback_forward.sh
 source "$(dirname "${BASH_SOURCE[0]}")/loopback_forward.sh"
 
@@ -19,24 +23,23 @@ namespace=litellm
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 # A sitting at the page ends with the forward, which ends here at the latest.
 forward_limit=1h
-scratch="$(mktemp -d)"
-clipboard_holds_password=false
+scratch=""
 
 fail() {
   echo "litellm:ui: $1" >&2
   exit 1
 }
-# on_exit: ends the forward and takes the password off the clipboard.
+# on_exit: takes the password off the clipboard, ends the forward and removes the scratch directory, in this order, as a
+# forward that does not end must not keep the password there.
 on_exit() {
-  stop_forward
-  if [ "$clipboard_holds_password" = true ]; then
-    wl-copy --clear || echo "litellm:ui: the clipboard may still hold the password; copy something else over it" >&2
+  if [ "$clipboard_holds_secret" = true ]; then
+    clear_clipboard || echo "litellm:ui: the clipboard may still hold the password; copy something else over it" >&2
   fi
+  stop_forward
   rm -rf "$scratch"
 }
-trap on_exit EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+clean_up_at_end on_exit
+scratch="$(mktemp -d)"
 
 # read_key <key>: sets value to the key of the Secret litellm, which must be one printable line.
 value=""
@@ -67,13 +70,13 @@ value=""
 
 start_forward "$namespace" litellm "$port" "$scratch/forward.log" "$port" ||
   fail "kubectl port-forward to the Service litellm did not start on 127.0.0.1:$port: $(tail -n 1 "$scratch/forward.log")"
-printf '%s' "$password" | wl-copy || fail "wl-copy did not take the password"
-clipboard_holds_password=true
+copy_secret password || fail "wl-copy did not take the password"
 password=""
 
 page="http://127.0.0.1:$port/ui"
 echo "litellm:ui: sign in at $page as $username with the password on the clipboard; Ctrl-C ends the forward and clears it, and so does $forward_limit"
-xdg-open "$page" >/dev/null 2>&1 || echo "litellm:ui: no browser opened; open $page yourself"
+# The browser must not keep the clean-up's copy of the task's stderr open after the task.
+xdg-open "$page" >/dev/null 2>&1 {clean_up_stderr_fd}>&- || echo "litellm:ui: no browser opened; open $page yourself"
 
 forward_status=0
 wait "$forward_pid" || forward_status=$?
