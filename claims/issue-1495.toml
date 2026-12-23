@@ -1,8 +1,0 @@
-claim_id = "9575be6a8cbd4736b7b03a6a431b2203"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "3d1fd7910201bb15b35c5f56407a362851fc3ebb"
-branch = "claude/issue-1495-load-1-s-p7a-splits-over-parts"
-scope = ["tests/flux/parts.yaml", "tests/keycloak/realm_route_and_policies.sh", "tests/postgres"]
-opened_commit = "69aadb8fc1390b79d5715ae02a0899b56fb3c1e1"
-whole_reason = "One script's scenarios move to the parts that hold only what they read; half a move would run them twice or not at all."
