@@ -210,7 +210,7 @@ expect_probe "$prebackup_verdict" "a Pod labelled as the loader of db:load-dump 
   "$APP_NAMESPACE" s3-loader "$loader_labels" "$s3_host" "$service_port"
 expect_probe closed "a Pod labelled as the loader of db:load-dump in $OTHER_NAMESPACE, to the S3 port" \
   "$OTHER_NAMESPACE" s3-loader-other-namespace "$loader_labels" "$s3_host" "$service_port"
-# The Component's endpoint, region, bucket and key, read from the owners the web's are read from.
+# The Component's endpoint, region, bucket and key, read from the owners the app's are read from.
 component_container="$(yq '.patches[] | select(.target.kind == "PreBackupPod") | .patch' "$bucket_component/kustomization.yaml" |
   yq '.[] | select(.op == "add" and .path == "/spec/pod/spec/containers/-") | .value')"
 component_volume="$(yq '.patches[] | select(.target.kind == "PreBackupPod") | .patch' "$bucket_component/kustomization.yaml" |

@@ -98,8 +98,8 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
   the Namespace's Secret `object-store-backup` holds a key, the bucket holds read rights for that key too, and for it
   alone beside the app's: it is the backup's reader and can write nothing. An app
   gets a bucket in a pull request that adds its Namespace to `infrastructure/objectstore/namespaces.txt`, and the Secret
-  `object-store` in `platform-secrets`, which the Job `apply` reads through its ClusterRole. The contract, in the web's
-  environment:
+  `object-store` in `platform-secrets`, which the Job `apply` reads through its ClusterRole. The contract, in the
+  environment of the Deployment that serves the app:
   - `AWS_ENDPOINT_URL_S3`, the Service's address, and `AWS_DEFAULT_REGION`, the store's region, which the SDK reads by
     these names;
   - `AWS_SHARED_CREDENTIALS_FILE`, a file of the Secret `object-store`, key `credentials`, in the INI form the SDKs
