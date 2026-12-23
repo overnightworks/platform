@@ -220,6 +220,19 @@ for typing in paste suspend abort abort-twice; do
 done
 echo "a key pasted at either prompt of a terminal is not shown, also after a Ctrl-Z"
 
+# A job of the operator's shell that does not own the terminal is stopped when it sets the terminal or reads from it. A
+# run stopped with the key on the clipboard and continued with bg is ended with `kill %1`, whose clean-up empties it.
+prepare continued-in-the-background classic
+status=0
+STAND_IN_STOP_AT_COPY=yes in_terminal paste "$case_directory/stand-ins/started" "$case_directory/output" \
+  -- bash --norc --noprofile -i -c \
+  "echo >'$case_directory/stand-ins/started'; \"\$@\"; bg %1; wait %1; [ -n \"\$(jobs -s)\" ] || exit 9; kill %1; wait -f %1" \
+  bash "${task_command[@]}" || status=$?
+ended 143
+[ -s "$case_directory/stand-ins/copies" ] || fail "continued-in-the-background: the key never reached the clipboard"
+unchanged
+echo "kill ends a job continued in the background and leaves the clipboard empty"
+
 prepare no-final-newline classic
 printf '%s' "$(command cat "$key_file")" >"$key_file"
 cp "$key_file" "$before"

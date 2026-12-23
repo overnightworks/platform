@@ -29,6 +29,8 @@ terminal_settings=""
 # on_exit <status> <signal>: gives a terminal its settings back and empties the clipboard. A new file that was moved over
 # the key file is what the task did, however it ends; else it goes, and the operator is told what is left to do.
 on_exit() {
+  # A run without the terminal would be stopped as it sets it, and the clipboard would keep the key.
+  trap '' TTOU
   # Before the clipboard: a second Ctrl-C makes `mise run` return at once, and once the shell has the terminal back this
   # task can no longer set it.
   [ -z "$terminal_settings" ] || stty "$terminal_settings"
