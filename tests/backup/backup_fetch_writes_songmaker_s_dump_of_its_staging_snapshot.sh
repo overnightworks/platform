@@ -3,8 +3,9 @@ set -euo pipefail
 # shellcheck source=staging_cell.sh
 source "$(dirname "${BASH_SOURCE[0]}")/staging_cell.sh"
 # `mise run backup:fetch songmaker <file>` after a Backup: the task exits 0 although songmaker's restore-test CronJob has
-# init containers beyond the dump's, the file's sha256 is the dump line of the staging snapshot's MANIFEST, and no output
-# prints a row of the dump; prints names, counts and verdicts, never a row or a secret.
+# init containers beyond the dump's, the file's sha256 is the dump line of the staging snapshot's MANIFEST, it stands at
+# mode 0600 under its final name alone, the fetch Pod goes and no output prints a row of the dump; prints names, counts
+# and verdicts, never a row or a secret.
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$SONGMAKER_NAMESPACE"
 staging=/data/backup-staging
@@ -37,4 +38,13 @@ fetch_output="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && mise run backup:fet
 [ "$(sha256sum <"$fetched" | cut -c1-64)" = "$manifest_dump" ] ||
   fail "the dump backup:fetch wrote differs from the sha256 of the staging snapshot's MANIFEST"
 [[ $fetch_output != *"$marker"* ]] || fail "the output of backup:fetch holds a row of the dump"
-echo "backup:fetch $namespace wrote the dump of the staging snapshot, equal to its MANIFEST's sha256, and printed no row"
+[ "$(stat --format=%a "$fetched")" = 600 ] && [ ! -e "$fetched.partial" ] ||
+  fail "backup:fetch left the dump readable by others, or its partial file"
+# The task ends its Pod's name in eight hex digits. k8up's Pods of the Backup fetch-first start with backup-fetch- too and
+# stay until the exit trap deletes that Backup.
+no_fetch_pod() {
+  local pods
+  pods="$(kubectl --namespace "$namespace" get pods --output name)" && ! grep -qE '^pod/backup-fetch-[0-9a-f]{8}$' <<<"$pods"
+}
+until_true 120 "the fetch pod of $namespace is gone" no_fetch_pod
+echo "backup:fetch $namespace wrote the dump of the staging snapshot, equal to its MANIFEST's sha256, at mode 0600, printed no row and left no fetch pod"

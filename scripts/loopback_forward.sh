@@ -1,7 +1,6 @@
 # shellcheck shell=bash
-# Sourced by the tasks that reach a Service of the cluster through kubectl's port-forward on this PC's loopback (the
-# task page:forward, scripts/live_check_report.sh, scripts/litellm_keys.sh and scripts/litellm_ui.sh): the one reader of
-# what kubectl says and the one starter of a background forward.
+# Reaches a Service of the cluster through kubectl's port-forward on this PC's loopback: the one reader of what kubectl
+# says and the one starter of a background forward.
 
 # The longest a read of the cluster runs before it is cut, so one stuck call holds no task for long.
 read_timeout_seconds=20

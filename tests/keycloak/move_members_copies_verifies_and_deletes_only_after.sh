@@ -129,7 +129,7 @@ echo "a dump cut short is not listed"
 [ "$(members_of "$old_group")" = "move-first move-second" ] && [ "$(members_of "$new_group")" = "move-first move-second" ] ||
   fail "without --delete-old the groups hold '$(members_of "$old_group")' and '$(members_of "$new_group")', not both members"
 echo "a move copies both members, keeps the old group and dumps keycloak at 0600"
-refused_unmoved "an existing file" "exists or cannot be created" "$old_group" "$new_group" "$first_dump"
+refused_unmoved "an existing file" "$first_dump exists" "$old_group" "$new_group" "$first_dump"
 
 join move-late "$old_group"
 move "$old_group" "$new_group" "$scratch/second.dump"
