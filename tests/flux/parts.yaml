@@ -161,11 +161,6 @@ ingress:
 agents:
   layers: [keycloak]
   cells:
-    - {run: tests/keycloak/move_members_names_the_rollback_of_a_failed_move.sh, after: before-cluster}
-    - run: tests/keycloak/move_members_copies_verifies_and_deletes_only_after.sh
-      env:
-        KEYCLOAK_NAMESPACE: keycloak
-        REALM_FILE: infrastructure/keycloak/realm.yaml
     - run: tests/keycloak/agent_client_tokens_and_groups.sh
       env: &leonardo
         KEYCLOAK_NAMESPACE: keycloak

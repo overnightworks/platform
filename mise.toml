@@ -1628,19 +1628,6 @@ description = "Forward Grafana's page to this PC's loopback and print its addres
 quiet = true
 run = "mise run page:forward grafana grafana:open"
 
-# kcadm runs in Keycloak's own container and signs in as config-cli with the secret that container holds, so no
-# secret reaches this shell; every line is a name, a count or an outcome.
-[tasks."keycloak:move-members"]
-description = "Dump keycloak to a new file, add every member of one group to another and verify it; only --delete-old then deletes the old group"
-usage = '''
-flag "--delete-old" help="After the verified copy, delete <old>; refused for a group with subgroups or one realm.yaml declares"
-arg "<old>" help="The path of the group whose members are copied, starting with /, for example /agent-adders"
-arg "<new>" help="The path of the group they are added to, starting with /"
-arg "<file>" help="A new file outside the repository's checkout, a relative one in the caller's directory, for the custom-format dump of keycloak, mode 0600, with <file>.dump.log beside it for the messages of pg_dump and pg_restore; db:load-dump keycloak <file> rolls back"
-'''
-quiet = true
-run = "exec scripts/keycloak_move_members.sh"
-
 # Sets the person-linked facts of an agent's service account, which no realm file holds: kcadm runs in Keycloak's own
 # container signed in as config-cli, so no secret reaches this shell.
 [tasks."keycloak:agent-owner"]
