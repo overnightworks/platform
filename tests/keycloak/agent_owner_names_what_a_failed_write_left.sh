@@ -4,8 +4,9 @@
 # another user's email carries are refused with nothing changed, a person whose username starts like a service
 # account's is taken, the secret stands in no argument, a membership write or a callers group's creation that fails, or a
 # later read back, names what was written and does not claim that nothing changed, a missing /agent-callers is refused
-# with nothing changed, a line its caller wrote to the same file before the task survives, and a signal to the mise run
-# alone names what was written, or before the first write that nothing changed.
+# with nothing changed, a refused sign-in is named with nothing changed, a line its caller wrote to the same file before
+# the task survives, and a signal to the mise run alone names what was written, or before the first write that nothing
+# changed.
 # Usage: mise exec -- tests/keycloak/agent_owner_names_what_a_failed_write_left.sh
 set -euo pipefail
 
@@ -19,11 +20,13 @@ trap 'rm -rf "$work_directory"' EXIT
 
 # The answers are what the task asks kcadm. Its user search behaves like Keycloak's: a quoted value matches a username
 # or an email exactly, case-insensitively, and a service account never answers. FAKE_OWNER_SET is "yes" when the
-# agent's account already names the person; FAKE_FAILS is the step that fails: parent, join, create or read-back.
+# agent's account already names the person; FAKE_FAILS is the step that fails: sign-in (every call is refused), parent,
+# join, create or read-back.
 # FAKE_SIGNAL_AT is the call during which the mise run alone gets FAKE_SIGNAL: read, before the first write, or join,
 # after the owner's.
 cat >"$work_directory/answers" <<'ANSWERS'
 answer() {
+  if [ "$FAKE_FAILS" = sign-in ]; then echo "Invalid client or Invalid client credentials [unauthorized_client]" >&2; exit 1; fi
   case "$kcadm_arguments" in
     "get clients --target-realm "*"--query clientId="*)
       [ "${FAKE_SIGNAL_AT:-}" != read ] || interrupt_run "$FAKE_SIGNAL"
@@ -99,6 +102,8 @@ refused_unchanged service-account service-account-agent-mozart "a service accoun
 refused_unchanged service-account-upper SERVICE-ACCOUNT-AGENT-MOZART "a service account in upper case"
 refused_unchanged parent-missing service-account-someone "a missing /agent-callers" \
   "holds no /agent-callers or Keycloak cannot be signed in to or read" parent
+refused_unchanged sign-in service-account-someone "a refused sign-in" \
+  "keycloak:agent-owner: Keycloak cannot be signed in to or read" sign-in
 
 run_task person service-account-someone no join
 [ "$status" != 0 ] || { show_output; fail "a failing membership write exited 0"; }
