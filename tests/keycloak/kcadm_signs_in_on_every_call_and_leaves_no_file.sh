@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Spec: OPS-74.
 # kcadm_signs_in_on_every_call_and_leaves_no_file.sh: kcadm() of scripts/keycloak_kcadm.sh against the Keycloak of
-# KEYCLOAK_NAMESPACE. A read and a write with its body on stdin work, say nothing of their sign-in and leave no new file
-# in the container's /tmp or in kcadm's directory in its home. With a wrong client secret a task's first call ends
-# non-zero and says why, and neither it nor kcadm's own message holds the secret or the person's id. The throwaway group
-# is deleted on every exit.
+# KEYCLOAK_NAMESPACE. A read and a write with its body on stdin work, say nothing of their sign-in, print no secret and
+# leave no new file in the container's /tmp or in kcadm's directory in its home. With a wrong client secret a task's first
+# call ends non-zero and says why, and neither it nor kcadm's own message holds the sent or the right secret or the
+# person's id. The throwaway group is deleted on every exit.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -54,27 +54,31 @@ printf '{"name": "%s"}' "${group#/}" | kcadm create groups --target-realm "$real
 find_group "$group" 2>>"$scratch/diagnostics"
 [ "$group_path" = "$group" ] || fail "kcadm reads $group back as '$group_path'"
 ! grep -q 'Logging into' "$scratch/diagnostics" || fail "kcadm's sign-in notice reached the caller"
+# The exit prints the diagnostics, so they are emptied before the failure.
+! grep -qF -f "$admin_secret_file" "$scratch/diagnostics" || { : >"$scratch/diagnostics"; fail "kcadm printed the secret"; }
 left="$(files_since "$before")" || fail "the files in Keycloak's container cannot be listed"
 [ -z "$left" ] || fail "kcadm left $left in Keycloak's container"
 echo "kcadm read a person and wrote a group from stdin, and the container holds no new file"
 
 # From here the variable the secret comes from holds another value in the container.
+wrong_secret=not-the-secret
 eval "real_$(declare -f keycloak_exec)"
 keycloak_exec() {
   local argument arguments=()
   for argument in "$@"; do
     arguments+=("$argument")
-    [ "$argument" != -- ] || arguments+=(env KC_BOOTSTRAP_ADMIN_CLIENT_SECRET=not-the-secret)
+    [ "$argument" != -- ] || arguments+=(env "KC_BOOTSTRAP_ADMIN_CLIENT_SECRET=$wrong_secret")
   done
   real_keycloak_exec "${arguments[@]}"
 }
-# refused <command>...: the command fails, and what it prints holds neither the secret nor the person's id; sets output.
+# refused <command>...: the command fails, and what it prints holds neither secret, the sent one or the right one, nor the
+# person's id; sets output.
 refused() {
   local status=0
   output="$( ("$@") 2>&1)" || status=$?
   [ "$status" != 0 ] || fail "$1 worked with a wrong secret"
   ! grep -qF -- "$person_id" <<<"$output" || fail "$1 printed the person's id with a wrong secret"
-  ! grep -qF -f "$admin_secret_file" <<<"$output" || fail "$1 printed the secret"
+  ! grep -qF -f "$admin_secret_file" -e "$wrong_secret" <<<"$output" || fail "$1 printed a secret"
   printf '%s\n' "${output//'::error::'/}"
 }
 refused kcadm get "users/$person_id/groups" --target-realm "$realm"
