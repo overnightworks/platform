@@ -256,8 +256,10 @@ for state in missing classic; do
 done
 echo "input that ends at a prompt aborts, leaves the file and empties the clipboard; after Enter the entry is named worthless"
 
+# A second signal soon after the first is the clean-up's owner's to withstand, which every_end_runs_the_clean_up_once.sh
+# drives; here each signal comes once to the group, and HUP and TERM once to the `mise run` process alone.
 for stage in before-enter after-enter; do
-  for signal_end in "${signal_ends[@]}"; do
+  for signal_end in group:HUP:0 group:INT:0 group:TERM:0 run:HUP:0 run:TERM:0; do
     IFS=: read -r _ signal_name _ <<<"$signal_end"
     prepare "$stage-$signal_end" classic
     start
@@ -271,7 +273,7 @@ for stage in before-enter after-enter; do
       output | grep -qF "$worthless" || fail "$stage-$signal_end: the saved entry is not named worthless: $(output)"
     fi
   done
-  echo "HUP, INT and TERM to the group twice and HUP and TERM to mise run alone $stage leave the file and empty the clipboard"
+  echo "HUP, INT and TERM to the group and HUP and TERM to mise run alone $stage leave the file and empty the clipboard"
 done
 
 for signal_name in HUP INT TERM; do
