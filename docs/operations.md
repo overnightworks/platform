@@ -400,7 +400,7 @@ LiteLLM binds spend to a key, so a replaced key's spend does not carry over and 
 
 ## The live check (`scripts/live_check.sh`)
 
-Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25, OPS-66 to OPS-86 and OPS-100.
+Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25, OPS-66 to OPS-86 and OPS-105.
 
 `mise run live:check <app>` checks that a person can sign in to the app on the live stack, through one test person that
 `infrastructure/keycloak/realm.yaml` declares disabled and with no credential, and that no other part of the platform
@@ -591,5 +591,5 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   for a run that used its whole cap. Never from CI: a live proof drives it on the PC, and
   `tests/live-check/journeys_get_the_apps_cookies_in_a_file_deleted_on_every_exit.sh` proves the handoff against fakes.
 
-- OPS-100: The command calls itself as `probe-run -k 460 1370 scripts/live_check.sh … inside-gate`: K, 460 seconds, is
+- OPS-105: The command calls itself as `probe-run -k 460 1370 scripts/live_check.sh … inside-gate`: K, 460 seconds, is
   the cleanup's 19 calls of 20 seconds, two 20-second process listings and the 40-second drive stop.
