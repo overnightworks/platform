@@ -3,10 +3,10 @@
 # Drive `mise run live:check <app> --tier journeys --checkout <dir>` against the fakes of tests/keycloak/live_check_fakes.sh
 # (kubectl, curl, probe-run, ps and the app's own mise) and a real temporary git repository as the
 # checkout, for what the live stack cannot arrange: that the app's command gets the origin and a 0600 storage state of
-# the app's own cookies at every host of its client, never a Keycloak cookie or the password, in a minimal environment with no lock descriptor and
-# no output of its own in the command's; that on every exit the command can trap the drive's group is stopped before the file is
+# the app's own cookies at every host of its client, never a Keycloak cookie or the password, in a minimal environment with no lock descriptor,
+# no descriptor of the command's output and no output of its own in the command's; that on every exit the command can trap the drive's group is stopped before the file is
 # deleted and the handed-over session is signed out and read back with the very cookies handed over, a second host's after Keycloak's back-channel; that exit 0, 1 and
-# 3 of the app are green, red and skipped and each status of the gate is mapped; that a TERM or INT reaches the gate once;
+# 3 of the app are green, red and skipped and each status of the gate is mapped; that a HUP, INT or TERM reaches the gate once;
 # that what a run killed untrapped left is cleaned up by the next run of any app; and that a checkout outside the app's
 # repository, no work tree and one without the task are refused with no write, and are never changed; and that the longest
 # cleanup makes as many calls as the limit counts.
@@ -101,6 +101,8 @@ host="$(app_host "$checked_app")"
 [ "$(record_line environment)" = "HOME LANG PATH" ] || refuse "green: the drive's environment is '$(record_line environment)'"
 [ "$(record_line path)" = /usr/bin:/bin ] || refuse "green: the drive's PATH is '$(record_line path)'"
 ! grep -q '^lock inherited' "$state/drive-record" || refuse "green: the drive inherited the lock descriptor"
+! grep -qxF "holds $(readlink -f "$output_file")" "$state/drive-record" ||
+  refuse "green: the drive holds a descriptor of the command's output"
 ! grep -q 'the drive printed this' "$output_file" || refuse "green: the drive's output reached the command's"
 grep -q 'account=200 journeys=0 sign-out=200 account-after=401' "$output_file" || refuse "green: the result line holds not the codes"
 in_order green 'write enabled=true' 'drive: started' 'drive: stopped' 'curl: logout' 'keycloak-logout' \
@@ -112,7 +114,8 @@ gate_line="$(grep '^probe-run: ' "$state/log")"
 [[ "$gate_line" =~ ^probe-run:\ -k\ ([0-9]+)\ ([0-9]+)\  ]] || refuse "green: the gate is not called as probe-run -k K CAP: $gate_line"
 gate_kill="${BASH_REMATCH[1]}" gate_cap="${BASH_REMATCH[2]}"
 [ $((gate_kill + gate_cap)) -le "$gate_bound_seconds" ] || refuse "green: K $gate_kill and CAP $gate_cap pass probe-run's bound of $gate_bound_seconds"
-[ "$gate_kill" -ge "$cleanup_seconds" ] || refuse "green: K $gate_kill is below the cleanup's $cleanup_seconds seconds"
+[ "$gate_kill" -ge $((call_seconds + cleanup_seconds)) ] ||
+  refuse "green: K $gate_kill is below the call under way, $call_seconds seconds, and the cleanup's $cleanup_seconds"
 [ "$cleanup_seconds" -gt "$drive_stop_seconds" ] || refuse "green: the cleanup's $cleanup_seconds seconds do not cover the drive's stop of $drive_stop_seconds"
 echo "a green journeys run hands the app its origin and a 0600 storage state of its own cookies in a minimal environment, stops the drive's group, signs out with the handed-over cookies and deletes the file"
 
@@ -260,7 +263,7 @@ echo "a run killed during the drive, or between the two sign-ins, is healed by t
 checked_app=hopin
 
 # ---------------------------------------------------------------------------------------------------------- signals
-for signal in TERM INT; do
+for signal in HUP INT TERM; do
   case_name="signal-$signal"
   journeys_run "$case_name" "signal:$signal:outer"
   expect_result "$case_name" 1 red
