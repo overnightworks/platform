@@ -13,20 +13,27 @@ task_name=keycloak:move-members
 say() { echo "$task_name: $1"; }
 # A failure before the first write to Keycloak ends in "nothing moved"; after one it names the way back.
 attempted=()
-reported=false
+failure=""
 report() {
   if [ -z "${attempted[*]:-}" ]; then echo "$task_name: $1; nothing moved" >&2
   else echo "$task_name: $1; mise run db:load-dump keycloak $(printf '%q' "$file") rolls back" >&2; fi
-  reported=true
 }
-fail() { report "$1"; exit 1; }
-for group in "$old_group" "$new_group"; do
-  [[ $group == /* ]] || fail "$group is no group path, which starts with /"
-done
+# fail only keeps the words, which clean_up prints, so a signal on the way out neither drops nor doubles them.
+fail() { failure="$1"; exit 1; }
 # shellcheck source=caller_file.sh
 source "$(dirname "${BASH_SOURCE[0]}")/caller_file.sh"
 # shellcheck source=clean_up.sh
 source "$(dirname "${BASH_SOURCE[0]}")/clean_up.sh"
+# clean_up <status> <signal>
+clean_up() {
+  drop_partial_file
+  if [ -n "$failure" ]; then report "$failure"
+  elif [ -n "$2" ]; then report interrupted; fi
+}
+clean_up_at_end clean_up
+for group in "$old_group" "$new_group"; do
+  [[ $group == /* ]] || fail "$group is no group path, which starts with /"
+done
 resolve_caller_file "$file" || fail "$file_refusal"
 # shellcheck source=keycloak_kcadm.sh
 source "$(dirname "${BASH_SOURCE[0]}")/keycloak_kcadm.sh"
@@ -36,12 +43,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/keycloak_realm_groups.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/dump_input.sh"
 # kcadm's messages can quote a member's id.
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
-# clean_up <status> <signal>
-clean_up() {
-  drop_partial_file
-  [ -z "$2" ] || [ "$reported" = true ] || report interrupted
-}
-clean_up_at_end clean_up
 make_partial_file || fail "$file_refusal"
 
 find_group "$old_group"
