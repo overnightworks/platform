@@ -1412,7 +1412,9 @@ export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 namespace="${usage_namespace?}" file="${usage_file?}"
 pod="backup-fetch-$(openssl rand -hex 4)"
 say() { echo "backup:fetch: $1"; }
-fail() { echo "backup:fetch: $1" >&2; exit 1; }
+reported=false
+# reported comes first, as a signal during the echo runs the trap before the next command.
+fail() { reported=true; echo "backup:fetch: $1" >&2; exit 1; }
 
 # shellcheck source=scripts/caller_file.sh
 source scripts/caller_file.sh
@@ -1430,7 +1432,7 @@ clean_up() {
   [ "$pod_may_exist" = false ] ||
     timeout -k 5 20 kubectl --namespace "$namespace" delete pod "$pod" --ignore-not-found --wait=false >/dev/null ||
     echo "backup:fetch: the fetch pod $pod in $namespace could not be deleted; it ends by itself an hour after its start" >&2
-  [ -z "$2" ] || echo "backup:fetch: $interrupted" >&2
+  [ -z "$2" ] || [ "$reported" = true ] || echo "backup:fetch: $interrupted" >&2
 }
 clean_up_at_end clean_up
 make_partial_file || fail "$file_refusal; nothing fetched"

@@ -88,6 +88,11 @@ run_task() {
   run_in_terminal "$output_file" keycloak:move-members /old-group /new-group \
     "$(realpath --relative-to="$repository_root" "$dump_file")" --delete-old || status=$?
 }
+# one_line_at_the_end <what failed>: besides the line that names its dump, the task says one line only.
+one_line_at_the_end() {
+  [ "$(grep -F 'keycloak:move-members: ' "$output_file" | grep -vcF 'keycloak dumped to ')" = 1 ] ||
+    { show_output; fail "$1 makes the task say more or less than one line"; }
+}
 # rolled_back <what failed> [<dump path as the line spells it>]: the run failed, kept the old group and named the rollback
 # with its own dump.
 rolled_back() {
@@ -145,6 +150,7 @@ echo "a dump pg_restore cannot list leaves no file and moves nothing"
 
 run_task dump-interrupted takes signal-TERM
 nothing_moved "an interrupted dump" "keycloak:move-members: interrupted; nothing moved"
+one_line_at_the_end "an interrupted dump"
 [ "$status" = "${signal_status[TERM]}" ] && [ -e "$FAKE_STATE/partial-only" ] ||
   { show_output; fail "an interrupted dump ended $status, or wrote under its final name"; }
 echo "an interrupt during the dump leaves no file, moves nothing and ends with the signal's status"
@@ -154,6 +160,7 @@ for signal in INT TERM HUP; do
   rolled_back "an interrupt by SIG$signal after a join"
   grep -qF "interrupted; mise run db:load-dump" "$output_file" ||
     { show_output; fail "an interrupt by SIG$signal is not named"; }
+  one_line_at_the_end "an interrupt by SIG$signal after a join"
   [ "$status" = "${signal_status[$signal]}" ] ||
     { show_output; fail "an interrupt by SIG$signal ended $status, not ${signal_status[$signal]}"; }
   echo "an interrupt by SIG$signal after a join names the rollback and ends with ${signal_status[$signal]}"

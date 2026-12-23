@@ -115,6 +115,11 @@ finish() {
 show_output() { sed 's/^/  /' "$output_file" >&2; }
 ended() { [ "$status" = "$1" ] || { show_output; fail "$case_name: ended $status, not $1"; }; }
 says() { grep -qF -- "$1" "$output_file" || { show_output; fail "$case_name: does not say '$1'"; }; }
+# says_only <words>: says them, and the task prints no other line.
+says_only() {
+  says "$1"
+  [ "$(grep -o 'backup:fetch: ' "$output_file" | wc -l)" = 1 ] || { show_output; fail "$case_name: says more than '$1'"; }
+}
 no_file() {
   [ ! -e "$FAKE_FILE" ] || { show_output; fail "$case_name: left a file under the final name"; }
   [ ! -e "$FAKE_FILE.partial" ] || { show_output; fail "$case_name: left the partial file"; }
@@ -149,7 +154,7 @@ for signal_end in "${signal_ends[@]}"; do
   no_file
   asked_once
   grep -qxF deleted "$FAKE_STATE/calls" || { show_output; fail "$case_name: the Pod's deletion did not get through"; }
-  says "backup:fetch: interrupted; nothing fetched"
+  says_only "backup:fetch: interrupted; nothing fetched"
 done
 echo "HUP, INT and TERM to the group, twice, during the copy leave no file and ask the Pod's deletion once"
 
@@ -163,7 +168,7 @@ for terminal_end in close:129 interrupt:130; do
   ended "$expected"
   no_file
   asked_once
-  [ "$action" = close ] || says "backup:fetch: interrupted; nothing fetched"
+  [ "$action" = close ] || says_only "backup:fetch: interrupted; nothing fetched"
 done
 echo "a closed terminal and a typed Ctrl-C during the copy leave no file and ask the Pod's deletion once"
 
@@ -175,7 +180,7 @@ finish
 ended 143
 no_file
 asked_once
-says "backup:fetch: interrupted; nothing fetched"
+says_only "backup:fetch: interrupted; nothing fetched"
 echo "a signal while the Pod is awaited leaves no file and asks the Pod's deletion once"
 
 new_case "HUP right after the rename"
@@ -186,7 +191,7 @@ finish
 ended 129
 whole_dump
 asked_once
-says "backup:fetch: interrupted; $FAKE_FILE holds the whole dump"
+says_only "backup:fetch: interrupted; $FAKE_FILE holds the whole dump"
 echo "a signal right after the rename says that <file> holds the whole dump"
 
 new_case "a whole dump"
@@ -200,27 +205,19 @@ says "wrote the latest dump of somewhere to $FAKE_FILE (18 bytes, mode 0600)"
   fail "$case_name: the partial file is not flushed before the rename"
 echo "a whole dump is flushed, then named <file>, at mode 0600"
 
-new_case "no custom-format dump"
-FAKE_DUMP="SQLite format 3"
-fetch
-ended 1
-no_file
-asked_once
-says "$FAKE_FILE holds no custom-format dump; it is deleted"
-new_case "a copy that fails"
-FAKE_COPY=fails
-fetch
-ended 1
-no_file
-asked_once
-says "the dump could not be copied out of the pod"
-new_case "a flush that fails"
-FAKE_SYNC=fails
-fetch
-ended 1
-no_file
-asked_once
-says "$FAKE_FILE.partial cannot be flushed to the disk; nothing fetched"
+for failure in \
+  'no custom-format dump|FAKE_DUMP=SQLite format 3|<file> holds no custom-format dump; it is deleted' \
+  'a copy that fails|FAKE_COPY=fails|the dump could not be copied out of the pod' \
+  'a flush that fails|FAKE_SYNC=fails|<file>.partial cannot be flushed to the disk; nothing fetched'; do
+  IFS='|' read -r name setting words <<<"$failure"
+  new_case "$name"
+  export "${setting?}"
+  fetch
+  ended 1
+  no_file
+  asked_once
+  says "${words//<file>/$FAKE_FILE}"
+done
 echo "a file that holds no dump, a copy and a flush that fail end with 1 and leave no file"
 
 pod_left='the fetch pod backup-fetch-[0-9a-f]* in somewhere could not be deleted; it ends by itself an hour after its start'

@@ -145,6 +145,12 @@ grep -qF "service-account-someone's callers group is /agent-callers/person-id" "
   { show_output; fail "the callers group is not printed beside the username"; }
 echo "with nothing failing the group is created from stdin and printed beside the username"
 
+# one_line <what failed>: the task says one line only.
+one_line() {
+  [ "$(grep -cF 'keycloak:agent-owner: ' "$output_file")" = 1 ] ||
+    { show_output; fail "$1 makes the task say more or less than one line"; }
+}
+
 # interrupted_run <signal> <call, as FAKE_SIGNAL_AT> <line it ends on>: the task, signalled during that call, ends
 # non-zero with that line and creates no callers group.
 interrupted_run() {
@@ -157,6 +163,7 @@ interrupted_run() {
     { show_output; fail "SIG$1 during the $2 ended $status, not ${signal_status[$1]}"; }
   grep -qF "keycloak:agent-owner: interrupted; $3" "$output_file" ||
     { show_output; fail "SIG$1 during the $2 does not end on 'interrupted; $3'"; }
+  one_line "SIG$1 during the $2"
   [ ! -e "$FAKE_STATE/group-created" ] || fail "SIG$1 during the $2 went on to create the callers group"
 }
 for signal in INT TERM HUP; do
@@ -203,6 +210,7 @@ for block in (b"x" * 4096, b"x"):
     { show_output; fail "SIG$1 after the read back ended $status, not ${signal_status[$1]}"; }
   grep -qF "keycloak:agent-owner: interrupted; everything is written and read back" "$output_file" ||
     { show_output; fail "SIG$1 after the read back does not say that everything is written"; }
+  one_line "SIG$1 after the read back"
   [ -e "$FAKE_STATE/group-created" ] || fail "SIG$1 after the read back came before the last write"
 }
 for signal in HUP TERM; do
