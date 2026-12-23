@@ -529,8 +529,12 @@ jobs:
           ATTESTATION_LAYER: infrastructure/app-attestations
         run: tests/secrets/encrypt_secrets_to_a_throwaway_age_key.sh
 
-      - name: Create the Secret sops-age with the task the PC bootstrap runs
-        run: mise run secrets:age-secret "$AGE_KEY_FILE"
+      # The classic key alone, then the file that adds the hybrid one, as on the PC: only the replaced Secret decrypts.
+      - name: Create the Secret sops-age and replace it with the tasks the PC bootstrap runs
+        run: |
+          grep -v '^AGE-SECRET-KEY-PQ-' "$AGE_KEY_FILE" >"$RUNNER_TEMP/classic.agekey"
+          mise run secrets:age-secret "$RUNNER_TEMP/classic.agekey"
+          mise run secrets:age-secret --replace "$AGE_KEY_FILE"
 
       - name: Dry-run the layer files on the API server
         run: kubectl apply --server-side --dry-run=server -f clusters/pc
