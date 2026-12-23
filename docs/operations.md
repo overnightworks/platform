@@ -400,7 +400,7 @@ LiteLLM binds spend to a key, so a replaced key's spend does not carry over and 
 
 ## The live check (`scripts/live_check.sh`)
 
-Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25, OPS-66 to OPS-86 and OPS-105 to OPS-110.
+Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25, OPS-66 to OPS-86 and OPS-105 to OPS-111.
 
 `mise run live:check <app>` checks that a person can sign in to the app on the live stack, through one test person that
 `infrastructure/keycloak/realm.yaml` declares disabled and with no credential, and that no other part of the platform
@@ -573,7 +573,7 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   tier, a checkout with the sign-in tier and the journeys tier without one print the usage. The sign-in, the drive and the
   trapped cleanup are the live check's drive under probe-run, since nothing is built or installed: the command calls
   itself once so probe-run's own load wait is the only wait and comes before the lock, the heal and the first write; CAP is
-  1830 − K. The fourth and fifth arguments are an aid for cooperative callers. Inside, after the
+  1830 − K. The fourth argument is an aid for cooperative callers. Inside, after the
   lock, the heal deletes a leftover `storage-state-<app>.json` and signs out a jar whose marker `handed-over-<app>`
   remains as below; then comes OPS-19's sign-in. The jar is rewritten to the
   cookies of the app's hosts, so no Keycloak cookie stands in a file of the run during the drive, and the same cookies are
@@ -596,18 +596,17 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   session answers 200: the run is red with `step=sign-out` and `may remain` names the person's `<app>` session. An exit it
   cannot trap leaves the file, the jar and the marker, which the next run of any app deletes and signs out; every process
   of the drive, even one that left the group, ends with the run's namespace, which probe-run ends with its command. The app's exit 0 is green, 3 is skipped (exit 3) and 1 or any other is red with `step=journeys`, the code on the
-  result line as `journeys=<n>`. The gate's own statuses: 75, the load staying high, prints `skipped reason=load` and
-  exits 3 with nothing written; any other status that is not the inner run's 0, 1, 3 or 4 prints `red (gate=<status>)` after the inner
-  run's own line, where it has one, and exits 1. After a HUP, INT or TERM probe-run answers 129, 130 or 143 whatever the
-  inner run did: an inner run that said its result line reports its exit status to the file the fifth argument names, and
-  the command exits with it and adds no line. A journeys run holds the
+  result line as `journeys=<n>`. A journeys run holds the
   command's lock from the gate's start to its end, at most K + CAP = 1830 seconds: the releasing head's sign-in gets exit 4
   and reruns after it (`docs/app.md`), and `live:report` polls for 30 minutes and then reports `skipped reason=command-busy`
   for a run that used its whole cap. Never from CI: a live proof drives it on the PC, and
   `tests/live-check/journeys_get_the_apps_cookies_in_a_file_deleted_on_every_exit.sh` proves the handoff against fakes.
 
-- OPS-110: A HUP, INT or TERM to the journeys command is passed to probe-run once, and the command returns after the
-  inner run's cleanup.
+- OPS-110: A HUP, INT or TERM to the journeys command is passed to probe-run once. The command returns after the inner
+  run's cleanup, with that run's exit status and result line alone where it said one.
+
+- OPS-111: The gate's 75, the load staying high, exits 3 as `skipped reason=load`; any other status but the inner run's
+  0, 1, 3 or 4 prints `red (gate=<status>)` and exits 1, save as OPS-110 says.
 
 - OPS-105: The command calls itself as `probe-run -k 460 1370 scripts/live_check.sh … inside-gate <report>`: K, 460 seconds, is
   the call under way at probe-run's TERM, the cleanup's 18 calls of 20 seconds, two 20-second process listings and the
