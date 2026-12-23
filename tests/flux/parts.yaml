@@ -71,10 +71,9 @@ core:
         POLICY_FILE: infrastructure/admission/image-policy.yaml
         ADMISSION_SCRIPT: scripts/pause_or_resume_attestation_check.sh
     - run: tests/cloudflared/ingress_from_pods_built_from_its_template.sh
-# The realm and its route; skat is the caller whose namespace and Service Keycloak's policies are probed against.
+# Who reaches Traefik, the apps behind it and speech, what Traefik's access lines hold, and what LiteLLM's expiry deletes.
 access:
   layers: [keycloak, skat, board, litellm, traefik, hopin, speech]
-  paths: [scripts/keycloak_login_form.sh]
   cells:
     - run: tests/ingress/traefik_answers_only_cloudflared_and_routes_the_app.sh
       env:
@@ -95,6 +94,16 @@ access:
         LITELLM_NAMESPACE: litellm
         FRONT_CALLER_NAMESPACE: hopin
         ROUTED_APP_MANIFEST: apps/hopin/hopin.yaml
+    - run: tests/litellm/expire_deletes_only_what_is_past_90_days.sh
+      env:
+        LITELLM_NAMESPACE: litellm
+# The realm and its route through Traefik. The realm cell reads skat's manifest for the namespace and port that
+# Keycloak's policies are probed against and speech's for the group speech admits by; neither app is applied. It runs
+# first, since it judges the realm as config-cli's first apply left it.
+keycloak:
+  layers: [keycloak, traefik]
+  paths: [scripts/keycloak_login_form.sh, apps/skat/skat.yaml, apps/speech/speech.yaml]
+  cells:
     - run: tests/keycloak/realm_route_and_policies.sh
       env:
         KEYCLOAK_NAMESPACE: keycloak
@@ -125,9 +134,6 @@ access:
       env: *mozart
     - run: tests/keycloak/access_tokens_hold_no_profile_or_email_claim.sh
       env: *mozart
-    - run: tests/litellm/expire_deletes_only_what_is_past_90_days.sh
-      env:
-        LITELLM_NAMESPACE: litellm
 # The cookie cell runs Traefik and legal's image; apps holds both layers but takes about 797 s, access and observability-2 lack
 # legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride along, and so do the
 # tunnel's cells that read no layer but tunnel. The cell that sends requests as cloudflared forwards them judges each
@@ -152,8 +158,8 @@ ingress:
         ROOT_LAYER: flux-system/flux-system
         TUNNEL_LAYER: flux-system/tunnel
         OFFLINE_SCRIPT: scripts/take_platform_offline_or_online.sh
-# The agents' runs of the P2 cells: the access part's time limit holds no second run, and a run of the four test agents
-# takes about two minutes each, so they stand in the parts agents and presentator, none with more than two.
+# The agents' runs of the P2 cells: a run takes about two minutes, so the part keycloak holds agent-mozart's alone, and
+# the four test agents stand in the parts agents and presentator, none with more than two.
 agents:
   layers: [keycloak]
   cells:
