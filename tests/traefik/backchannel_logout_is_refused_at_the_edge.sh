@@ -135,13 +135,15 @@ end_questions() {
 }
 
 prove_hosts() {
-  local round="$1" host control_path method
+  local round="$1" host control_path method description
   local -A control_paths=()
   for host in "${routed_hosts[@]}"; do
     control_path="$(kubectl get ingresses -A -o jsonpath="{range .items[*]}{range .spec.rules[?(@.host==\"$host\")]}{.http.paths[0].path}{\"\n\"}{end}{end}" | head -n 1)"
     control_paths[$host]="$control_path"
     for method in POST GET; do
-      start_question "$method $host" until_true 120 "Traefik refuses the back-channel route on $host by $method and routes $control_path" \
+      description="Traefik refuses the back-channel route on $host by $method"
+      [ "$method" != GET ] || description+=" and routes $control_path"
+      start_question "$method $host" until_true 120 "$description" \
         refused_on "$host" "$control_path" "$round" "$method"
     done
   done
