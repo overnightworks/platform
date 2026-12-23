@@ -14,6 +14,8 @@ source "$repository_root/tests/failure.sh"
 source "$repository_root/tests/litellm/desktop_stand_ins.sh"
 # shellcheck source=../litellm/own_session.sh
 source "$repository_root/tests/litellm/own_session.sh"
+# shellcheck source=../../scripts/age_recipients.sh
+source "$repository_root/scripts/age_recipients.sh"
 umask 077
 work_directory="$(mktemp -d)"
 fake_bin="$work_directory/bin"
@@ -47,7 +49,6 @@ worthless='is worthless'
 
 # recipients <key file>: the public halves of its keys, one per line.
 recipients() { age-keygen -y "$1"; }
-label() { printf '%s...%s' "${1:0:16}" "${1: -8}"; }
 
 # prepare <case> <key file: missing|classic|hybrid|both>: a fresh directory with the key file; sets case_directory,
 # key_file, before (a copy of the key file as the run starts, or none), old_key and task_command, the run of the task.
@@ -165,10 +166,11 @@ written() {
   fi
   [ "$(recipients "$key_file")" = "$expected" ] || fail "${case_directory##*/}: the key file holds other keys than expected"
   last="$(command tail -n 1 "$case_directory/output")"
-  [[ $last == *"password manager holds a copy of the new key $(label "$new_recipient")"* ]] ||
+  [[ $last == *"password manager holds a copy of the new key $(recipient_labels "$new_recipient")"* ]] ||
     fail "${case_directory##*/}: the last line does not say that the copy is proven: $last"
   while IFS= read -r recipient; do
-    [[ $last == *"$(label "$recipient")"* ]] || fail "${case_directory##*/}: the last line lacks a key of the file: $last"
+    [[ $last == *"$(recipient_labels "$recipient")"* ]] ||
+      fail "${case_directory##*/}: the last line lacks a key of the file: $last"
   done <<<"$expected"
   ! grep -qF -- "$new_recipient" "$case_directory/output" || fail "${case_directory##*/}: the whole recipient is printed"
   [ -z "$(clipboard)" ] || fail "${case_directory##*/}: the clipboard is not empty"
@@ -284,7 +286,7 @@ done
 echo "input that ends at a prompt aborts, leaves the file and empties the clipboard; after Enter the entry is named worthless"
 
 # A second signal soon after the first is the clean-up's owner's to withstand, which every_end_runs_the_clean_up_once.sh
-# drives; here each signal comes once to the group, and HUP and TERM once to the `mise run` process alone.
+# drives; here the group gets each signal twice without a gap, and HUP and TERM go once to the `mise run` process alone.
 for stage in before-enter after-enter; do
   for signal_end in group:HUP:0 group:INT:0 group:TERM:0 run:HUP:0 run:TERM:0; do
     IFS=: read -r _ signal_name _ <<<"$signal_end"

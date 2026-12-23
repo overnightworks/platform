@@ -10,6 +10,8 @@
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=../../scripts/age_recipients.sh
+source "${repository_root}/scripts/age_recipients.sh"
 umask 077
 work_directory="$(mktemp -d)"
 trap 'rm -rf "${work_directory}"' EXIT
@@ -98,11 +100,7 @@ cat "${keys}/classic" "${keys}/hybrid" >"${keys}/both"
 : >"${keys}/empty"
 grep '^#' "${keys}/classic" >"${keys}/comments-only"
 echo "no age key" >"${keys}/garbage"
-label() {
-  local recipient
-  recipient="$(age-keygen -y "${keys}/$1")"
-  printf '%s...%s' "${recipient:0:16}" "${recipient: -8}"
-}
+label() { recipient_labels "$(age-keygen -y "${keys}/$1")"; }
 
 # The task's clock is bash's SECONDS, so a sleep that advances it keeps the run instant.
 sleep() { SECONDS=$((SECONDS + ${1%.*})); }

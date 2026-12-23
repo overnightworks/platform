@@ -2,14 +2,15 @@
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+# shellcheck source=../litellm/desktop_stand_ins.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../litellm/desktop_stand_ins.sh"
 # A key file under the runner's temp directory, so no real key and no home directory is touched.
 proof_dir="$RUNNER_TEMP/new-key"
 key_dir="$proof_dir/age"
 mkdir -p "$key_dir" "$proof_dir/bin"
-# A refusal comes before the clipboard: this stand-in records any use of it.
-printf '%s\n' '#!/usr/bin/env bash' ': >"$CLIPBOARD_USED"' 'cat >/dev/null 2>&1 || true' >"$proof_dir/bin/wl-copy"
-chmod +x "$proof_dir/bin/wl-copy"
-export CLIPBOARD_USED="$proof_dir/clipboard-used" PATH="$proof_dir/bin:$PATH" SOPS_AGE_KEY_FILE="$key_dir/keys.txt"
+# A refusal comes before the clipboard: the stand-in records any use of it.
+write_desktop_stand_ins "$proof_dir/bin"
+export STAND_INS="$proof_dir" PATH="$proof_dir/bin:$PATH" SOPS_AGE_KEY_FILE="$key_dir/keys.txt"
 # snapshot: what lies at the key file's path, with its mode and content.
 snapshot() {
   stat --format='%F %a %Y' "$SOPS_AGE_KEY_FILE" 2>/dev/null || echo none
@@ -23,7 +24,7 @@ check_refuses() {
   [ "$status" != 0 ] || fail "secrets:new-key succeeded with $1"
   grep --quiet --fixed-strings -- "$2" "$proof_dir/stderr" || fail "secrets:new-key did not name $2 with $1"
   [ "$(snapshot)" = "$before" ] || fail "secrets:new-key changed what lies at $SOPS_AGE_KEY_FILE with $1"
-  [ ! -e "$CLIPBOARD_USED" ] || fail "secrets:new-key used the clipboard with $1"
+  [ ! -e "$STAND_INS/wl-copy-arguments" ] || fail "secrets:new-key used the clipboard with $1"
   echo "refused, naming $2, and changed nothing: $1"
 }
 chmod 755 "$key_dir"
