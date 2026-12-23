@@ -436,8 +436,9 @@ kcadm delete "attack-detection/brute-force/users/$person_id" --target-realm "$re
   fail "the person's failed sign-ins could not be cleared"
 set_enabled true || fail "the person could not be enabled"
 password="$(openssl rand -hex 24)"
-# A write is never a member of a pipe or of a command substitution: HUP or TERM would end that member's subshell and start
-# the cleanup while the write is under way, which would leave the credential.
+# A write through bounded_call is never a member of a pipe or of a command substitution: HUP or TERM would end that
+# member's subshell and start the cleanup while the call, out of the signal's reach, still writes, which would leave the
+# credential. curl may be one: it stays in the command's group and dies with the signal.
 kcadm update "users/$person_id/reset-password" --target-realm "$realm" --file - --no-merge >&"$kcadm_update_output_fd" \
   < <(printf '{"type": "password", "value": "%s", "temporary": false}' "$password") ||
   fail "the person's password could not be set"
