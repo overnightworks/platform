@@ -50,11 +50,17 @@ end_by_signal() {
 # own; once the file holds something, types Ctrl-C, or closes the terminal and hangs up the command's process group, as
 # the operator's shell does to its job, since mise passes a HUP on to its own child alone. It writes what the terminal
 # showed to the transcript and returns, once no process of the session is left, with the command's status.
+# in_terminal paste <file> <transcript> <prompt>... -- <command>...: the same, but it types what the file holds at the
+# first prompt, and a newline, at each of the prompts in turn, as an operator pastes, and waits for the command to end.
 in_terminal() {
   python3 -I -c '
-import os, pty, select, signal, subprocess, sys, time
+import os, pty, select, signal, subprocess, sys, termios, time
 
 action, marker, transcript, command = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+prompts = []
+if action == "paste":
+    end = command.index("--")
+    prompts, command = command[:end], command[end + 1:]
 session, terminal = pty.fork()
 if session == 0:
     for name in ("SIGHUP", "SIGINT", "SIGTERM", "SIGPIPE"):
@@ -62,6 +68,7 @@ if session == 0:
     os.execvp(command[0], command)
 deadline = time.monotonic() + 60
 shown = open(transcript, "wb", buffering=0)
+unanswered = bytearray()
 
 
 def members():
@@ -84,6 +91,7 @@ def show():
     except OSError:
         return False
     shown.write(data)
+    unanswered.extend(data)
     return bool(data)
 
 
@@ -94,8 +102,23 @@ def marked():
 while not marked():
     if not show() and not marked():
         give_up("the command ended before it wrote " + marker)
+pasted = None
+for prompt in prompts:
+    while prompt.encode() not in unanswered:
+        if not show():
+            give_up("the command ended before it showed " + prompt)
+    if pasted is None:
+        pasted = open(marker, "rb").read()
+    # A hidden prompt turns the echo off right after it shows. One that has not within 10 seconds is typed at all the
+    # same, so the transcript holds what the operator would see.
+    echo_deadline = time.monotonic() + 10
+    while termios.tcgetattr(terminal)[3] & termios.ECHO and time.monotonic() < echo_deadline:
+        show()
+    unanswered.clear()
+    os.write(terminal, pasted + b"\n")
 if action == "interrupt":
     os.write(terminal, b"\x03")
+if action != "close":
     while show():
         pass
 os.close(terminal)

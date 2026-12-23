@@ -49,8 +49,8 @@ recipients() { age-keygen -y "$1"; }
 label() { printf '%s...%s' "${1:0:16}" "${1: -8}"; }
 
 # prepare <case> <key file: missing|classic|hybrid|both>: a fresh directory with the key file; sets case_directory,
-# key_file, before (a copy of the key file as the run starts, or none) and old_key.
-case_directory="" key_file="" before="" old_key=""
+# key_file, before (a copy of the key file as the run starts, or none), old_key and task_command, the run of the task.
+case_directory="" key_file="" before="" old_key="" task_command=()
 prepare() {
   case_directory="$work_directory/$1"
   mkdir -p "$case_directory/age" "$case_directory/tmp" "$case_directory/stand-ins"
@@ -70,17 +70,17 @@ prepare() {
   else
     before=""
   fi
+  # The names the task keeps keys under, exported as a caller's shell may hold them, must not carry a key to a child.
+  task_command=(env new_key_text=exported new_key=exported pasted=exported "SOPS_AGE_KEY_FILE=$key_file"
+    "STAND_INS=$case_directory/stand-ins" "TMPDIR=$case_directory/tmp" "PATH=$fake_bin:$PATH"
+    mise --cd "$repository_root" run secrets:new-key)
 }
 # start: runs the task in a session of its own with its input held open in input; sets task_pid.
 start() {
   mkfifo "$case_directory/input"
   : >"$case_directory/output"
   exec {input}<>"$case_directory/input"
-  # The names the task keeps keys under, exported as a caller's shell may hold them, must not carry a key to a child.
-  new_key_text=exported new_key=exported pasted=exported \
-    SOPS_AGE_KEY_FILE="$key_file" STAND_INS="$case_directory/stand-ins" TMPDIR="$case_directory/tmp" PATH="$fake_bin:$PATH" \
-    "${in_own_session[@]}" mise --cd "$repository_root" run secrets:new-key \
-    <"$case_directory/input" >"$case_directory/output" 2>&1 {input}>&- &
+  "${in_own_session[@]}" "${task_command[@]}" <"$case_directory/input" >"$case_directory/output" 2>&1 {input}>&- &
   task_pid=$!
 }
 output() { cat "$case_directory/output"; }
@@ -188,6 +188,18 @@ for state in missing classic; do
   written
   echo "$state key file: written after the copy was proven"
 done
+
+# A terminal shows what is typed unless the task hides it, so the key is pasted at both prompts of a run in one: at the
+# first, as a hurried operator may instead of only pressing Enter, and at the hidden one.
+prepare typed-in-a-terminal classic
+status=0
+in_terminal paste "$case_directory/stand-ins/clipboard" "$case_directory/output" "$enter_prompt" "$paste_prompt" -- \
+  "${task_command[@]}" || status=$?
+ended 0
+saved="$(grep '^AGE-SECRET-KEY-PQ-1' "$key_file")"
+[ -z "$(clipboard)" ] || fail "typed-in-a-terminal: the clipboard is not empty"
+kept_secret
+echo "a key pasted at either prompt of a terminal is not shown"
 
 prepare no-final-newline classic
 printf '%s' "$(command cat "$key_file")" >"$key_file"
