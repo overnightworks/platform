@@ -1,8 +1,0 @@
-claim_id = "c65dcaf1fa07407baaa2f43b1f148fd4"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "81c7fe3f964d7c932b17d72216559721add99daf"
-branch = "claude/issue-1514-backup-fetch-and-the-keycloak-tasks-clea"
-scope = [".github/workflows/ci.yml", "mise.toml", "scripts/caller_file.sh", "scripts/keycloak_kcadm.sh", "scripts/keycloak_move_members.sh", "scripts/loopback_forward.sh", "tests/backup", "tests/flux/parts.yaml", "tests/keycloak", "tests/litellm/own_session.sh"]
-opened_commit = "c6878a9ffca23b13086ee608a3faa59f485b9cb3"
-whole_reason = "Three tasks move to one clean-up owner and one way to name a dump, in one change to the lines they share."
