@@ -194,16 +194,28 @@ for state in missing classic; do
 done
 
 # A terminal shows what is typed unless the task hides it, so the key is pasted at both prompts of a run in one: at the
-# first, as a hurried operator may instead of only pressing Enter, and at the hidden one.
-prepare typed-in-a-terminal classic
-status=0
-in_terminal paste "$case_directory/stand-ins/clipboard" "$case_directory/output" "$enter_prompt" "$paste_prompt" -- \
-  "${task_command[@]}" || status=$?
-ended 0
-saved="$(grep '^AGE-SECRET-KEY-PQ-1' "$key_file")"
-[ -z "$(clipboard)" ] || fail "typed-in-a-terminal: the clipboard is not empty"
-kept_secret
-echo "a key pasted at either prompt of a terminal is not shown"
+# first, as a hurried operator may instead of only pressing Enter, and at the hidden one. A second run has a Ctrl-Z before
+# each paste, a third ends with Ctrl-C at the hidden one. Each run leaves the terminal the settings it found.
+keeps_settings='trap : INT; found="$(stty -g)"; status=0; "$@" || status=$?
+[ "$(stty -g)" = "$found" ] || echo "the terminal settings changed"; exit "$status"'
+for typing in paste suspend abort; do
+  prepare "typed-in-a-terminal-$typing" classic
+  status=0
+  in_terminal "$typing" "$case_directory/stand-ins/clipboard" "$case_directory/output" "$enter_prompt" \
+    "$paste_prompt" -- bash -c "$keeps_settings" bash "${task_command[@]}" || status=$?
+  ! output | grep -qF "the terminal settings changed" || fail "${case_directory##*/}: the terminal settings changed"
+  if [ "$typing" = abort ]; then
+    ended 130
+    saved=""
+    unchanged
+    continue
+  fi
+  ended 0
+  saved="$(grep '^AGE-SECRET-KEY-PQ-1' "$key_file")"
+  [ -z "$(clipboard)" ] || fail "${case_directory##*/}: the clipboard is not empty"
+  kept_secret
+done
+echo "a key pasted at either prompt of a terminal is not shown, also after a Ctrl-Z"
 
 prepare no-final-newline classic
 printf '%s' "$(command cat "$key_file")" >"$key_file"

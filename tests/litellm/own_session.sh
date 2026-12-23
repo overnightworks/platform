@@ -52,15 +52,24 @@ end_by_signal() {
 # showed to the transcript and returns, once no process of the session is left, with the command's status.
 # in_terminal paste <file> <transcript> <prompt>... -- <command>...: the same, but it types what the file holds at the
 # first prompt, and a newline, at each of the prompts in turn, as an operator pastes, and waits for the command to end.
+# in_terminal suspend ... as paste, but the command is a job of an interactive shell, and at each prompt Ctrl-Z comes
+# before the paste: a job it stops is resumed with fg.
+# in_terminal abort ... as paste, but it types Ctrl-C at the last prompt.
 in_terminal() {
   python3 -I -c '
 import os, pty, select, signal, subprocess, sys, termios, time
 
 action, marker, transcript, command = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 prompts = []
-if action == "paste":
+if action in ("paste", "suspend", "abort"):
     end = command.index("--")
     prompts, command = command[:end], command[end + 1:]
+if action == "suspend":
+    # A shell with job control takes the terminal back from a stopped job and turns its echo on, as the operator does.
+    # Recursion, as a job that stops inside a loop of an interactive shell ends the loop.
+    resume = ("resume() { status=$?; [ -z \"$(jobs -s)\" ] || { echo resumed; fg; resume; }; }; "
+              "\"$@\"; resume; exit \"$status\"")
+    command = ["bash", "--norc", "--noprofile", "-i", "-c", resume, "bash", *command]
 session, terminal = pty.fork()
 if session == 0:
     for name in ("SIGHUP", "SIGINT", "SIGTERM", "SIGPIPE"):
@@ -95,6 +104,14 @@ def show():
     return bool(data)
 
 
+def await_hidden():
+    # A hidden prompt has the echo off as it shows or turns it off right after. One that has not within 10 seconds is
+    # typed at all the same, so the transcript holds what the operator would see.
+    echo_deadline = time.monotonic() + 10
+    while termios.tcgetattr(terminal)[3] & termios.ECHO and time.monotonic() < echo_deadline:
+        show()
+
+
 def marked():
     return os.path.exists(marker) and os.path.getsize(marker) > 0
 
@@ -109,13 +126,20 @@ for prompt in prompts:
             give_up("the command ended before it showed " + prompt)
     if pasted is None:
         pasted = open(marker, "rb").read()
-    # A hidden prompt turns the echo off right after it shows. One that has not within 10 seconds is typed at all the
-    # same, so the transcript holds what the operator would see.
-    echo_deadline = time.monotonic() + 10
-    while termios.tcgetattr(terminal)[3] & termios.ECHO and time.monotonic() < echo_deadline:
-        show()
+    await_hidden()
+    if action == "suspend":
+        stops = termios.tcgetattr(terminal)[6][termios.VSUSP] != b"\0"
+        unanswered.clear()
+        os.write(terminal, b"\x1a")
+        while stops and b"resumed" not in unanswered:
+            if not show():
+                give_up("the command ended at a Ctrl-Z")
+        # Drops the Ctrl-Z that a terminal which suspends nothing took as input.
+        os.write(terminal, b"\x15")
+        await_hidden()
     unanswered.clear()
-    os.write(terminal, pasted + b"\n")
+    aborts = action == "abort" and prompt == prompts[-1]
+    os.write(terminal, b"\x03" if aborts else pasted + b"\n")
 if action == "interrupt":
     os.write(terminal, b"\x03")
 if action != "close":

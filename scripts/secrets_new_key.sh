@@ -24,12 +24,13 @@ fail() {
 unset new_key_text new_key pasted
 new_key_text="" new_key="" pasted=""
 new_file="" new_recipient="" held_recipients="" entry_saved=false
+terminal_settings=""
 
 # on_exit <status> <signal>: empties the clipboard. A new file that was moved over the key file is what the task did,
-# however it ends; else it goes, and the operator is told what is left to do. mise gives the terminal its echo back after
-# a signal at a hidden prompt.
+# however it ends; else it goes, and the operator is told what is left to do. A terminal gets its settings back.
 on_exit() {
   release_clipboard secrets:new-key "a private key"
+  [ -z "$terminal_settings" ] || stty "$terminal_settings"
   if [ -n "$new_file" ] && [ ! -e "$new_file" ]; then
     echo "secrets:new-key: proven: your password manager holds a copy of the new key \
 $(recipient_labels "$new_recipient"), and $key_file holds $(recipient_labels "$(age-keygen -y "$key_file")"); next, an \
@@ -86,6 +87,14 @@ new_recipient="$(printf '%s\n' "$new_key" | age-keygen -y)"
 copy_secret new_key || fail "wl-copy did not take the key" "run the task in your desktop session"
 new_key=""
 
+# A key pasted at either prompt would stay on the screen, so the terminal echoes nothing from here on. It suspends
+# nothing either, as the shell turns the echo of a stopped job back on and a paste after `fg` would show the key. The
+# task sets both itself: a `read -s` cut off by a signal would restore its own saved settings after on_exit.
+if [ -t 0 ]; then
+  terminal_settings="$(stty -g)"
+  stty -echo susp undef
+fi
+
 if [ -n "$held_recipients" ]; then
   echo "secrets:new-key: the new hybrid key is on the clipboard. Save it as a NEW entry in your password manager. Keep \
 the old entry and rename it: the old key alone opens everything stored before the move, an overwritten entry cannot be \
@@ -94,8 +103,7 @@ else
   echo "secrets:new-key: the new hybrid key is on the clipboard. Save it as a new entry in your password manager, then \
 press Enter."
 fi
-# Hidden, as a key pasted here would else stay on the screen.
-read -rs pasted || fail "the input ended before you pressed Enter" "run the task again"
+read -r pasted || fail "the input ended before you pressed Enter" "run the task again"
 pasted=""
 entry_saved=true
 # Else the clipboard could be pasted back, which would prove nothing. It still counts as holding a secret, as he copies a
@@ -106,7 +114,7 @@ clear_clipboard || fail "the clipboard could not be cleared, so a paste would pr
 echo "secrets:new-key: the clipboard is empty now. Paste the key from your new entry here (it is not shown) and press \
 Enter:"
 while true; do
-  read -rs pasted || fail "the input ended before the new key was pasted" "run the task again"
+  read -r pasted || fail "the input ended before the new key was pasted" "run the task again"
   [ "$(printf '%s\n' "$pasted" | age-keygen -y 2>/dev/null)" != "$new_recipient" ] || break
   echo "secrets:new-key: that is not the new key (empty, or another one). Copy the key from your new entry and paste it \
 again (it is not shown); if you did not save it, press Ctrl-C and run the task again."
