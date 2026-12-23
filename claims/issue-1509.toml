@@ -1,0 +1,8 @@
+claim_id = "8ae1d7230f554c36bec216fc9f912655"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "db8cf308db62de39f8cdc84b1900ce7eca8d5013"
+branch = "claude/issue-1509-agent-adders-agent-owners-and-keycloak-m"
+scope = ["docs/operations.md", "infrastructure/keycloak/realm.yaml", "mise.toml", "scripts", "tests/flux/parts.yaml", "tests/keycloak", "tests/postgres"]
+opened_commit = "89a322970b2fcdf449d028209f0015bb1e076aa6"
+whole_reason = "The two groups leave the realm file, the commands that write them and the cells that prove those together."
