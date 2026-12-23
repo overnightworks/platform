@@ -67,8 +67,12 @@ FAKE
 cat >"$fake_bin/timeout" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_WORK/timeout-arguments"
-if [ -n "${STAND_IN_CLEAR_HANGS-}" ] && [ "$1" = -k ] && [ "${*: -2}" = "wl-copy --clear" ]; then
-  set -- -k 0.5 0.5 wl-copy --clear
+if [ "${*: -2}" = "wl-copy --clear" ]; then
+  # The forwards that still run when the clipboard is cleared.
+  while read -r forward; do
+    ! kill -0 "$forward" 2>/dev/null || echo "$forward" >>"$FAKE_WORK/forwards-at-clear"
+  done <"$FAKE_WORK/forwards"
+  [ -z "${STAND_IN_CLEAR_HANGS-}" ] || [ "$1" != -k ] || set -- -k 0.5 0.5 wl-copy --clear
 fi
 exec "$FAKE_TIMEOUT" "$@"
 FAKE
@@ -175,7 +179,6 @@ refused empty-username "ui_username is not exactly one printable line"
 # cleared <name>: the password reached the clipboard and is off it, no forward runs, the scratch directory is gone and
 # the password is in no output or argument.
 cleared() {
-  local forward
   [ -s "$directory/copies" ] || fail "$1: the password never reached the clipboard: $(cat "$directory/output")"
   [ ! -s "$directory/clipboard" ] || fail "$1: the password is still on the clipboard: $(cat "$directory/output")"
   ended_without_a_trace "$1"
@@ -254,6 +257,7 @@ finish
 [ "$status" = 143 ] || fail "clear-fails: mise run ended $status, not 143: $(cat "$directory/output")"
 grep -q "the clipboard may still hold the password" "$directory/output" ||
   fail "clear-fails: the task does not say that the clipboard may still hold the password: $(cat "$directory/output")"
+[ -s "$directory/forwards-at-clear" ] || fail "clear-fails: the forward was ended before the clipboard was cleared"
 ended_without_a_trace clear-fails
 echo "a clear that fails is said, and the forward and the scratch directory still go"
 

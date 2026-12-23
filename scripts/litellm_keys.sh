@@ -72,8 +72,8 @@ fail() {
   elif [ "$command_name" = key ] && [ "${#attempted[@]}" != 0 ]; then
     suffix="; $(key_written_text)"
   fi
-  reported=true
   echo "litellm:${command_name:-keys}: $1$suffix" >&2
+  reported=true
   exit 1
 }
 # bounded <step> <command>...: runs the command under the deadline; fails naming the step when it fails or runs out.
@@ -108,10 +108,11 @@ on_exit() {
       keys) echo "litellm:keys: interrupted after a write; mise run litellm:keys --plan lists what is left" >&2 ;;
     esac
   fi
-  stop_forward
-  for pid in "${forwards[@]}"; do kill "$pid" 2>/dev/null || true; done
+  # The sign-in file goes first, as a forward that does not end must not keep it in Keycloak's container.
   keycloak_group=()
   remove_config
+  stop_forward
+  for pid in "${forwards[@]}"; do kill "$pid" 2>/dev/null || true; done
   rm -rf "$scratch"
 }
 clean_up_at_end on_exit
@@ -491,16 +492,16 @@ keys_command() {
       for ((not_made_index = index + 1; not_made_index < ${#change_kinds[@]}; not_made_index++)); do
         not_made+=" ${change_kinds[$not_made_index]%%-*}:${change_subjects[$not_made_index]}"
       done
-      reported=true
       echo "litellm:keys: $failure; made:${made:- none}; failed: ${change_kinds[$index]%%-*}:${change_subjects[$index]};" \
         "not made:${not_made:- none}" >&2
+      reported=true
       exit 1
     fi
     made+=" ${change_kinds[$index]%%-*}:${change_subjects[$index]}"
   done
-  # Every write is answered, so no later end leaves one unsaid.
-  reported=true
   echo "litellm:keys: $change_lines changes made"
+  # Every write is answered and said, so no later end leaves one unsaid.
+  reported=true
   [ "$missing" = 0 ] || exit 1
 }
 

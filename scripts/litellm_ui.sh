@@ -75,7 +75,8 @@ password=""
 
 page="http://127.0.0.1:$port/ui"
 echo "litellm:ui: sign in at $page as $username with the password on the clipboard; Ctrl-C ends the forward and clears it, and so does $forward_limit"
-xdg-open "$page" >/dev/null 2>&1 || echo "litellm:ui: no browser opened; open $page yourself"
+# The browser must not keep the clean-up's copy of the task's stderr open after the task.
+xdg-open "$page" >/dev/null 2>&1 {clean_up_stderr_fd}>&- || echo "litellm:ui: no browser opened; open $page yourself"
 
 forward_status=0
 wait "$forward_pid" || forward_status=$?
