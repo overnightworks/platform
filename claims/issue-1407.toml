@@ -1,0 +1,8 @@
+claim_id = "c8c2be6ebaeb4c09a9eb00b54583f68c"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "6888912f166e88c0b27a4c869e97e421a3ad6109"
+branch = "claude/issue-1407-board-gets-its-object-store-bucket-crede"
+scope = ["apps/board/board.yaml", "clusters/pc/apps.yaml", "docs/ARCHITECTURE.md", "docs/app.md", "docs/runbooks/change-an-object-store-key.md", "docs/runbooks/restore-the-object-store-metadata.md", "infrastructure/objectstore/garage.yaml", "infrastructure/objectstore/namespaces.txt", "tests/board/board_holds_no_token_and_no_secret_but_its_own.sh", "tests/flux/parts.yaml", "tests/objectstore"]
+opened_commit = "ddc76c562a3a0343dfb5c370c6c2d1a85f244e71"
+whole_reason = "One bucket for one app: its grant, its settings and path, and the cell that proves them together."
