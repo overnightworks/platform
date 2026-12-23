@@ -63,7 +63,8 @@ case "$*" in
 esac
 FAKE
 # timeout records its arguments and runs the real one, so that the limit of the forward is seen. With
-# STAND_IN_CLEAR_HANGS it cuts the limit of the clipboard's clear short and keeps its -k, so the case does not wait it out.
+# STAND_IN_CLEAR_HANGS or STAND_IN_COPY_HANGS it cuts the limit of the clipboard's clear or copy short and keeps its -k,
+# and what stands before it, so the case does not wait it out.
 cat >"$fake_bin/timeout" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_WORK/timeout-arguments"
@@ -73,6 +74,9 @@ if [ "${*: -2}" = "wl-copy --clear" ]; then
     ! kill -0 "$forward" 2>/dev/null || echo "$forward" >>"$FAKE_WORK/forwards-at-clear"
   done <"$FAKE_WORK/forwards"
   [ -z "${STAND_IN_CLEAR_HANGS-}" ] || [ "$1" != -k ] || set -- -k 0.5 0.5 wl-copy --clear
+fi
+if [ "${*: -1}" = wl-copy ] && [ -n "${STAND_IN_COPY_HANGS-}" ] && [ "${*: -4:1}" = -k ]; then
+  set -- "${@:1:$#-4}" -k 2 2 wl-copy
 fi
 exec "$FAKE_TIMEOUT" "$@"
 FAKE
@@ -220,6 +224,21 @@ for signal_name in HUP INT TERM; do
   cleared "during-copy-$signal_name"
 done
 echo "a HUP, INT or TERM while wl-copy takes the password clears the clipboard"
+
+STAND_IN_COPY_HANGS=yes drive copy-hangs yes "$username" "$password"
+wait_for_file "$directory/copies" "$task_pid" || fail "copy-hangs: wl-copy never took the password: $(cat "$directory/output")"
+kill -TERM "$task_pid"
+finish
+[ "$status" = 143 ] || fail "copy-hangs: mise run ended $status, not 143: $(cat "$directory/output")"
+cleared copy-hangs
+echo "a TERM to mise run alone while the copy does not end ends the task, which clears the clipboard"
+
+STAND_IN_COPY_HANGS=yes drive copy-times-out yes "$username" "$password"
+finish
+[ "$status" = 1 ] && grep -q "wl-copy failed or did not finish copying the password" "$directory/output" ||
+  fail "copy-times-out: the task ended $status without naming the copy: $(cat "$directory/output")"
+cleared copy-times-out
+echo "a copy that runs into its limit fails the task, which clears the clipboard"
 
 prepare closed-terminal yes "$username" "$password"
 status=0

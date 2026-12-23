@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Sourced by the cells that end a `mise run` by a signal or a closed terminal: the run gets a session of its own, so that
-# a cell waits for every process of it and ends no other.
+# Sourced by the cells that run a `mise run` in a session or a terminal of its own, so that a cell can signal it, close
+# or interrupt its terminal or paste at its prompts, waits for every process of it and ends no other.
 
 # in_own_session, before a command and its arguments: starts them in a new session, whose id is the started process's
 # pid. Python restores the signals' defaults first, since a background job of a script ignores INT, a runner may ignore
@@ -52,14 +52,32 @@ end_by_signal() {
 # writes <file>.acted, so that a stand-in can hold its call until then, and, once the command itself has ended and the
 # prompt would be back, <file>.returned, while processes it left may run on. It writes what the terminal showed to the
 # transcript and returns, once no process of the session is left, with the command's status.
-# in_terminal interrupt-double ... as interrupt, with a second Ctrl-C as soon as the echo is back, and after half a
-# second at the latest. The two can reach the command as one, so one that has not returned two seconds later gets one
-# more, as a person would type it.
+# in_terminal paste <file> <transcript> <prompt>... -- <command>...: the same, but it types what the file holds at the
+# first prompt, and a newline, at each of the prompts in turn, as an operator pastes, and waits for the command to end.
+# in_terminal suspend ... as paste, but the command is a job of an interactive shell, and at each prompt Ctrl-Z comes
+# before the paste: a job it stops is resumed with fg, and a terminal that suspends nothing takes the Ctrl-Z as input.
+# in_terminal abort ... as paste, but it types Ctrl-C at the last prompt.
+# in_terminal abort-twice ... as paste, but it types Ctrl-C at each of the last two prompts, the second of which says that
+# the command still ends, so it waits for no hidden prompt there.
+# in_terminal abort-double ... as abort, but it types a second Ctrl-C as soon as the echo is back, and after half a second
+# at the latest.
+# in_terminal interrupt-double ... as interrupt, with the second Ctrl-C of abort-double. The two can reach the command as
+# one, so one that has not returned two seconds later gets one more, as a person would type it.
 in_terminal() {
   python3 -I -c '
 import os, pty, select, signal, subprocess, sys, termios, time
 
 action, marker, transcript, command = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+prompts = []
+if action in ("paste", "suspend", "abort", "abort-twice", "abort-double"):
+    end = command.index("--")
+    prompts, command = command[:end], command[end + 1:]
+if action == "suspend":
+    # A shell with job control takes the terminal back from a stopped job and turns its echo on, as the operator does.
+    # Recursion, as a job that stops inside a loop of an interactive shell ends the loop.
+    resume = ("resume() { status=$?; [ -z \"$(jobs -s)\" ] || { echo resumed; fg; resume; }; }; "
+              "\"$@\"; resume; exit \"$status\"")
+    command = ["bash", "--norc", "--noprofile", "-i", "-c", resume, "bash", *command]
 session, terminal = pty.fork()
 if session == 0:
     for name in ("SIGHUP", "SIGINT", "SIGTERM", "SIGPIPE"):
@@ -67,6 +85,7 @@ if session == 0:
     os.execvp(command[0], command)
 deadline = time.monotonic() + 60
 shown = open(transcript, "wb", buffering=0)
+unanswered = bytearray()
 
 
 def members():
@@ -89,7 +108,16 @@ def show():
     except OSError:
         return False
     shown.write(data)
+    unanswered.extend(data)
     return bool(data)
+
+
+def await_hidden():
+    # A hidden prompt has the echo off as it shows or turns it off right after. One that has not within 10 seconds is
+    # typed at all the same, so the transcript holds what the operator would see.
+    echo_deadline = time.monotonic() + 10
+    while termios.tcgetattr(terminal)[3] & termios.ECHO and time.monotonic() < echo_deadline:
+        show()
 
 
 def marked():
@@ -116,15 +144,34 @@ def returned():
 while not marked():
     if not show() and not marked():
         give_up("the command ended before it wrote " + marker)
+pasted = None
+aborted_at = prompts[-{"abort": 1, "abort-twice": 2, "abort-double": 1}[action]:] if action.startswith("abort") else []
+for prompt in prompts:
+    while prompt.encode() not in unanswered:
+        if not show():
+            give_up("the command ended before it showed " + prompt)
+    if pasted is None:
+        pasted = open(marker, "rb").read()
+    if action != "abort-twice" or prompt != prompts[-1]:
+        await_hidden()
+    if action == "suspend":
+        stops = termios.tcgetattr(terminal)[6][termios.VSUSP] != b"\0"
+        unanswered.clear()
+        os.write(terminal, b"\x1a")
+        while stops and b"resumed" not in unanswered:
+            if not show():
+                give_up("the command ended at a Ctrl-Z")
+        await_hidden()
+    unanswered.clear()
+    os.write(terminal, b"\x03" if prompt in aborted_at else pasted + b"\n")
 if action in ("interrupt", "interrupt-double"):
     os.write(terminal, b"\x03")
-again = None
-if action == "interrupt-double":
+if action in ("abort-double", "interrupt-double"):
     latest = time.monotonic() + 0.5
     while not termios.tcgetattr(terminal)[3] & termios.ECHO and time.monotonic() < latest and show():
         pass
     os.write(terminal, b"\x03")
-    again = time.monotonic() + 2
+again = time.monotonic() + 2 if action == "interrupt-double" else None
 if action != "close":
     tell("acted")
     while show():
