@@ -379,7 +379,7 @@ jobs:
       matrix:
         part: ${{ fromJSON(needs.scope.outputs.parts) }}
     runs-on: ubuntu-latest
-    # The core leg, the longest, runs 11 to 16 minutes, the reconcile's wait 5 to 7 of them, so the limit leaves it about a minute on a slow runner.
+    # The core leg applies every layer: its wait for the reconcile alone takes 4 to 9 minutes.
     timeout-minutes: 17
     permissions:
       contents: read

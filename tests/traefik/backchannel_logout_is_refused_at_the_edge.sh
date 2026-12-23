@@ -5,6 +5,23 @@ source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=../client_pod.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
 
+# The label every client Pod of the cell carries, by which the exit trap removes those a failed question left.
+pod_label_key=platform/client-of pod_label_value=backchannel-cell
+client_labels="{\"$pod_label_key\": \"$pod_label_value\"}"
+logs="$(mktemp -d)"
+remove_client_pods() {
+  local cell_status=$? namespace
+  # A question still asking would create its Pod after the deletion.
+  wait || true
+  for namespace in "$TUNNEL_NAMESPACE" "$SONGMAKER_NAMESPACE"; do
+    delete_object --namespace "$namespace" delete pod --selector "$pod_label_key=$pod_label_value" \
+      --ignore-not-found --wait --timeout=2m
+  done
+  rm -rf "$logs"
+  end_deletions "$cell_status"
+}
+trap remove_client_pods EXIT
+
 web_port="$(kubectl --namespace traefik get service traefik -o jsonpath='{.spec.ports[?(@.name=="web")].port}')"
 traefik_origin="http://traefik.traefik.svc:${web_port}"
 backchannel_path=/auth/backchannel-logout
@@ -72,18 +89,18 @@ answered_by_traefik() {
   done
 }
 
-# refused_on <host> <control path> <round>: POST and GET get Traefik's answer for every path of the route, while the
-# control path, which the host's Ingress routes, and the neighbouring paths still reach the app, that is get neither the
-# refusal nor a 5xx. The round only names the Pods.
+# refused_on <host> <control path> <round> <method>: the method gets Traefik's answer for every path of the route and,
+# by GET, the control path, which the host's Ingress routes, and the neighbouring paths still reach the app, that is get
+# neither the refusal nor a 5xx. The round only names the Pods.
 refused_on() {
-  local host="$1" control_path="$2" name="backchannel-${1//./-}-$3" offset index
-  local kept_paths=("$control_path" "${neighbour_paths[@]}") kept_answers
-  ask "$name-post" "$host" POST "${refused_paths[@]}" "${encoded_paths[@]}"
-  answered_by_traefik "$host" POST || return 1
-  ask "$name-get" "$host" GET "${refused_paths[@]}" "${encoded_paths[@]}" "${kept_paths[@]}"
+  local host="$1" control_path="$2" name="backchannel-${1//./-}-$3-${4,,}" method="$4" offset index
+  local kept_paths=() kept_answers
+  [ "$method" != GET ] || kept_paths=("$control_path" "${neighbour_paths[@]}")
+  ask "$name" "$host" "$method" "${refused_paths[@]}" "${encoded_paths[@]}" "${kept_paths[@]}"
+  answered_by_traefik "$host" "$method" || return 1
+  [ "$method" = GET ] || return 0
   offset=$((${#refused_paths[@]} + ${#encoded_paths[@]}))
   kept_answers=("${answers[@]:offset}")
-  answered_by_traefik "$host" GET || return 1
   for index in "${!kept_paths[@]}"; do
     [ "${kept_answers[index]}" != "$refusal" ] && [[ ${kept_answers[index]} != 5* ]] || {
       echo "GET ${kept_paths[index]} with the host $host got '${kept_answers[index]}', which is the refusal or a server error"
@@ -96,11 +113,43 @@ refused_on() {
   }
 }
 
+# start_question <name> <command>...: the command runs beside the others in a shell of its own, its output in a log.
+# end_questions: waits for every started question, prints the logs in the order of the starts and fails, naming them,
+# when one did not end with status 0.
+question_names=() question_processes=()
+start_question() {
+  local name="$1"
+  shift
+  "$@" >"$logs/${#question_names[@]}" 2>&1 &
+  question_processes+=("$!")
+  question_names+=("$name")
+}
+end_questions() {
+  local index unanswered=()
+  for index in "${!question_names[@]}"; do
+    wait "${question_processes[index]}" || unanswered+=("${question_names[index]}")
+    cat "$logs/$index"
+  done
+  question_names=() question_processes=()
+  [ "${#unanswered[@]}" -eq 0 ] || fail "the questions that failed: ${unanswered[*]}"
+}
+
 prove_hosts() {
-  local round="$1" host control_path
+  local round="$1" host control_path method description
+  local -A control_paths=()
   for host in "${routed_hosts[@]}"; do
     control_path="$(kubectl get ingresses -A -o jsonpath="{range .items[*]}{range .spec.rules[?(@.host==\"$host\")]}{.http.paths[0].path}{\"\n\"}{end}{end}" | head -n 1)"
-    until_true 120 "Traefik refuses the back-channel route on $host and routes $control_path" refused_on "$host" "$control_path" "$round"
+    control_paths[$host]="$control_path"
+    for method in POST GET; do
+      description="Traefik refuses the back-channel route on $host by $method"
+      [ "$method" != GET ] || description+=" and routes $control_path"
+      start_question "$method $host" until_true 120 "$description" \
+        refused_on "$host" "$control_path" "$round" "$method"
+    done
+  done
+  end_questions
+  for host in "${routed_hosts[@]}"; do
+    control_path="${control_paths[$host]}"
     echo "a Pod in $TUNNEL_NAMESPACE gets Traefik's answer with the host $host, by POST and GET, for the cleaned or decoded spellings ${cleaned_paths[*]}"
     echo "a Pod in $TUNNEL_NAMESPACE gets Traefik's answer with the host $host, by POST and GET, for the spellings ended by whitespace or a control character ${ended_paths[*]}"
     echo "a Pod in $TUNNEL_NAMESPACE gets Traefik's answer with the host $host, by POST and GET, for the spellings ended by a path parameter ${parameter_paths[*]}"
@@ -110,13 +159,17 @@ prove_hosts() {
 }
 
 # A host nothing routes gets the refusal too, since the rule names no host.
-ask backchannel-unrouted-paths "$UNROUTED_HOST" POST "${refused_paths[@]}"
-for index in "${!refused_paths[@]}"; do
-  [ "${answers[index]}" = "$refusal" ] ||
-    fail "POST ${refused_paths[index]} with the host $UNROUTED_HOST got '${answers[index]}', not '$refusal'"
-done
-echo "a Pod in $TUNNEL_NAMESPACE gets Traefik's answer for the back-channel route with the host $UNROUTED_HOST that nothing routes"
+refused_on_the_unrouted_host() {
+  local index
+  ask backchannel-unrouted-paths "$UNROUTED_HOST" POST "${refused_paths[@]}"
+  for index in "${!refused_paths[@]}"; do
+    [ "${answers[index]}" = "$refusal" ] ||
+      fail "POST ${refused_paths[index]} with the host $UNROUTED_HOST got '${answers[index]}', not '$refusal'"
+  done
+  echo "a Pod in $TUNNEL_NAMESPACE gets Traefik's answer for the back-channel route with the host $UNROUTED_HOST that nothing routes"
+}
 
+start_question "POST $UNROUTED_HOST" refused_on_the_unrouted_host
 prove_hosts first
 
 # Keycloak's call goes to the Service and never passes Traefik: songmaker's web answers it by its own rule.
