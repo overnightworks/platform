@@ -36,7 +36,7 @@ container_files() {
 # files_since <listing>: the files that stand in the container now and did not then.
 files_since() {
   local now
-  now="$(container_files)"
+  now="$(container_files)" || return 1
   LC_ALL=C comm -13 <(printf '%s\n' "$1") <(printf '%s\n' "$now")
 }
 
@@ -53,7 +53,7 @@ printf '{"name": "%s"}' "${group#/}" | kcadm create groups --target-realm "$real
 find_group "$group" 2>>"$scratch/diagnostics"
 [ "$group_path" = "$group" ] || fail "kcadm reads $group back as '$group_path'"
 ! grep -q 'Logging into' "$scratch/diagnostics" || fail "kcadm's sign-in notice reached the caller"
-left="$(files_since "$before")"
+left="$(files_since "$before")" || fail "the files in Keycloak's container cannot be listed"
 [ -z "$left" ] || fail "kcadm left $left in Keycloak's container"
 echo "kcadm read a person and wrote a group from stdin, and the container holds no new file"
 
