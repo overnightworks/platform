@@ -408,7 +408,8 @@ uses. It is in `/apps/board`, `/apps/hopin`, `/apps/presentator`, `/apps/skat`, 
 speech's `/services/speech-service`, since a journey's hearing goes to speech under its token, and in no other group.
 The apps are hopin, skat, board, presentator and songmaker, the table in `scripts/live_check_apps.sh`. The command runs
 on the operator's PC, never from CI, since CI holds no route and no kubeconfig to the PC's API server; CI proves it
-against a fake `kubectl` and a fake `curl` (`tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh`) and
+against a fake `kubectl` and a fake `curl` (`tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh`,
+and for signals and a closed terminal `tests/keycloak/live_check_cleans_up_at_every_signal_and_a_closed_terminal.sh`) and
 the realm entry and Keycloak's form step on k3d. Each app's own routes are proven only by a live run.
 
 - OPS-18: The command keeps the test password from cooperative agents only; the boundary that stops a non-cooperative one is the
@@ -433,7 +434,12 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   (`presentator-talk-start`, `-sso`, `-callback`, `-account`). The password lives in the command's memory only: no file,
   argument, environment or output holds it, and no output holds a cookie, a code or a page.
 
-- OPS-20: On every exit it can trap (success, error, TERM, INT) one EXIT trap signs out at every app whose cookie jar exists.
+- OPS-20: On every exit it can trap (success, error, HUP, INT, TERM, a closed terminal) one cleanup signs out at every app
+  whose cookie jar exists. Every call ends within 20 seconds, and one to the cluster runs in a process group of its own,
+  so a signal to the command cuts no write under way there; the cleanup ignores further signals, so a second one cuts none
+  of its steps. After a signal the run says `interrupted; signing the person out and disabling it`, or `interrupted` where
+  it had not touched the person, once the call under way ends, 20 seconds at most. After a second Ctrl-C the prompt is
+  back while the cleanup runs on; after a Ctrl-C `mise run` answers 130.
 
 - OPS-66: The sign-out is the app's own sign-out route with its `Origin`, read back by its account route answering 401;
   skat and board sign out through their own `POST /logout`.
@@ -453,12 +459,14 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   person's `<label>` session.
 
 - OPS-71: It deletes every password credential, disables the person, reads each back and deletes the cookie jar. Each
-  step runs whatever an earlier one did.
+  step runs whatever an earlier one did. The write that enables or disables the person sends only `enabled` and the empty
+  `requiredActions`, and Keycloak keeps what it leaves out, so it needs no read of the person.
 
 - OPS-72: A step that fails makes the run exit 1 and names what may remain.
 
-- OPS-73: An exit it cannot trap (SIGKILL, the cap's kill, power loss) leaves the person enabled with a credential, its
-  sessions and the 0600 cookie jar `cookies-<app>` in `$XDG_RUNTIME_DIR/live-check`; the password died with the process.
+- OPS-73: An exit it cannot trap (SIGKILL, power loss, in the journeys tier the kill of probe-run's cap) leaves the
+  person enabled with a credential, its sessions and the 0600 cookie jar `cookies-<app>` in
+  `$XDG_RUNTIME_DIR/live-check`; the password died with the process.
 
 - OPS-74: kcadm signs in on every call and writes no sign-in file in Keycloak's container, so no exit leaves one there;
   what OPS-73 names stays inside OPS-18's boundary.
@@ -559,7 +567,8 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   tier, a checkout with the sign-in tier and the journeys tier without one print the usage. The sign-in, the drive and the
   trapped cleanup are the live check's drive under probe-run, since nothing is built or installed: the command calls
   itself once so probe-run's own load wait is the only wait and comes before the lock, the heal and the first write; K
-  is the cleanup's seconds, CAP is 1830 − K. The fourth argument is an aid for cooperative callers. Inside, after the
+  is one call's 20 seconds, which probe-run's TERM does not reach, and the cleanup's seconds, CAP is 1830 − K. The fourth
+  argument is an aid for cooperative callers. Inside, after the
   lock, the heal deletes a leftover `storage-state-<app>.json` and signs out a jar whose marker `handed-over-<app>`
   remains as below; then comes OPS-19's sign-in. The jar is rewritten to the
   cookies of the app's hosts, so no Keycloak cookie stands in a file of the run during the drive, and the same cookies are
@@ -582,8 +591,8 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   session answers 200: the run is red with `step=sign-out` and `may remain` names the person's `<app>` session. An exit it
   cannot trap leaves the file, the jar and the marker, which the next run of any app deletes and signs out; every process
   of the drive, even one that left the group, ends with the run's namespace, which probe-run ends with its command. The app's exit 0 is green, 3 is skipped (exit 3) and 1 or any other is red with `step=journeys`, the code on the
-  result line as `journeys=<n>`. A TERM or INT to the command is passed to probe-run once, and the command returns after the
-  inner run's cleanup. The gate's own statuses: 75, the load staying high, prints `skipped reason=load` and exits 3 with
+  result line as `journeys=<n>`. A HUP, INT or TERM to the command is passed to probe-run once, and the command returns
+  after the inner run's cleanup. The gate's own statuses: 75, the load staying high, prints `skipped reason=load` and exits 3 with
   nothing written; any other status that is not the inner run's 0, 1, 3 or 4 prints `red (gate=<status>)` after the inner
   run's own line and exits 1. A journeys run holds the
   command's lock from the gate's start to its end, at most K + CAP = 1830 seconds: the releasing head's sign-in gets exit 4
@@ -592,4 +601,5 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   `tests/live-check/journeys_get_the_apps_cookies_in_a_file_deleted_on_every_exit.sh` proves the handoff against fakes.
 
 - OPS-105: The command calls itself as `probe-run -k 460 1370 scripts/live_check.sh … inside-gate`: K, 460 seconds, is
-  the cleanup's 19 calls of 20 seconds, two 20-second process listings and the 40-second drive stop.
+  the call under way at probe-run's TERM, the cleanup's 18 calls of 20 seconds, two 20-second process listings and the
+  40-second drive stop.
