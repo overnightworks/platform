@@ -596,8 +596,8 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   session answers 200: the run is red with `step=sign-out` and `may remain` names the person's `<app>` session. An exit it
   cannot trap leaves the file, the jar and the marker, which the next run of any app deletes and signs out; every process
   of the drive, even one that left the group, ends with the run's namespace, which probe-run ends with its command. The app's exit 0 is green, 3 is skipped (exit 3) and 1 or any other is red with `step=journeys`, the code on the
-  result line as `journeys=<n>`. The gate's own statuses: 75, the load staying high, prints `skipped reason=load` and exits 3 with
-  nothing written; any other status that is not the inner run's 0, 1, 3 or 4 prints `red (gate=<status>)` after the inner
+  result line as `journeys=<n>`. The gate's own statuses: 75, the load staying high, prints `skipped reason=load` and
+  exits 3 with nothing written; any other status that is not the inner run's 0, 1, 3 or 4 prints `red (gate=<status>)` after the inner
   run's own line and exits 1. A journeys run holds the
   command's lock from the gate's start to its end, at most K + CAP = 1830 seconds: the releasing head's sign-in gets exit 4
   and reruns after it (`docs/app.md`), and `live:report` polls for 30 minutes and then reports `skipped reason=command-busy`
