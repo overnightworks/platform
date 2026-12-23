@@ -82,15 +82,11 @@ agent_owner() { admin GET "$realm/users/$account_id" | jq --raw-output '.attribu
 callers_groups() {
   admin GET "$realm/groups/$(group_id_of /agent-callers)/children?max=1000" | jq --raw-output '[.[].name] | sort | join(" ")'
 }
-# sorted_words <word>...: the words in the order members_of prints.
-sorted_words() { printf '%s\n' "$@" | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//'; }
-# Every service account the file puts into /agent-owners: the agents' own, which the command leaves as it finds them.
-mapfile -t agent_accounts < <(yq '.users[] | select((.groups // []) | contains(["/agent-owners"])) | .username' "$REALM_FILE")
-agent_owners_before="$(sorted_words "${agent_accounts[@]}")"
-[ -z "$(members_of /agent-adders)" ] || fail "/agent-adders has members before the command"
-[ "$(members_of /agent-owners)" = "$agent_owners_before" ] ||
-  fail "/agent-owners holds '$(members_of /agent-owners)', not exactly '$agent_owners_before', before the command"
-echo "before the command /agent-adders is empty and /agent-owners holds $agent_owners_before alone"
+# A fresh realm holds the file's top-level groups and no other.
+live_top_groups="$(admin GET "$realm/groups?max=1000" | jq --raw-output '.[].name' | sorted_list)"
+[ "$live_top_groups" = "$(yq '.groups[].name' "$REALM_FILE" | sorted_list)" ] ||
+  fail "the realm's top-level groups are '${live_top_groups//$'\n'/ }', not those of $REALM_FILE"
+echo "the realm holds the top-level groups of $REALM_FILE and no other"
 callers_expected="$(callers_groups)"
 
 create_person "$stand_in" '{}'
@@ -134,15 +130,12 @@ refused "the service-account client $undeclared_client, which exists in Keycloak
 owner_command "$client" "$stand_in"
 [ "$command_status" = 0 ] || fail "keycloak:agent-owner failed for $stand_in"
 [ "$(agent_owner)" = "$stand_in_id" ] || fail "agent_owner does not name $stand_in"
-[ "$(members_of /agent-owners)" = "$(sorted_words "${agent_accounts[@]}" "$stand_in")" ] ||
-  fail "/agent-owners holds '$(members_of /agent-owners)', not exactly $agent_owners_before and $stand_in"
-[ -z "$(members_of /agent-adders)" ] || fail "/agent-adders gained a member"
 callers_group="/agent-callers/$stand_in_id"
 callers_group_id="$(group_id_of "$callers_group")" || fail "the command made no group for $stand_in's account id"
 callers_expected="$(sorted_list <<<"$callers_expected $stand_in_id" | paste -sd ' ')"
 [ "$(callers_groups)" = "$callers_expected" ] || fail "the command made more than the one group for $stand_in"
 grep -qF "$stand_in's callers group is $callers_group" <<<"$command_output" || fail "the command does not print the group beside $stand_in"
-echo "the command set agent_owner and /agent-owners to $agent_owners_before and $stand_in and made the group of its account id; /agent-adders stayed empty"
+echo "the command set agent_owner to $stand_in and made the group of its account id"
 
 owner_command "$client" "$stand_in"
 [ "$command_status" = 0 ] && grep -q 'nothing changed' <<<"$command_output" || fail "a second run did not report nothing changed"
@@ -150,12 +143,7 @@ owner_command "$client" "$stand_in"
   fail "a second run changed the callers groups"
 owner_command "$client" "$other_owner"
 refused "another owner" "$stand_in_id"
-[ "$(members_of /agent-owners)" = "$(sorted_words "${agent_accounts[@]}" "$stand_in")" ] || fail "the refused owner changed /agent-owners"
-owner_command "$client" "$stand_in" --adder
-refused "the flag --adder" "$stand_in_id"
-[ -z "$(members_of /agent-adders)" ] || fail "the refused --adder added to /agent-adders"
-[ "$(members_of /agent-owners)" = "$(sorted_words "${agent_accounts[@]}" "$stand_in")" ] || fail "the refused --adder changed /agent-owners"
-echo "a second owner and --adder stay refused, a second run changes nothing"
+echo "a second owner stays refused, a second run changes nothing"
 
 # The listing through its real entry point; the members are put there by the admin API, since no command writes the group.
 for member in "$other_owner" "$person_control"; do
@@ -302,9 +290,10 @@ metadata="$(account_of "$control_token")"
   fail "a person's account metadata lists agent_owner or lists no attributes"
 echo "R2: a person writing agent_owner gets 400 error-user-attribute-read-only, firstName alone 204, the value stays and the metadata does not list it"
 
-stand_in_groups="$(jwt_part 2 "$(person_token "$password_client" "$stand_in")" | jq --raw-output '.groups | sort | join(" ")')"
-[ "$stand_in_groups" = "/agent-owners" ] || fail "the stand-in's own token carries '$stand_in_groups'"
-echo "the stand-in's own token carries $stand_in_groups"
+# Keycloak writes no groups claim for a person in no group.
+stand_in_groups="$(jwt_part 2 "$(person_token "$password_client" "$stand_in")" | jq --raw-output '.groups // [] | join(" ")')"
+[ -z "$stand_in_groups" ] || fail "the stand-in's own token carries '$stand_in_groups'"
+echo "the owner is in no group: the stand-in's own token carries none"
 
 # The group's name is the owner the agent's token names, so an app reads both from tokens.
 curl --silent --show-error --fail --data grant_type=password --data scope=openid \
@@ -344,14 +333,13 @@ service_account_memberships() {
   done | jq --slurp --sort-keys 'add'
 }
 live_state() {
-  jq --null-input --sort-keys --arg owner "$(agent_owner)" --arg members_adders "$(members_of /agent-adders)" \
-    --arg members_owners "$(members_of /agent-owners)" --argjson client_enabled "$(admin GET "$realm/clients/$client_uuid" | jq .enabled)" \
+  jq --null-input --sort-keys --arg owner "$(agent_owner)" \
+    --argjson client_enabled "$(admin GET "$realm/clients/$client_uuid" | jq .enabled)" \
     --arg members_callers "$(members_of "$callers_group")" --arg callers_groups "$(callers_groups)" \
     --argjson account_enabled "$(admin GET "$realm/users/$account_id" | jq .enabled)" \
     --argjson service_accounts "$(service_account_memberships)" \
     '{client_enabled: $client_enabled, account_enabled: $account_enabled, owner: $owner,
-      service_accounts: $service_accounts, members_adders: $members_adders, members_owners: $members_owners,
-      members_callers: $members_callers, callers_groups: $callers_groups}'
+      service_accounts: $service_accounts, members_callers: $members_callers, callers_groups: $callers_groups}'
 }
 # A group only the console holds, on the agent's service account: config-cli must leave it.
 admin POST "$realm/groups" "{\"name\": \"$extra_group\"}" >/dev/null
@@ -366,7 +354,7 @@ state_after="$(live_state)"
   fail "config-cli's re-run changed the switch-off, the groups, agent_owner or the members: $state_after"
 [ "$(admin GET "$realm/users/$account_id/groups" | jq --arg path "/$extra_group" '[.[].path] | index($path) != null')" = true ] ||
   fail "config-cli's re-run removed the group only the console had given the service account"
-echo "with both left disabled a config-cli re-run keeps them disabled and keeps every service account's groups, an extra group of the agent's, agent_owner, the owner's callers group and all three groups' members"
+echo "with both left disabled a config-cli re-run keeps them disabled and keeps every service account's groups, an extra group of the agent's, agent_owner, the owner's callers group and its members"
 set_client_enabled true
 set_account_enabled true
 agent_token

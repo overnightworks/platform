@@ -52,7 +52,7 @@ find_person "$person" 2>"$scratch/diagnostics"
 printf '{"name": "%s"}' "${group#/}" | kcadm create groups --target-realm "$realm" --file - >/dev/null 2>>"$scratch/diagnostics" ||
   fail "kcadm could not create $group from a body on stdin"
 find_group "$group" 2>>"$scratch/diagnostics"
-[ "$group_path" = "$group" ] || fail "kcadm reads $group back as '$group_path'"
+[ "$group_id" = "$(group_id_of "$group")" ] || fail "kcadm reads $group back as another group"
 ! grep -q 'Logging into' "$scratch/diagnostics" || fail "kcadm's sign-in notice reached the caller"
 # The exit prints the diagnostics, so they are emptied before the failure.
 ! grep -qF -f "$admin_secret_file" "$scratch/diagnostics" || { : >"$scratch/diagnostics"; fail "kcadm printed the secret"; }

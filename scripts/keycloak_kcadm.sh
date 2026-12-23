@@ -49,13 +49,10 @@ find_person() {
   [ "$person_count" = 1 ] || fail "Keycloak returned $person_count users named $1"
   person_id="${person_ids%$'\n'}"
 }
-# find_group <group path>: sets group_id and group_path, the path as Keycloak spells it; fails when the group is missing
-# or Keycloak cannot be signed in to or read.
+# find_group <group path>: sets group_id; fails when the group is missing or Keycloak cannot be signed in to or read.
 find_group() {
-  local found
-  found="$(kcadm get "group-by-path$1" --target-realm "$realm" --fields id,path --format csv --noquotes)" ||
+  group_id="$(kcadm get "group-by-path$1" --target-realm "$realm" --fields id --format csv --noquotes)" ||
     fail "$realm holds no $1 or $unreadable"
-  group_id="${found%%,*}" group_path="${found#*,}"
 }
 # read_list <admin path of a list> <kcadm fields> <failure>: sets list_rows to the list, one csv line per entry with
 # those fields, read a page of 100 at a time until an empty one; fails with the text when a page cannot be read.
@@ -73,7 +70,7 @@ read_list() {
 # group_members <group path> <kcadm fields>: sets member_rows to the group's members, one csv line each with those
 # fields; fails when the group or its members cannot be read.
 group_members() {
-  local group_id group_path list_rows
+  local group_id list_rows
   find_group "$1"
   read_list "groups/$group_id/members" "$2" "the members of $1 cannot be read"
   member_rows="$list_rows"
@@ -84,7 +81,7 @@ callers_parent=/agent-callers
 # to the parent's id and callers_group_exists to whether the group is there. The parent's subgroups are listed, so that a
 # missing group is told from an unreadable one.
 find_callers_group() {
-  local group_id group_path list_rows
+  local group_id list_rows
   find_group "$callers_parent"
   callers_parent_id="$group_id" callers_group="$callers_parent/$person_id" callers_group_exists=false
   read_list "groups/$group_id/children" name "the groups under $callers_parent cannot be read"
@@ -92,7 +89,7 @@ find_callers_group() {
 }
 # ensure_member <group path>: adds the person unless already a member, recording the write before it is sent.
 ensure_member() {
-  local group_id group_path member_of
+  local group_id member_of
   find_group "$1"
   member_of="$(kcadm get "users/$person_id/groups" --target-realm "$realm" --fields id --format csv --noquotes)" ||
     fail "$unreadable"
