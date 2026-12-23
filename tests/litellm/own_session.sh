@@ -57,7 +57,8 @@ end_by_signal() {
 # in_terminal abort ... as paste, but it types Ctrl-C at the last prompt.
 # in_terminal abort-twice ... as paste, but it types Ctrl-C at each of the last two prompts, the second of which says that
 # the command still ends, so it waits for no hidden prompt there.
-# in_terminal abort-double ... as abort, but it types a second Ctrl-C a tenth of a second later.
+# in_terminal abort-double ... as abort, but it types a second Ctrl-C as soon as the echo is back, and after half a second
+# at the latest.
 in_terminal() {
   python3 -I -c '
 import os, pty, select, signal, subprocess, sys, termios, time
@@ -143,8 +144,8 @@ for prompt in prompts:
     unanswered.clear()
     os.write(terminal, b"\x03" if prompt in aborted_at else pasted + b"\n")
 if action == "abort-double":
-    second = time.monotonic() + 0.1
-    while time.monotonic() < second and show():
+    latest = time.monotonic() + 0.5
+    while not termios.tcgetattr(terminal)[3] & termios.ECHO and time.monotonic() < latest and show():
         pass
     os.write(terminal, b"\x03")
 if action == "interrupt":
