@@ -59,7 +59,8 @@ fi
 # Their messages can quote a row, so they go to the log beside the dump, never to the terminal.
 log="$file.dump.log"
 : >"$log" && chmod 0600 "$log"
-kubectl --namespace keycloak exec postgres-0 --container postgres -- pg_dump --format=custom 1>&"$partial_fd" 2>"$log" ||
+kubectl --namespace keycloak exec postgres-0 --container postgres -- pg_dump --format=custom \
+  1>&"$partial_fd" 2>"$log" ||
   fail "pg_dump failed with $(grep -c . "$log") lines in $log"
 list_dump keycloak <"$partial_file" 2>>"$log" ||
   fail "pg_restore cannot list the dump, with $(grep -c . "$log") lines in $log"
