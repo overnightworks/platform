@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced by the scripts that prove the loader on the proof layer and by the reader cells, which take its sql from it;
+# Sourced by the scripts that prove the loader on the proof layer and by the cells that take its sql;
 # defines functions only.
 # prepare_loader_proof reads $layer (the proof layer), $PROBE_IMAGE, $RUNNER_TEMP and tests/postgres/writers from the
 # working directory, and sets for its caller: layer_path, key_tables, key_table, dump, toc_dump, marker and output
