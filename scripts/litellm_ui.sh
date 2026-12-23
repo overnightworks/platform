@@ -32,9 +32,7 @@ fail() {
 # on_exit: takes the password off the clipboard, ends the forward and removes the scratch directory, in this order, as a
 # forward that does not end must not keep the password there.
 on_exit() {
-  if [ "$clipboard_holds_secret" = true ]; then
-    clear_clipboard || echo "litellm:ui: the clipboard may still hold the password; copy something else over it" >&2
-  fi
+  release_clipboard litellm:ui "the password"
   stop_forward
   rm -rf "$scratch"
 }

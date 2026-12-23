@@ -5,7 +5,8 @@
 # wl-copy adds its arguments to the file wl-copy-arguments, keeps its stdin as the file clipboard, adding a line to the
 # file copies, and empties it for --clear, which fails with STAND_IN_CLEAR_FAILS and ignores TERM and does not end with
 # STAND_IN_CLEAR_HANGS; after a copy it sends the signal
-# STAND_IN_SIGNAL_AT_COPY names to its caller before it returns. xdg-open adds its address to the file address.
+# STAND_IN_SIGNAL_AT_COPY names to the task, its caller's caller, before it returns, and with STAND_IN_COPY_HANGS a copy
+# ignores TERM and does not end. xdg-open adds its address to the file address.
 write_desktop_stand_ins() {
   printf '%s\n' '#!/usr/bin/env bash' \
     'echo "$*" >>"$STAND_INS/wl-copy-arguments"' \
@@ -13,7 +14,8 @@ write_desktop_stand_ins() {
     'if [ "${1-}" = --clear ]; then [ -z "${STAND_IN_CLEAR_FAILS-}" ] || exit 1; : >"$STAND_INS/clipboard"; exit 0; fi' \
     'cat >"$STAND_INS/clipboard"' \
     'echo copied >>"$STAND_INS/copies"' \
-    '[ -z "${STAND_IN_SIGNAL_AT_COPY-}" ] || kill "-$STAND_IN_SIGNAL_AT_COPY" "$PPID"' >"$1/wl-copy"
+    '[ -z "${STAND_IN_COPY_HANGS-}" ] || { trap "" TERM; exec sleep 600; }' \
+    '[ -z "${STAND_IN_SIGNAL_AT_COPY-}" ] || kill "-$STAND_IN_SIGNAL_AT_COPY" $(ps -o ppid= -p "$PPID")' >"$1/wl-copy"
   printf '%s\n' '#!/usr/bin/env bash' 'echo "$1" >>"$STAND_INS/address"' >"$1/xdg-open"
   chmod +x "$1/wl-copy" "$1/xdg-open"
 }
