@@ -1,8 +1,0 @@
-claim_id = "0353579c769941b19f569679b946f331"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "caf7dd410d607854027b26f321139436fa6d827a"
-branch = "claude/issue-1487-core-s-edge-cells-run-in-a-second-whole"
-scope = [".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "tests/flux/parts.yaml", "tests/traefik/backchannel_logout_is_refused_at_the_edge.sh"]
-opened_commit = "3a27a856631b24572f2901345965b486bca9445e"
-whole_reason = "The cells' move and the faster cell are one relief of one part, measured in one run."
