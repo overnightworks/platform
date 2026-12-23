@@ -1,9 +1,12 @@
 # skat, pulled from its private package through the Secret ghcr-pull and started from the Secret skat's files, both
-# from platform-secrets, on the Postgres of this namespace. The init container migrates the database to the image's
-# head and leaves a newer one that still lists that head as served, which `skat serve` demands at start; its first run may find Postgres not ready yet, and the init container's
-# backoff heals that. Its Ingress routes skat.hallucinai.de to it, and its NetworkPolicy lets Traefik's pods and Keycloak's
-# reach it and it send only to cluster DNS, its Postgres, its Redis and, through the NetworkPolicy public-https that its
-# label takes, the public internet on port 443.
+# from platform-secrets, on the Postgres of this namespace. Two pods serve side by side: tables, hands, waits, nudges,
+# server steps and sign-in sessions live in Postgres, and who is at a table, reactions, limits and held groups in the
+# Redis they share, so any pod answers any request. The init container runs `skat migrate`, whose advisory lock lets one
+# pod migrate at a time: it brings the database to the image's head, or leaves a database that a newer release migrated
+# as it is while that still lists this head as served, which `skat serve` demands at start. Its first run may find
+# Postgres not ready yet, and the init container's backoff heals that. Its Ingress routes skat.hallucinai.de to it, and
+# its NetworkPolicy lets Traefik's pods and Keycloak's reach it and it send only to cluster DNS, its Postgres, its Redis
+# and, through the NetworkPolicy public-https that its label takes, the public internet on port 443.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,9 +16,12 @@ metadata:
     # skat's one engine holds a pool of 5 + 10 overflow, plus the health probe's own connection.
     hallucinai.de/postgres-connections-per-pod: "16"
 spec:
-  replicas: 1
+  replicas: 2
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: skat
@@ -67,6 +73,14 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          # The pause lets the Service drop this pod before SIGTERM, so that no request without the sticky cookie
+          # reaches a stopping pod. A browser that holds the cookie stays with it, and its requests after SIGTERM
+          # can fail. On SIGTERM skat ends its open streams and agents' listens and gives requests in flight a few
+          # seconds, well within the grace period.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           env:
             - name: SKAT_HOST
               value: 0.0.0.0

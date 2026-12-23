@@ -375,6 +375,8 @@ load-2:
       args: [skat, postgres, redis]
       env: {OUTSIDE_TARGET: "github.com:443"}
     - run: tests/skat/the_push_key_file_is_there.sh
+    # It replaces skat's pods, so it runs after the cells that read them.
+    - run: tests/skat/a_rollout_restart_keeps_every_replica_available.sh
 # The loader's interrupt cells and the reader's refusal cell run on litellm's Postgres alone, which takes most of a
 # part's time.
 load-3:
