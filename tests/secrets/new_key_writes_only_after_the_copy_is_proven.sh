@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Drive `mise run secrets:new-key` (scripts/secrets_new_key.sh) on throwaway key files, with the clipboard's stand-in and
-# the operator as the cell: it saves what lies on the clipboard at the Enter prompt and pastes it at the hidden prompt.
+# the operator as the cell: it saves what lies on the clipboard at the Enter prompt, copies it from there to the clipboard
+# again, as out of a password manager, and pastes it at the hidden prompt.
 # A hybrid key enters the key file only after that proof, beside the keys the file holds, and every other end leaves the
 # file as it was and the clipboard empty. No private key reaches the output, an argument, an environment or another file.
 # Usage: mise exec -- tests/secrets/new_key_writes_only_after_the_copy_is_proven.sh
@@ -96,6 +97,9 @@ await() {
     fail "${case_directory##*/}: the task never printed '$1' ${2:-1} times: $(output)"
 }
 answer() { printf '%s\n' "$1" >&"$input"; }
+# copy <text>: what the operator does in his password manager, which puts an entry's key on the clipboard.
+copy() { printf '%s' "$1" >"$case_directory/stand-ins/clipboard"; }
+paste_key() { copy "$1"; answer "$1"; }
 end_input() { exec {input}>&-; input=""; }
 status=0
 finish() {
@@ -184,7 +188,7 @@ for state in missing classic; do
   fi
   [ -z "$before" ] && [ ! -e "$key_file" ] || cmp -s "$before" "$key_file" || fail "$state: written before the proof"
   enter
-  answer "$saved"
+  paste_key "$saved"
   written
   echo "$state key file: written after the copy was proven"
 done
@@ -206,7 +210,7 @@ printf '%s' "$(command cat "$key_file")" >"$key_file"
 cp "$key_file" "$before"
 start
 enter
-answer "$saved"
+paste_key "$saved"
 written
 echo "a classic key file without a final newline keeps its line and gains the hybrid key"
 
@@ -216,7 +220,7 @@ mkdir "$case_directory/target"
 ln -s target "$case_directory/age"
 start
 enter
-answer "$saved"
+paste_key "$saved"
 finish
 ended 0
 [ "$(command stat --format=%a "$case_directory/target/keys.txt")" = 600 ] ||
@@ -241,20 +245,31 @@ start
 enter
 times=0
 for paste in "not-a-key" "" "$old_key" "$(age-keygen -pq 2>/dev/null | command tail -n 1)"; do
-  answer "$paste"
+  paste_key "$paste"
   times=$((times + 1))
   await "$asked_again" "$times"
   cmp -s "$before" "$key_file" || fail "asked-again: written after a wrong paste"
 done
-answer "$saved"
+paste_key "$saved"
 written
 echo "a wrong paste, an empty one, the old key and another hybrid key are asked again, and nothing is written until the new one"
+
+prepare old-key-then-abort classic
+start
+enter
+paste_key "$old_key"
+await "$asked_again"
+end_by_signal group:INT:0 "$task_pid"
+finish
+ended 130
+unchanged
+echo "an abort after the old key was pasted leaves the file and empties the clipboard"
 
 for state in missing classic; do
   for stage in before-enter after-enter; do
     prepare "input-ends-$stage-$state" "$state"
     start
-    if [ "$stage" = before-enter ]; then save; else enter; fi
+    if [ "$stage" = before-enter ]; then save; else enter; copy "$saved"; fi
     end_input
     finish
     ended 1
@@ -275,7 +290,7 @@ for stage in before-enter after-enter; do
     IFS=: read -r _ signal_name _ <<<"$signal_end"
     prepare "$stage-$signal_end" classic
     start
-    if [ "$stage" = before-enter ]; then save; else enter; fi
+    if [ "$stage" = before-enter ]; then save; else enter; copy "$saved"; fi
     end_by_signal "$signal_end" "$task_pid"
     finish
     ended "${signal_status[$signal_name]}"
@@ -314,7 +329,7 @@ answer ""
 finish
 ended 1
 output | grep -qF "a paste would prove nothing" || fail "clear-fails: the task does not name the clear: $(output)"
-output | grep -qF "may still hold the new key" || fail "clear-fails: the task does not say what the clipboard holds: $(output)"
+output | grep -qF "may still hold a private key" || fail "clear-fails: the task does not say what the clipboard holds: $(output)"
 ! output | grep -qF "$paste_prompt" || fail "clear-fails: the task asked for a paste"
 cmp -s "$before" "$key_file" || fail "clear-fails: the key file changed"
 echo "a clipboard that cannot be cleared asks for no paste and writes nothing"
@@ -327,7 +342,7 @@ for state in missing classic; do
   age-keygen 2>/dev/null >>"$key_file"
   cp "$key_file" "$case_directory/before"
   before="$case_directory/before"
-  answer "$saved"
+  paste_key "$saved"
   finish
   ended 1
   output | grep -qF "would not hold exactly the expected keys" || fail "${case_directory##*/}: $(output)"

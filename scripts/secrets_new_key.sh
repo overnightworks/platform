@@ -29,7 +29,7 @@ new_file="" new_recipient="" held_recipients="" entry_saved=false
 # however it ends; else it goes, and the operator is told what is left to do. mise gives the terminal its echo back after
 # a signal at a hidden prompt.
 on_exit() {
-  release_clipboard secrets:new-key "the new key"
+  release_clipboard secrets:new-key "a private key"
   if [ -n "$new_file" ] && [ ! -e "$new_file" ]; then
     echo "secrets:new-key: proven: your password manager holds a copy of the new key \
 $(recipient_labels "$new_recipient"), and $key_file holds $(recipient_labels "$(age-keygen -y "$key_file")"); next, an \
@@ -97,10 +97,10 @@ fi
 read -rs pasted || fail "the input ended before you pressed Enter" "run the task again"
 pasted=""
 entry_saved=true
-# Else the clipboard could be pasted back, which would prove nothing.
+# Else the clipboard could be pasted back, which would prove nothing. It still counts as holding a secret, as he copies a
+# key again to paste it.
 clear_clipboard || fail "the clipboard could not be cleared, so a paste would prove nothing" \
   "copy something else over it and run the task again"
-clipboard_holds_secret=false
 
 echo "secrets:new-key: the clipboard is empty now. Paste the key from your new entry here (it is not shown) and press \
 Enter:"
