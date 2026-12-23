@@ -1,8 +1,0 @@
-claim_id = "33537be1eaf344d2aee9fa2239ba23ee"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "7db7ee5221d1347559fa1b202c17afb2868c8cf7"
-branch = "claude/issue-1502-kcadm-signs-in-without-a-file"
-scope = ["docs/operations.md", "mise.toml", "scripts", "tests"]
-opened_commit = "f154437a2a2859991d68697ba10acb353b83859e"
-whole_reason = "One way to sign in, used by every task that sources it; half of it would leave two."
