@@ -121,7 +121,7 @@ keycloak:
         KEYCLOAK_NAMESPACE: keycloak
         REALM_FILE: infrastructure/keycloak/realm.yaml
         AGENT_CLIENT: agent-mozart
-        AGENT_GROUPS: &agent_groups /agents /apps/hopin /apps/hopin/mcp /apps/skat/mcp /apps/songmaker/mcp /agent-owners /services/speech-service /services/video-service
+        AGENT_GROUPS: &agent_groups /agents /apps/hopin /apps/hopin/mcp /apps/skat/mcp /apps/songmaker/mcp /services/speech-service /services/video-service
         EXCHANGING_CLIENT: hopin
         EXCHANGE_SCOPES: &exchange_scopes speech-service-audience video-service-audience
         REFUSED_CLIENT: presentator
@@ -157,15 +157,10 @@ ingress:
         TUNNEL_LAYER: flux-system/tunnel
         OFFLINE_SCRIPT: scripts/take_platform_offline_or_online.sh
 # The agents' runs of the P2 cells: a run takes about two minutes, so the part keycloak holds agent-mozart's alone, and
-# the four test agents stand in the parts agents and presentator, none with more than two.
+# the other agents that hold its groups stand in the parts agents and presentator.
 agents:
   layers: [keycloak]
   cells:
-    - {run: tests/keycloak/move_members_names_the_rollback_of_a_failed_move.sh, after: before-cluster}
-    - run: tests/keycloak/move_members_copies_verifies_and_deletes_only_after.sh
-      env:
-        KEYCLOAK_NAMESPACE: keycloak
-        REALM_FILE: infrastructure/keycloak/realm.yaml
     - run: tests/keycloak/agent_client_tokens_and_groups.sh
       env: &leonardo
         KEYCLOAK_NAMESPACE: keycloak

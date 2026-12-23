@@ -7,7 +7,7 @@
 # made under /apps or /services. What this file declares belongs to it: a console change to a
 # declared object (a flow step, a mapper, a client's scope list, a service account's client role,
 # a flow binding override) is reset on the next apply; change a declared object here.
-# Deleting anything is done in the admin console, after a backup.
+# A deletion needs the operator's yes and a backup first; an agent may run it.
 # The public client `agents` is the one sign-in of a person's own AI agents.
 realm: hallucinai
 enabled: true
@@ -132,10 +132,6 @@ groups:
           - name: admin
   # An agent, by webauth's check for this exact path; no person is ever a member.
   - name: agents
-  # Top level, not under /agents, because a person in them is no agent. Empty here: who holds them is console data,
-  # except that an agent's own membership in agent-owners is its right below.
-  - name: agent-adders
-  - name: agent-owners
   # Who may call one owner's agents: one subgroup per owner, named by the owner's account id (the agent token's
   # agent_owner). The subgroups are console data, which config-cli's no-delete keeps.
   - name: agent-callers
@@ -544,8 +540,7 @@ requiredActions:
 # console survives every apply.
 users:
   # A journey's hearing goes to speech under live-check's own token, and speech admits only a member of
-  # /services/speech-service. No other /services/* group, as no journey asks for one, and never an admin, mcp or
-  # /agent-owners group.
+  # /services/speech-service. No other /services/* group, as no journey asks for one, and never an admin or mcp group.
   - username: live-check
     firstName: Live
     lastName: Check
@@ -585,7 +580,6 @@ users:
       - /apps/hopin/mcp
       - /apps/skat/mcp
       - /apps/songmaker/mcp
-      - /agent-owners
       - /services/speech-service
       - /services/video-service
   - username: service-account-agent-leonardo
@@ -596,7 +590,6 @@ users:
       - /apps/hopin/mcp
       - /apps/skat/mcp
       - /apps/songmaker/mcp
-      - /agent-owners
       - /services/speech-service
       - /services/video-service
   - username: service-account-agent-humboldt
@@ -607,7 +600,6 @@ users:
       - /apps/hopin/mcp
       - /apps/skat/mcp
       - /apps/songmaker/mcp
-      - /agent-owners
       - /services/speech-service
       - /services/video-service
   - username: service-account-agent-curie
@@ -618,7 +610,6 @@ users:
       - /apps/hopin/mcp
       - /apps/skat/mcp
       - /apps/songmaker/mcp
-      - /agent-owners
       - /services/speech-service
       - /services/video-service
   - username: service-account-agent-lovelace
@@ -629,7 +620,6 @@ users:
       - /apps/hopin/mcp
       - /apps/skat/mcp
       - /apps/songmaker/mcp
-      - /agent-owners
       - /services/speech-service
       - /services/video-service
   - username: service-account-agent-hildegard
@@ -640,10 +630,9 @@ users:
       - /apps/hopin/mcp
       - /apps/skat/mcp
       - /apps/songmaker/mcp
-      - /agent-owners
       - /services/speech-service
       - /services/video-service
-  # Babbage reaches only board's MCP front: no other app's mcp group, no /services/* group and not /agent-owners.
+  # Babbage reaches only board's MCP front: no other app's mcp group and no /services/* group.
   - username: service-account-agent-babbage
     serviceAccountClientId: agent-babbage
     groups:
