@@ -170,6 +170,7 @@ for row in lacks-the-classic:both:hybrid:classic lacks-the-hybrid:both:classic:h
   [ "${status}" != 0 ] || fail "exited 0"
   [ "${writes}" = none ] || fail "the Secret was ${writes}"
   names_key "${missing}"
+  says " lacks $(age-keygen -y "${keys}/${missing}" | head -c 12)"
   if [ "${held}" = both ]; then names_key classic; names_key hybrid; fi
   says 'put the missing key back into'
   says 'delete secret sops-age'
