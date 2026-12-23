@@ -454,24 +454,23 @@ file_link() {
 }
 
 # The page's temporary file while it is written, which the clean-up removes when the run ends or is stopped before the
-# page replaces the earlier one.
+# page replaces the earlier one. mktemp's name goes straight into it, as a signal's trap runs right after that assignment.
 page_temporary=
 
 # write_page: writes the page to the path of keys:page-file, 0600 since mktemp makes its file so, replacing the earlier
 # page whole, and prints its file link; returns 1, naming what failed, when it cannot, a directory at the path included.
 write_page() {
-  local page_file temporary
+  local page_file
   page_file="$(mise run keys:page-file)" || {
     echo "keys:check: the page was not written: the task that names it failed" >&2
     return 1
   }
-  temporary="$(mkdir -p "$(dirname "$page_file")" && mktemp "$page_file.XXXXXX")" || {
+  page_temporary="$(mkdir -p "$(dirname "$page_file")" && mktemp "$page_file.XXXXXX")" || {
     echo "keys:check: the page was not written: $page_file cannot be created" >&2
     return 1
   }
-  page_temporary="$temporary"
-  render_page >"$temporary" && mv -fT "$temporary" "$page_file" || {
-    rm -f "$temporary"
+  render_page >"$page_temporary" && mv -fT "$page_temporary" "$page_file" || {
+    rm -f "$page_temporary"
     echo "keys:check: the page was not written: $page_file cannot be rendered or replaced" >&2
     return 1
   }
