@@ -40,9 +40,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/keycloak_realm_groups.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/dump_input.sh"
 # kcadm's messages can quote a member's id.
 exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
-trap remove_config EXIT
 fail_on_interrupt
-sign_in_kcadm
 
 find_group "$old_group"
 old_id="$group_id" old_path="$group_path"

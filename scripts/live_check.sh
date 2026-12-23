@@ -21,13 +21,13 @@ export LC_ALL=C
 
 realm_file="${REALM_FILE:-infrastructure/keycloak/realm.yaml}"
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-task_name=live:check
 person=live-check
 # Each call of the cluster or the app ends past this bound, as a hung one would hold the cleanup, which mise.toml's
-# timeout -k covers with its calls: 24 at most (kcadm's file lost, one credential, the read-back of a second host, the realm-logout pass of eight), the two
-# listings of the journeys drive's processes and their stop, which is cleanup_seconds (live_check_journeys.sh), the whole
-# budget of one pass. A cleanup pass meets at most one cookie jar, of hopin, skat, board, presentator or songmaker: a run makes its
-# own only after a heal that deleted every leftover, and a heal with leftovers ends the run.
+# timeout -k covers with its calls: 19 at most (one credential, the read-back of a second host, the realm-logout pass of
+# eight), the two listings of the journeys drive's processes and their stop, which is cleanup_seconds
+# (live_check_journeys.sh), the whole budget of one pass. A cleanup pass meets at most one cookie jar, of hopin, skat,
+# board, presentator or songmaker: a run makes its own only after a heal that deleted every leftover, and a heal with
+# leftovers ends the run.
 call_seconds=20
 
 cleaning=false
@@ -36,7 +36,6 @@ healing=false
 # the cleanup then proves, after the app's own sign-out, that a realm logout ends a second sign-in's session there. The
 # journeys tier never sets it.
 back_channel_is_proven_after_the_sign_out=false
-holds_lock=false
 person_touched=false
 skipped=false
 refused=false
@@ -47,8 +46,6 @@ refused=false
 # without one failed at Keycloak or the stack.
 sign_in_step=""
 leftovers=()
-# The sign-in files of kcadm that could not be removed when kcadm signed in again; every pass of the cleanup retries them.
-stranded_config_files=()
 codes=()
 # fail <what>: ends the run red; a step of the cleanup only reports and returns 1.
 fail() {
@@ -186,14 +183,7 @@ finish() {
   set +e
   trap '' TERM INT
   cleaning=true
-  if [ "$holds_lock" = true ]; then
-    [ "$person_touched" = false ] || clean_up_person
-    attempt "the sign-in file of kcadm in Keycloak's container" delete_config_file
-  fi
-  local stranded_file
-  for stranded_file in "${stranded_config_files[@]}"; do
-    leftovers+=("the sign-in file $stranded_file of kcadm in Keycloak's container")
-  done
+  [ "$person_touched" = false ] || clean_up_person
   local result=red
   [ "$exit_status" != 0 ] || result=green
   [ "$skipped" = false ] || [ "$exit_status" != 3 ] || result=skipped
@@ -229,7 +219,6 @@ if ! flock --nonblock "$lock_descriptor"; then
   refused=true
   exit 4
 fi
-holds_lock=true
 
 # ------------------------------------------------------------------------------------------ the person's state
 person_json() { kcadm get "users/$person_id" --target-realm "$realm"; }
@@ -290,20 +279,6 @@ visit() {
 app_request() {
   visit "$@" || return 1
   printf '%s' "${answer%% *}"
-}
-keycloak_is_reachable_by_kcadm() { kcadm get "users/$person_id" --target-realm "$realm" >/dev/null; }
-sign_in_kcadm_again() {
-  local previous_config_file="$config_file"
-  keycloak_is_reachable_by_kcadm && return 0
-  delete_config_file || stranded_config_files+=("$previous_config_file")
-  sign_in_kcadm
-}
-delete_stranded_config_files() {
-  local file remaining=()
-  for file in "${stranded_config_files[@]}"; do
-    delete_config_file "$file" || remaining+=("$file")
-  done
-  stranded_config_files=("${remaining[@]}")
 }
 # with_app_jar <step function> <app>: runs the step function with the app's own values, only when the app's jar is left;
 # the step function gets the prefix of its codes. The codes of a jar that is not this run's own, or of the
@@ -391,7 +366,6 @@ delete_cookie_jar() {
 clean_up_person() {
   local name second_label
   attempt "$journeys_drive_name" stop_the_drive
-  attempt "kcadm's sign-in to Keycloak" sign_in_kcadm_again
   for name in $(app_names); do
     attempt "the person's $name session" with_app_jar sign_out_of_app "$name"
   done
@@ -410,11 +384,9 @@ clean_up_person() {
   for name in $(app_names); do
     attempt "the cookie jar $(cookie_jar_of "$name")" delete_cookie_jar "$name"
   done
-  delete_stranded_config_files
 }
 
 # ----------------------------------------------------------------------------------------------------- the run
-sign_in_kcadm
 find_person "$person"
 
 # A person found enabled, with a credential or a session, or a leftover jar is what an untrapped run left.
@@ -423,8 +395,7 @@ if person_needs_cleaning; then
   healing=true
   clean_up_person
   healing=false
-  [ "${#leftovers[@]}" = 0 ] && [ "${#stranded_config_files[@]}" = 0 ] ||
-    fail "an earlier run left something that could not be cleaned"
+  [ "${#leftovers[@]}" = 0 ] || fail "an earlier run left something that could not be cleaned"
   person_touched=false
   echo "live:check: an earlier run's leftovers were cleaned up first"
 fi

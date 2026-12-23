@@ -12,10 +12,6 @@ namespace="$KEYCLOAK_NAMESPACE"
 source "$(dirname "${BASH_SOURCE[0]}")/admin_api.sh"
 # shellcheck source=../../scripts/keycloak_kcadm.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/keycloak_kcadm.sh"
-# What the sourced functions read from their caller.
-export task_name=kcadm-probe
-attempted=()
-
 group=/kcadm-signs-in
 person="$(yq '.users[] | select(.serviceAccountClientId == null) | .username' "$REALM_FILE")"
 scratch="$(mktemp -d "$RUNNER_TEMP/kcadm-signs-in.XXXXXX")"
@@ -81,6 +77,10 @@ refused() {
   printf '%s\n' "${output//'::error::'/}"
 }
 refused kcadm get "users/$person_id/groups" --target-realm "$realm"
-refused find_person "$person"
-grep -qF -- "$unreadable" <<<"$output" || fail "with a wrong secret find_person did not say '$unreadable'"
-echo "with a wrong secret kcadm ends non-zero and the task says '$unreadable'"
+for first_call in "find_person $person" "find_group $group"; do
+  read -r helper argument <<<"$first_call"
+  refused "$helper" "$argument"
+  grep -qF 'Keycloak cannot be signed in to or read' <<<"$output" ||
+    fail "with a wrong secret $helper does not say that Keycloak cannot be signed in to or read"
+done
+echo "with a wrong secret kcadm ends non-zero, and a task's first call says that Keycloak cannot be signed in to or read"

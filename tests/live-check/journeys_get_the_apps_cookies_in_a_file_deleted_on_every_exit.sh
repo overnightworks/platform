@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-25.
+# Spec: OPS-25, OPS-100.
 # Drive `mise run live:check <app> --tier journeys --checkout <dir>` against the fakes of tests/keycloak/live_check_fakes.sh
 # (kubectl, curl, probe-run, ps and the app's own mise) and a real temporary git repository as the
 # checkout, for what the live stack cannot arrange: that the app's command gets the origin and a 0600 storage state of
@@ -101,8 +101,8 @@ host="$(app_host "$checked_app")"
 ! grep -q '^lock inherited' "$state/drive-record" || refuse "green: the drive inherited the lock descriptor"
 ! grep -q 'the drive printed this' "$output_file" || refuse "green: the drive's output reached the command's"
 grep -q 'account=200 journeys=0 sign-out=200 account-after=401' "$output_file" || refuse "green: the result line holds not the codes"
-in_order green 'kubectl: kcadm-signed-in' 'write enabled=true' 'drive: started' 'drive: stopped' 'curl: logout' 'keycloak-logout' \
-  'write enabled=false' 'config-removed'
+in_order green 'write enabled=true' 'drive: started' 'drive: stopped' 'curl: logout' 'keycloak-logout' \
+  'write enabled=false'
 stopped_before_deleting green
 grep -q 'curl: logout read-only' "$state/log" || refuse "green: the handed-over jar was rewritten by the sign-out"
 [ "$(grep -c '^probe-run: ' "$state/log")" = 1 ] || refuse "green: not exactly one call of the gate: $(paste -sd'|' "$state/log")"
