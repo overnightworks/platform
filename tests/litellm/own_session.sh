@@ -55,13 +55,15 @@ end_by_signal() {
 # in_terminal suspend ... as paste, but the command is a job of an interactive shell, and at each prompt Ctrl-Z comes
 # before the paste: a job it stops is resumed with fg.
 # in_terminal abort ... as paste, but it types Ctrl-C at the last prompt.
+# in_terminal abort-twice ... as paste, but it types Ctrl-C at each of the last two prompts, the second of which says that
+# the command still ends, so it waits for no hidden prompt there.
 in_terminal() {
   python3 -I -c '
 import os, pty, select, signal, subprocess, sys, termios, time
 
 action, marker, transcript, command = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 prompts = []
-if action in ("paste", "suspend", "abort"):
+if action in ("paste", "suspend", "abort", "abort-twice"):
     end = command.index("--")
     prompts, command = command[:end], command[end + 1:]
 if action == "suspend":
@@ -120,13 +122,15 @@ while not marked():
     if not show() and not marked():
         give_up("the command ended before it wrote " + marker)
 pasted = None
+aborted_at = prompts[-{"abort": 1, "abort-twice": 2}[action]:] if action.startswith("abort") else []
 for prompt in prompts:
     while prompt.encode() not in unanswered:
         if not show():
             give_up("the command ended before it showed " + prompt)
     if pasted is None:
         pasted = open(marker, "rb").read()
-    await_hidden()
+    if action != "abort-twice" or prompt != prompts[-1]:
+        await_hidden()
     if action == "suspend":
         stops = termios.tcgetattr(terminal)[6][termios.VSUSP] != b"\0"
         unanswered.clear()
@@ -138,8 +142,7 @@ for prompt in prompts:
         os.write(terminal, b"\x15")
         await_hidden()
     unanswered.clear()
-    aborts = action == "abort" and prompt == prompts[-1]
-    os.write(terminal, b"\x03" if aborts else pasted + b"\n")
+    os.write(terminal, b"\x03" if prompt in aborted_at else pasted + b"\n")
 if action == "interrupt":
     os.write(terminal, b"\x03")
 if action != "close":

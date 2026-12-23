@@ -26,11 +26,13 @@ new_key_text="" new_key="" pasted=""
 new_file="" new_recipient="" held_recipients="" entry_saved=false
 terminal_settings=""
 
-# on_exit <status> <signal>: empties the clipboard. A new file that was moved over the key file is what the task did,
-# however it ends; else it goes, and the operator is told what is left to do. A terminal gets its settings back.
+# on_exit <status> <signal>: gives a terminal its settings back and empties the clipboard. A new file that was moved over
+# the key file is what the task did, however it ends; else it goes, and the operator is told what is left to do.
 on_exit() {
-  release_clipboard secrets:new-key "a private key"
+  # Before the clipboard: a second Ctrl-C makes `mise run` return at once, and once the shell has the terminal back this
+  # task can no longer set it.
   [ -z "$terminal_settings" ] || stty "$terminal_settings"
+  release_clipboard secrets:new-key "a private key"
   if [ -n "$new_file" ] && [ ! -e "$new_file" ]; then
     echo "secrets:new-key: proven: your password manager holds a copy of the new key \
 $(recipient_labels "$new_recipient"), and $key_file holds $(recipient_labels "$(age-keygen -y "$key_file")"); next, an \
