@@ -3,11 +3,12 @@
 # dump is copied only <file>.partial exists, at mode 0600, and <file> bears the dump only once it is whole and on the
 # disk: HUP, INT and TERM to the task's process group, a typed Ctrl-C and a closed terminal end it at once with no file
 # under either name and the fetch Pod's deletion asked once, a signal right after the rename says that <file> holds the
-# whole dump, and a dump that is none, a copy or a flush that fails leaves no file. A Pod that cannot be deleted is named
-# and the task still ends. A file or <file>.partial that exists is refused before any call and stays, and a <file> that
-# appears during the run is kept. A relative file is the caller's, and one inside the checkout is refused before any call
-# and before any file is made; a name that ends in a slash, passes through a missing directory, even one that leads out
-# of the checkout, or is empty writes nothing and is not called one inside the checkout.
+# whole dump, one after something else removed the partial file claims none, and a dump that is none, a copy or a flush
+# that fails leaves no file. A Pod that cannot be deleted is named and the task still ends. A file or <file>.partial
+# that exists is refused before any call and stays, and a <file> that appears during the run is kept. A relative file is
+# the caller's, and one inside the checkout is refused before any call and before any file is made; a name that ends in
+# a slash, passes through a missing directory, even one that leads out of the checkout, or is empty writes nothing and
+# is not called one inside the checkout.
 # Usage: mise exec -- tests/backup/backup_fetch_leaves_a_whole_dump_or_no_file_however_it_ends.sh
 set -euo pipefail
 
@@ -193,6 +194,18 @@ whole_dump
 asked_once
 says_only "backup:fetch: interrupted; $FAKE_FILE holds the whole dump"
 echo "a signal right after the rename says that <file> holds the whole dump"
+
+new_case "TERM once the partial file is removed by something else"
+FAKE_HOLD=copy
+start
+rm "$FAKE_FILE.partial"
+kill -TERM -- "-$run_pid"
+finish
+ended 143
+no_file
+asked_once
+says_only "backup:fetch: interrupted; nothing fetched"
+echo "a signal after something else removed the partial file claims no dump"
 
 new_case "a whole dump"
 fetch

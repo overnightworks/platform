@@ -59,8 +59,9 @@ name_partial_file() {
   }
 }
 
-# partial_file_named: whether the dump this run made bears <file> by now; asked before drop_partial_file.
-partial_file_named() { [ -n "$partial_fd" ] && [ ! -e "$partial_file" ]; }
+# partial_file_named: whether the dump this run made bears <file> by now; asked before drop_partial_file. A partial file
+# that something else removed leaves no <file>.
+partial_file_named() { [ -n "$partial_fd" ] && [ ! -e "$partial_file" ] && [ -e "$file" ]; }
 
 # drop_partial_file: deletes the partial file, if this run made one and it still has that name.
 drop_partial_file() { [ -z "$partial_fd" ] || rm -f -- "$partial_file"; }

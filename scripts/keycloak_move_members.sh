@@ -26,9 +26,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/caller_file.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/clean_up.sh"
 # clean_up <status> <signal>
 clean_up() {
+  local interrupted=interrupted
+  # After a write the way back names the dump.
+  [ -n "${attempted[*]:-}" ] || ! partial_file_named || interrupted="interrupted; $file holds the whole dump"
   drop_partial_file
   if [ -n "$failure" ]; then report "$failure"
-  elif [ -n "$2" ]; then report interrupted; fi
+  elif [ -n "$2" ]; then report "$interrupted"; fi
 }
 clean_up_at_end clean_up
 for group in "$old_group" "$new_group"; do

@@ -2,13 +2,13 @@
 # Drive `mise run keycloak:move-members --delete-old` against a fake kubectl whose kcadm answers from a small model of
 # two groups, for the outcomes the cluster cannot arrange: a join that fails, a join that reports success and does not
 # take and a signal to the mise run alone after a join leave the old group in place and name the rollback with the dump,
-# which stands under its final name; a failed dump, one pg_restore cannot list or one during which the run is signalled
-# leaves no file and moves nothing, and while pg_dump writes only <file>.partial exists. An interrupt ends the run with
-# the signal's status. A file or <file>.partial that exists is refused before any call and stays, and a <file> that
-# appears during the run is kept, with nothing written to Keycloak. The rollback line quotes a path for the shell, no
-# secret stands in an argument, a relative <file> is the caller's and named absolute, and a file inside the checkout and a
-# path without a leading slash are refused before anything is written. A join that takes deletes the old group, so the
-# cases that keep it can tell.
+# which stands under its final name; a signal right after the rename names that dump and moves nothing; a failed dump,
+# one pg_restore cannot list or one during which the run is signalled leaves no file and moves nothing, and while
+# pg_dump writes only <file>.partial exists. An interrupt ends the run with the signal's status. A file or
+# <file>.partial that exists is refused before any call and stays, and a <file> that appears during the run is kept,
+# with nothing written to Keycloak. The rollback line quotes a path for the shell, no secret stands in an argument, a
+# relative <file> is the caller's and named absolute, and a file inside the checkout and a path without a leading slash
+# are refused before anything is written. A join that takes deletes the old group, so the cases that keep it can tell.
 # Usage: mise exec -- tests/keycloak/move_members_names_the_rollback_of_a_failed_move.sh
 set -euo pipefail
 
@@ -65,12 +65,17 @@ answer() {
 ANSWERS
 export FAKE_ANSWERS="$work_directory/answers"
 install_fake_kcadm "$work_directory/bin"
-# FAKE_MV=appears makes the final file before the rename.
-cat >"$work_directory/bin/mv" <<'FAKE'
-#!/usr/bin/env bash
+# FAKE_MV=appears makes the final file before the rename, FAKE_MV=signal-<name> sends the mise run alone that signal
+# right after it.
+{
+  printf '#!/usr/bin/env bash\nset -euo pipefail\n'
+  declare -f interrupt_run
+  cat <<'FAKE'
 [ "${FAKE_MV:-}" != appears ] || echo another >"$FAKE_FILE"
-exec "$REAL_MV" "$@"
+"$REAL_MV" "$@"
+[[ ${FAKE_MV:-} != signal-* ]] || interrupt_run "${FAKE_MV#signal-}"
 FAKE
+} >"$work_directory/bin/mv"
 REAL_MV="$(PATH="${PATH#"$work_directory/bin:"}" command -v mv)"
 export REAL_MV
 chmod +x "$work_directory/bin/mv"
@@ -154,6 +159,15 @@ one_line_at_the_end "an interrupted dump"
 [ "$status" = "${signal_status[TERM]}" ] && [ -e "$FAKE_STATE/partial-only" ] ||
   { show_output; fail "an interrupted dump ended $status, or wrote under its final name"; }
 echo "an interrupt during the dump leaves no file, moves nothing and ends with the signal's status"
+
+FAKE_MV=signal-TERM run_task renamed-interrupted takes works
+[ "$status" = "${signal_status[TERM]}" ] && [ "$(cat "$dump_file")" = "a partial or whole dump" ] &&
+  [ ! -e "$dump_file.partial" ] && [ ! -e "$FAKE_STATE/joined" ] && [ ! -e "$FAKE_STATE/old-group-deleted" ] ||
+  { show_output; fail "an interrupt right after the rename ended $status, left no whole dump or moved something"; }
+grep -qF "keycloak:move-members: interrupted; $dump_file holds the whole dump; nothing moved" "$output_file" ||
+  { show_output; fail "an interrupt right after the rename does not name the dump"; }
+one_line_at_the_end "an interrupt right after the rename"
+echo "an interrupt right after the rename names the whole dump and moves nothing"
 
 for signal in INT TERM HUP; do
   run_task "interrupted-$signal" "signal-$signal" works
