@@ -8,7 +8,8 @@
 # deleted and the handed-over session is signed out and read back with the very cookies handed over, a second host's after Keycloak's back-channel; that exit 0, 1 and
 # 3 of the app are green, red and skipped and each status of the gate is mapped; that a TERM or INT reaches the gate once;
 # that what a run killed untrapped left is cleaned up by the next run of any app; and that a checkout outside the app's
-# repository, no work tree and one without the task are refused with no write, and are never changed.
+# repository, no work tree and one without the task are refused with no write, and are never changed; and that the longest
+# cleanup makes as many calls as the limit counts.
 # Usage: mise exec -- tests/live-check/journeys_get_the_apps_cookies_in_a_file_deleted_on_every_exit.sh
 set -euo pipefail
 
@@ -20,7 +21,8 @@ source "$repository_root/tests/keycloak/live_check_fakes.sh"
 
 call_seconds="$(sed -n 's/^call_seconds=//p' "$repository_root/scripts/live_check.sh")"
 drive_stop_seconds="$(sed -n 's/^drive_stop_seconds=//p' "$repository_root/scripts/live_check_journeys.sh")"
-cleanup_seconds="$(call_seconds="$call_seconds" bash -c 'source "$1"; echo "$cleanup_seconds"' _ "$repository_root/scripts/live_check_journeys.sh")"
+read -r cleanup_calls cleanup_seconds < <(call_seconds="$call_seconds" bash -c 'source "$1"; echo "$cleanup_calls $cleanup_seconds"' _ \
+  "$repository_root/scripts/live_check_journeys.sh")
 gate_bound_seconds=1830
 
 # make_checkout <name> <repository> [tasks]: a git work tree whose origin (checkout_origin, else the https form) names the
@@ -460,3 +462,15 @@ expect_result sign-in-tier 0 green
 no_event 'probe-run\|drive' || refuse "sign-in-tier: the gate or the drive was used: $(paste -sd'|' "$state/log")"
 left_clean sign-in-tier
 echo "the sign-in tier runs with no gate and no drive"
+
+# The limit counts the calls of one cleanup. The longest is the sign-in tier's for an app with a back-channel logout and a
+# second host, with its one credential; it starts after the request to the public back-channel route.
+checked_app=presentator
+prepare_case longest-cleanup
+run_command longest-cleanup
+expect_result longest-cleanup 0 green
+left_clean longest-cleanup
+calls_of_the_cleanup="$(sed '1,\|/auth/backchannel-logout$|d' "$state/calls" | wc -l)"
+[ "$calls_of_the_cleanup" -eq "$cleanup_calls" ] ||
+  refuse "longest-cleanup: the cleanup made $calls_of_the_cleanup calls, the limit counts $cleanup_calls"
+echo "the longest cleanup makes as many calls as the limit counts"

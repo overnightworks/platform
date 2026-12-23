@@ -60,6 +60,8 @@ done
 # holds no 48-digit hex string (the password's shape) and not the password once the realm model has recorded it.
 cat >"$work_directory/fake_lib.sh" <<'FAKE'
 log_event() { echo "$1" >>"$FAKE_STATE/log"; }
+# log_call <line>: every call of kubectl and curl, reads included, one line each.
+log_call() { echo "$1" >>"$FAKE_STATE/calls"; }
 violate() { echo "$1" >>"$FAKE_STATE/violation"; }
 scan_arguments_and_environment() {
   local name="$1" known="" shape='(^|[^0-9a-f])[0-9a-f]{48}($|[^0-9a-f])'
@@ -90,6 +92,7 @@ set -euo pipefail
 source "$FAKE_LIB"
 arguments=("$@")
 scan_arguments_and_environment kubectl "$@"
+log_call kubectl
 case " ${arguments[*]} " in
   *" get deployment "*)
     [[ " ${arguments[*]} " == *" --namespace ${FAKE_DEPLOYMENT_REF%/*} get deployment ${FAKE_DEPLOYMENT_REF#*/} "* ]] ||
@@ -189,6 +192,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+log_call "curl $url"
 code="" redirect="" body="" ray=""
 # jar_has_session: the jar holds the app's session cookie for the host of the request.
 jar_has_session() {
