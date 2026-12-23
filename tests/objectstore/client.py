@@ -1,6 +1,8 @@
 # ruff: noqa: T201 - the program's one output owner
-"""An app's S3 client for bucket_key_reaches_only_its_bucket.sh: botocore with only the environment the web's manifest
-holds, the bucket named in the variable that argv names, addressed by path as the apps' adapters do.
+"""An app's S3 client for bucket_key_reaches_only_its_bucket.sh: botocore with only the environment the app's manifest
+holds, the bucket named in the variable that argv names, addressed by path as the apps' adapters do. Every mode first
+waits until the endpoint accepts a connection: under an egress policy a fresh Pod can be refused until the policy
+controller admits its address.
 
 client.py allowed <bucket variable> <other bucket>: everything the key may do on its bucket, and what it may not.
 client.py denied <bucket variable>: every request on the bucket is refused with 403.
@@ -18,7 +20,9 @@ compared, without the zero-byte keys that end in a slash, which the copy leaves 
 import hashlib
 import http.client
 import os
+import socket
 import sys
+import time
 import uuid
 from urllib.parse import quote, urlsplit
 
@@ -29,6 +33,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 MEBIBYTE = 1024 * 1024
+ENDPOINT_WAIT_SECONDS = 60
 SEED_BODY = b"read by the backup"
 LARGE_KEY = "multipart.bin"
 # The set `large`: this many objects of random bytes, 240 MiB together, which a bandwidth-limited copy stages in minutes.
@@ -58,6 +63,19 @@ SETS = {
         "refused-x/y": b"plain",
     },
 }
+
+
+def wait_for_endpoint() -> None:
+    endpoint = urlsplit(os.environ["AWS_ENDPOINT_URL_S3"])
+    deadline = time.monotonic() + ENDPOINT_WAIT_SECONDS
+    while True:
+        try:
+            socket.create_connection((endpoint.hostname, endpoint.port), timeout=2).close()
+            return
+        except OSError as error:
+            if time.monotonic() >= deadline:
+                raise SystemExit(f"FAIL: {endpoint.netloc} accepted no connection within {ENDPOINT_WAIT_SECONDS} s: {error}") from error
+        time.sleep(1)
 
 
 def status_of(error: ClientError) -> int:
@@ -219,6 +237,7 @@ def main(arguments: list[str]) -> None:
     mode, bucket_variable = arguments[0], arguments[1]
     client = boto3.client("s3", config=Config(s3={"addressing_style": "path"}))
     bucket = os.environ[bucket_variable]
+    wait_for_endpoint()
     if mode == "allowed":
         allowed(client, bucket, arguments[2])
     elif mode == "denied":

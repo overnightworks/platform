@@ -2,10 +2,11 @@
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
-# The object store's bucket and key of one app. A client Pod built from the app's web Deployment, holding only the
-# environment and the key file that manifest gives it, drives botocore against Garage's Service. It needs APP_NAMESPACE,
-# APP_MANIFEST (the app's web manifest), OTHER_NAMESPACE (a namespace for a Pod that is no app's), PROBE_IMAGE and
-# RUNNER_TEMP. The rotation and backup-key steps suspend platform-secrets, so that it does not revert the Secrets the cell changes.
+# The object store's bucket and key of one app. A client Pod built from the Deployment that serves the app, holding only
+# the environment and the key file that manifest gives it, drives botocore against Garage's Service. It needs
+# APP_NAMESPACE, APP_MANIFEST (the manifest of that Deployment), OTHER_NAMESPACE (a namespace for a Pod that is no app's),
+# PROBE_IMAGE and RUNNER_TEMP. The rotation and backup-key steps suspend platform-secrets, so that it does not revert the
+# Secrets the cell changes.
 here="$(dirname "${BASH_SOURCE[0]}")"
 layer=infrastructure/objectstore
 mask_secret() { [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$1"; }
@@ -22,7 +23,8 @@ apply_job="$(yq 'select(.kind == "Job") | .metadata.name' "$layer/apply.yaml")"
 source "$here/../layer_includes.sh"
 # shellcheck source=client_pod.sh
 source "$here/client_pod.sh"
-web_labels="$(yq -o json '.spec.template.metadata.labels' <<<"$web")"
+app_labels="$(yq -o json '.spec.template.metadata.labels' <<<"$app_deployment")"
+app_name="$(jq -r '."app.kubernetes.io/name"' <<<"$app_labels")"
 # The Secret that holds the backup's read-only key, which the Job's ClusterRole names beside the app's, under the same key.
 backup_secret="$(CREDENTIALS_SECRET="$credentials_secret" yq 'select(.kind == "ClusterRole") | .rules[0].resourceNames[]
   | select(. != strenv(CREDENTIALS_SECRET))' "$layer/apply.yaml")"
@@ -31,18 +33,18 @@ backup_secret="$(CREDENTIALS_SECRET="$credentials_secret" yq 'select(.kind == "C
 # The environment contract, read from both owners: the endpoint is the Service s3 of the store, the region the store's own,
 # and the bucket one the Job makes.
 read -r service_name service_port <<<"$s3_service"
-[ "$(web_env AWS_ENDPOINT_URL_S3)" = "http://$service_name.$store_namespace.svc.cluster.local:$service_port" ] ||
-  fail "the web's AWS_ENDPOINT_URL_S3 is not the Service $service_name in $store_namespace on port $service_port"
-[ "$(web_env AWS_DEFAULT_REGION)" = "$(yq -p toml -o yaml '.s3_api.s3_region' "$layer/garage.toml")" ] ||
-  fail "the web's AWS_DEFAULT_REGION is not the s3_region of garage.toml"
-grep -qxF "$bucket" "$layer/namespaces.txt" || fail "the bucket $bucket of the web is no namespace the Job apply makes a bucket for"
+[ "$(app_env AWS_ENDPOINT_URL_S3)" = "http://$service_name.$store_namespace.svc.cluster.local:$service_port" ] ||
+  fail "the app's AWS_ENDPOINT_URL_S3 is not the Service $service_name in $store_namespace on port $service_port"
+[ "$(app_env AWS_DEFAULT_REGION)" = "$(yq -p toml -o yaml '.s3_api.s3_region' "$layer/garage.toml")" ] ||
+  fail "the app's AWS_DEFAULT_REGION is not the s3_region of garage.toml"
+grep -qxF "$bucket" "$layer/namespaces.txt" || fail "the bucket $bucket of the app is no namespace the Job apply makes a bucket for"
 [ "$bucket" = "$APP_NAMESPACE" ] || fail "the bucket $bucket is not named like the namespace $APP_NAMESPACE"
-echo "the web's endpoint, region and bucket $bucket equal what the store's manifests give"
+echo "the app's endpoint, region and bucket $bucket equal what the store's manifests give"
 # The app's layer, named like its namespace, applies after the store's Job has made the bucket and granted the key.
 store_layer="$(basename "$layer")"
 APP_LAYER="$APP_NAMESPACE" STORE_LAYER="$store_layer" yq -e 'select(.kind == "Kustomization" and .metadata.name == strenv(APP_LAYER))
   | .spec.dependsOn[] | select(.name == strenv(STORE_LAYER))' clusters/pc/apps.yaml >/dev/null ||
-  fail "the Kustomization $APP_NAMESPACE in clusters/pc/apps.yaml does not wait for $store_layer, so its web may start before its bucket and key exist"
+  fail "the Kustomization $APP_NAMESPACE in clusters/pc/apps.yaml does not wait for $store_layer, so the app may start before its bucket and key exist"
 echo "the Kustomization $APP_NAMESPACE waits for $store_layer"
 
 # The admin API through a port-forward, which no NetworkPolicy sees.
@@ -147,7 +149,7 @@ throwaway_id="$(admin POST /v2/CreateBucket "{\"globalAlias\": \"$throwaway\"}" 
 install_client
 
 run_client client-allowed "$credentials_secret" allowed "$bucket_variable" "$throwaway"
-echo "a Pod furnished as the web reached its bucket with the contract's environment alone, and nothing else"
+echo "a Pod furnished as the app's pod reached its bucket with the contract's environment alone, and nothing else"
 
 # probe <namespace> <name> <labels as JSON> <host> <port>: a Pod tries the port; sets probe_log to open or closed.
 probe() {
@@ -173,7 +175,7 @@ expect_probe() {
   [ "$probe_log" = "$verdict" ] || fail "$description: the port answered '$probe_log', not $verdict"
   echo "$description: $verdict"
 }
-expect_probe closed "a Pod in $APP_NAMESPACE that is not the web, to the S3 port" "$APP_NAMESPACE" s3-unlabelled '{"cell": "object-store"}' "$s3_host" "$service_port"
+expect_probe closed "a Pod in $APP_NAMESPACE without the app's labels, to the S3 port" "$APP_NAMESPACE" s3-unlabelled '{"cell": "object-store"}' "$s3_host" "$service_port"
 # The app's other workloads, labelled as their templates are, which hold no key.
 worker_number=0
 while IFS= read -r worker_labels; do
@@ -182,9 +184,9 @@ while IFS= read -r worker_labels; do
   worker_name="$(jq -r '."app.kubernetes.io/name"' <<<"$worker_labels")"
   expect_probe closed "a Pod labelled as $worker_name in $APP_NAMESPACE, to the S3 port" \
     "$APP_NAMESPACE" "s3-worker-$worker_number" "$worker_labels" "$s3_host" "$service_port"
-done < <(yq -o json -I0 'select(.kind == "Deployment" or .kind == "StatefulSet") | .spec.template.metadata.labels
-  | select(.["app.kubernetes.io/name"] != "web")' "$(dirname "$APP_MANIFEST")"/*.yaml)
-[ "$worker_number" -gt 0 ] || fail "$(dirname "$APP_MANIFEST") holds no workload besides the web to probe"
+done < <(kubectl kustomize "$(dirname "$APP_MANIFEST")" | APP_NAME="$app_name" yq -o json -I0 'select(.kind == "Deployment" or .kind == "StatefulSet")
+  | .spec.template.metadata.labels | select(.["app.kubernetes.io/name"] != strenv(APP_NAME))')
+[ "$worker_number" -gt 0 ] || fail "the layer $(dirname "$APP_MANIFEST") renders no workload besides $app_name to probe"
 # The backup's pod: the pods of a PreBackupPod reach the S3 port where the app's layer includes the Component that gives
 # them the backup's key, and in no other namespace. k8up labels the pods of a PreBackupPod with its name.
 bucket_component=infrastructure/postgres/backup/files/bucket
@@ -226,8 +228,8 @@ component_mount="$(VOLUME="$(yq '.name' <<<"$component_volume")" yq '.volumeMoun
 [ "$(yq '.secret.secretName' <<<"$component_volume")" = "$backup_secret" ] && [ "$(yq '.secret.items[0].key' <<<"$component_volume")" = "$credentials_key" ] ||
   fail "the bucket Component mounts another Secret or key than $backup_secret and the key $credentials_key the app's Secret holds"
 echo "the bucket Component's endpoint, region, bucket and key equal what the store's manifests and the app's Secret give; the PreBackupPod's and the restore test's pods reach the S3 port: $prebackup_verdict"
-expect_probe closed "a Pod labelled as the web in $OTHER_NAMESPACE, to the S3 port" "$OTHER_NAMESPACE" s3-other-namespace "$web_labels" "$s3_host" "$service_port"
-expect_probe closed "a Pod labelled as the web in $APP_NAMESPACE, to the admin port" "$APP_NAMESPACE" admin-web "$web_labels" "$admin_host" 3903
+expect_probe closed "a Pod labelled as the app's pod in $OTHER_NAMESPACE, to the S3 port" "$OTHER_NAMESPACE" s3-other-namespace "$app_labels" "$s3_host" "$service_port"
+expect_probe closed "a Pod labelled as the app's pod in $APP_NAMESPACE, to the admin port" "$APP_NAMESPACE" admin-app "$app_labels" "$admin_host" 3903
 expect_probe closed "a Pod in $OTHER_NAMESPACE, to the admin port" "$OTHER_NAMESPACE" admin-other-namespace '{"cell": "object-store"}' "$admin_host" 3903
 expect_probe open "a Pod in $store_namespace, to the admin port" "$store_namespace" admin-own-namespace '{"cell": "object-store"}' "$admin_host" 3903
 [ "$(kubectl -n "$store_namespace" get networkpolicy garage -o jsonpath='{.spec.policyTypes}')" = '["Ingress","Egress"]' ] &&

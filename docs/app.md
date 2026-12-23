@@ -179,8 +179,10 @@ Provided for an app's database: the app's role, named like its namespace, which 
 | A name a manifest under `apps/` hands under a `REALM_` key is a plain value, declared in `realm.yaml` as an object of that key's kind, and the layer's own app's or one of the fleet's; every key the realm file demands of the app is handed; no container there takes `envFrom` | the `checks` job, by rendering every layer under `apps/` that `clusters/pc/apps.yaml` names |
 | Every Service an Ingress routes to carries the same five sticky-cookie annotations | the `checks` job, by rendering every layer of `clusters/pc` |
 | A second request with the cookie reaches the same one of two pods, and the cookie is `Secure`, `HttpOnly` and host-only | the `cluster` job's part `ingress`, on a throwaway namespace |
-| A Pod with board's or skat's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's parts `board` and `load-2` |
-| board's Pod holds no service-account token and no Secret but its Postgres' password and its own sign-in secrets | the `cluster` job's part `board` |
+| A Pod with board's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `board` |
+| A Pod with board's labels, settings and key puts and gets an object in board's bucket under board's NetworkPolicy, and the key reaches no other bucket | the `cluster` job's part `board` |
+| A Pod with skat's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `load-2` |
+| board's Pod holds no service-account token and no Secret but its Postgres' password, its own sign-in secrets and its bucket's key | the `cluster` job's part `board` |
 | An app that reads discovery at start turns Ready on the realm inside the cluster, and not without it | the `cluster` job's part `board` |
 | A container that exits while its dependency is down restarts within the kubelet's cap and turns Ready within it once the dependency answers | the `cluster` job's part `objectstore` |
 | Two pods are Ready and a rollout restart keeps both available | the `cluster` job, for personas, skat and presentator's web |

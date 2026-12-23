@@ -32,6 +32,8 @@ Impact: the app's pods get 403 from the store until they hold the key that the J
 4. A first bucket for a namespace, a pull request: its name in `infrastructure/objectstore/namespaces.txt`, the
    namespace's pods, and its PreBackupPod's and restore test's pods where the layer includes `files/bucket`, in the NetworkPolicy `garage`
    of `infrastructure/objectstore/garage.yaml`, and the Secret in `platform-secrets`. The change of the list recreates the Job.
+   The Secret is applied first: the Job fails without it, and step 2 runs it again once it is there. An app with an egress
+   NetworkPolicy of its own needs the rule to Garage's pod there too.
 
 Rollback: the old value back in `platform-secrets`, then steps 2 and 3. The key that was revoked is granted again, and
 the new one loses its rights. The Job's change reverted, the next run denies the backup key's read, since the old script
