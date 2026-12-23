@@ -32,6 +32,8 @@ export LC_ALL=C
 script_directory="$(dirname "${BASH_SOURCE[0]}")"
 # shellcheck source=board_item.sh
 source "$script_directory/board_item.sh"
+# shellcheck source=key_request.sh
+source "$script_directory/key_request.sh"
 
 table="$script_directory/keys_check.yaml"
 board_repository=overnightworks/platform
@@ -65,14 +67,6 @@ row_field() {
 # Where the key being checked is held, for the page: the file once its task has named it, else the task or the Secret; for
 # a key judged through its consumer, the Secret the GitRepository names.
 held_at=
-
-# The verdict of one key: outcome is ok, red or unchecked; reason says why, without a value.
-outcome=
-reason=
-verdict() {
-  outcome="$1"
-  reason="${2:-}"
-}
 
 # accept_value <where>: judges key_value, trimmed of surrounding blanks, which was read from <where>: a verdict of red, and
 # a failure, when it is empty or holds a character outside a token's.
@@ -145,15 +139,11 @@ judge_end_date() {
   fi
 }
 
-# ask_issuer <url> [curl option...]: sends key_value as a bearer token to the issuer's url, the one request every kind
-# makes: the value only on curl's standard input, TLS only, within the read bound. Prints curl's output, then a line
-# that holds the HTTP code.
+# ask_issuer <url> [curl option...]: the request to an issuer's host, TLS only.
 ask_issuer() {
   local url="$1"
   shift
-  printf 'header = "Authorization: Bearer %s"\n' "$key_value" |
-    timeout --foreground "$read_timeout_seconds" curl --silent --proto '=https' --tlsv1.2 --config - \
-      --write-out $'\n%{http_code}' "$@" "$url" 2>/dev/null
+  ask_with_bearer "$url" --proto '=https' --tlsv1.2 "$@"
 }
 
 # verify_cloudflare_token: asks Cloudflare's token verify with key_value and judges the answer.

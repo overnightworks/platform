@@ -569,7 +569,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          # Spec: OPS-2, OPS-3, OPS-4, OPS-5, OPS-7, OPS-13, OPS-14, OPS-15, OPS-16, OPS-17, OPS-23, OPS-26, OPS-42, OPS-43, OPS-45, OPS-47, OPS-51, OPS-55, PD-2, PD-3, PD-4, PD-5, PD-6, PD-7, PD-8, PD-10, PD-11, PD-12, PD-13, PD-14, PD-15, PD-16, PD-17
+          # Spec: OPS-2, OPS-3, OPS-4, OPS-5, OPS-7, OPS-13, OPS-14, OPS-15, OPS-16, OPS-17, OPS-23, OPS-26, OPS-42, OPS-43, OPS-45, OPS-47, OPS-51, OPS-55, PD-2, PD-3, PD-4, PD-5, PD-6, PD-7, PD-8, PD-10, PD-11, PD-12, PD-13, PD-14, PD-15, PD-16, PD-17, PD-18
           # The specs of the cells that tests/flux/parts.yaml lists for after-reconcile, which the runner starts and quality reads only here; tests/flux/runner_steps_cite_the_specs_of_their_cells.sh holds this line to them.
           tests/flux/run_part_cells.sh after-reconcile
 

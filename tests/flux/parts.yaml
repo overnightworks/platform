@@ -232,7 +232,8 @@ litellm:
         KEYCLOAK_NAMESPACE: keycloak
         REALM_FILE: infrastructure/keycloak/realm.yaml
 # P9c's cell, which with litellm's other cells would pass the part's 17-minute limit, and after it the cells of a deleted
-# Kustomization and of Keycloak's egress, which need only these layers and take about a minute.
+# Kustomization and of Keycloak's egress, which need only these layers and take about a minute. The cell of the provider
+# keys, which counts LiteLLM's rows, needs no other cell and runs before the Kustomization litellm is deleted.
 # P9c's cell suspends the Kustomization litellm, which would otherwise restore the table it changes, and resumes it.
 litellm-2:
   layers: [litellm, keycloak]
@@ -243,6 +244,9 @@ litellm-2:
         KEYCLOAK_NAMESPACE: keycloak
         REALM_FILE: infrastructure/keycloak/realm.yaml
         APP_NAMESPACE: hopin
+    - run: tests/litellm/a_dummy_provider_key_reads_as_refused_through_litellm_and_grows_only_the_documented_tables.sh
+      env:
+        LITELLM_NAMESPACE: litellm
     - run: tests/postgres/a_deleted_kustomization_leaves_claim_volume_and_namespace.sh
       env:
         PROOF_LAYER: litellm

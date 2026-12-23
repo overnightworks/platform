@@ -14,6 +14,6 @@ expect_exit 0
 for issuer_host in cloudflare:api.cloudflare.com github:api.github.com; do
   request="$(grep -F "https://${issuer_host#*:}/" "$state/records/curl.argv")" || fail "curl asked no ${issuer_host#*:}: $(<"$state/records/curl.argv")"
   [ "$(wc -l <<<"$request")" = 1 ] || fail "curl asked ${issuer_host#*:} more than once"
-  grep -qE -- '--proto =https .*--config -' <<<"$request" || fail "curl's request to ${issuer_host#*:} is no TLS request with its header on stdin: $request"
+  grep -qE -- '--proto =https .*--header @-' <<<"$request" || fail "curl's request to ${issuer_host#*:} is no TLS request with its header on stdin: $request"
   expect_value_reached "${issuer_host%%:*}"
 done
