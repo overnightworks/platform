@@ -33,6 +33,8 @@ core:
       after: before-reconcile
     - run: tests/secrets/new_key_refuses_unsafe_key_paths.sh
       after: before-reconcile
+    - run: tests/secrets/new_key_writes_only_after_the_copy_is_proven.sh
+      after: before-reconcile
     - run: tests/flux/root_and_overlay_patched_layers_carry_no_spec_patches.sh
     - run: tests/admission/live_app_refs_pass_their_release_checks.sh
       env:

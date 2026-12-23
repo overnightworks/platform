@@ -32,9 +32,7 @@ fail() {
 # on_exit: takes the password off the clipboard, ends the forward and removes the scratch directory, in this order, as a
 # forward that does not end must not keep the password there.
 on_exit() {
-  if [ "$clipboard_holds_secret" = true ]; then
-    clear_clipboard || echo "litellm:ui: the clipboard may still hold the password; copy something else over it" >&2
-  fi
+  release_clipboard litellm:ui "the password"
   stop_forward
   rm -rf "$scratch"
 }
@@ -70,7 +68,8 @@ value=""
 
 start_forward "$namespace" litellm "$port" "$scratch/forward.log" "$port" ||
   fail "kubectl port-forward to the Service litellm did not start on 127.0.0.1:$port: $(tail -n 1 "$scratch/forward.log")"
-copy_secret password || fail "wl-copy did not take the password"
+copy_secret password ||
+  fail "wl-copy failed or did not finish copying the password; run the task again in your desktop session"
 password=""
 
 page="http://127.0.0.1:$port/ui"

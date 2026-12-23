@@ -55,13 +55,15 @@ Rollback: [remove a host part](remove-a-host-part.md), or [uninstall k3s](uninst
 
 Any other entry state, `/etc/rancher/k3s` without `/usr/local/bin/k3s` included, or a plan that lists more: stop and
 ask the operator. A `Linger=no` answer too: without lingering, Docuum, the clean timers and the live check's timer stop when he logs out. A
-missing age key file comes back only from his password manager.
+missing age key file comes back only from his password manager: put back the key whose recipient platform-secrets'
+`.sops.yaml` names.
 
 ## Ruled
 
 This section holds ruled sentences.
 
-- The age key file sops reads: The PC's key lives in that file, and its one copy in the operator's password manager.
+- The age key file sops reads: The PC's keys live in that file, and each age key has one copy in the operator's password
+  manager. A second, hybrid key exists for the time of the move to it, and the old one is kept to open the history.
 - `mise run bootstrap:k3s` installs k3s at `K3S_VERSION` on the PC from k3s's `install.sh` at that tag, only after its
   pinned sha256 matched, with k3s's own containerd and no `kubectl`, `crictl` or `ctr` link.
 - `mise run bootstrap:secrets`: It then requests a reconcile of the source `platform-secrets`, and only when that is
