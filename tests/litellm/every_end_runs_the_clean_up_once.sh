@@ -134,7 +134,14 @@ for task in line body; do
         end_by_signal "$signal_end" "$run_pid"
       fi
       finish "$case_name"
-      cleaned "$case_name" "${signal_status[$signal_name]}" "$signal_name"
+      told_signal="$signal_name"
+      # mise sends the task a TERM at a second INT. The inline body runs inside `source`, a builtin, so a TERM that
+      # interrupts Bash's read of a command substitution, where INT is blocked, runs its trap there, before INT's.
+      if [ "$task, $end, $reach:$signal_name" = "body, substitution, group:INT" ] &&
+        grep -q '^printed 143 TERM$' "$run/steps"; then
+        told_signal=TERM
+      fi
+      cleaned "$case_name" "${signal_status[$told_signal]}" "$told_signal"
       told "$case_name"
       ended "$case_name" "${signal_status[$signal_name]}"
     done
