@@ -1,0 +1,7 @@
+claim_id = "cbc7262b36694dd59209ebeafd17989f"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "3d1fd7910201bb15b35c5f56407a362851fc3ebb"
+branch = "claude/issue-1496-the-data-documents-follow-personas-relea"
+scope = ["docs/people.md", "docs/personal-data.md"]
+opened_commit = "9d9744ab1faf0f2052472c1563d7167d586c1190"
