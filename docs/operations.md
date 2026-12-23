@@ -14,7 +14,7 @@ Decided by the head: OPS-27 to OPS-39, OPS-56 to OPS-60, OPS-64, OPS-65, OPS-87 
 - OPS-28: A row holds the key's name, issuer, verify kind, use, step, and where its value lies (a task's file or a
   Secret) or the GitRepository that uses it.
 
-- OPS-29: A kind that sends a value fixes the issuer's host in the script, so no row names one.
+- OPS-29: A kind that sends a value fixes in the script where it goes, so no row names a host.
 
 - OPS-30: A sent value passes from its file or kubectl through a shell variable to curl's standard input only: no
   argument, environment, file, step, output or trace holds it. Each key prints its name and one outcome.
