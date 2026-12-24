@@ -2,16 +2,10 @@
 # Sourced by the cells of Board's messenger, its unit's and bootstrap:messenger's. Each world is a home of its own with a
 # copy of this repository's mise.toml, mise.lock and Board's Component, and a fake systemctl first on PATH, so no cell
 # writes into the machine's own home or reaches its user manager, where an apply would restart the operator's units.
-# shellcheck source=../failure.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
-# Found from this file, not from git: the checkout may belong to another user, whose repository git refuses to open.
-repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=world_support.sh
+source "$(dirname "${BASH_SOURCE[0]}")/world_support.sh"
 component=apps/board/release/kustomization.yaml
-# mise's tools stay where they are while each world replaces the home.
-keep_mise_directories
 export PATH="$HOME/.local/bin:$PATH"
-scratch="$(mktemp -d)"
-trap 'rm -rf "$scratch"' EXIT
 
 # new_world <name> sets `world` to a fresh home and repository, `releases` to the directory bootstrap:messenger installs
 # into and `unit_file` to the unit mise writes for the messenger.
@@ -31,11 +25,10 @@ new_world() {
 
 # in_world <command>...: the command in the world's repository with the world's home and the fake systemctl. mise skips
 # every unit without DBUS_SESSION_BUS_ADDRESS, and neither that address nor the runtime directory leads to a user
-# manager. The directories that XDG and uv derive from the home are unset, so that none leads to the machine's own.
+# manager. The uv variables that could lead the install of bootstrap:messenger out of the world are unset too.
 in_world() {
-  (cd "$world/repository" && env -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_BIN_HOME \
-    -u UV_CACHE_DIR -u UV_PYTHON_INSTALL_DIR -u UV_PYTHON_DOWNLOADS -u UV_PROJECT_ENVIRONMENT \
-    "HOME=$world/home" "PATH=$world/bin:$PATH" "XDG_RUNTIME_DIR=$world/run" \
+  (cd "$world/repository" && in_world_home -u UV_PYTHON_INSTALL_DIR -u UV_PYTHON_DOWNLOADS -u UV_PROJECT_ENVIRONMENT \
+    "XDG_RUNTIME_DIR=$world/run" \
     "DBUS_SESSION_BUS_ADDRESS=unix:path=$world/run/bus" "MISE_CONFIG_DIR=$world/home/.config/mise" \
     "MISE_STATE_DIR=$world/home/.local/state/mise" "MISE_TRUSTED_CONFIG_PATHS=$world/repository" \
     "MISE_CEILING_PATHS=$world" "$@")
