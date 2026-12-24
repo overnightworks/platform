@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # bootstrap:messenger installs Board's messenger at the release the Component names, from that release's tag and lockfile,
 # at the path the unit runs, and the installed messenger takes the unit's settings; it refuses a release without the
-# command and keeps only the current release and the one the installed unit names. An interrupted clone leaves nothing
-# under the release's name, and a branch named like the tag is not installed. It takes Board's release, its packages
-# and uv's Python from the real network. The messenger never gets a secret file, so it calls nobody, and systemctl is a
-# fake, so nothing starts. A release without the command leaves the install unproven, which the cell warns of.
+# command, fails when uv leaves no command there, and keeps only the current release and the one the installed unit
+# names. An interrupted clone leaves nothing under the release's name, and a branch named like the tag is not installed.
+# It takes Board's release, its packages and uv's Python from the real network. The messenger never gets a secret file,
+# so it calls nobody, and systemctl is a fake, so nothing starts. A release without the command leaves the install
+# unproven, which the cell warns of.
 # Usage: tests/bootstrap/bootstrap_messenger_installs_boards_release_and_takes_the_units_settings.sh
 set -euo pipefail
 # shellcheck source=messenger_support.sh
@@ -78,6 +79,12 @@ else
   [ -d "$releases/$release" ] || fail "the task removed the Component's release $release"
   [ -d "$releases/$named" ] || fail "the task removed release $named, which the installed unit runs"
   [ ! -e "$releases/$other" ] || fail "the task kept release $other, which neither the Component nor the unit names"
+
+  # uv puts its environment elsewhere, so its sync succeeds and leaves no command where the unit runs it.
+  rm -rf "$releases/$release/.venv"
+  run_task env "UV_PROJECT_ENVIRONMENT=$world/elsewhere"
+  [ "$status" -ne 0 ] && [[ $output == *"uv left no command"* ]] ||
+    fail "with no command of release $release left where the unit runs it the task ended $status: $output"
   echo "release $release installs, its messenger takes the unit's settings, a second run changes neither, and only it and the release the unit names stay"
 fi
 
