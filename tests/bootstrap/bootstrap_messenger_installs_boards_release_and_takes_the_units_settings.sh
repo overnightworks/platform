@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# bootstrap:messenger installs Board's messenger at the release the Component names, from that release's tag and lockfile,
+# at the path the unit runs, and the installed messenger takes the unit's settings; it refuses a release without the
+# command and keeps only the current release and the one the installed unit names. It takes Board's release, its packages
+# and uv's Python from the real network. The messenger never gets a secret file, so it calls nobody, and systemctl is a
+# fake, so nothing starts. A release without the command leaves the install unproven, which the cell warns of.
+# Usage: tests/bootstrap/bootstrap_messenger_installs_boards_release_and_takes_the_units_settings.sh
+set -euo pipefail
+# shellcheck source=messenger_support.sh
+source "$(dirname "${BASH_SOURCE[0]}")/messenger_support.sh"
+
+# run_task: `mise run bootstrap:messenger` in the world; it sets `status` and `output`.
+run_task() {
+  status=0
+  output="$(in_world mise run bootstrap:messenger 2>&1)" || status=$?
+}
+
+# name_release <release> makes the world's Component name it.
+name_release() { sed -i "s/newTag: .*/newTag: $1/" "$world/repository/$component"; }
+
+assert_refused_for_lacking_the_command() {
+  [ "$status" -ne 0 ] && [[ $output == *"$1"* && $output == *board-messenger* ]] ||
+    fail "the task did not refuse release $1, naming the missing command (status $status): $output"
+}
+
+# The installed messenger, run as the unit runs it, reaches its secret's file and nothing before it: it accepts every
+# other setting and has called nobody, as it reads the file before its first request.
+assert_the_messenger_takes_the_units_settings() {
+  local secret_file exec_start refusal variables status=0
+  secret_file="$(unit_variable BOARD_MESSENGER_CLIENT_SECRET_FILE)"
+  secret_file="${secret_file/#%h/$world/home}"
+  exec_start="$(unit_exec_start)"
+  # Only a missing file below the world's home lets the messenger start, so it can find no secret to send.
+  [[ $secret_file == "$world/home/"* && $secret_file != */../* && ! -e $secret_file && $exec_start == "$releases/"* ]] ||
+    fail "the unit's secret file is no missing file of the cell's home or it runs no installed release; not started"
+  mapfile -t variables < <(unit_variables | sed "s|%h|$world/home|g")
+  refusal="$(cd "$world/home" && timeout 60 env -i "HOME=$world/home" "${variables[@]}" "$exec_start" 2>&1 >/dev/null)" ||
+    status=$?
+  [ "$status" -eq 1 ] && [ "$refusal" = "BOARD_MESSENGER_CLIENT_SECRET_FILE names a file that cannot be read" ] ||
+    fail "the messenger ended $status, not 1 with the one line of its unreadable secret file: $refusal"
+}
+
+new_world release
+release="$(component_release)"
+apply_units
+run_task
+pyproject="$releases/$release/pyproject.toml"
+[ -f "$pyproject" ] || fail "the task left no checkout of release $release (status $status): $output"
+# The release's own package says whether it has the command, never the task's answer.
+entry_point="$(in_world mise exec -- yq -p toml -oy '.project.scripts."board-messenger" // ""' "$pyproject")"
+if [ -z "$entry_point" ]; then
+  assert_refused_for_lacking_the_command "$release"
+  echo "::warning::release $release declares no command board-messenger, so the task refused it and its install was not proven"
+else
+  [ "$status" -eq 0 ] || fail "the task ended $status for release $release, which declares the command: $output"
+  assert_the_messenger_takes_the_units_settings
+  run_task
+  [ "$status" -eq 0 ] || fail "the task run again ended $status: $output"
+  assert_the_messenger_takes_the_units_settings
+
+  # The installed unit names another release, as between the task and the units part after a release.
+  named=2000.1.1 other=2000.1.2
+  mkdir "$releases/$named" "$releases/$other"
+  name_release "$named"
+  apply_units
+  name_release "$release"
+  run_task
+  [ "$status" -eq 0 ] || fail "the task beside two other releases ended $status: $output"
+  [ -d "$releases/$release" ] || fail "the task removed the Component's release $release"
+  [ -d "$releases/$named" ] || fail "the task removed release $named, which the installed unit runs"
+  [ ! -e "$releases/$other" ] || fail "the task kept release $other, which neither the Component nor the unit names"
+  echo "release $release installs, its messenger takes the unit's settings, a second run changes neither, and only it and the release the unit names stay"
+fi
+
+new_world release_without_the_command
+name_release 2026.12.24.1
+mkdir -p "$releases/2000.1.1" "$releases/2000.1.2"
+echo kept >"$releases/2000.1.1/file"
+echo kept >"$releases/2000.1.2/file"
+run_task
+assert_refused_for_lacking_the_command 2026.12.24.1
+[ -f "$releases/2000.1.1/file" ] && [ -f "$releases/2000.1.2/file" ] || fail "the refusal touched another release"
+echo "release 2026.12.24.1, which has no command, is refused and the other releases are untouched"

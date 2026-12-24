@@ -789,8 +789,8 @@ description = "Start the release bump's workflow on main at once, instead of wai
 run = "gh workflow run release-bump.yml --ref main --repo overnightworks/platform"
 
 [tasks.bootstrap]
-description = "The PC's own steps after the declarative parts: the commit hook, the user's docker group, then k3s, then Flux, then its access to platform-secrets"
-run = [{ task = "bootstrap:hook" }, { task = "bootstrap:docker-group" }, { task = "bootstrap:k3s" }, { task = "bootstrap:flux" }, { task = "bootstrap:secrets" }]
+description = "The PC's own steps after the declarative parts: the commit hook, the user's docker group, then k3s, then Flux, then its access to platform-secrets, then Board's messenger"
+run = [{ task = "bootstrap:hook" }, { task = "bootstrap:docker-group" }, { task = "bootstrap:k3s" }, { task = "bootstrap:flux" }, { task = "bootstrap:secrets" }, { task = "bootstrap:messenger" }]
 
 [tasks."bootstrap:hook"]
 description = "Install quality at the gate pin of ci.yml from its release's wheel set with its engines, then set git's core.hooksPath to the global commit hook"
@@ -893,6 +893,40 @@ if [ "$(git config --global --get core.hooksPath || true)" != "$hooks_directory"
   git config --global core.hooksPath "$hooks_directory"
 fi
 echo "bootstrap:hook: core.hooksPath is $hooks_directory"
+'''
+
+[tasks."bootstrap:messenger"]
+description = "Install Board's messenger at the release Board's Component names, from that release's tag and lockfile, for the user unit board-messenger"
+# The checkout stays and holds its environment, so a repeat finds the same source path and uv changes nothing. The ref is
+# spelled out, as --branch would prefer a branch of the same name. --frozen, not --locked, which resolves again and ties
+# this uv to Board's; no --no-config, as Board's [tool.uv] lets its fleet libraries build despite --no-build. The release
+# the installed unit runs stays until the units part moves the unit.
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+releases="$HOME/.local/share/platform/board"
+unit_file="$HOME/.config/systemd/user/dev.mise.board-messenger.service"
+fail() { echo "bootstrap:messenger: $1" >&2; exit 1; }
+
+version="$(scripts/release_bump_component_version.sh apps/board/release/kustomization.yaml)"
+checkout="$releases/$version"
+[ -e "$checkout" ] ||
+  git clone --quiet --depth 1 --revision "refs/tags/v$version" https://github.com/overnightworks/board "$checkout" ||
+  fail "release v$version of Board could not be cloned to $checkout"
+entry_point="$(yq -p toml -oy '.project.scripts."board-messenger" // ""' "$checkout/pyproject.toml")" &&
+  [ -n "$entry_point" ] ||
+  fail "release v$version declares no command board-messenger, or its pyproject.toml cannot be read, in $checkout"
+uv --directory "$checkout" sync --frozen --no-dev --no-editable --no-build ||
+  fail "uv could not install release v$version in $checkout"
+
+installed=""
+if [ -e "$unit_file" ]; then
+  exec_start="$(sed -n 's/^ExecStart=//p' "$unit_file")"
+  installed="${exec_start#"$releases/"}"
+  installed="${installed%%/*}"
+fi
+find "$releases" -mindepth 1 -maxdepth 1 -type d ! -name "$version" ! -name "$installed" -exec rm -rf {} +
+echo "bootstrap:messenger: release v$version is installed in $checkout; next: scripts/bootstrap_pc.sh --only linux-systemd-units"
 '''
 
 [tasks."bootstrap:docker-group"]
