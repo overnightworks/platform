@@ -13,12 +13,6 @@ export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.l
 export UV_PYTHON_DOWNLOADS=never
 quality_url=https://github.com/overnightworks/quality
 
-# quality_git <argument>...: git on the fake quality repository without the machine's git configuration, which would bring the
-# operator's settings and the hook that bootstrap:hook sets there into its commits; it never runs with the world's HOME.
-quality_git() {
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"
-}
-
 # new_world <name> sets `world` to a home, a ci.yml and the mise.toml of this repository, and a quality repository without tags.
 new_world() {
   world="$scratch/$1"
@@ -29,10 +23,10 @@ new_world() {
   for hook in pre-commit pre-merge-commit; do
     install -m 755 "$repository_root/host/git-hooks/scripts/git_hook" "$world/home/.local/share/platform/git-hooks/$hook"
   done
-  quality_git init --quiet -b main "$world/quality"
-  quality_git -C "$world/quality" config user.name cell
-  quality_git -C "$world/quality" config user.email cell@example.invalid
-  printf '[url "file://%s"]\n\tinsteadOf = %s\n' "$world/quality" "$quality_url" >"$world/home/.gitconfig"
+  stand_in_git init --quiet -b main "$world/quality"
+  stand_in_git -C "$world/quality" config user.name cell
+  stand_in_git -C "$world/quality" config user.email cell@example.invalid
+  redirect_git "$quality_url" "$world/quality"
   # Serves $world/releases/<tag>/<file> for the download address of quality's release, and refuses any other address.
   {
     printf '#!/usr/bin/env bash\nreleases=%q\nrelease_url=%q\n' "$world/releases" "$quality_url/releases/download/"
@@ -80,9 +74,9 @@ with zipfile.ZipFile(wheel, "w") as archive:
 PY
   printf 'overnightworks-quality @ file://%s --hash=sha256:%s\n' "$wheel" "$(sha256sum "$wheel" | cut -d' ' -f1)" \
     >"$files/requirements.txt"
-  quality_git -C "$world/quality" commit --quiet --allow-empty -m "$tag"
-  quality_git -C "$world/quality" tag "$tag"
-  release_commit="$(quality_git -C "$world/quality" rev-parse HEAD)"
+  stand_in_git -C "$world/quality" commit --quiet --allow-empty -m "$tag"
+  stand_in_git -C "$world/quality" tag "$tag"
+  release_commit="$(stand_in_git -C "$world/quality" rev-parse HEAD)"
 }
 
 # pin_gate <commit> writes the world's ci.yml with the gate pinned at the commit.

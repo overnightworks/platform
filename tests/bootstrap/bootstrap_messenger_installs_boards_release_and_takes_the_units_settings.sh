@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # bootstrap:messenger installs Board's messenger at the release the Component names, from that release's tag and lockfile,
 # at the path the unit runs, and the installed messenger takes the unit's settings; it refuses a release without the
-# command and keeps only the current release and the one the installed unit names. It takes Board's release, its packages
+# command and keeps only the current release and the one the installed unit names. An interrupted clone leaves nothing
+# under the release's name, and a branch named like the tag is not installed. It takes Board's release, its packages
 # and uv's Python from the real network. The messenger never gets a secret file, so it calls nobody, and systemctl is a
 # fake, so nothing starts. A release without the command leaves the install unproven, which the cell warns of.
 # Usage: tests/bootstrap/bootstrap_messenger_installs_boards_release_and_takes_the_units_settings.sh
@@ -9,10 +10,10 @@ set -euo pipefail
 # shellcheck source=messenger_support.sh
 source "$(dirname "${BASH_SOURCE[0]}")/messenger_support.sh"
 
-# run_task: `mise run bootstrap:messenger` in the world; it sets `status` and `output`.
+# run_task [launcher...]: `mise run bootstrap:messenger` in the world; it sets `status` and `output`.
 run_task() {
   status=0
-  output="$(in_world mise run bootstrap:messenger 2>&1)" || status=$?
+  output="$(in_world "$@" mise run bootstrap:messenger 2>&1)" || status=$?
 }
 
 # name_release <release> makes the world's Component name it.
@@ -43,6 +44,14 @@ assert_the_messenger_takes_the_units_settings() {
 new_world release
 release="$(component_release)"
 apply_units
+# Ctrl-C while git writes the files: the filter interrupts the task's process group, which setsid keeps apart from the cell's.
+printf '[core]\n\tattributesFile = %s\n[filter "interrupt"]\n\tsmudge = kill -INT 0\n' "$world/attributes" >"$world/home/.gitconfig"
+echo '* filter=interrupt' >"$world/attributes"
+run_task setsid --wait
+[ "$status" -ne 0 ] && [ ! -e "$releases/$release" ] ||
+  fail "a clone interrupted while git writes the files ended $status or left $releases/$release: $output"
+rm "$world/home/.gitconfig"
+# The run after the interrupted one is held to everything a first run is.
 run_task
 pyproject="$releases/$release/pyproject.toml"
 [ -f "$pyproject" ] || fail "the task left no checkout of release $release (status $status): $output"
@@ -81,3 +90,14 @@ run_task
 assert_refused_for_lacking_the_command 2026.12.24.1
 [ -f "$releases/2000.1.1/file" ] && [ -f "$releases/2000.1.2/file" ] || fail "the refusal touched another release"
 echo "release 2026.12.24.1, which has no command, is refused and the other releases are untouched"
+
+new_world branch_without_the_tag
+name_release 2000.1.1
+stand_in_git init --quiet -b main "$world/board"
+stand_in_git -C "$world/board" -c user.name=cell -c user.email=cell@example.invalid commit --quiet --allow-empty -m release
+stand_in_git -C "$world/board" branch v2000.1.1
+redirect_git https://github.com/overnightworks/board "$world/board"
+run_task
+[ "$status" -ne 0 ] && [ ! -e "$releases/2000.1.1" ] ||
+  fail "with a branch v2000.1.1 and no such tag the task ended $status or left $releases/2000.1.1: $output"
+echo "a branch named like the release's tag is not installed"

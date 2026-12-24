@@ -899,8 +899,9 @@ echo "bootstrap:hook: core.hooksPath is $hooks_directory"
 description = "Install Board's messenger at the release Board's Component names, from that release's tag and lockfile, for the user unit board-messenger"
 # The checkout stays and holds its environment, so a repeat finds the same source path and uv changes nothing. The ref is
 # spelled out, as --branch would prefer a branch of the same name. --frozen, not --locked, which resolves again and ties
-# this uv to Board's; no --no-config, as Board's [tool.uv] lets its fleet libraries build despite --no-build. The release
-# the installed unit runs stays until the units part moves the unit.
+# this uv to Board's; no --no-config, as Board's [tool.uv] lets its fleet libraries build despite --no-build. git keeps a
+# clone whose checkout of files was interrupted, so only a whole one gets the release's name. The release the installed
+# unit runs stays until the units part moves the unit.
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
@@ -910,14 +911,20 @@ fail() { echo "bootstrap:messenger: $1" >&2; exit 1; }
 
 version="$(scripts/release_bump_component_version.sh apps/board/release/kustomization.yaml)"
 checkout="$releases/$version"
-[ -e "$checkout" ] ||
-  git clone --quiet --depth 1 --revision "refs/tags/v$version" https://github.com/overnightworks/board "$checkout" ||
-  fail "release v$version of Board could not be cloned to $checkout"
+if [ ! -e "$checkout" ]; then
+  rm -rf "$checkout.partial"
+  git -c advice.detachedHead=false clone --quiet --depth 1 --revision "refs/tags/v$version" \
+    https://github.com/overnightworks/board "$checkout.partial" ||
+    fail "release v$version of Board could not be cloned to $checkout.partial"
+  mv "$checkout.partial" "$checkout"
+fi
 entry_point="$(yq -p toml -oy '.project.scripts."board-messenger" // ""' "$checkout/pyproject.toml")" &&
   [ -n "$entry_point" ] ||
   fail "release v$version declares no command board-messenger, or its pyproject.toml cannot be read, in $checkout"
 uv --directory "$checkout" sync --frozen --no-dev --no-editable --no-build ||
   fail "uv could not install release v$version in $checkout"
+[ -x "$checkout/.venv/bin/board-messenger" ] ||
+  fail "uv left no command board-messenger of release v$version in $checkout/.venv/bin"
 
 installed=""
 if [ -e "$unit_file" ]; then

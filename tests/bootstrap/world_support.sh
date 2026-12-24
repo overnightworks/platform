@@ -17,3 +17,14 @@ in_world_home() {
   env -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_BIN_HOME \
     -u UV_CACHE_DIR "HOME=$world/home" "PATH=$world/bin:$PATH" env "$@"
 }
+
+# stand_in_git <argument>...: git on a stand-in repository without the machine's git configuration, which would bring the
+# operator's settings and the hook that bootstrap:hook sets there into its commits; it never runs with the world's HOME.
+stand_in_git() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"
+}
+
+# redirect_git <url> <directory>: git in the world reaches the directory's repository at the address.
+redirect_git() {
+  printf '[url "file://%s"]\n\tinsteadOf = %s\n' "$2" "$1" >>"$world/home/.gitconfig"
+}
