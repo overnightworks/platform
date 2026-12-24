@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Spec: PD-17: people-sharing serves the ids of the people at yes and of the members of /agents to board's pods and to no
-# other; its client holds view-users as its one admin role, and its token reads users and groups and is refused a write,
-# the clients and the events; the list rests in memory; its pod sends only to cluster DNS and Keycloak; its log holds no
-# id, username or e-mail; a person's own account neither lists nor writes the choice; before its first read the route
-# answers 503; a switch to no leaves the served list within two lists.
+# Spec: PD-17: people-sharing serves the ids of the people at yes and of the members of /agents to board's pods, at the
+# address board's Deployment names, and to no other; its client holds view-users as its one admin role, and its token
+# reads users and groups and is refused a write, the clients and the events; the list rests in memory; its pod sends only
+# to cluster DNS and Keycloak; its log holds no id, username or e-mail; a person's own account neither lists nor writes
+# the choice; before its first read the route answers 503; a switch to no leaves the served list within two lists.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -94,7 +94,9 @@ echo "before the first read the Pod is Ready and the list answers 503"
 # Who reads: a Pod with board's labels, which board's egress and people-sharing's ingress admit, and no other Pod.
 applied_app_pod "$BOARD_NAMESPACE"
 board_labels="$(jq --compact-output '.items[0].metadata.labels | del(.["pod-template-hash"])' <<<"$pod_json")"
-url="http://people-sharing.$namespace.svc.cluster.local:8080/sharing.json"
+url="$(kubectl --namespace "$BOARD_NAMESPACE" get deployment board -o json | jq --raw-output '.spec.template.spec.containers[]
+  | select(.name == "board") | .env[] | select(.name == "BOARD_SHARING_LIST_URL") | .value')"
+[ -n "$url" ] || fail "board's container carries no BOARD_SHARING_LIST_URL"
 client_labels="$board_labels" request_body "$BOARD_NAMESPACE" sharing-reader people-sharing "$url"
 [ "$exit_code" = 0 ] && jq --exit-status --argjson both "$both_yes" '$both - .agents == []' >/dev/null <<<"$status" ||
   fail "a Pod with board's labels $board_labels did not get the list: curl exited $exit_code"
