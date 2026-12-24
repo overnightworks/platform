@@ -2,7 +2,8 @@
 # bootstrap:messenger installs Board's messenger at the release the Component names, from that release's tag and lockfile,
 # at the path the unit runs, and the installed messenger takes the unit's settings; it refuses a release without the
 # command, fails when uv leaves no command there, and keeps only the current release and the one the installed unit
-# names. An interrupted clone leaves nothing under the release's name, and a branch named like the tag is not installed.
+# names. An interrupted clone or install of the packages leaves nothing under the release's name, the next run installs a
+# command that starts, and a branch named like the tag is not installed.
 # It takes Board's release, its packages and uv's Python from the real network. The messenger never gets a secret file,
 # so it calls nobody, and systemctl is a fake, so nothing starts. A release without the command leaves the install
 # unproven, which the cell warns of.
@@ -54,7 +55,9 @@ run_task setsid --wait
 rm "$world/home/.gitconfig"
 # The run after the interrupted one is held to everything a first run is.
 run_task
+# A release that the task refused stays beside its name, under .partial.
 pyproject="$releases/$release/pyproject.toml"
+[ -f "$pyproject" ] || pyproject="$releases/$release.partial/pyproject.toml"
 [ -f "$pyproject" ] || fail "the task left no checkout of release $release (status $status): $output"
 # The release's own package says whether it has the command, never the task's answer.
 entry_point="$(in_world mise exec -- yq -p toml -oy '.project.scripts."board-messenger" // ""' "$pyproject")"
@@ -81,7 +84,7 @@ else
   [ ! -e "$releases/$other" ] || fail "the task kept release $other, which neither the Component nor the unit names"
 
   # uv puts its environment elsewhere, so its sync succeeds and leaves no command where the unit runs it.
-  rm -rf "$releases/$release/.venv"
+  rm -rf "${releases:?}/$release"
   run_task env "UV_PROJECT_ENVIRONMENT=$world/elsewhere"
   [ "$status" -ne 0 ] && [[ $output == *"uv left no command"* ]] ||
     fail "with no command of release $release left where the unit runs it the task ended $status: $output"
@@ -108,3 +111,32 @@ run_task
 [ "$status" -ne 0 ] && [ ! -e "$releases/2000.1.1" ] ||
   fail "with a branch v2000.1.1 and no such tag the task ended $status or left $releases/2000.1.1: $output"
 echo "a branch named like the release's tag is not installed"
+
+# The packages are cut off on a stand-in release with the command: uv, as installed up to here, then a module gone beside
+# its package's metadata and Ctrl-C to the task's process group.
+new_world cut_off_install
+name_release 2000.1.1
+apply_units
+mkdir -p "$world/board/src/stand_in"
+printf '%s\n' '[project]' 'name = "stand-in"' 'version = "0"' 'requires-python = ">=3.12"' \
+  '[project.scripts]' 'board-messenger = "stand_in:main"' \
+  '[build-system]' 'requires = ["uv_build"]' 'build-backend = "uv_build"' >"$world/board/pyproject.toml"
+printf 'def main():\n    print("whole")\n' >"$world/board/src/stand_in/__init__.py"
+in_world mise exec -- uv --directory "$world/board" lock --quiet
+stand_in_git init --quiet -b main "$world/board"
+stand_in_git -C "$world/board" add pyproject.toml uv.lock src
+stand_in_git -C "$world/board" -c user.name=cell -c user.email=cell@example.invalid commit --quiet -m release
+stand_in_git -C "$world/board" tag v2000.1.1
+redirect_git https://github.com/overnightworks/board "$world/board"
+printf '#!/bin/sh\n"%s" "$@" || exit\ncase " $* " in *" sync "*) rm -r "%s"/*/.venv/lib/python*/site-packages/stand_in && kill -INT 0 ;; esac\n' \
+  "$(in_world mise which uv)" "$releases" >"$world/bin/uv"
+chmod +x "$world/bin/uv"
+run_task setsid --wait env MISE_DISABLE_TOOLS=aqua:astral-sh/uv
+[ "$status" -ne 0 ] && [[ $output != *"is installed"* ]] ||
+  fail "a task cut off among the packages ended $status: $output"
+rm "$world/bin/uv"
+run_task
+[ "$status" -eq 0 ] || fail "the run after a cut-off install ended $status: $output"
+said="$(cd "$world/home" && env -i "HOME=$world/home" "$(unit_exec_start)" 2>&1)" && [ "$said" = whole ] ||
+  fail "the run after a cut-off install left a command that does not start: $said"
+echo "the run after an install cut off among its packages installs a command that starts"
