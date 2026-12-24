@@ -40,7 +40,7 @@ if timeout --kill-after=30s 3m mise run db:load-dump "$layer" "$truncated" 2>&1 
   fail "the truncated load into a pipe nobody reads exited 0"
 fi
 cat "$output"
-grep -q 'loading .* in one transaction' "$output" || fail "the reader left before the load into a pipe nobody reads"
+grep -q 'loading .* in one transaction' "$output" || fail "the run never said that it loads, so its reader never left"
 [ -s "$truncated.load.log" ] || fail "pg_restore did not run in the load into a pipe nobody reads"
 [ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
   fail "the Kustomization $layer stayed suspended after the failed load into a pipe nobody reads"

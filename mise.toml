@@ -1223,7 +1223,8 @@ resume() {
   }
   # From here on a TERM is only noted and ends the run after the resume. A child forked while TERM is trapped dies at it
   # until the child ignores it or has left the group, so the resume starts as a job while TERM is ignored, which all it
-  # runs inherits, and only this shell notes it.
+  # runs inherits, and only this shell notes it. A TERM between the two traps is lost, so the run can end with 0
+  # instead of 143: a lost note is harmless, a cut resume is not.
   local ended=false job status=0
   trap '' TERM
   resume_flux &
