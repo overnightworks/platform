@@ -21,12 +21,13 @@ Impact: the namespace's writers stop, and its Flux Kustomization stays suspended
    here and by step 2, since a dump holds a whole database and the repository is public.
 2. After the operator's yes to this load, an agent: `mise run db:load-dump --compare <namespace> <file>`. In one
    transaction it replaces everything the app's role owns in the database with what the dump holds, so nothing a newer
-   version added stays; it verifies every table against the dump and only then resumes Flux. It refuses a Kustomization
-   that is already suspended, except a claim layer's (step 3). Before the load it waits up to
-   `DB_LOAD_DUMP_ALONE_SECONDS` seconds, 120 when unset, for other sessions to leave the database; when one stays, it
-   loads nothing and refuses, resuming Flux unless the Kustomization was already suspended. The agent runs it in the
-   background without a time limit of its own: a time limit ends it with a TERM, which during the restore can leave the
-   outcome unknown and the app down although the data is unchanged.
+   version added stays, and it also drops another owner's objects that depend on the app's, such as a view; it verifies
+   every table against the dump and only then resumes Flux. It refuses a Kustomization that is already suspended, except
+   a claim layer's (step 3). Before the load it waits up to `DB_LOAD_DUMP_ALONE_SECONDS` seconds, 120 when unset, for
+   other sessions to leave the database, and for a `psql` or `pg_restore` still running in the Postgres container,
+   connected or not; when one stays, it loads nothing and refuses, resuming Flux unless the Kustomization was already
+   suspended. The agent runs it in the background without a time limit of its own: a time limit ends it with a TERM,
+   which during the restore can leave the outcome unknown and the app down although the data is unchanged.
 3. For a namespace whose layer declares a claim (songmaker's audio files), step 2 also restores the claim, and the
    bucket where the layer declares one, of the staging snapshot whose MANIFEST holds the dump's sha256: the same
    command, with the dump of step 1. Everything happens inside the cluster, in the Pod `db-load-snapshot`; no file of
@@ -76,16 +77,19 @@ Before a release whose way back is this one, an agent: `mise run backup:now <nam
 `mise run backup:fetch <namespace> <file>`, which reads only the latest dump. A claim layer's dump loads only while its
 staging snapshot exists, which the next Sunday 03:30 prune can end. On the way back, in this order:
 
-1. Nothing of the app runs or waits.
+1. No job of the app runs or waits, for songmaker no generation and no training, which the app's head confirms by a
+   count. The Deployments stay up.
 2. An agent: `mise run backup:now <namespace>`, then `mise run backup:fetch <namespace> <second file>`, the way forward
-   again.
+   again. Then it asks the operator's yes to the whole way back, its load included, since step 3 already takes such an
+   app down; after a no nothing has changed.
 3. A pull request that reverts the whole release bump, its `key-tables` included. Flux is not suspended by hand, since it
    must still apply the old version and the load refuses a suspended layer without a claim.
 4. Wait until `kubectl --namespace <namespace> get deployments --output wide` names the old version everywhere. From here
    an app whose old version refuses the newer schema, as songmaker does, is down.
-5. After the operator's yes, the load of Fix steps 2 and 3 with `--compare`, for a layer with a bucket also
-   `--empty-bucket`; it suspends Flux itself and resumes it on the old version. If it fails within two minutes of step 4,
-   repeat it once: the container may still see the newer `key-tables`.
+5. Under the yes already given, the load of Fix steps 2 and 3 of `<file>`, the first file, fetched before the release,
+   with `--compare`, for a layer with a bucket also `--empty-bucket`; it suspends Flux itself and resumes it on the old
+   version. If it fails within two minutes of step 4, repeat it once: the container may still see the newer
+   `key-tables`.
 6. No release bump until a repaired release exists.
 
 A load before step 4 is done lets the newer version migrate the old data again as Flux resumes, which is right only for a
