@@ -916,7 +916,7 @@ if [ ! -e "$checkout" ]; then
   git -c advice.detachedHead=false clone --quiet --depth 1 --revision "refs/tags/v$version" \
     https://github.com/overnightworks/board "$checkout.partial" ||
     fail "release v$version of Board could not be cloned to $checkout.partial"
-  mv "$checkout.partial" "$checkout"
+  mv -T "$checkout.partial" "$checkout"
 fi
 entry_point="$(yq -p toml -oy '.project.scripts."board-messenger" // ""' "$checkout/pyproject.toml")" &&
   [ -n "$entry_point" ] ||
