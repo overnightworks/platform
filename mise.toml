@@ -330,7 +330,8 @@ wanted_by = ["default.target"]
 # the release Board's image runs: Board's Component is the one pin, which bootstrap:messenger installs from and this unit
 # reads, so image and messenger move together. mise enables it for default.target and the user manager lingers, so it
 # starts at boot without a login; a stop by hand holds until the next boot or apply. The unit names the client secret's
-# file, which the messenger reads at each token mint, and never the secret. It has no PATH: it starts no other program.
+# file, which the messenger reads at each token mint, and never the secret. It sets no PATH: only the launcher's own sh,
+# realpath and dirname run beside the messenger, which starts no other program.
 [bootstrap.linux.systemd.units.board-messenger]
 description = "Keep Babbage, the PC's agent account, reachable at Board"
 exec_start = "~/.local/share/platform/board/{{ read_yaml(path='apps/board/release/kustomization.yaml')['images'][0]['newTag'] }}/.venv/bin/board-messenger"
