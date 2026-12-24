@@ -6,9 +6,9 @@ Impact: the platform does not run on the PC before step 6.
 ## Check
 
 1. An agent: `scripts/bootstrap_pc.sh --only tools`.
-2. The operator: `scripts/bootstrap_pc.sh plan --detailed-exitcode`. It lists only the entry state's changes,
-   which `/usr/local/bin/k3s` decides, and the pod-log parts and the timer until they are applied; it covers no user
-   unit, whose state `mise bootstrap linux systemd-units status` shows:
+2. The operator: `scripts/bootstrap_pc.sh plan --detailed-exitcode`. It covers no user unit, whose state
+   `mise bootstrap linux systemd-units status` shows. It lists only the entry state's changes, which
+   `/usr/local/bin/k3s` decides, and the pod-log parts and the timer until they are applied:
    - absent, no `mise:` ufw rule, no `/var/lib/mise/bootstrap/firewall.json`: a first install; the plan lists
      `/etc/rancher/k3s`, its two config files, the firewall and the rule;
    - absent, that rule and state file kept, `/etc/rancher` holding at most `node/password`: the uninstalled state;
@@ -20,7 +20,8 @@ Impact: the platform does not run on the PC before step 6.
   installed its unit.
 - On an installed PC the plan lists NVIDIA's one row, the toolkit, as unchanged. A fresh machine lists the toolkit and
   no driver, which is Ubuntu's; the apt source is written without a row of its own.
-- Before steps 10 and 11, an agent: `loginctl show-user "$USER" --property=Linger`. It must print `Linger=yes`.
+- Before steps 10 and 11, and before step 12 for Board's messenger, an agent:
+  `loginctl show-user "$USER" --property=Linger`. It must print `Linger=yes`.
 
 ## Fix
 
@@ -56,9 +57,9 @@ Rollback: [remove a host part](remove-a-host-part.md), or [uninstall k3s](uninst
 ## Escalate
 
 Any other entry state, `/etc/rancher/k3s` without `/usr/local/bin/k3s` included, or a plan that lists more: stop and
-ask the operator. A `Linger=no` answer too: without lingering, Docuum, the clean timers and the live check's timer stop when he logs out. A
-missing age key file comes back only from his password manager: put back the key whose recipient platform-secrets'
-`.sops.yaml` names.
+ask the operator. A `Linger=no` answer too: without lingering, Docuum, the clean timers, the live check's timer and
+Board's messenger stop when he logs out. A missing age key file comes back only from his password manager: put back
+the key whose recipient platform-secrets' `.sops.yaml` names.
 
 ## Ruled
 
