@@ -13,18 +13,19 @@ journey_environment=(HOME="${HOME:?}" PATH=/usr/bin:/bin LANG="${LANG:-C.UTF-8}"
 # drive_kill_seconds.
 drive_stop_seconds=30
 drive_kill_seconds=10
-# What one pass of the cleanup spends: its calls of call_seconds (19 at most: the app's sign-out and its read-back, the
+# What one pass of the cleanup spends: its calls of call_seconds (18 at most: the app's sign-out and its read-back, the
 # realm-logout pass (its five calls of the sign-in, the logout, the read of the sessions and the account route), the
 # logout and the read of the sessions again, the read-back of a second host, one credential (two reads and its deletion)
-# and the disabling (a read, a write and a read)), the last listing of each of the two waits of the drive's stop, which
-# starts when the wait's seconds have passed, and those seconds. Every tier runs it, so mise.toml's timeout -k for the
-# sign-in tier and the nightly unit's stop delay follow cleanup_seconds.
-cleanup_calls=19
+# and the disabling (a write and a read)), the last listing of each of the two waits of the drive's stop, which
+# starts when the wait's seconds have passed, and those seconds. Every tier runs it, so the nightly unit's stop delay
+# follows cleanup_seconds.
+cleanup_calls=18
 drive_reads=2
 cleanup_seconds=$(((cleanup_calls + drive_reads) * call_seconds + drive_stop_seconds + drive_kill_seconds))
-# probe-run bounds a run by CAP + K (its own rule). K is the cleanup's seconds; CAP is what remains.
+# probe-run bounds a run by CAP + K (its own rule). K is the call under way at its TERM, which that TERM does not reach,
+# and the cleanup; CAP is what remains.
 gate_bound_seconds=1830
-gate_kill_seconds=$cleanup_seconds
+gate_kill_seconds=$((call_seconds + cleanup_seconds))
 gate_cap_seconds=$((gate_bound_seconds - gate_kill_seconds))
 journeys_drive_name="the processes of the journeys drive"
 # The drive's process group, which is its pid: setsid gives it a session of its own, so that a stop reaches every process
@@ -59,7 +60,7 @@ a_journeys_run_left_something() {
 # drive_processes: prints the live processes of the drive's group, one a line; fails when the listing cannot be read.
 drive_processes() {
   local listing
-  listing="$(timeout --foreground "$call_seconds" ps -e -o pgid=,stat=)" || return 1
+  listing="$(bounded_call ps -e -o pgid=,stat=)" || return 1
   awk -v group="$drive_group" '$1 == group && $2 !~ /^Z/' <<<"$listing"
 }
 # wait_until_the_drive_is_gone <seconds>: lists the processes until none is left, and gives up once that long has passed
@@ -129,32 +130,46 @@ require_a_checkout_of_the_app() {
   sign_in_step=""
 }
 
-# forward_signal_to_gate: one TERM to probe-run whatever the signal, then the command keeps waiting for its end.
+# forward_signal_to_gate: one TERM to probe-run whatever the signal, then the command keeps waiting for its end. A signal
+# that comes before probe-run has a pid is only noted, and run_the_gate passes it on once it has one.
 forward_signal_to_gate() {
-  [ "$signal_forwarded" = true ] || kill -TERM "$gate_pid" 2>/dev/null || true
+  [ "$signal_forwarded" != true ] || return 0
+  signal_forwarded=noted
+  [ -n "$gate_pid" ] || return 0
   signal_forwarded=true
+  kill -TERM "$gate_pid" 2>/dev/null || true
 }
-# run_the_gate: runs the whole run again as `probe-run -k K CAP live_check.sh <app> journeys <checkout> inside-gate`, whose
-# own wait is the only one; the fourth argument is an aid for cooperative callers. Never returns: the inner run's exit
-# 0, 1, 3 and 4 and its result line stand; 75 (the load stayed high) is skipped; any other status is red. The end of the
-# run's namespace ends every process the drive left, the one the cap killed included. Its waits close stderr, which is
-# where bash would name a killed job.
+# run_the_gate: runs the whole run again as `probe-run -k K CAP live_check.sh <app> journeys <checkout> inside-gate
+# <report>`, whose own wait is the only one; the fourth and fifth arguments are an aid for cooperative callers. Never
+# returns: the inner run's exit 0, 1, 3 and 4 and its result line stand; 75 (the load stayed high) is skipped; any other
+# status is red. After a signal probe-run answers with that signal's status whatever the run inside did, so that run writes
+# its exit status to the report once it has said its result line, and no line is added to it. The end of the run's
+# namespace ends every process the drive left, the one the cap killed included. Its waits close stderr, which is where
+# bash would name a killed job.
 run_the_gate() {
-  local gate_status=0
+  local gate_status=0 report reported_status
+  report="$(mktemp)" || fail "no file for the run inside the gate to report to"
   signal_forwarded=false
+  gate_pid=""
   trap - EXIT
-  trap forward_signal_to_gate TERM INT
-  probe-run -k "$gate_kill_seconds" "$gate_cap_seconds" "$live_check_command" "$app" journeys "$checkout" inside-gate &
+  trap forward_signal_to_gate HUP INT TERM
+  # The run inside the gate keeps its own outputs, and this one's would reach the drive.
+  probe-run -k "$gate_kill_seconds" "$gate_cap_seconds" "$live_check_command" "$app" journeys "$checkout" inside-gate \
+    "$report" {clean_up_stderr_fd}>&- {result_fd}>&- &
   gate_pid=$!
+  [ "$signal_forwarded" != noted ] || forward_signal_to_gate
   wait "$gate_pid" 2>/dev/null || gate_status=$?
   while kill -0 "$gate_pid" 2>/dev/null; do
     wait "$gate_pid" 2>/dev/null && gate_status=0 || gate_status=$?
   done
+  reported_status="$(<"$report")"
+  rm -f -- "$report"
   case "$gate_status" in
     0 | 1 | 3 | 4) exit "$gate_status" ;;
     75)
       echo "live:check: $app skipped reason=load"
       exit 3 ;;
+    129 | 130 | 143) [ "$signal_forwarded" = false ] || [ -z "$reported_status" ] || exit "$reported_status" ;;
   esac
   echo "live:check: $app red (gate=$gate_status)"
   exit 1
@@ -203,14 +218,15 @@ hand_over_the_cookies() {
   : >"$(handed_over_of "$app")"
 }
 # drive_the_journeys: the app's live:journeys task in a session of its own, its output kept out of the command's and the
-# lock closed for it; the command waits for it in the background, so a TERM reaches the trap at once. Sets drive_status
-# and drive_group.
+# lock and the outputs the command keeps closed for it; the command waits for it in the background, so a signal reaches
+# the trap at once. Sets drive_status and drive_group.
 drive_the_journeys() {
   drive_status=0
   find_mise
   sign_in_step=journeys
   setsid env -i "${journey_environment[@]}" "$mise_path" -C "$checkout" run live:journeys --origin "$origin" \
-    --storage-state "$(storage_state_of "$app")" </dev/null >/dev/null 2>&1 {lock_descriptor}>&- &
+    --storage-state "$(storage_state_of "$app")" </dev/null >/dev/null 2>&1 {lock_descriptor}>&- \
+    {clean_up_stderr_fd}>&- {result_fd}>&- &
   drive_group=$!
   wait "$drive_group" 2>/dev/null || drive_status=$?
 }

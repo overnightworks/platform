@@ -48,8 +48,10 @@ end_by_signal() {
 
 # in_terminal <close|interrupt> <file> <transcript> <command>...: runs the command as the leader of a terminal of its
 # own; once the file holds something, types Ctrl-C, or closes the terminal and hangs up the command's process group, as
-# the operator's shell does to its job, since mise passes a HUP on to its own child alone. It writes what the terminal
-# showed to the transcript and returns, once no process of the session is left, with the command's status.
+# the operator's shell does to its job, since mise passes a HUP on to its own child alone. Once it has typed or closed it
+# writes <file>.acted, so that a stand-in can hold its call until then, and, once the command itself has ended and the
+# prompt would be back, <file>.returned, while processes it left may run on. It writes what the terminal showed to the
+# transcript and returns, once no process of the session is left, with the command's status.
 # in_terminal paste <file> <transcript> <prompt>... -- <command>...: the same, but it types what the file holds at the
 # first prompt, and a newline, at each of the prompts in turn, as an operator pastes, and waits for the command to end.
 # in_terminal suspend ... as paste, but the command is a job of an interactive shell, and at each prompt Ctrl-Z comes
@@ -59,7 +61,8 @@ end_by_signal() {
 # the command still ends, so it waits for no hidden prompt there.
 # in_terminal abort-double ... as abort, but it types a second Ctrl-C as soon as the echo is back, and after half a second
 # at the latest.
-# in_terminal interrupt-double ... as interrupt, with the second Ctrl-C of abort-double.
+# in_terminal interrupt-double ... as interrupt, with the second Ctrl-C of abort-double. The two can reach the command as
+# one, so one that has not returned two seconds later gets one more, as a person would type it.
 in_terminal() {
   python3 -I -c '
 import os, pty, select, signal, subprocess, sys, termios, time
@@ -121,6 +124,23 @@ def marked():
     return os.path.exists(marker) and os.path.getsize(marker) > 0
 
 
+def tell(event):
+    open(marker + "." + event, "w").close()
+
+
+status = None
+
+
+def returned():
+    global status
+    if status is None:
+        ended, code = os.waitpid(session, os.WNOHANG)
+        if ended:
+            status = code
+            tell("returned")
+    return status is not None
+
+
 while not marked():
     if not show() and not marked():
         give_up("the command ended before it wrote " + marker)
@@ -151,19 +171,21 @@ if action in ("abort-double", "interrupt-double"):
     while not termios.tcgetattr(terminal)[3] & termios.ECHO and time.monotonic() < latest and show():
         pass
     os.write(terminal, b"\x03")
+again = time.monotonic() + 2 if action == "interrupt-double" else None
 if action != "close":
+    tell("acted")
     while show():
-        pass
+        if not returned() and again and time.monotonic() > again:
+            os.write(terminal, b"\x03")
+            again = None
 os.close(terminal)
 if action == "close":
     try:
         os.killpg(session, signal.SIGHUP)
     except ProcessLookupError:
         pass
-while True:
-    ended, status = os.waitpid(session, os.WNOHANG)
-    if ended:
-        break
+    tell("acted")
+while not returned():
     if time.monotonic() > deadline:
         give_up("the command did not end")
     time.sleep(0.005)

@@ -1,7 +1,10 @@
 # shellcheck shell=bash
 # Sourced by the cells that drive `mise run live:check` against fakes: a fake kubectl, whose kcadm answers from a small
 # model of the realm's test person, and a fake curl, which models each app's sign-in routes and Keycloak's login form. The
-# caller sets repository_root, sources tests/failure.sh and runs its cases with prepare_case and run_command.
+# caller sets repository_root, sources tests/failure.sh and runs its cases with prepare_case and run_command, or with its
+# own run of set_run_environment's.
+# shellcheck source=../litellm/own_session.sh
+source "$repository_root/tests/litellm/own_session.sh"
 work_directory="$(mktemp -d)"
 # end_the_fakes: ends the processes the fakes left (the drive's straggler) and removes the run's files.
 end_the_fakes() {
@@ -77,12 +80,51 @@ scan_arguments_and_environment() {
     done <"$FAKE_STATE/cookie-values"
   fi
 }
+# signal_at <event>: the first time the run reaches an event FAKE_SIGNAL_AT names, sends FAKE_SIGNAL to the process group
+# of the run, which leads its session, before the call does its work. kubectl is a Go program, which takes a TERM although
+# it was started with it ignored.
+signal_at() {
+  [[ " ${FAKE_SIGNAL_AT:-} " == *" $1 "* && ! -e "$FAKE_STATE/signalled-$1" ]] || return 0
+  local group
+  group="$(ps -o sid= -p "$$" | tr -d ' ')"
+  [ "$group" != "$FAKE_CELL_SESSION" ] || { violate "a signal at $1 of a run without a session of its own"; return 0; }
+  : >"$FAKE_STATE/signalled-$1"
+  if [ "$FAKE_SIGNAL" = TERM ] && [ "${0##*/}" = kubectl ]; then
+    go_tool_terms "$group"
+  else
+    kill "-$FAKE_SIGNAL" -- "-$group"
+  fi
+}
+# hold_until <file> <what did not happen>: holds the call until the file is there; after 10 seconds, which end within the
+# call's own limit, the case fails.
+hold_until() {
+  local deadline=$((SECONDS + 10))
+  until [ -e "$1" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || { violate "$2"; return 0; }
+    sleep 0.01
+  done
+}
+# at_event <event>: signal_at, and, at the event FAKE_MARK_AT names, the file in_terminal waits for, then holds the call
+# until in_terminal has typed or closed.
+at_event() {
+  signal_at "$1"
+  [ "${FAKE_MARK_AT:-}" != "$1" ] || [ -e "$FAKE_STATE/marked" ] || {
+    echo "$1" >"$FAKE_STATE/marked"
+    hold_until "$FAKE_STATE/marked.acted" "the terminal did not act while the call at $1 was under way"
+  }
+}
 FAKE
+declare -f go_tool_terms >>"$work_directory/fake_lib.sh"
 
 # The realm model. State files: enabled (true or false), required (the person's required actions as JSON), credentials
 # (one id per line), groups (the person's groups as Keycloak lists them), keycloak-session and session-<app> (present
 # while the session exists), password (what the reset wrote). FAKE_FAIL names the one write that fails, which prints what
-# kcadm prints then: the request's URL with the person's id. FAKE_DEPLOYMENT=unavailable makes the app's Deployment,
+# kcadm prints then: the request's URL with the person's id; person-read-<n> fails the n-th read of the person.
+# FAKE_ENABLE_HANGS=<seconds> makes the enable ignore TERM and last that long, noting while it lives the time
+# (microseconds since the epoch) in the enable-alive file of the case. FAKE_DISABLE_AWAITS_THE_PROMPT=true holds the
+# disable until the command in in_terminal has returned. FAKE_PASSWORD_LANDS=late lets the password
+# write land only once a cleanup that did not wait for it would have disabled the person, or after 5 seconds.
+# FAKE_DEPLOYMENT=unavailable makes the app's Deployment,
 # named by FAKE_DEPLOYMENT_REF, not Available. Keycloak's logout of the person reaches every app's back-channel, which ends
 # their sessions, unless FAKE_BACKCHANNEL=fails (every app's) or fails-second-host (the sessions at an app's own host end,
 # the second hosts' stay).
@@ -97,6 +139,7 @@ case " ${arguments[*]} " in
   *" get deployment "*)
     [[ " ${arguments[*]} " == *" --namespace ${FAKE_DEPLOYMENT_REF%/*} get deployment ${FAKE_DEPLOYMENT_REF#*/} "* ]] ||
       { echo "fake kubectl: no such Deployment" >&2; log_event "kubectl: no such deployment"; exit 1; }
+    at_event deployment-read
     log_event "kubectl: deployment read"
     if [ "${FAKE_DEPLOYMENT:-available}" = unavailable ]; then echo False; else echo True; fi
     exit 0 ;;
@@ -116,26 +159,52 @@ case "$call" in
   "get users --target-realm "*"--query search="*)
     if [[ "$call" == *"--offset 0 "* ]]; then echo '[{"id": "person-id", "username": "'"$FAKE_PERSON"'"}]'; else echo '[]'; fi ;;
   "get users/person-id --target-realm "*)
+    read_number=$(($(cat "$FAKE_STATE/person-reads" 2>/dev/null || echo 0) + 1))
+    echo "$read_number" >"$FAKE_STATE/person-reads"
+    [ "${FAKE_FAIL:-}" != "person-read-$read_number" ] || fail_write ""
     echo "{\"id\": \"person-id\", \"username\": \"$FAKE_PERSON\", \"enabled\": $(state enabled), \"requiredActions\": $(state required)}" ;;
   "get users/person-id/groups "*) state groups ;;
   "get users/person-id/credentials "*)
     echo "[$(sed 's/.*/{"id": "&", "type": "password"}/' "$FAKE_STATE/credentials" | paste -sd, -)]" ;;
   "get users/person-id/sessions "*)
     if [ -e "$FAKE_STATE/keycloak-session" ]; then echo '[{"id": "session-id"}]'; else echo '[]'; fi ;;
-  "delete attack-detection/brute-force/users/person-id "*) log_event "kubectl: brute-force-cleared" ;;
+  "delete attack-detection/brute-force/users/person-id "*)
+    at_event brute-force
+    log_event "kubectl: brute-force-cleared" ;;
   "update users/person-id --target-realm "*)
     body="$(cat)"
     [ -z "$(<"$FAKE_STATE/password")" ] || [[ "$body" != *"$(<"$FAKE_STATE/password")"* ]] || violate "kubectl: the password in a write that is no reset"
     enabled="$(yq -p json '.enabled' <<<"$body")"
     if [ "$enabled" = true ]; then
+      at_event enable
+      if [ -n "${FAKE_ENABLE_HANGS:-}" ]; then
+        trap '' TERM
+        deadline=$((SECONDS + FAKE_ENABLE_HANGS))
+        while [ "$SECONDS" -lt "$deadline" ]; do
+          echo "${EPOCHREALTIME/[.,]/}" >>"$FAKE_STATE/enable-alive"
+          sleep 0.1
+        done
+        exit 0
+      fi
       [ "${FAKE_FAIL:-}" != enable ] || fail_write ""
       yq -p json -o json -I0 '.requiredActions' <<<"$body" >"$FAKE_STATE/enable-required-actions"
+    else
+      at_event disable
+      [ "${FAKE_DISABLE_AWAITS_THE_PROMPT:-}" != true ] ||
+        hold_until "$FAKE_STATE/marked.returned" "the command did not return while the cleanup ran"
     fi
     echo "$enabled" >"$FAKE_STATE/enabled"
     yq -p json -o json -I0 '.requiredActions' <<<"$body" >"$FAKE_STATE/required"
     log_event "kubectl: write enabled=$enabled" ;;
   "update users/person-id/reset-password --target-realm "*)
     body="$(cat)"
+    at_event password-write
+    if [ "${FAKE_PASSWORD_LANDS:-}" = late ]; then
+      for _ in $(seq 500); do
+        ! grep -qx 'kubectl: write enabled=false' "$FAKE_STATE/log" || break
+        sleep 0.01
+      done
+    fi
     [ "${FAKE_FAIL:-}" != password ] || fail_write /reset-password
     yq -p json '.value' <<<"$body" >"$FAKE_STATE/password"
     touch "$FAKE_STATE/password-on-kcadm-stdin"
@@ -146,6 +215,7 @@ case "$call" in
     : >"$FAKE_STATE/credentials"
     log_event "kubectl: credential-deleted" ;;
   "create users/person-id/logout "*)
+    at_event keycloak-logout
     rm -f "$FAKE_STATE/keycloak-session"
     case "${FAKE_BACKCHANNEL:-}" in
       fails) ;;
@@ -167,8 +237,7 @@ FAKE
 # timeout does (exit 28); FAKE_EDGE_STATUS sets the answer of the public back-channel route (403, Cloudflare's block) and FAKE_EDGE_RAY=none leaves its cf-ray header out; FAKE_SECOND_HOST sets what a second host does wrong: start-502 and transport-fails at its start,
 # login-page (Keycloak asks for the form again), foreign-callback (Keycloak returns to another address) and refused-session
 # (its callback answers 303 and starts no session); FAKE_SECOND_HOST_CODE sets the code its session check answers a signed-in
-# session; FAKE_TERM_AT=login-page sends TERM to the command's own process, through the timeout that runs
-# it, while this request is open.
+# session.
 cat >"$fake_bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -199,20 +268,6 @@ jar_has_session() {
   [ -s "$cookie_file" ] && awk -F'\t' -v host="#HttpOnly_${app_origin#*//}" -v value="$FAKE_COOKIE_VALUE" '$1 == host && $7 == value { found = 1 } END { exit !found }' "$cookie_file"
 }
 sent_header() { local header; for header in "${headers[@]}"; do [ "$header" != "$1" ] || return 0; done; return 1; }
-# terminate_command: TERM to the command's own process, the topmost ancestor below the timeout that caps it (the
-# ancestors between are the command's subshells).
-terminate_command() {
-  local pid=$PPID command_pid="" capped=false
-  while [ "$pid" -gt 1 ]; do
-    case "$(ps -o args= -p "$pid")" in
-      timeout*) capped=true; break ;;
-      *live_check.sh*) command_pid="$pid" ;;
-    esac
-    pid="$(ps -o ppid= -p "$pid" | tr -d ' ')"
-  done
-  [ "$capped" = true ] && [ -n "$command_pid" ] || { violate "curl: no command process below a timeout to terminate"; return; }
-  kill -TERM "$command_pid"
-}
 app_matched=false
 while read -r app_name app_client app_origin app_callback app_start app_account app_logout _ app_decoy app_code app_accept; do
   case "$url" in "$app_origin"/*) app_matched=true; break ;; esac
@@ -253,6 +308,7 @@ if [ "$app_matched" = true ]; then
       fi
       if [ -e "$FAKE_STATE/session-$app_name" ] && jar_has_session; then code="$app_code"; else code=401; fi ;;
     "$app_origin$app_logout")
+      at_event logout
       if [ -n "$jar" ]; then log_event "curl: logout writable"; else log_event "curl: logout read-only"; fi
       log_event "curl: logout"
       sent_header "Origin: $app_origin" || violate "curl: a sign-out without $app_name's own Origin"
@@ -265,6 +321,7 @@ if [ "$app_matched" = true ]; then
       fi ;;
     "$app_origin/auth/backchannel-logout")
       # The zone's deny rule answers before any app, with a ray header; FAKE_EDGE_STATUS and FAKE_EDGE_RAY set another answer.
+      at_event back-channel
       log_event "curl: public back-channel"
       [ -z "$cookie_file" ] || violate "curl: the public back-channel request carried a cookie jar"
       code="${FAKE_EDGE_STATUS:-403}" ray="${FAKE_EDGE_RAY:-fake-ray}" ;;
@@ -282,7 +339,6 @@ else
         code=302 redirect="$redirect_uri?code=FAKECODE3&state=fake-state"
       else
         log_event "curl: login page"
-        [ "${FAKE_TERM_AT:-}" != login-page ] || terminate_command
         code=200
         body="<html><form action=\"$FAKE_KEYCLOAK_ORIGIN/realms/$FAKE_REALM/login-actions/authenticate?session_code=FAKECODE&amp;execution=1&amp;redirect_uri=$redirect_uri\" method=\"post\"></form></html>"
       fi ;;
@@ -306,14 +362,18 @@ format="${format//'%header{cf-ray}'/${ray/#none/}}"
 printf '%s%s' "$body" "${format//'%{redirect_url}'/$redirect}"
 FAKE
 # The gate and the process listing. probe-run runs the command it wraps (its arguments after -k K CAP) and passes a TERM on
-# to it once, or, with FAKE_GATE_STATUS, answers that status without running it; when the command has ended it ends the
-# drive's group too, as the end of the real probe-run's namespace does; FAKE_GATE_STATUS=KILL makes it end itself by the KILL,
-# and FAKE_GATE_KILLED_AFTER_TERM=true, once the command it passed the TERM to has ended, by the KILL. ps is the real one, except that
+# to it at each HUP, INT or TERM it gets, and then, as the real one, answers 129, 130 or 143 for that signal whatever the
+# command ends with and says, or, with FAKE_GATE_STATUS, answers that status without running it; when the command has ended
+# it ends the drive's group too, as the end of the real probe-run's namespace does; FAKE_GATE_STATUS=KILL makes it end itself
+# by the KILL, FAKE_GATE_KILLED_AFTER_TERM=true, once the command it passed the TERM to has ended, by the KILL, and
+# FAKE_GATE_K_PASSES=true sends the command the KILL in place of the TERM, as when K passes. ps is the real one, except that
 # FAKE_FAIL=listing makes the listing of every process fail and that the first process listing which finds the drive's
 # straggler gone writes its time (microseconds since the epoch) to the straggler-gone file of the case.
 cat >"$fake_bin/probe-run" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
+# The command starts the gate in the background, where bash ignores INT and cannot trap it.
+[ -n "${FAKE_GATE_TAKES_INT:-}" ] || exec env --default-signal=INT FAKE_GATE_TAKES_INT=true "$0" "$@"
 source "$FAKE_LIB"
 scan_arguments_and_environment probe-run "$@"
 log_event "probe-run: $*"
@@ -321,15 +381,25 @@ log_event "probe-run: $*"
 [ -z "${FAKE_GATE_STATUS:-}" ] || exit "$FAKE_GATE_STATUS"
 [ "$1" = -k ] || { violate "probe-run: no -k K CAP before the command"; exit 2; }
 shift 3
-status=0
+status=0 signal_status=""
 "$@" &
 command_pid=$!
-trap 'log_event "probe-run: term"; kill -TERM "$command_pid" 2>/dev/null || true' TERM INT
+# pass_on <status of the signal>
+pass_on() {
+  signal_status="$1"
+  log_event "probe-run: term"
+  local passed=TERM
+  [ "${FAKE_GATE_K_PASSES:-}" != true ] || passed=KILL
+  kill "-$passed" "$command_pid" 2>/dev/null || true
+}
+trap 'pass_on 129' HUP
+trap 'pass_on 130' INT
+trap 'pass_on 143' TERM
 wait "$command_pid" || status=$?
 while kill -0 "$command_pid" 2>/dev/null; do wait "$command_pid" && status=0 || status=$?; done
 [ "${FAKE_GATE_KILLED_AFTER_TERM:-}" != true ] || kill -KILL $$
 [ ! -e "$FAKE_STATE/drive-group" ] || kill -KILL -- "-$(<"$FAKE_STATE/drive-group")" 2>/dev/null || true
-exit "$status"
+exit "${signal_status:-$status}"
 FAKE
 cat >"$fake_bin/ps" <<'FAKE'
 #!/usr/bin/env bash
@@ -386,6 +456,7 @@ case "$*" in
       echo "jar $(cut -f1 "${state_file%/*}"/cookies-* | paste -sd' ' -)"
       for descriptor in /proc/$$/fd/*; do
         [ "$(readlink "$descriptor")" != "${state_file%/*}/lock" ] || echo "lock inherited"
+        echo "holds $(readlink "$descriptor")"
       done
     } >"$FAKE_STATE/drive-record"
     # A process the drive leaves behind in its group, as a browser would; on TERM it says whether the storage state still stood.
@@ -409,7 +480,7 @@ case "$*" in
     while [ "$pid" -gt 1 ]; do
       arguments="$(ps -o args= -p "$pid")"
       if [[ "$arguments" =~ ^[^\ ]*bash\ [^\ ]*live_check\.sh\  ]]; then
-        if [[ "$arguments" == *" inside-gate" ]]; then inner="$pid"; else outer="$pid"; fi
+        if [[ "$arguments" == *" inside-gate"* ]]; then inner="$pid"; else outer="$pid"; fi
       fi
       pid="$(ps -o ppid= -p "$pid" | tr -d ' ')"
     done
@@ -482,17 +553,23 @@ app_host() { awk -v wanted="$1" '$1 == wanted { sub(/^https?:\/\//, "", $3); pri
 checked_app=hopin
 # The arguments after the app: --tier and --checkout for a journeys run.
 live_check_arguments=()
-# run_command <name> <environment assignment>...: runs the command for checked_app; sets status.
-run_command() {
-  local name="$1" deployment
-  shift
+# set_run_environment <name>: sets run_environment to what a run of the case gets.
+set_run_environment() {
+  local deployment
   # An app the table does not hold (no argument, an unknown one) has no Deployment.
   read -r deployment < <(awk -v wanted="$checked_app" '$1 == wanted { print $8 }' "$apps_file") || true
+  run_environment=(XDG_RUNTIME_DIR="$runtime" TMPDIR="$work_directory/tmp-$1" FAKE_STATE="$state"
+    FAKE_LIB="$work_directory/fake_lib.sh" FAKE_PERSON="$person" FAKE_REALM="$realm" FAKE_APPS="$apps_file"
+    FAKE_DEPLOYMENT_REF="$deployment" FAKE_KEYCLOAK_ORIGIN="$keycloak_origin" FAKE_COOKIE_VALUE="$cookie_value"
+    FAKE_KEYCLOAK_COOKIE_VALUE="$keycloak_cookie_value" FAKE_CELL_SESSION="$(ps -o sid= -p "$$" | tr -d ' ')")
+}
+# run_command <name> <environment assignment>...: runs the command for checked_app; sets status.
+run_command() {
+  local name="$1"
+  shift
+  set_run_environment "$name"
   status=0
-  (cd "$repository_root" && env XDG_RUNTIME_DIR="$runtime" TMPDIR="$work_directory/tmp-$name" FAKE_STATE="$state" \
-    FAKE_LIB="$work_directory/fake_lib.sh" FAKE_PERSON="$person" FAKE_REALM="$realm" FAKE_APPS="$apps_file" \
-    FAKE_DEPLOYMENT_REF="$deployment" FAKE_KEYCLOAK_ORIGIN="$keycloak_origin" \
-    FAKE_COOKIE_VALUE="$cookie_value" FAKE_KEYCLOAK_COOKIE_VALUE="$keycloak_cookie_value" "$@" \
+  (cd "$repository_root" && env "${run_environment[@]}" "$@" \
     mise run live:check ${checked_app:+"$checked_app"} "${live_check_arguments[@]}") >"$output_file" 2>&1 || status=$?
 }
 show_output() { sed 's/^/  /' "$output_file" >&2; }
