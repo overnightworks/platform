@@ -61,6 +61,11 @@ verified load whose resume or rollout then failed names that: finish by hand, ne
 load that committed is undone only by loading another dump; no command dumps the current state first, so the dump
 that serves is a dump fetched before the load, other than the one loaded.
 
+HUP and a closed terminal end a load as Ctrl-C does, but nothing can then say how it ended; once the task's processes
+are gone, `flux get kustomization <namespace>` shows it. Suspended means Escalate, for a claim layer step 4. Not
+suspended means that the app runs, on the old data or on the verified dump, and nothing tells which: the operator decides
+whether step 2 runs again, since it replaces everything the app wrote since.
+
 ## Escalate
 
 The load reports that whether it changed the data is unknown, that the loaded data is not verified, or a table that

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Proves on the proof layer that db:load-dump fails on a truncated dump with the data unchanged and reports an unknown
-# outcome beside a materialized view, then gives the layer its own path back on an emptied database. Needs PROOF_LAYER,
+# Proves on the proof layer that db:load-dump resumes on unchanged data after a HUP to every process, as a closed terminal
+# sends it, and after a truncated dump whose output nobody reads, that it fails on a truncated dump with the data
+# unchanged and reports an unknown outcome beside a materialized view, then gives the layer its own path back on an emptied database. Needs PROOF_LAYER,
 # PROBE_IMAGE and RUNNER_TEMP.
 set -euo pipefail
 # shellcheck source=../failure.sh
@@ -15,6 +16,12 @@ prepare_loader_proof
 loaded "$layer" "$dump" || fail "the load of the dump exited non-zero"
 writers_ran
 
+tests/postgres/interrupt_load.sh "$layer" "$dump" HUP > "$output" 2>&1 ||
+  { cat "$output"; fail "interrupt_load.sh HUP failed"; }
+cat "$output"
+! grep -q "$marker" "$output" || fail "interrupt_load.sh HUP printed a row"
+writers_ran
+
 truncated="$dump_dir/truncated.dump"
 head -c "$(($(stat -c %s "$dump") / 2))" "$dump" > "$truncated"
 if loaded --compare "$layer" "$truncated"; then fail "the truncated load exited 0"; fi
@@ -24,6 +31,19 @@ writers_ran
 [ "$(sql "$layer" "SELECT count(*) FROM \"$key_table\"")" = 7 ] || fail "the failed load changed $key_table"
 [ "$(stat -c %a "$truncated.load.log")" = 600 ] || fail "$truncated.load.log is not at 0600"
 echo "the truncated copy failed to load, the data is unchanged and the Kustomization $layer resumed"
+
+# The reader ends at the last line before pg_restore, so nothing the task says after it can be printed.
+if timeout --kill-after=30s 3m mise run db:load-dump "$layer" "$truncated" 2>&1 |
+  sed '/loading .* in one transaction/q' > "$output"; then
+  fail "the truncated load into a pipe nobody reads exited 0"
+fi
+cat "$output"
+[ -s "$truncated.load.log" ] || fail "pg_restore did not run in the load into a pipe nobody reads"
+[ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
+  fail "the Kustomization $layer stayed suspended after the failed load into a pipe nobody reads"
+writers_ran
+[ "$(sql "$layer" "SELECT count(*) FROM \"$key_table\"")" = 7 ] || fail "the failed load changed $key_table"
+echo "a failed load whose reader had left resumed the Kustomization $layer on unchanged data"
 
 # A materialized view's rows are not in pg_dump's output, so the same failed load cannot prove them unchanged.
 sql "$layer" 'CREATE MATERIALIZED VIEW stored_rows AS SELECT 1 AS one'

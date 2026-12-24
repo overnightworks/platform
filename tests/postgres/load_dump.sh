@@ -2,7 +2,8 @@
 # Drive `mise run db:load-dump` and tests/postgres/interrupt_load.sh against fake kubectl, flux, pg_restore, pg_dump and
 # mise on PATH: the outcomes the loader owes where a command fails, a signal arrives or a table is empty, none of which
 # the cluster proofs can arrange on demand. The fakes run the remote commands locally, with the ConfigMap postgres's
-# table-digests.sh, so the task compares the fake dump with the fake database as in the container.
+# table-digests.sh, so the task compares the fake dump with the fake database as in the container. Where a cell signals a
+# run or takes its terminal or its reader away, a fake stands still at a named event until the cell has done so.
 # Usage: mise exec -- tests/postgres/load_dump.sh
 set -euo pipefail
 
@@ -12,10 +13,36 @@ trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
 mkdir "$fake_bin"
 fail() { echo "load_dump: $1" >&2; exit 1; }
+# shellcheck source=../litellm/own_session.sh
+source "$repository_root/tests/litellm/own_session.sh"
+
+cat >"$fake_bin/stand_at" <<'FAKE'
+#!/usr/bin/env bash
+# stand_at <event>: where FAKE_AT names the event, holds the fake there, once a run, until the cell has acted.
+[[ " ${FAKE_AT:-} " == *" $1 "* ]] && [ ! -e "$FAKE_DIR/at-$1" ] || exit 0
+echo "$1" >"$FAKE_DIR/at-$1"
+for _ in $(seq 3000); do [ -e "$FAKE_DIR/at-$1.acted" ] && exit; sleep 0.01; done
+exit 1
+FAKE
+cat >"$fake_bin/taking_signals" <<'FAKE'
+#!/usr/bin/env -S python3 -I
+# taking_signals <signal>... -- <command>...: runs the command with those signals at their default again, as a Go program
+# takes them although it was started with them ignored, which a shell cannot.
+import os, signal, sys
+end = sys.argv.index("--")
+for name in sys.argv[1:end]:
+    signal.signal(getattr(signal, "SIG" + name), signal.SIG_DFL)
+os.execvp(sys.argv[end + 1], sys.argv[end + 1:])
+FAKE
 
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
+# kubectl delete --wait takes HUP, INT and TERM again.
+case "$*" in
+  *"delete pod"*)
+    [ -n "${FAKE_TAKES_SIGNALS:-}" ] || FAKE_TAKES_SIGNALS=1 exec taking_signals HUP INT TERM PIPE -- "$0" "$@" ;;
+esac
 case "$*" in
   # The loader's steps: sh -c <script> <step> <argument>..., one call each, answered by FAKE_* variables.
   *" exec db-load-"*)
@@ -23,6 +50,7 @@ case "$*" in
     shift 4
     step="$1"
     echo "$step" >>"$FAKE_DIR/steps"
+    stand_at "step-$step"
     [ "${FAKE_STEP_FAILS:-}" != "$step" ] || exit 1
     case "$step" in
       source)
@@ -49,6 +77,7 @@ case "$*" in
     [ -z "${FAKE_READ_SUSPEND_FAILS:-}" ] || { echo "fake kubectl: the server is unreachable" >&2; exit 1; }
     printf '%s' "${FAKE_SUSPENDED:-}" ;;
   *pg_stat_activity*)
+    [ ! -e "$FAKE_DIR/verifying" ] || stand_at alone
     # FAKE_SESSION_STAYS: another session that never leaves.
     [ -z "${FAKE_SESSION_STAYS:-}" ] || { echo 1; exit 0; }
     # FAKE_SESSION_AFTER_LOAD: another session that joins once the restore has run.
@@ -86,20 +115,27 @@ case "$*" in
     printf '%s' "$manifest" >"$FAKE_DIR/pod-$name.json"
     : >"$FAKE_DIR/started-$name" ;;
   *"delete pod"*)
+    # The deletion a run's end asks for; a cut one records nothing.
+    [ ! -e "$FAKE_DIR/restored" ] && [ ! -e "$FAKE_DIR/signalled" ] || stand_at delete-loader
     echo "$*" >>"$FAKE_DIR/deleted"
     [ ! -e "$FAKE_DIR/restored" ] || echo "$*" >>"$FAKE_DIR/deleted-after-load"
+    [ ! -e "$FAKE_DIR/signalled" ] || echo "$*" >>"$FAKE_DIR/deleted-after-signal"
     [ -z "${FAKE_DELETE_FAILS:-}" ] || [ ! -e "$FAKE_DIR/started-db-load-snapshot" ] ;;
   *"get pods"*)
     # FAKE_PODS names a file holding the namespace's Pod list; without it the namespace has no Pod.
     if [ -n "${FAKE_PODS:-}" ]; then cat "$FAKE_PODS"; else echo "items: []"; fi ;;
   *" wait "*) echo "$*" >>"$FAKE_DIR/waited" ;;
-  *"get deployments"* | *"get jobs"* | *"delete job"* | *" scale "* | *"rollout status"*) ;;
+  *"get deployments"*) [ -z "${FAKE_DEPLOYMENTS:-}" ] || echo deployment.apps/web ;;
+  *"delete job"*) stand_at stop-writers ;;
+  *"rollout status"*) stand_at rollout ;;
+  *"get jobs"* | *" scale "*) ;;
   *" exec "*)
     while [ "$1" != -- ]; do shift; done
     shift
     case "$*" in
       *check-key-tables.sh*)
         : >"$FAKE_DIR/verifying"
+        stand_at verify
         [ -z "${FAKE_VERIFY_HANGS:-}" ] || sleep 60
         echo "key_table: 1 rows, 1 COPY lines in the dump, equal" ;;
       *)
@@ -111,8 +147,13 @@ case "$*" in
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
 esac
 FAKE
+# As flux, a Go program: it takes TERM again, dies of SIGPIPE at a closed pipe and ignores a failed write to a closed
+# terminal; it prints before it patches, which the line in flux.log stands for.
 cat >"$fake_bin/flux" <<'FAKE'
 #!/usr/bin/env bash
+[ -n "${FAKE_TAKES_SIGNALS:-}" ] || FAKE_TAKES_SIGNALS=1 exec taking_signals TERM PIPE -- "$0" "$@"
+[ "$1" != resume ] || stand_at flux-resume
+echo "► $1" >&2
 echo "$1" >>"$FAKE_DIR/flux.log"
 [ "$1" != resume ] || [ -z "${FAKE_RESUME_FAILS:-}" ]
 FAKE
@@ -123,6 +164,8 @@ case "$*" in
   *)
     cat >/dev/null
     : >"$FAKE_DIR/restored"
+    [ -z "${FAKE_COMMITS:-}" ] || : >"$FAKE_DIR/committed"
+    stand_at load
     if [ -n "${FAKE_RESTORE_INTERRUPTED:-}" ]; then
       # Committed, then a Ctrl-C reaches the task's shell, the fake kubectl's parent, before the status does.
       : >"$FAKE_DIR/committed"
@@ -135,6 +178,7 @@ FAKE
 # the file release; a committed restore adds a row.
 cat >"$fake_bin/pg_dump" <<'FAKE'
 #!/usr/bin/env bash
+[ ! -e "$FAKE_DIR/restored" ] || stand_at fingerprint-after-load
 echo >>"$FAKE_DIR/pg_dump-calls"
 call="$(wc -l <"$FAKE_DIR/pg_dump-calls")"
 [ "$call" != "${FAKE_PG_DUMP_FAILS_AT:-}" ] || exit 1
@@ -172,20 +216,54 @@ run_loader() {
   output="$(mise run db:load-dump "$@" 2>&1)" || status=$?
   flux_calls="$(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
 }
-# Starts mise run db:load-dump "$@" in a session of its own and returns once marker_test, a command that reads
-# $FAKE_DIR, succeeds; it sets FAKE_DIR and loader, and the shell's EXIT kills the session. The cell ends the loader and
+# Starts mise run db:load-dump "$@" in a session of its own; it sets FAKE_DIR and loader, and the shell's EXIT kills the
+# session.
+start_loader() {
+  export FAKE_DIR="$work_directory/state-$cell"
+  mkdir -p "$FAKE_DIR"
+  : >"$FAKE_DIR/flux.log"
+  "${in_own_session[@]}" mise run db:load-dump "$@" >"$FAKE_DIR/output" 2>&1 &
+  loader=$!
+  trap 'end_session "$loader"; wait "$loader" 2>/dev/null || true' EXIT
+}
+# start_loader, then returns once marker_test, a command that reads $FAKE_DIR, succeeds. The cell ends the loader and
 # waits for it.
 start_loader_in_background() {
   local marker_test="$1" never_reached="$2"
   shift 2
+  start_loader "$@"
+  for _ in $(seq 150); do eval "$marker_test" && return; sleep 0.2; done
+  fail "the loader never reached $never_reached"
+}
+# signal_at <event> <signal>...: once a fake of the started run stands at the event, sends each signal to the run's
+# process group, then lets the fake go on.
+signal_at() {
+  local signal
+  wait_for_file "$FAKE_DIR/at-$1" "$loader" || fail "$cell: the run never reached $1: $(cat "$FAKE_DIR/output")"
+  : >"$FAKE_DIR/signalled"
+  for signal in "${@:2}"; do kill "-$signal" -- "-$loader" 2>/dev/null || true; done
+  : >"$FAKE_DIR/at-$1.acted"
+}
+# Waits for every process of the started run and sets status, output and flux_calls.
+finish_loader() {
+  wait_for_session "$loader" || fail "$cell: the run did not end"
+  status=0
+  wait "$loader" || status=$?
+  output="$(cat "$FAKE_DIR/output")"
+  flux_calls="$(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
+}
+# close_terminal_at <event> <task argument>...: runs db:load-dump in a terminal of its own, which closes once a fake
+# stands at the event, and sets status and flux_calls once no process of it is left. Nothing reads what it says after.
+close_terminal_at() {
+  local event="$1"
+  shift
   export FAKE_DIR="$work_directory/state-$cell"
   mkdir -p "$FAKE_DIR"
   : >"$FAKE_DIR/flux.log"
-  setsid mise run db:load-dump "$@" >"$FAKE_DIR/output" 2>&1 &
-  loader=$!
-  trap 'pkill -KILL --session "$loader" 2>/dev/null || true; wait "$loader" 2>/dev/null || true' EXIT
-  for _ in $(seq 150); do eval "$marker_test" && return; sleep 0.2; done
-  fail "the loader never reached $never_reached"
+  status=0
+  FAKE_AT="$event" in_terminal close "$FAKE_DIR/at-$event" "$FAKE_DIR/output" mise run db:load-dump "$@" || status=$?
+  [ -e "$FAKE_DIR/at-$event.acted" ] || fail "$cell: the terminal did not close at $event: $(cat "$FAKE_DIR/output")"
+  flux_calls="$(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
 }
 sql_for() {
   local name
@@ -741,6 +819,172 @@ cell_malformed_wait_is_refused_before_anything_is_suspended() {
   done
 }
 
+cell_closed_terminal_during_the_load_resumes_on_unchanged_data() {
+  cell=closed-terminal-during-the-load-resumes-on-unchanged-data
+  close_terminal_at load x "$dump"
+  [[ $flux_calls == *resume* ]] || fail "a terminal closed during the load exited $status after flux $flux_calls"
+}
+
+cell_closed_terminal_during_the_load_stays_suspended_on_changed_data() {
+  cell=closed-terminal-during-the-load-stays-suspended-on-changed-data
+  FAKE_COMMITS=1 close_terminal_at load x "$dump"
+  [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] ||
+    fail "a terminal closed during a load that committed exited $status after flux $flux_calls"
+}
+
+cell_hup_twice_during_the_load_says_what_it_decided() {
+  local commits
+  for commits in "" 1; do
+    cell="hup-twice-during-the-load-says-what-it-decided${commits:+-on-changed-data}"
+    FAKE_AT="load fingerprint-after-load" FAKE_COMMITS="$commits" start_loader x "$dump"
+    signal_at load HUP
+    signal_at fingerprint-after-load HUP
+    finish_loader
+    if [ -z "$commits" ]; then
+      [ "$status" = 129 ] && [[ $flux_calls == *resume* ]] && [[ $output == *"the data is unchanged"* ]] ||
+        fail "HUP twice during a load of unchanged data exited $status with '$output' after flux $flux_calls"
+    else
+      [ "$status" = 129 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"is unknown"* ]] &&
+        [[ $output == *"--resume x"* ]] ||
+        fail "HUP twice during a load that committed exited $status with '$output' after flux $flux_calls"
+    fi
+  done
+}
+
+cell_hup_before_the_load_resumes() {
+  cell=hup-before-the-load-resumes
+  FAKE_AT="stop-writers flux-resume" start_loader x "$dump"
+  signal_at stop-writers HUP
+  signal_at flux-resume HUP
+  finish_loader
+  [ "$status" = 129 ] && [[ $flux_calls == *resume* ]] && [ ! -e "$FAKE_DIR/restored" ] ||
+    fail "HUP twice as the writers stop exited $status with '$output' after flux $flux_calls"
+  cell=hup-before-the-load-resumes-closed-terminal
+  close_terminal_at stop-writers x "$dump"
+  [[ $flux_calls == *resume* ]] && [ ! -e "$FAKE_DIR/restored" ] ||
+    fail "a terminal closed as the writers stop exited $status after flux $flux_calls"
+}
+
+cell_hup_during_the_verification_stays_suspended_and_says_so() {
+  cell=hup-during-the-verification-stays-suspended-and-says-so
+  FAKE_AT=verify start_loader x "$dump"
+  signal_at verify HUP HUP
+  finish_loader
+  [ "$status" = 129 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"is not verified"* ]] &&
+    [[ $output == *"--resume x"* ]] ||
+    fail "HUP twice during the verification exited $status with '$output' after flux $flux_calls"
+}
+
+cell_hup_during_the_resume_does_not_cut_it() {
+  local event
+  for event in alone flux-resume; do
+    cell="hup-during-the-resume-does-not-cut-it-at-$event"
+    FAKE_AT="$event" start_loader x "$dump"
+    signal_at "$event" HUP
+    finish_loader
+    [ "$status" = 0 ] && [[ $flux_calls == *resume* ]] && [[ $output == *"x converged"* ]] ||
+      fail "HUP at $event of a verified load exited $status with '$output' after flux $flux_calls"
+  done
+  cell=hup-during-the-resume-does-not-cut-it-closed-terminal
+  close_terminal_at flux-resume --resume x
+  [[ $flux_calls == *resume* ]] || fail "a terminal closed at --resume exited $status after flux $flux_calls"
+}
+
+cell_term_during_a_verified_resume_ends_after_flux() {
+  local moment event claim
+  for moment in delete-loader:audiofiles flux-resume:; do
+    IFS=: read -r event claim <<<"$moment"
+    cell="term-during-a-verified-resume-ends-after-flux-at-$event"
+    FAKE_CLAIM="$claim" FAKE_AT="$event" start_loader x "$dump"
+    signal_at "$event" TERM
+    finish_loader
+    [ "$status" = 143 ] && [[ $flux_calls == *resume* ]] ||
+      fail "TERM at $event of a verified load exited $status with '$output' after flux $flux_calls"
+  done
+}
+
+# The fake rollout dies at the group's HUP unless the task still ignores it. A TERM goes to the task's shell alone, as
+# the fake, like kubectl, would end at it whether or not the shell only noted it.
+cell_hup_after_the_resume_ends_the_wait() {
+  cell=hup-after-the-resume-ends-the-wait
+  FAKE_DEPLOYMENTS=1 FAKE_AT=rollout start_loader x "$dump"
+  signal_at rollout HUP
+  finish_loader
+  [ "$status" != 0 ] && [[ $flux_calls == *resume* ]] && [[ $output != *converged* ]] ||
+    fail "HUP during the rollout's wait exited $status with '$output' after flux $flux_calls"
+  cell=hup-after-the-resume-ends-the-wait-at-term
+  FAKE_DEPLOYMENTS=1 FAKE_AT=rollout start_loader x "$dump"
+  wait_for_file "$FAKE_DIR/at-rollout" "$loader" || fail "$cell: the run never reached the rollout"
+  kill -TERM "$(pgrep --parent "$loader")"
+  : >"$FAKE_DIR/at-rollout.acted"
+  finish_loader
+  [ "$status" != 0 ] && [[ $flux_calls == *resume* ]] && [[ $output != *converged* ]] ||
+    fail "TERM during the rollout's wait exited $status with '$output' after flux $flux_calls"
+}
+
+cell_closed_pipe_during_the_load_resumes_on_unchanged_data() {
+  cell=closed-pipe-during-the-load-resumes-on-unchanged-data
+  local reader
+  mkdir -p "$work_directory/state-$cell"
+  mkfifo "$work_directory/state-$cell/output"
+  cat "$work_directory/state-$cell/output" >/dev/null &
+  reader=$!
+  FAKE_AT=load FAKE_RESTORE_FAILS=1 start_loader x "$dump"
+  wait_for_file "$FAKE_DIR/at-load" "$loader" || fail "$cell: the run never reached the load"
+  kill "$reader"
+  wait "$reader" 2>/dev/null
+  : >"$FAKE_DIR/at-load.acted"
+  wait_for_session "$loader" || fail "$cell: the run did not end"
+  grep -q resume "$FAKE_DIR/flux.log" ||
+    fail "a load whose reader left during it ran flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
+}
+
+# INT and TERM are what mise sends at a second Ctrl-C.
+cell_second_signal_does_not_cut_flux() {
+  local signals first second
+  for signals in HUP:HUP INT:TERM TERM:TERM; do
+    IFS=: read -r first second <<<"$signals"
+    cell="second-signal-does-not-cut-flux-$first-$second"
+    FAKE_AT="stop-writers flux-resume" start_loader x "$dump"
+    signal_at stop-writers "$first"
+    signal_at flux-resume "$second"
+    finish_loader
+    [[ $flux_calls == *resume* ]] ||
+      fail "$first as the writers stop and $second as flux starts exited $status with '$output' after flux $flux_calls"
+  done
+}
+
+cell_second_signal_does_not_cut_the_loader_s_deletion() {
+  local signal
+  for signal in HUP INT TERM; do
+    cell="second-signal-does-not-cut-the-loader-s-deletion-$signal"
+    FAKE_CLAIM=audiofiles FAKE_AT="stop-writers delete-loader" start_loader x "$dump"
+    signal_at stop-writers "$signal"
+    signal_at delete-loader "$signal"
+    finish_loader
+    grep -q db-load-snapshot "$FAKE_DIR/deleted-after-signal" && [[ $flux_calls == *resume* ]] ||
+      fail "$signal as the writers stop and at the loader's deletion exited $status with '$output' after flux $flux_calls"
+  done
+}
+
+cell_claim_layer_ended_by_hup_stays_suspended_without_its_loader() {
+  local event
+  for event in load step-restore-claim; do
+    cell="claim-layer-ended-by-hup-stays-suspended-without-its-loader-at-$event"
+    FAKE_CLAIM=audiofiles FAKE_AT="$event delete-loader" start_loader x "$dump"
+    signal_at "$event" HUP
+    signal_at delete-loader HUP
+    finish_loader
+    [ "$status" = 129 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"same command again"* ]] &&
+      grep -q db-load-snapshot "$FAKE_DIR/deleted-after-load" ||
+      fail "HUP twice at $event of a claim load exited $status with '$output' after flux $flux_calls"
+    cell="$cell-closed-terminal"
+    FAKE_CLAIM=audiofiles close_terminal_at "$event" x "$dump"
+    [[ $flux_calls != *resume* ]] && grep -q db-load-snapshot "$FAKE_DIR/deleted-after-load" ||
+      fail "a terminal closed at $event of a claim load exited $status after flux $flux_calls"
+  done
+}
+
 # Each cell runs in its own subshell, so one failed cell does not hide the next.
 cells=(
   other-session-that-stays-ends-the-wait-after-the-seconds-set
@@ -790,6 +1034,18 @@ cells=(
   failed-loader-delete-keeps-flux-suspended-and-says-so
   database-that-stays-busy-after-the-load-deletes-the-loader-and-stays-suspended
   term-while-the-resume-waits-deletes-the-loader-and-stays-suspended
+  closed-terminal-during-the-load-resumes-on-unchanged-data
+  closed-terminal-during-the-load-stays-suspended-on-changed-data
+  hup-twice-during-the-load-says-what-it-decided
+  hup-before-the-load-resumes
+  hup-during-the-verification-stays-suspended-and-says-so
+  hup-during-the-resume-does-not-cut-it
+  term-during-a-verified-resume-ends-after-flux
+  hup-after-the-resume-ends-the-wait
+  closed-pipe-during-the-load-resumes-on-unchanged-data
+  second-signal-does-not-cut-flux
+  second-signal-does-not-cut-the-loader-s-deletion
+  claim-layer-ended-by-hup-stays-suspended-without-its-loader
   bucket-container-that-appears-after-the-plan-refuses-with-nothing-loaded
   rerun-on-a-suspended-kustomization-runs-through
   only-the-rclone-container-mounts-the-app-s-key-and-the-source-pod-no-secret
