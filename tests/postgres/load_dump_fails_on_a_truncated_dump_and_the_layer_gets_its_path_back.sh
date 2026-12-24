@@ -32,12 +32,15 @@ writers_ran
 [ "$(stat -c %a "$truncated.load.log")" = 600 ] || fail "$truncated.load.log is not at 0600"
 echo "the truncated copy failed to load, the data is unchanged and the Kustomization $layer resumed"
 
-# The reader ends at the last line before pg_restore, so nothing the task says after it can be printed.
+# The reader ends at the last line before pg_restore, so nothing the task says after it can be printed. The load above
+# left its log, which this run has to write anew.
+rm -f "$truncated.load.log"
 if timeout --kill-after=30s 3m mise run db:load-dump "$layer" "$truncated" 2>&1 |
   sed '/loading .* in one transaction/q' > "$output"; then
   fail "the truncated load into a pipe nobody reads exited 0"
 fi
 cat "$output"
+grep -q 'loading .* in one transaction' "$output" || fail "the reader left before the load into a pipe nobody reads"
 [ -s "$truncated.load.log" ] || fail "pg_restore did not run in the load into a pipe nobody reads"
 [ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
   fail "the Kustomization $layer stayed suspended after the failed load into a pipe nobody reads"
