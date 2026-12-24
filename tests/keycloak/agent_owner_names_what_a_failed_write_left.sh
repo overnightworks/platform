@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Drive `mise run keycloak:agent-owner` against a fake kubectl whose kcadm answers from fixed data, for the outcomes the
+# Drive `mise run keycloak:agent-owner` against a fake kubectl whose kcadm answers from fixed data: the owner write
+# sends the five profile fields as read with agent_owner set and no enabled; and for the outcomes the
 # cluster cannot arrange: a name no person carries, a service account's name (in any case) and a name that only
 # another user's email carries are refused with nothing changed, a person whose username starts like a service
 # account's is taken, the secret stands in no argument, an owner write or a callers group's creation that fails, or a
@@ -15,7 +16,8 @@ task=keycloak:agent-owner
 # shellcheck source=task_cell.sh
 source "$repository_root/tests/keycloak/task_cell.sh"
 
-# The answers are what the task asks kcadm. FAKE_OWNER_SET is "yes" when the agent's account already names the person; FAKE_FAILS is the step that fails: sign-in (every call is refused), parent,
+# The answers are what the task asks kcadm. FAKE_OWNER_SET is "yes" when the agent's account already names the person, and
+# FAKE_ACCOUNT is the account before that; FAKE_FAILS is the step that fails: sign-in (every call is refused), parent,
 # owner, create or read-back.
 # FAKE_SIGNAL_AT is the call during which the mise run alone gets FAKE_SIGNAL: read, before the first write, or owner,
 # the first write.
@@ -37,7 +39,7 @@ USERS
     "get users/agent-account-id "*)
       if [ "$FAKE_OWNER_SET" = yes ] || [ -e "$FAKE_STATE/owner-written" ]; then
         echo '{"id": "agent-account-id", "attributes": {"agent_owner": ["person-id"]}}'
-      else echo '{"id": "agent-account-id", "attributes": {}}'; fi ;;
+      else echo "${FAKE_ACCOUNT:-{\"id\": \"agent-account-id\", \"attributes\": {\}\}}"; fi ;;
     "update users/agent-account-id "*)
       [ "${FAKE_SIGNAL_AT:-}" != owner ] || interrupt_run "$FAKE_SIGNAL"
       [ "$FAKE_FAILS" != owner ] || exit 1
@@ -101,6 +103,9 @@ failed_write owner-already-set yes create "/agent-callers/person-id could not be
 failed_write read-back no read-back "/agent-callers/person-id did not read back" "$owner_write, $group_write" \
   "a group that does not read back"
 
+export FAKE_ACCOUNT='{"id": "agent-account-id", "username": "service-account-agent-mozart", "email": "mozart@example.invalid",
+  "firstName": "Wolfgang", "lastName": "Mozart", "enabled": true, "requiredActions": [],
+  "attributes": {"locale": ["de"]}}'
 run_owner created service-account-someone no
 [ "$status" = 0 ] || { show_output; fail "the run with nothing failing did not exit 0"; }
 [ "$(cat "$FAKE_STATE/group-created")" = '{"name": "person-id"}' ] ||
@@ -108,6 +113,13 @@ run_owner created service-account-someone no
 grep -qF "service-account-someone's callers group is /agent-callers/person-id" "$output_file" ||
   { show_output; fail "the callers group is not printed beside the username"; }
 echo "with nothing failing the group is created from stdin and printed beside the username"
+[ "$(yq -p json -o json -I0 'sort_keys(..)' "$FAKE_STATE/owner-written")" = \
+  "$(yq -p json -o json -I0 'sort_keys(..)' <<<'{"username": "service-account-agent-mozart",
+    "email": "mozart@example.invalid", "firstName": "Wolfgang", "lastName": "Mozart",
+    "attributes": {"locale": ["de"], "agent_owner": ["person-id"]}}')" ] ||
+  { sed 's/^/  /' "$FAKE_STATE/owner-written" >&2; fail "the owner write does not send the five profile fields alone"; }
+echo "the owner write sends the five profile fields as read with agent_owner set, and no enabled"
+unset FAKE_ACCOUNT
 
 export FAKE_OWNER_SET=no
 for signal in INT TERM HUP; do
