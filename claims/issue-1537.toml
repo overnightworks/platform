@@ -1,0 +1,8 @@
+claim_id = "7311ea0529e74f208b64e086d03a2226"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "fdf979f93d549148dac3081f202a61e67a04c929"
+branch = "claude/issue-1537-one-command-sets-one-person-s-choice-abo"
+scope = ["docs/people-sharing.md", "mise.toml", "scripts", "tests/flux/parts.yaml", "tests/keycloak", "tests/people-sharing"]
+opened_commit = "2afad636e3a257b961a624469086cbb5fc1ff946"
+whole_reason = "One task with the write and the wording it shares with keycloak:agent-owner, its document and the cells that drive it."
