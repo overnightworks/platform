@@ -7,18 +7,17 @@
 - `quality check`: the repository's rules; needs `ci.yml`'s quality pin (`bootstrap:hook`).
 - `github:test`/`cloudflare:test`: check `src/opentofu`'s roots; tools only.
 - `legal:test`: `src/legal`; `legal:check <key> <dir>`: an app's legal files; needs its checkout.
-- `keys:check`: keys ending within 30 days or refused, and writes his key page (`keys:page-file`); the PC.
-- The operator's: `secrets:new-key` (age keys; one copy each, in his password manager), `check:pod-logs`
-  (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (page password to his clipboard).
-- After each Board release an agent runs `bootstrap:messenger`, then the units part (`scripts/bootstrap_pc.sh --only
-  linux-systemd-units`), and records it in Board's release item (`docs/operations.md`, Board's messenger).
-- An agent runs `bootstrap:secrets` once the age key file exists, `litellm:admin <username>` only for a person he
-  names, `gpu:use <songs|speech>` only in a window he named and `gpu:use free` for a prepared measurement at most
-  daily, 60 minutes, any hour, 1-minute load below 6, no `speak.ended` or `hearing.measured` 15 minutes before,
+- `keys:check`: keys ending within 30 days or refused; writes his key page (`keys:page-file`); the PC.
+- The operator's: `secrets:new-key` (age keys), `check:pod-logs` (sudo), `keycloak:admin` (his console sign-in)
+  and `litellm:ui` (his clipboard).
+- An agent runs `bootstrap:messenger`, then the units part, after each Board release (noted on its item),
+  `bootstrap:secrets` once the age key file exists, `litellm:admin <username>` only for a person he names,
+  `gpu:use <songs|speech>` only in a window he named and `gpu:use free` for a prepared measurement at most daily,
+  60 minutes, any hour, 1-minute load below 6, no `speak.ended` or `hearing.measured` 15 minutes before,
   `gpu:use return` only to end its own `free`; only live reads: `db:read <namespace>` (Postgres, SQL on stdin),
   `logs:count` (event counts only).
 - `offline`/`online` take the public names off and back: `docs/runbooks/take-the-platform-offline.md`.
-- `admission:pause`/`admission:resume` are the head's: suspend and restore the attestation check.
+- `admission:pause`/`resume` are the head's: the attestation check off and on.
 
 ## Rules
 
@@ -47,7 +46,7 @@
 ## Documents
 
 - `docs/ARCHITECTURE.md`: read before changing a layer, a boundary or who reaches what.
-- `docs/app.md`: read for an app's move onto the platform or how it runs.
+- `docs/app.md`: read for an app's move here or how it runs.
 - `docs/people.md`: read for an app's people routes.
 - `docs/people-sharing.md`: read for the yes to agents.
 - `docs/personal-data.md`: read for a log, a store, a backup or what LiteLLM or speech admits.
