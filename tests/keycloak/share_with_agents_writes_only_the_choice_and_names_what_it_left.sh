@@ -157,14 +157,23 @@ failed read-back-empty "$yes_account" read-back-empty "ada's account cannot be r
 failed other-choice "$(account "{$others, \"share_with_agents\": [\"no\"]}")" "" \
   "ada's share_with_agents did not read back as yes" "a read back with another choice"
 
-run_share differs yes "$unset_account" \
-  "$(account '{"locale": ["de"], "share_with_agents": ["yes"], "phone": ["secret-number"]}' Augusta true)"
-[ "$status" != 0 ] || { show_output; fail "another field that differs exited 0"; }
-ends_on "ada's share_with_agents is written as yes; the account differs from before in\
+# names_the_difference <case name> <account after> <line> <what it is>: the run of a yes over an unset choice ends on that
+# line, offers no other run and prints no value of another field.
+names_the_difference() {
+  run_share "$1" yes "$unset_account" "$2"
+  [ "$status" != 0 ] || { show_output; fail "$4 exited 0"; }
+  ends_on "$3" "$4"
+  ! grep -qE 'run again|Augusta|secret-number|someone' "$output_file" ||
+    { show_output; fail "$4 offers another run or prints a value"; }
+  echo "$4 is named without its value, and no run is offered"
+}
+names_the_difference differs \
+  "$(account '{"locale": ["de"], "share_with_agents": ["yes"], "phone": ["secret-number"]}' Augusta true)" \
+  "ada's share_with_agents is written as yes; the account differs from before in\
  attributes.agent_owner, attributes.phone, enabled, firstName" "another field that differs"
-! grep -qE 'run again|Augusta|secret-number|someone' "$output_file" ||
-  { show_output; fail "another field that differs offers another run or prints a value"; }
-echo "another field that differs is named without its value, and no run is offered"
+names_the_difference other-choice-differs "$(account "{$others, \"share_with_agents\": [\"no\"]}" Augusta)" \
+  "ada's share_with_agents is possibly written but did not read back as yes; the account differs from before in\
+ firstName" "another field that differs beside another choice"
 
 export FAKE_ACCOUNT="$unset_account" FAKE_READ_BACK="$yes_account"
 for signal in INT TERM HUP; do

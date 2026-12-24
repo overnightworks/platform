@@ -1734,11 +1734,15 @@ before="$(other_fields)"
 write_user_attribute "$person_id" "$account" "$attribute" "$value" "$attribute of $username" ||
   fail "$username's $attribute could not be written"
 read_account
-[ "$(choice)" = "$value" ] || fail "$username's $attribute did not read back as $value"
 # A field that differs stands on one side alone.
 differing="$({ echo "$before"; other_fields; } | LC_ALL=C sort | uniq -u | cut -f1 | LC_ALL=C sort -u | paste -sd,)"
-[ -z "$differing" ] ||
-  fail_for_good "$username's $attribute is written as $value; the account differs from before in ${differing//,/, }"
+# Another run would take a differing field as read and end 0, so a difference outranks a choice that reads back wrong.
+if [ -n "$differing" ]; then
+  outcome="is written as $value"
+  [ "$(choice)" = "$value" ] || outcome="is possibly written but did not read back as $value"
+  fail_for_good "$username's $attribute $outcome; the account differs from before in ${differing//,/, }"
+fi
+[ "$(choice)" = "$value" ] || fail "$username's $attribute did not read back as $value"
 all_read_back=true
 say "$username's $attribute is $value"
 '''
