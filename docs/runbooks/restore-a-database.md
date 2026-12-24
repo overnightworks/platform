@@ -99,7 +99,8 @@ staging snapshot exists, which the next Sunday 03:30 prune can end. On the way b
 5. Under the yes already given, the load of Fix steps 2 and 3 of `<file>`, the first file, fetched before the release,
    with `--compare`, for a layer with a bucket also `--empty-bucket`; it suspends Flux itself and resumes it on the old
    version. If it fails within two minutes of step 4, repeat it once: the container may still see the newer
-   `key-tables`. Then Fix step 4, by the older version's documents, since it may keep its sessions in another table.
+   `key-tables`. Then Fix step 4: the agent takes the statement for the older version from the app's current
+   documents (its main), since the older version may keep its sessions in another table.
 6. No release bump until a repaired release exists.
 
 A load before step 4 is done lets the newer version migrate the old data again as Flux resumes, which is right only for a
