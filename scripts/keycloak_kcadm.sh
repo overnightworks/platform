@@ -1,7 +1,7 @@
 # shellcheck shell=bash
-# Reads a person, a group or its members and writes a group membership through kcadm in Keycloak's own container, signed
-# in as config-cli, so no secret reaches the caller's shell. The script that sources it sets realm, the functions fail
-# (which ends the task) and, in attempted, the writes it sent or may have sent.
+# Reads a person, a group or its members and writes a user attribute or a group membership through kcadm in Keycloak's
+# own container, signed in as config-cli, so no secret reaches the caller's shell. The script that sources it sets realm,
+# the functions fail (which ends the task) and, in attempted, the writes it sent or may have sent.
 # shellcheck source=loopback_forward.sh
 source "$(dirname "${BASH_SOURCE[0]}")/loopback_forward.sh"
 kcadm_path=/opt/keycloak/bin/kcadm.sh
@@ -86,6 +86,17 @@ find_callers_group() {
   callers_parent_id="$group_id" callers_group="$callers_parent/$person_id" callers_group_exists=false
   read_list "groups/$group_id/children" name "the groups under $callers_parent cannot be read"
   ! grep -qxF "$person_id" <<<"$list_rows" || callers_group_exists=true
+}
+# write_user_attribute <user id> <account as read> <attribute> <value> <label>: writes the account's profile fields as read
+# with the attribute set to the value alone, recording the write under the label before it is sent. Keycloak removes a
+# profile field that a body with attributes leaves out, and keeps enabled, emailVerified and requiredActions when the body
+# does not name them, so the write switches no account on or off and brings back no finished action.
+write_user_attribute() {
+  attempted+=("$5")
+  ATTRIBUTE="$3" VALUE="$4" yq -p json -o json \
+    'pick(["username", "email", "firstName", "lastName", "attributes"]) | .attributes[strenv(ATTRIBUTE)] = [strenv(VALUE)]' \
+    <<<"$2" |
+    kcadm update "users/$1" --target-realm "$realm" --file - --no-merge >&"$kcadm_update_output_fd"
 }
 # ensure_member <group path>: adds the person unless already a member, recording the write before it is sent.
 ensure_member() {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# interrupt_load.sh <namespace> <dump> <INT|KILL>, from a platform checkout: interrupts mise run db:load-dump while its
+# interrupt_load.sh <namespace> <dump> <INT|HUP|KILL>, from a platform checkout: interrupts mise run db:load-dump while its
 # pg_restore blocks inside its transaction, asserts the recovery the signal leaves, then asserts that a second load
 # verifies equal. It prints names, counts and outcomes, never a row.
 # pg_restore reads a custom archive's whole table of contents before it opens its transaction, and the TOC can fill most
@@ -67,7 +67,7 @@ flux_jobs() {
 # A positive count; a failed read counts as none, so an unread session is never one that blocks.
 blocked_count() { blocked_sessions 2>/dev/null || true; }
 blocks_inside_transaction() { [[ "$(blocked_count)" =~ ^[1-9][0-9]*$ ]]; }
-case "$signal" in INT | KILL) ;; *) fail "the signal is INT or KILL, not $signal" ;; esac
+case "$signal" in INT | HUP | KILL) ;; *) fail "the signal is INT, HUP or KILL, not $signal" ;; esac
 [ -f "$dump" ] || fail "$dump is no file"
 withheld_bytes=1
 dump_size="$(stat -c %s "$dump")"
@@ -132,6 +132,8 @@ exec 3>&-
 loader_status=0
 wait "$loader" || loader_status=$?
 [ "$loader_status" != 0 ] || fail "the interrupted loader exited 0"
+# The writer ends right after the signal, so pg_restore fails and the data stays even where HUP reached nobody.
+[ "$signal" != HUP ] || [ "$loader_status" = 129 ] || fail "the loader ended with $loader_status after HUP, not 129"
 # The trap's resume may outlive mise, which leads the session.
 session_ended || fail "a process of the loader still runs 600 seconds after $signal"
 [ "$(stat -c %a "$fifo_dir")" = 700 ] && [ "$(stat -c %a "$fifo_dir/dump.load.log")" = 600 ] ||

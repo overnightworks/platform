@@ -4,6 +4,8 @@
 # reads users and groups and is refused a write, the clients and the events; the list rests in memory; its pod sends only
 # to cluster DNS and Keycloak; its log holds no id, username or e-mail; a person's own account neither lists nor writes
 # the choice; before its first read the route answers 503; a switch to no leaves the served list within two lists.
+# keycloak:share-with-agents sets one person's choice to yes and to no, changes nothing else of the account, also of one
+# that is switched off, and prints no id.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -53,12 +55,35 @@ trap 'exit 143' TERM INT
 openssl rand -hex 24 | tr -d '\n' >"$password_file"
 mask_secret "$(<"$password_file")"
 create_person "$yes_first" "{\"$attribute\": [\"yes\"]}"
-create_person "$yes_second" "{\"$attribute\": [\"yes\"]}"
+create_person "$yes_second" '{"agent_owner": ["sharing-probe-owner"]}'
 create_person "$at_no" "{\"$attribute\": [\"no\"]}"
 yes_first_id="$(person_id "$yes_first")"
 yes_second_id="$(person_id "$yes_second")"
 at_no_id="$(person_id "$at_no")"
 both_yes="$(jq --null-input --compact-output --arg first "$yes_first_id" --arg second "$yes_second_id" '[$first, $second] | sort')"
+admin PUT "$realm/users/$yes_second_id" '{"requiredActions": ["UPDATE_PASSWORD"]}' >/dev/null
+# account_but_choice: yes_second's account without the choice, the order of keys and lists and empty attributes aside.
+account_but_choice() {
+  admin GET "$realm/users/$yes_second_id" | jq --sort-keys --arg attribute "$attribute" \
+    '.attributes //= {} | del(.attributes[$attribute]) | walk(if type == "array" then sort else . end)'
+}
+# share_yes_second <yes|no>: keycloak:share-with-agents sets her choice, changes nothing else and prints no id.
+share_yes_second() {
+  local before after output="$scratch/share-$1"
+  before="$(account_but_choice)"
+  mise run keycloak:share-with-agents "$yes_second" "$1" >"$output" 2>&1 ||
+    fail "keycloak:share-with-agents $yes_second $1 failed: $(<"$output")"
+  ! grep -qF -- "$yes_second_id" "$output" || fail "keycloak:share-with-agents prints the person's id"
+  after="$(account_but_choice)"
+  [ "$after" = "$before" ] || fail "keycloak:share-with-agents $1 changed more than $attribute"
+  [ "$(admin GET "$realm/users/$yes_second_id" | jq --compact-output --arg attribute "$attribute" \
+    '.attributes[$attribute]')" = "[\"$1\"]" ] || fail "keycloak:share-with-agents did not set $attribute to $1"
+  echo "keycloak:share-with-agents sets $yes_second to $1 and changes nothing else"
+}
+account_but_choice | jq --exit-status '.enabled and .requiredActions == ["UPDATE_PASSWORD"]
+  and .attributes.agent_owner == ["sharing-probe-owner"]' >/dev/null ||
+  fail "$yes_second lacks the required action or agent_owner, so keeping them proves nothing"
+share_yes_second yes
 
 # served: the list as nginx serves it, asked in its own container.
 served() { kubectl --namespace "$namespace" exec deployment/people-sharing -c nginx -- wget -q -O - http://127.0.0.1:8080/sharing.json; }
@@ -191,6 +216,16 @@ lists_holding="$(sort -u <<<"$holding" | sed '/^$/d' | wc -l)"
 jq --exit-status --arg id "$yes_second_id" '.agents | index($id) != null' >/dev/null <<<"$list" ||
   fail "the list after the switch lost the other person at yes"
 echo "after the switch to no $lists_holding lists still held the person, and the next one does not"
+
+set_enabled "$realm/users/$yes_second_id" false
+account_but_choice | jq --exit-status '(.enabled | not) and .requiredActions == ["UPDATE_PASSWORD"]' >/dev/null ||
+  fail "$yes_second is not switched off with an open required action"
+share_yes_second no
+lacks_yes_second() {
+  served 2>/dev/null | jq --exit-status --arg id "$yes_second_id" '.agents | index($id) == null' >/dev/null
+}
+until_true 60 "the served list loses the person keycloak:share-with-agents set to no" lacks_yes_second
+echo "the served list loses the switched-off person the task set to no"
 
 job_log="$(kubectl --namespace "$namespace" logs deployment/people-sharing -c poll)"
 grep -qF "accounts at yes" <<<"$job_log" || fail "the job's log holds no count of a read"
