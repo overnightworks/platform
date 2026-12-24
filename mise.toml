@@ -413,7 +413,7 @@ render() {
 
 # fetch <url> <sha256> <file>: the file only once its content matches the pin.
 fetch() {
-  curl --fail --silent --show-error --location --output "$3" "$1" || fail "could not download $1"
+  curl --fail --silent --show-error --location --retry 4 --retry-all-errors --output "$3" "$1" || fail "could not download $1"
   echo "$2  $3" | sha256sum --check --status || fail "$1 does not match its pinned sha256"
 }
 

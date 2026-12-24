@@ -135,9 +135,9 @@ keycloak:
       env: *mozart
     - run: tests/keycloak/access_tokens_hold_no_profile_or_email_claim.sh
       env: *mozart
-# The cookie cell runs Traefik and legal's image; apps holds both layers but takes about 797 s, access and observability-2 lack
-# legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride along, and so do the
-# tunnel's cells that read no layer but tunnel. The cell that sends requests as cloudflared forwards them judges each
+# The cookie cell runs Traefik and legal's image; apps holds both layers but applies most apps beside them, and access and
+# observability-2 lack legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride along, and so do
+# the tunnel's cells that read no layer but tunnel. The cell that sends requests as cloudflared forwards them judges each
 # host by the Ingresses of the cluster, so it stays in core, which applies every app.
 ingress:
   layers: [traefik, legal, tunnel]
@@ -293,8 +293,7 @@ observability-2:
         OTHER_NAMESPACE: gatus-client
         PROMETHEUS_NAMESPACE: prometheus
 apps:
-  layers: [presentator, songmaker, keycloak, hopin, skat, board, legal, traefik, tunnel, loki, alloy]
-  paths: [tests/alloy/*, tests/loki/*, scripts/logs_count.sh]
+  layers: [presentator, songmaker, keycloak, hopin, skat, board, legal, traefik, tunnel]
   cells:
     - run: tests/no_network/worker_pod_reaches_only_its_port_and_the_loopback.sh
       env:
@@ -320,6 +319,12 @@ apps:
         DESIGN_DIRECTORY: infrastructure/design
         LEGAL_HOST: hallucinai.de
         OTHER_NAMESPACE: legal-client
+# What Loki and Alloy keep, ship and count. The Alloy cell writes into the namespace hopin, which admission's dependency
+# on namespaces makes; no app is applied.
+logs:
+  layers: [loki, alloy]
+  paths: [tests/alloy/*, tests/loki/*, scripts/logs_count.sh]
+  cells:
     - run: tests/loki/loki_keeps_lines_under_28_days.sh
       env:
         LOKI_NAMESPACE: loki
