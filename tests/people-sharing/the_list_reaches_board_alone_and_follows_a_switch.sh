@@ -59,6 +59,8 @@ create_person "$yes_second" '{"agent_owner": ["sharing-probe-owner"]}'
 create_person "$at_no" "{\"$attribute\": [\"no\"]}"
 yes_first_id="$(person_id "$yes_first")"
 yes_second_id="$(person_id "$yes_second")"
+at_no_id="$(person_id "$at_no")"
+both_yes="$(jq --null-input --compact-output --arg first "$yes_first_id" --arg second "$yes_second_id" '[$first, $second] | sort')"
 admin PUT "$realm/users/$yes_second_id" '{"requiredActions": ["UPDATE_PASSWORD"]}' >/dev/null
 # account_but_choice: yes_second's account without the choice, the order of keys and lists and empty attributes aside.
 account_but_choice() {
@@ -82,8 +84,6 @@ account_but_choice | jq --exit-status '.enabled and .requiredActions == ["UPDATE
   and .attributes.agent_owner == ["sharing-probe-owner"]' >/dev/null ||
   fail "$yes_second lacks the required action or agent_owner, so keeping them proves nothing"
 share_yes_second yes
-at_no_id="$(person_id "$at_no")"
-both_yes="$(jq --null-input --compact-output --arg first "$yes_first_id" --arg second "$yes_second_id" '[$first, $second] | sort')"
 
 # served: the list as nginx serves it, asked in its own container.
 served() { kubectl --namespace "$namespace" exec deployment/people-sharing -c nginx -- wget -q -O - http://127.0.0.1:8080/sharing.json; }
