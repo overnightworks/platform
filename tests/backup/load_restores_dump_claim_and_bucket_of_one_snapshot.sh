@@ -3,10 +3,11 @@ set -euo pipefail
 # shellcheck source=staging_cell.sh
 source "$(dirname "${BASH_SOURCE[0]}")/staging_cell.sh"
 # `mise run db:load-dump` puts songmaker's database, its audio claim and its bucket back to one staging snapshot: after a
-# Backup and `backup:fetch`, a load without the flag into an emptied bucket leaves all three equal to the snapshot, a load
+# Backup and `backup:fetch`, a load without the flag into an emptied bucket, over a newer schema, leaves all three equal
+# to the snapshot, a load
 # without the flag into a bucket that holds objects refuses with all three unchanged, a dump of no snapshot refuses before
 # anything is suspended, the flag makes all three equal again, and a hard kill during rclone's copy, the claim's restore
-# or pg_restore leaves Flux suspended with the writers at 0 until the same command, with the flag, converges. No output
+# or the restore leaves Flux suspended with the writers at 0 until the same command, with the flag, converges. No output
 # holds the marker that every file name, file content and key of the cell carries, and no loader Pod outlives a load that
 # ended. It needs APP_MANIFEST (the web's manifest, which the client Pod that reads and fills the bucket is furnished
 # from). Prints names, counts and verdicts.
@@ -38,7 +39,7 @@ cleanup() {
   remove_client
   delete_object --namespace "$namespace" delete pod "$holder" db-load-snapshot db-load-source --ignore-not-found --wait --timeout=2m
   flux resume kustomization "$namespace" >/dev/null || deletion_failures=$((deletion_failures + 1))
-  sql 'DROP TABLE IF EXISTS load_marker' >/dev/null || deletion_failures=$((deletion_failures + 1))
+  sql 'DROP TABLE IF EXISTS load_marker, newer_sessions' >/dev/null || deletion_failures=$((deletion_failures + 1))
   delete_backups
   delete_restic_objects
   rm -rf "$scratch"
@@ -76,8 +77,12 @@ writers_at_zero() {
 }
 held_back() { [ "$(suspended)" = true ] && writers_at_zero; }
 no_loader_pods() { [ -z "$(kubectl --namespace "$namespace" get pod db-load-snapshot db-load-source --ignore-not-found --output name)" ]; }
-# state: the three digests, one line each, of what the claim, the bucket and the database hold now.
-state() { printf 'claim %s\nbucket %s\ndatabase %s\n' "$(claim_digest | tr '\n' ' ')" "$(bucket_digest)" "$(sql 'SELECT value FROM load_marker')"; }
+# state: the three digests, one line each, of what the claim, the bucket and the database hold now: of the database the
+# marker row, the Alembic revision and whether a newer version's table is there.
+state() {
+  printf 'claim %s\nbucket %s\ndatabase %s\n' "$(claim_digest | tr '\n' ' ')" "$(bucket_digest)" \
+    "$(sql "SELECT value, (SELECT version_num FROM alembic_version), to_regclass('public.newer_sessions') FROM load_marker")"
+}
 # holds_no_marker: the output of the last run holds no file name, key, file content or row.
 holds_no_marker() { ! grep -qF "$marker" "$output" || fail "a run printed a file name, a key, a file's content or a row"; }
 # load <file> [flag]...: the load with --compare, bounded; its output is checked for the marker and printed.
@@ -138,8 +143,14 @@ mise run backup:fetch "$namespace" "$dump"
 snapshot_state="$(state)"
 echo "the snapshot holds a claim of $(on_claim 'find /claim -type f | grep -c .') files and a bucket of $(bucket_digest | cut -d' ' -f2) objects"
 
-# Case 1: the bucket emptied and the claim and the database changed; a load without the flag restores all three.
+# Case 1: the bucket emptied, the claim and the database changed, and the schema a newer version's: a new table and an
+# old one that reference users, at a revision the running version does not know. A load without the flag restores all
+# three.
 change_claim_and_database
+user_id_type="$(sql "SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'users'::regclass AND attname = 'id'")"
+sql "CREATE TABLE newer_sessions (user_id $user_id_type REFERENCES users);
+  ALTER TABLE load_marker ADD COLUMN newer_user $user_id_type REFERENCES users;
+  UPDATE alembic_version SET version_num = 'newer_revision'" >/dev/null
 run_client empty-bucket "$credentials_secret" clear "$bucket_variable"
 load "$dump" || fail "the load into an emptied bucket exited non-zero"
 [ "$(state)" = "$snapshot_state" ] || fail "after the load into an emptied bucket the claim, the bucket or the database differs from the snapshot"
@@ -176,7 +187,7 @@ echo "a load with --empty-bucket made claim, bucket and database equal to the sn
 # Cases 5 to 7: a hard kill at each step that changes data leaves Flux suspended and the writers at 0, --resume refuses
 # and the same command with the flag converges.
 for kill in "kubectl|rclone copy /restore/bucket|true|rclone's copy" "kubectl|restore-claim|true|the claim's restic restore" \
-  "kubectl|pg_restore --clean|true|pg_restore"; do
+  "kubectl|DROP OWNED|true|the restore"; do
   IFS='|' read -r tool pattern background description <<<"$kill"
   change_claim_and_database
   run_client plant-extra "$credentials_secret" put "$bucket_variable" "extra-$marker.bin"

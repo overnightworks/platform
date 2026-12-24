@@ -2,8 +2,9 @@
 # Sourced by the scripts that prove the loader on the proof layer and by the cells that take its sql;
 # defines functions only.
 # prepare_loader_proof reads $layer (the proof layer), $PROBE_IMAGE, $RUNNER_TEMP and tests/postgres/writers from the
-# working directory, and sets for its caller: layer_path, key_tables, key_table, dump, toc_dump, marker and output
-# (and dump_dir, job_uid, git_replicas, app_pods, which writers_ran and loaded use). Needs failure.sh sourced.
+# working directory, and sets for its caller: layer_path, key_tables, key_table, dump, toc_dump, marker, output and
+# keyless_dump (and dump_dir, sequence_start, job_uid, git_replicas, app_pods, which writers_ran and loaded use).
+# Needs failure.sh sourced.
 # postgres_psql <namespace> <psql option>...: psql in the namespace's Postgres container, which connects as the app's role
 # unless an option names another.
 postgres_psql() { local namespace="$1"; shift
@@ -31,6 +32,30 @@ empty_database() {
     WHERE nspname NOT IN ('pg_catalog', 'information_schema') AND nspname NOT LIKE 'pg_toast%'")" = 0 ] ||
     fail "the database of $layer still holds a relation after its public schema was re-created"
   echo "the database of $layer holds no relation, as on a fresh claim"
+}
+
+foreign_sessions() {
+  superuser_sql "$layer" "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'foreign_session'"
+}
+
+# hold_foreign_session [psql option]...: a psql of the superuser in the layer's Postgres that sleeps in a session of the
+# layer's database, unless an option names another; returns once the session exists and sets foreign.
+hold_foreign_session() {
+  kubectl --namespace "$layer" exec postgres-0 --container postgres -- env PGAPPNAME=foreign_session \
+    psql --no-psqlrc --username=postgres "$@" --command='SELECT pg_sleep(600)' > /dev/null 2>&1 &
+  foreign=$!
+  for _ in $(seq 30); do [ "$(foreign_sessions)" = 1 ] && break; sleep 1; done
+  [ "$(foreign_sessions)" = 1 ] || fail "the foreign session did not start within 30 seconds"
+}
+
+# end_foreign_session: ends the held session, then fails when it had ended before this call.
+end_foreign_session() {
+  local held_through
+  held_through="$(foreign_sessions)"
+  superuser_sql "$layer" "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+    WHERE application_name = 'foreign_session'" > /dev/null
+  wait "$foreign" || true
+  [ "$held_through" = 1 ] || fail "the foreign session ended before the load did"
 }
 
 # held_back: the Kustomization $layer stays suspended and its Deployment writer at 0.
@@ -83,10 +108,14 @@ mkdir -m 0700 "$dump_dir"
 dump="$dump_dir/synthetic.dump"
 marker="synthetic-row-$(openssl rand -hex 4)"
 key_table="${key_tables%% *}"
+# The dumps' sequence starts at a value of this run's own, which the restore sets and no output may show.
+sequence_start="$((1000000000 + RANDOM * 32768 + RANDOM))"
 # The app's role may not create a database; it owns this one, as it owns its own.
 superuser_sql "$layer" "CREATE DATABASE synthetic OWNER \"$layer\""
 kubectl --namespace "$layer" exec --stdin postgres-0 --container postgres -- psql --no-psqlrc --quiet \
-  --set=ON_ERROR_STOP=1 --set=key_table="$key_table" --set=marker="$marker" --dbname=synthetic <<'SQL'
+  --set=ON_ERROR_STOP=1 --set=key_table="$key_table" --set=marker="$marker" --set=sequence_start="$sequence_start" \
+  --dbname=synthetic <<'SQL'
+CREATE SEQUENCE synthetic_numbers START :sequence_start;
 CREATE TABLE :"key_table" (token text PRIMARY KEY, spend numeric);
 CREATE TABLE spend_logs (id integer, payload text);
 INSERT INTO :"key_table" SELECT :'marker' || '-' || i, i / 3.0 FROM generate_series(1, 7) i;
@@ -94,6 +123,10 @@ INSERT INTO spend_logs SELECT i, :'marker' || '-' || md5(i::text) FROM generate_
 SQL
 kubectl --namespace "$layer" exec postgres-0 --container postgres -- pg_dump --format=custom --dbname=synthetic \
   > "$dump"
+# The same dump without the layer's key table, as another app's would be.
+keyless_dump="$dump_dir/keyless.dump"
+kubectl --namespace "$layer" exec postgres-0 --container postgres -- \
+  pg_dump --format=custom --dbname=synthetic --exclude-table="$key_table" > "$keyless_dump"
 # A second dump of the same tables with almost no rows and many empty ones, so its table of contents fills most
 # of the file and pg_restore is still reading it at half.
 toc_dump="$dump_dir/toc-heavy.dump"
@@ -118,6 +151,7 @@ loaded() {
   timeout --kill-after=30s 3m mise run db:load-dump "$@" > "$output" 2>&1 || status=$?
   cat "$output"
   ! grep -q "$marker" "$output" || fail "db:load-dump $* printed a row"
+  ! grep -q "$sequence_start" "$output" || fail "db:load-dump $* printed a sequence's value"
   [ "$status" != 124 ] && [ "$status" != 137 ] || fail "db:load-dump $* did not return within 3 minutes"
   return "$status"
 }
