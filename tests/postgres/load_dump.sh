@@ -597,7 +597,7 @@ FAKE
   chmod +x "$work_directory/alternating/mise"
   alternating_output="$(FAKE_PROBES="$work_directory/probes" PATH="$work_directory/alternating:$PATH" \
     tests/postgres/interrupt_load.sh x "$dump" KILL 2>&1)" && alternating_status=0 || alternating_status=$?
-  [ "$alternating_status" != 0 ] && [[ $alternating_output == *"pg_restore blocks inside its transaction; sending KILL"* ]] ||
+  [ "$alternating_status" != 0 ] && [[ $alternating_output == *"the restore blocks inside its transaction; sending KILL"* ]] ||
     fail "interrupt_load.sh exited $alternating_status with '$alternating_output' for probes that disagree"
 }
 
