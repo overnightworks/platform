@@ -19,15 +19,16 @@ Impact: the namespace's writers stop, and its Flux Kustomization stays suspended
 1. An agent: `mise run backup:fetch <namespace> <file>`. It writes the latest dump to a new file at 0600 and refuses a
    file that exists. A relative file is in the caller's directory, and one inside the repository's checkout is refused,
    here and by step 2, since a dump holds a whole database and the repository is public.
-2. After the operator's yes to this load, an agent: `mise run db:load-dump --compare <namespace> <file>`. In one
-   transaction it replaces everything the app's role owns in the database with what the dump holds, so nothing a newer
-   version added stays, and it also drops another owner's objects that depend on the app's, such as a view; it verifies
-   every table against the dump and only then resumes Flux. It refuses a Kustomization that is already suspended, except
-   a claim layer's (step 3). Before the load it waits up to `DB_LOAD_DUMP_ALONE_SECONDS` seconds, 120 when unset, for
-   other sessions to leave the database, and for a `psql` or `pg_restore` still running in the Postgres container,
-   connected or not; when one stays, it loads nothing and refuses, resuming Flux unless the Kustomization was already
-   suspended. The agent runs it in the background without a time limit of its own: a time limit ends it with a TERM,
-   which during the restore can leave the outcome unknown and the app down although the data is unchanged.
+2. After the operator's yes to this load and to deleting the sessions it brings back (step 4), an agent:
+   `mise run db:load-dump --compare <namespace> <file>`. In one transaction it replaces everything the app's role owns
+   in the database with what the dump holds, so nothing a newer version added stays, and it also drops another owner's
+   objects that depend on the app's, such as a view; it verifies every table against the dump and only then resumes
+   Flux. It refuses a Kustomization that is already suspended, except a claim layer's (step 3). Before the load it waits
+   up to `DB_LOAD_DUMP_ALONE_SECONDS` seconds, 120 when unset, for other sessions to leave the database, and for a
+   `psql` or `pg_restore` still running in the Postgres container, connected or not; when one stays, it loads nothing
+   and refuses, resuming Flux unless the Kustomization was already suspended. The agent runs it in the background
+   without a time limit of its own: a time limit ends it with a TERM, which during the restore can leave the outcome
+   unknown and the app down although the data is unchanged.
 3. For a namespace whose layer declares a claim (songmaker's audio files), step 2 also restores the claim, and the
    bucket where the layer declares one, of the staging snapshot whose MANIFEST holds the dump's sha256: the same
    command, with the dump of step 1. Everything happens inside the cluster, in the Pod `db-load-snapshot`; no file of
@@ -43,7 +44,11 @@ Impact: the namespace's writers stop, and its Flux Kustomization stays suspended
    latest dump to another file as the rollback source, then load. Rolling back is loading that dump with
    `--empty-bucket`; the window lasts until the next Sunday 03:30 prune forgets its snapshot. Do not load at Sunday's
    backup time: a Backup that runs during the load stages a half-loaded claim or bucket into the newest snapshot.
-4. After a hard kill of step 2 and the operator's yes to resuming without a verification, an agent:
+4. A load brings back every sign-in session that ended since the dump, so a signed-out browser or a blocked session is
+   valid again. Once the app runs on the loaded data, an agent takes the app's own step after a restore, which deletes
+   the sessions, and everybody signs in once more. The app's documents name its statement (songmaker:
+   `docs/security.md`, "Restores and older versions"); where they name none, the app's head gives it before the load.
+5. After a hard kill of step 2 and the operator's yes to resuming without a verification, an agent:
    `mise run db:load-dump --resume <namespace>`. It verifies nothing. A claim layer's load has no resume: it stays
    suspended with its writers at 0, and the same command, run again, deletes an earlier loader Pod and converges, with
    `--empty-bucket` once the bucket may hold part of the load. When the source itself cannot converge (a bad dump), the
@@ -51,7 +56,7 @@ Impact: the namespace's writers stop, and its Flux Kustomization stays suspended
    db-load-source --ignore-not-found`, then `flux resume kustomization <namespace>` by hand. A loader that is left
    behind ends by itself after its deadline.
 
-5. For the namespace `keycloak`, the load scales `people-sharing` to 0 with the other Deployments, and since it declares
+6. For the namespace `keycloak`, the load scales `people-sharing` to 0 with the other Deployments, and since it declares
    no replicas it stays there: places that hold a realm agent close and public views are refused. Starting it serves the
    restored choices in both directions. A `yes` given after the dump reads as `no` again, which a reader takes as that
    person's switch and erases on; a `no` given after it reads as `yes` again, so agents hear that person again. So the
@@ -67,7 +72,7 @@ load that committed is undone only by loading another dump; no command dumps the
 that serves is a dump fetched before the load, other than the one loaded.
 
 HUP and a closed terminal end a load as Ctrl-C does, but nothing can then say how it ended; once the task's processes
-are gone, `flux get kustomization <namespace>` shows it. Suspended means Escalate, for a claim layer step 4. Not
+are gone, `flux get kustomization <namespace>` shows it. Suspended means Escalate, for a claim layer step 5. Not
 suspended means that the app runs, on the old data or on the verified dump, and nothing tells which: the operator decides
 whether step 2 runs again, since it replaces everything the app wrote since.
 
@@ -80,8 +85,8 @@ staging snapshot exists, which the next Sunday 03:30 prune can end. On the way b
 1. No job of the app runs or waits, for songmaker no generation and no training, which the app's head confirms by a
    count. The Deployments stay up.
 2. An agent: `mise run backup:now <namespace>`, then `mise run backup:fetch <namespace> <second file>`, the way forward
-   again. Then it asks the operator's yes to the whole way back, its load included, since step 3 already takes an app
-   down whose old version refuses the newer schema; after a no nothing has changed.
+   again. Then it asks the operator's yes to the whole way back, its load and the deletion of Fix step 4 included, since
+   step 3 already takes an app down whose old version refuses the newer schema; after a no nothing has changed.
 3. A pull request that reverts the whole release bump, its `key-tables` included. Flux is not suspended by hand, since it
    must still apply the old version and the load refuses a suspended layer without a claim.
 4. Wait until `kubectl --namespace <namespace> get deployments --output wide` names the old version everywhere. From here
@@ -89,7 +94,7 @@ staging snapshot exists, which the next Sunday 03:30 prune can end. On the way b
 5. Under the yes already given, the load of Fix steps 2 and 3 of `<file>`, the first file, fetched before the release,
    with `--compare`, for a layer with a bucket also `--empty-bucket`; it suspends Flux itself and resumes it on the old
    version. If it fails within two minutes of step 4, repeat it once: the container may still see the newer
-   `key-tables`.
+   `key-tables`. Then Fix step 4, by the older version's documents, since it may keep its sessions in another table.
 6. No release bump until a repaired release exists.
 
 A load before step 4 is done lets the newer version migrate the old data again as Flux resumes, which is right only for a
