@@ -914,6 +914,13 @@ cell_term_during_a_verified_resume_ends_after_flux() {
     [ "$status" = 143 ] && [[ $flux_calls == *resume* ]] ||
       fail "TERM at $event of a verified load exited $status with '$output' after flux $flux_calls"
   done
+  # A run that ends before flux does ends with 143 whatever flux says.
+  cell=term-during-a-verified-resume-ends-after-flux-that-fails
+  FAKE_RESUME_FAILS=1 FAKE_AT=flux-resume start_loader x "$dump"
+  signal_at flux-resume TERM
+  finish_loader
+  [ "$status" = 1 ] && [[ $flux_calls == *resume* ]] ||
+    fail "TERM as a verified load's failing flux resume starts exited $status with '$output' after flux $flux_calls"
 }
 
 # The fake rollout dies at the group's HUP unless the task still ignores it. A TERM goes to the task's shell alone, as
