@@ -6,7 +6,7 @@ apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
   - name: ghcr.io/overnightworks/board
-    newTag: 2026.12.24.1
-    digest: sha256:6c98d4dc13c18a00197160e24e3e58d17104a2c9ec6499b520a116af1df04cca
+    newTag: 2026.12.24.2
+    digest: sha256:028082563b0a6c086280d548a43965608b1bb3ae3daf9a9d7327640b62596e13
 configurations:
   - image-volume.yaml
