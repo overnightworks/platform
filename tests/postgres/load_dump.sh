@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Drive `mise run db:load-dump` and tests/postgres/interrupt_load.sh against fake kubectl, flux, pg_restore, pg_dump and
-# mise on PATH: the outcomes the loader owes where a command fails, a signal arrives or a table is empty, none of which
-# the cluster proofs can arrange on demand. The fakes run the remote commands locally, with the ConfigMap postgres's
-# table-digests.sh, so the task compares the fake dump with the fake database as in the container. Where a cell signals a
-# run or takes its terminal or its reader away, a fake stands still at a named event until the cell has done so.
+# Drive `mise run db:load-dump` and tests/postgres/interrupt_load.sh against fake kubectl, flux, pg_restore, psql,
+# pg_dump and mise on PATH: the outcomes the loader owes where a command fails, a signal arrives or a table is empty,
+# none of which the cluster proofs can arrange on demand. The fakes run the remote commands locally, with the ConfigMap
+# postgres's table-digests.sh, so the task compares the fake dump with the fake database as in the container. Where a
+# cell signals a run or takes its terminal or its reader away, a fake stands still at a named event until the cell has
+# done so.
 # Usage: mise exec -- tests/postgres/load_dump.sh
 set -euo pipefail
 
@@ -151,6 +152,9 @@ case "$*" in
         # The task's sh runs in the container as busybox ash, which has pipefail; the runner's sh may not.
         set -- "${@/#sh/bash}"
         set -- "${@//sh \/etc\/postgres-checks\//bash $FAKE_CHECKS/}"
+        set -- "${@//\/etc\/postgres-checks\//$FAKE_CHECKS/}"
+        # The restore's processes lie at a depth of their own below the task's shell, this fake's parent.
+        export FAKE_TASK_SHELL="$PPID"
         exec "$@" ;;
     esac ;;
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
@@ -174,14 +178,21 @@ case "$*" in
     cat >/dev/null
     : >"$FAKE_DIR/restored"
     [ -z "${FAKE_COMMITS:-}" ] || : >"$FAKE_DIR/committed"
+    # A statement of the script, so a restore that fails ends between two statements.
+    echo 'SELECT 1;'
     stand_at load
     if [ -n "${FAKE_RESTORE_INTERRUPTED:-}" ]; then
-      # Committed, then a Ctrl-C reaches the task's shell, the fake kubectl's parent, before the status does.
+      # Committed, then a Ctrl-C reaches the task's shell before the status does.
       : >"$FAKE_DIR/committed"
-      kill -INT "$(ps -o ppid= -p "$PPID")"
+      kill -INT "$FAKE_TASK_SHELL"
     fi
     [ -z "${FAKE_RESTORE_FAILS:-}" ] ;;
 esac
+FAKE
+# The restore's psql, which keeps the script it read to its end; the fake kubectl answers the task's other psql calls.
+cat >"$fake_bin/psql" <<'FAKE'
+#!/usr/bin/env bash
+cat >"$FAKE_DIR/psql-input"
 FAKE
 # FAKE_PG_DUMP_FAILS_AT and FAKE_PG_DUMP_BLOCKS_AT name the call, counted from 1 in each cell, that fails or waits for
 # the file release; a committed restore adds a row.
@@ -211,6 +222,7 @@ yq --output-format json 'select(.kind == "CronJob")' "$repository_root/infrastru
 mkdir "$FAKE_CHECKS"
 yq 'select(.kind == "ConfigMap") | .data."table-digests.sh"' "$repository_root/infrastructure/postgres/postgres.yaml" \
   >"$FAKE_CHECKS/table-digests.sh"
+echo filled >"$FAKE_CHECKS/key-tables"
 # mise puts its own kubectl and flux before PATH, so the task must not load them.
 # KUBECONFIG names no file, so a call that leaks to a real kubectl fails instead of reaching a cluster.
 export PATH="$fake_bin:$PATH" MISE_DISABLE_TOOLS=kubectl,flux2 KUBECONFIG="$work_directory/no-kubeconfig"
@@ -586,7 +598,7 @@ FAKE
   chmod +x "$work_directory/alternating/mise"
   alternating_output="$(FAKE_PROBES="$work_directory/probes" PATH="$work_directory/alternating:$PATH" \
     tests/postgres/interrupt_load.sh x "$dump" KILL 2>&1)" && alternating_status=0 || alternating_status=$?
-  [ "$alternating_status" != 0 ] && [[ $alternating_output == *"pg_restore blocks inside its transaction; sending KILL"* ]] ||
+  [ "$alternating_status" != 0 ] && [[ $alternating_output == *"the restore blocks inside its transaction; sending KILL"* ]] ||
     fail "interrupt_load.sh exited $alternating_status with '$alternating_output' for probes that disagree"
 }
 
@@ -1006,6 +1018,18 @@ cell_claim_layer_ended_by_hup_stays_suspended_without_its_loader() {
   done
 }
 
+# A COMMIT after a restore that failed would commit the emptied database with half a load in it.
+cell_commit_reaches_psql_only_after_a_restore_that_ended_with_0() {
+  cell=commit-reaches-psql-only-after-a-restore-that-ended-with-0
+  run_loader x "$dump"
+  [ "$status" = 0 ] && [ "$(tail -n 1 "$FAKE_DIR/psql-input")" = "COMMIT;" ] ||
+    fail "a load whose restore ended with 0 exited $status and sent psql no COMMIT as its last statement"
+  cell="$cell-and-not-after-one-that-failed"
+  FAKE_RESTORE_FAILS=1 run_loader x "$dump"
+  [ "$status" != 0 ] && [ -s "$FAKE_DIR/psql-input" ] && ! grep -q COMMIT "$FAKE_DIR/psql-input" ||
+    fail "a load whose restore failed exited $status after sending psql '$(cat "$FAKE_DIR/psql-input")'"
+}
+
 # Each cell runs in its own subshell, so one failed cell does not hide the next.
 cells=(
   other-session-that-stays-ends-the-wait-after-the-seconds-set
@@ -1070,6 +1094,7 @@ cells=(
   bucket-container-that-appears-after-the-plan-refuses-with-nothing-loaded
   rerun-on-a-suspended-kustomization-runs-through
   only-the-rclone-container-mounts-the-app-s-key-and-the-source-pod-no-secret
+  commit-reaches-psql-only-after-a-restore-that-ended-with-0
 )
 failed=()
 for name in "${cells[@]}"; do

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # interrupt_load.sh <namespace> <dump> <INT|HUP|KILL>, from a platform checkout: interrupts mise run db:load-dump while its
-# pg_restore blocks inside its transaction, asserts the recovery the signal leaves, then asserts that a second load
+# restore blocks inside its transaction, asserts the recovery the signal leaves, then asserts that a second load
 # verifies equal. It prints names, counts and outcomes, never a row.
-# pg_restore reads a custom archive's whole table of contents before it opens its transaction, and the TOC can fill most
-# of the file, so the script feeds all of the dump but its last byte. That byte is the end of the last data block, the
-# zero-length chunk (a sign byte and the int's bytes) that closes every block: pg_restore waits for it inside its
-# transaction, as an idle session or in COPY, for a dump with data.
+# The restore is pg_restore writing a script that psql runs in one transaction, the session that blocks. pg_restore reads
+# a custom archive's whole table of contents before it writes the script's first statement, and the TOC can fill most of
+# the file, so the script feeds all of the dump but its last byte. That byte is the end of the last data block, the
+# zero-length chunk (a sign byte and the int's bytes) that closes every block: pg_restore waits for it, and psql inside
+# its transaction, as an idle session or in COPY, for a dump with data.
 # A session inside its transaction also waits for its client between two statements and while a COPY streams, so a probe
 # counts only once the writer has ended, when at most the FIFO's and kubectl's buffers remain unread; the first such
 # probe decides, and a writer that ended with a failure fails the script, since the loader then never got the dump.
@@ -26,8 +27,8 @@ read_suspension() {
   [[ $state == "$namespace:"* ]] || fail "the suspension of the Kustomization $namespace read as '$state'"
   suspension="${state#*:}"
 }
-# Sessions of the database inside a transaction that wait for their client, as a pg_restore without input does. The
-# load's pg_restore is a session of the superuser postgres, whose state and wait event only a superuser reads.
+# Sessions of the database inside a transaction that wait for their client, as a psql without input does. The load's
+# psql is a session of the superuser postgres, whose state and wait event only a superuser reads.
 blocked_sessions() {
   kubectl --namespace "$namespace" exec postgres-0 --container postgres -- psql --username=postgres --no-psqlrc --tuples-only --no-align \
     --command="SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()
@@ -96,7 +97,7 @@ jobs_before="$(flux_jobs)" || fail "cannot read the Jobs of $namespace"
 fifo_dir="$(mktemp -d)"
 trap cleanup EXIT
 mkfifo -m 0600 "$fifo_dir/dump"
-# Held open read-write, so pg_restore never reads the end of its input and can never commit.
+# Held open read-write, so pg_restore never reads the end of its input and psql never gets a COMMIT.
 exec 3<>"$fifo_dir/dump"
 # Its own session, so the signal reaches every process of the loader, whatever process group mise gives its task.
 setsid mise run db:load-dump "$namespace" "$fifo_dir/dump" 3>&- &
@@ -106,9 +107,9 @@ writer=$!
 
 writer_done=false blocked=false
 for _ in $(seq 300); do
-  kill -0 "$loader" 2>/dev/null || fail "the loader exited before its pg_restore blocked inside its transaction"
+  kill -0 "$loader" 2>/dev/null || fail "the loader exited before its restore blocked inside its transaction"
   if [ "$writer_done" = false ] && ! kill -0 "$writer" 2>/dev/null; then
-    wait "$writer" || fail "the writer failed, so pg_restore never got the dump"
+    wait "$writer" || fail "the writer failed, so the restore never got the dump"
     writer=""
     writer_done=true
   fi
@@ -118,12 +119,12 @@ for _ in $(seq 300); do
   fi
   sleep 1
 done
-[ "$blocked" = true ] || { print_diagnostics; fail "no pg_restore blocked inside its transaction within 300 seconds"; }
+[ "$blocked" = true ] || { print_diagnostics; fail "no restore blocked inside its transaction within 300 seconds"; }
 running="$(replicas)" || fail "cannot read the Deployments of $namespace"
 existing_jobs="$(flux_jobs)" || fail "cannot read the Jobs of $namespace"
 [ -z "$(grep -v '=0$' <<<"$running" || true)" ] && [ -z "$existing_jobs" ] ||
-  fail "a Deployment runs or a Flux Job exists while pg_restore blocks inside its transaction"
-echo "interrupt_load: pg_restore blocks inside its transaction; sending $signal to every process of the loader"
+  fail "a Deployment runs or a Flux Job exists while the restore blocks inside its transaction"
+echo "interrupt_load: the restore blocks inside its transaction; sending $signal to every process of the loader"
 # Their process groups decide which of them a terminal's signal would reach.
 ps -o pid=,pgid=,comm= --sid "$loader"
 pkill "-$signal" --session "$loader"
