@@ -1687,6 +1687,62 @@ say "$client's agent_owner is $username; $username's callers group is $callers_g
 [ -n "${attempted[*]:-}" ] || say "nothing changed"
 '''
 
+[tasks."keycloak:share-with-agents"]
+description = "Set one person's choice to share places with agents (share_with_agents); run only after that person's own yes or no"
+usage = '''
+arg "<username>" help="A person, which no service account is"
+arg "<value>" help="yes or no, as that person said" {
+  choices "yes" "no"
+}
+'''
+quiet = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+username="${usage_username?}" value="${usage_value?}" realm="$(yq '.realm' infrastructure/keycloak/realm.yaml)"
+task_name=keycloak:share-with-agents attribute=share_with_agents
+# shellcheck source=scripts/keycloak_kcadm.sh
+source scripts/keycloak_kcadm.sh
+# shellcheck source=scripts/keycloak_write_report.sh
+source scripts/keycloak_write_report.sh
+# kcadm's diagnostics can quote an address with the person's id.
+exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
+
+# read_account: sets account to the person's; a failed or empty read and another account end the run.
+read_account() {
+  account="$(kcadm get "users/$person_id" --target-realm "$realm")" &&
+    [ "$(yq -p json '.id' <<<"$account")" = "$person_id" ] || fail "$username's account cannot be read"
+}
+choice() { yq -p json ".attributes.$attribute // [] | join(\",\")" <<<"$account"; }
+# other_fields: one line per field of the account but the choice, its name before a tab. The order of keys and lists does
+# not count, and Keycloak leaves attributes out of an account that has none.
+other_fields() {
+  ATTRIBUTE="$attribute" yq -p json -r 'sort_keys(..) | (.. | select(tag == "!!seq")) |= sort_by(to_json(0))
+    | .attributes = (.attributes // {}) | del(.attributes[strenv(ATTRIBUTE)])
+    | ((to_entries | .[] | select(.key != "attributes")), (.attributes | to_entries | .[] | .key |= "attributes." + .))
+    | .key + "\t" + (.value | to_json(0))' <<<"$account"
+}
+
+find_person "$username"
+read_account
+if [ "$(choice)" = "$value" ]; then
+  say "$username's $attribute is already $value; nothing changed"
+  exit 0
+fi
+before="$(other_fields)"
+write_user_attribute "$person_id" "$account" "$attribute" "$value" "$attribute of $username" ||
+  fail "$username's $attribute could not be written"
+read_account
+[ "$(choice)" = "$value" ] || fail "$username's $attribute did not read back as $value"
+# A field that differs stands on one side alone.
+differing="$({ echo "$before"; other_fields; } | LC_ALL=C sort | uniq -u | cut -f1 | LC_ALL=C sort -u | paste -sd,)"
+[ -z "$differing" ] ||
+  fail_for_good "$username's $attribute is written as $value; the account differs from before in ${differing//,/, }"
+all_read_back=true
+say "$username's $attribute is $value"
+'''
+
 # Read-only: who is in one owner's callers group.
 [tasks."keycloak:agent-callers"]
 description = "Print the path of an owner's callers group /agent-callers/<person-id> and the usernames of its members"
