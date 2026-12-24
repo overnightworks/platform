@@ -1,0 +1,8 @@
+claim_id = "97cc208136f546e2b91150d971d6c5aa"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "4b0edb614341251d6052b3e85c4cc4f5471cf1b6"
+branch = "claude/issue-1536-a-closed-terminal-never-leaves-an-app-do"
+scope = ["docs/runbooks/restore-a-database.md", "mise.toml", "tests/postgres"]
+opened_commit = "2574cfd5f03051e8f242bf302319a4d20989ab62"
+whole_reason = "One task, its runbook and the cells that drive its ends."
