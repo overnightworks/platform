@@ -3,7 +3,8 @@
 # at the path the unit runs, and the installed messenger takes the unit's settings; it refuses a release without the
 # command, fails when uv leaves no command there, and keeps only the current release and the one the installed unit
 # names. An interrupted clone or install of the packages leaves nothing under the release's name, the next run installs a
-# command that starts, and a branch named like the tag is not installed.
+# command that starts, and a branch named like the tag is not installed. An installed release whose command or
+# interpreter is gone is refused, never reported installed.
 # It takes Board's release, its packages and uv's Python from the real network. The messenger never gets a secret file,
 # so it calls nobody, and systemctl is a fake, so nothing starts. A release without the command leaves the install
 # unproven, which the cell warns of.
@@ -140,3 +141,13 @@ run_task
 said="$(cd "$world/home" && env -i "HOME=$world/home" "$(unit_exec_start)" 2>&1)" && [ "$said" = whole ] ||
   fail "the run after a cut-off install left a command that does not start: $said"
 echo "the run after an install cut off among its packages installs a command that starts"
+
+# A release under its name is not written again, so one that can no longer run is named for removal.
+for part in board-messenger python; do
+  mv "$releases/2000.1.1/.venv/bin/$part" "$world/$part"
+  run_task
+  [ "$status" -ne 0 ] && [[ $output == *"$releases/2000.1.1"*"remove that directory"* && $output != *"is installed"* ]] ||
+    fail "with $part gone from the installed release the task ended $status: $output"
+  mv "$world/$part" "$releases/2000.1.1/.venv/bin/$part"
+done
+echo "an installed release whose command or interpreter is gone is refused, naming the directory to remove"
