@@ -80,8 +80,8 @@ staging snapshot exists, which the next Sunday 03:30 prune can end. On the way b
 1. No job of the app runs or waits, for songmaker no generation and no training, which the app's head confirms by a
    count. The Deployments stay up.
 2. An agent: `mise run backup:now <namespace>`, then `mise run backup:fetch <namespace> <second file>`, the way forward
-   again. Then it asks the operator's yes to the whole way back, its load included, since step 3 already takes such an
-   app down; after a no nothing has changed.
+   again. Then it asks the operator's yes to the whole way back, its load included, since step 3 already takes an app
+   down whose old version refuses the newer schema; after a no nothing has changed.
 3. A pull request that reverts the whole release bump, its `key-tables` included. Flux is not suspended by hand, since it
    must still apply the old version and the load refuses a suspended layer without a claim.
 4. Wait until `kubectl --namespace <namespace> get deployments --output wide` names the old version everywhere. From here
