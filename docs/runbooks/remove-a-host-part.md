@@ -1,7 +1,7 @@
 # Runbook: remove a host part
 
-Symptom: the kubelet's crash-loop cap, the pod-log parts, the inotify limits, the journal's retention, the disk units or
-the copy of containerd's AppArmor profile leave the PC.
+Symptom: the kubelet's crash-loop cap, the pod-log parts, the inotify limits, the journal's retention, the disk units,
+Board's messenger or the copy of containerd's AppArmor profile leave the PC.
 Impact: without the cap a crashing container's restarts grow to 300 s apart, so an app that exited while Keycloak was
 down stays down for minutes after it answers. Without the pod-log parts nothing deletes pod logs after the 30 days
 the apps' privacy texts promise.
@@ -71,7 +71,15 @@ since the cell fails loud for a cap that no restart tells from the default:
 19. The operator: `mise run bootstrap:k3s`. It restarts k3s, also after a restart for another reason, and deletes k3s's
     copy of the file first, since k3s keeps the copy and its cap otherwise; running pods stay.
 
-Rollback: [install the PC](install-the-pc.md), steps 9 and 10.
+Board's messenger:
+
+20. An agent, pull request: the unit `board-messenger` gets `state = "absent"`, since deleting its entry leaves it
+    installed and starting at boot; the task `bootstrap:messenger`, its entry in `[tasks.bootstrap]`, its two cells in
+    `tests/bootstrap` with their support file and their steps in `ci.yml` go.
+21. An agent: `scripts/bootstrap_pc.sh --only linux-systemd-units`, then deletes `~/.local/share/platform/board`. The
+    seat at Board stands until the operator sends Babbage away.
+
+Rollback: [install the PC](install-the-pc.md), steps 9, 10 and 12.
 
 ## Escalate
 

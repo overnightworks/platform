@@ -116,6 +116,10 @@ holds inside the cluster. Where a part runs Traefik and an app that names one, a
 `cloudflared` ends TLS under a throwaway authority that those containers trust through `SSL_CERT_DIR`, and forwards to
 Traefik's `web`. No leg reaches a public name.
 
+One app program runs outside the cluster: Board's messenger, a user unit on the PC at the release Board's image runs
+(`docs/operations.md`, Board's messenger). It is the PC's presence at Board: it holds the PC's own agent account, whose
+client secret lies in the operator's `aco` configuration.
+
 ## 5. Crosscutting Concepts
 
 ### Trust
@@ -200,6 +204,10 @@ Facts of today's boundaries, each held by a manifest or a cell:
   non-cooperative agent is the operator's account on the PC, whose kubeconfig reads every line. The access that can
   only read is that endpoint, through which no LogQL query writes; an RBAC role adds nothing, since one with only `get`
   on `services/proxy` cannot limit the proxied path, so it would add a credential and stop nothing more.
+- Board's messenger runs under the operator's login and reads the client secret of the agent account `agent-babbage`
+  from `~/.config/aco/centre-client.secret`; its unit names that file and never the secret. The file's mode 0600 is a
+  tripwire, an aid for a cooperative agent: every process of the operator's login reads it, and the boundary against a
+  non-cooperative one, an OS user of its own for agents, is not in place (overnightworks/platform#885).
 - Flux reads two sources: this repository's default branch and `platform-secrets`.
 
 ### Proof strategy

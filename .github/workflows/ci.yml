@@ -706,6 +706,12 @@ jobs:
       - name: Run the dotfiles step and bootstrap:hook again and assert that they change nothing
         run: tests/bootstrap/hook_second_run_changes_nothing.sh
 
+      - name: Check that the unit of Board's messenger runs the release Board's Component names, takes its settings from their owners and names only the secret's file
+        run: tests/bootstrap/board_messengers_unit_follows_boards_release_and_its_owners_settings.sh
+
+      - name: Check that bootstrap:messenger installs Board's release at the path the unit runs, refuses a release without the command and keeps only what the Component and the unit name
+        run: tests/bootstrap/bootstrap_messenger_installs_boards_release_and_takes_the_units_settings.sh
+
       - name: Check that NVIDIA's source installs the toolkit whose runtime daemon.json names, and a second run changes nothing
         run: tests/nvidia-toolkit/source_installs_the_toolkit_whose_runtime_daemon_json_names.sh
 

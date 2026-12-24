@@ -326,6 +326,27 @@ environment = { PATH = "%h/.local/share/mise/shims:/usr/local/sbin:/usr/local/bi
 start = false
 wanted_by = ["default.target"]
 
+# Board's messenger holds the PC's agent account at Board, the outbound second command of Board's repository, and runs at
+# the release Board's image runs: Board's Component is the one pin, which bootstrap:messenger installs from and this unit
+# reads, so image and messenger move together. mise enables it for default.target and the user manager lingers, so it
+# starts at boot without a login; a stop by hand holds until the next boot or apply. The unit names the client secret's
+# file, which the messenger reads at each token mint, and never the secret. It sets no PATH: only the launcher's own sh,
+# realpath and dirname run beside the messenger, which starts no other program.
+[bootstrap.linux.systemd.units.board-messenger]
+description = "Keep Babbage, the PC's agent account, reachable at Board"
+exec_start = "~/.local/share/platform/board/{{ read_yaml(path='apps/board/release/kustomization.yaml')['images'][0]['newTag'] }}/.venv/bin/board-messenger"
+restart = "on-failure"
+restart_sec = "5min"
+
+[bootstrap.linux.systemd.units.board-messenger.environment]
+BOARD_MESSENGER_ORIGIN = "https://board.hallucinai.de"
+BOARD_MESSENGER_TOKEN_ENDPOINT = "https://auth.hallucinai.de/realms/hallucinai/protocol/openid-connect/token"
+BOARD_MESSENGER_CLIENT_ID = "agent-babbage"
+BOARD_MESSENGER_SCOPE = "mcp-board"
+BOARD_MESSENGER_CLIENT_SECRET_FILE = "%h/.config/aco/centre-client.secret"
+# The release its log lines name.
+SERVICE_VERSION = "{{ read_yaml(path='apps/board/release/kustomization.yaml')['images'][0]['newTag'] }}"
+
 # The PC's ufw keeps its defaults and the operator's own rules (no exclusive, whose ufw reset would delete them).
 # The pods reach the API server and the kubelet on the host through cni0, which only pods sit on, so one rule on the
 # interface alone admits them. mise's ufw check reads the "/16" of a source CIDR as a protocol, so a rule with a
@@ -769,8 +790,8 @@ description = "Start the release bump's workflow on main at once, instead of wai
 run = "gh workflow run release-bump.yml --ref main --repo overnightworks/platform"
 
 [tasks.bootstrap]
-description = "The PC's own steps after the declarative parts: the commit hook, the user's docker group, then k3s, then Flux, then its access to platform-secrets"
-run = [{ task = "bootstrap:hook" }, { task = "bootstrap:docker-group" }, { task = "bootstrap:k3s" }, { task = "bootstrap:flux" }, { task = "bootstrap:secrets" }]
+description = "The PC's own steps after the declarative parts: the commit hook, the user's docker group, then k3s, then Flux, then its access to platform-secrets, then Board's messenger"
+run = [{ task = "bootstrap:hook" }, { task = "bootstrap:docker-group" }, { task = "bootstrap:k3s" }, { task = "bootstrap:flux" }, { task = "bootstrap:secrets" }, { task = "bootstrap:messenger" }]
 
 [tasks."bootstrap:hook"]
 description = "Install quality at the gate pin of ci.yml from its release's wheel set with its engines, then set git's core.hooksPath to the global commit hook"
@@ -873,6 +894,51 @@ if [ "$(git config --global --get core.hooksPath || true)" != "$hooks_directory"
   git config --global core.hooksPath "$hooks_directory"
 fi
 echo "bootstrap:hook: core.hooksPath is $hooks_directory"
+'''
+
+[tasks."bootstrap:messenger"]
+description = "Install Board's messenger at the release Board's Component names, from that release's tag and lockfile, for the user unit board-messenger"
+# The checkout stays and holds its environment. uv takes a package whose metadata is there as installed, so a cut-off
+# environment is never completed: it is built under .partial, relocatable for the rename, and only a whole one gets the
+# release's name and is not written again. The ref is spelled out, as --branch would prefer a branch of the same name.
+# --frozen, not --locked, which resolves again and ties this uv to Board's; no --no-config, as Board's [tool.uv] lets its
+# fleet libraries build despite --no-build. The release the installed unit runs stays until the units part moves the unit.
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+releases="$HOME/.local/share/platform/board"
+unit_file="$HOME/.config/systemd/user/dev.mise.board-messenger.service"
+fail() { echo "bootstrap:messenger: $1" >&2; exit 1; }
+
+version="$(scripts/release_bump_component_version.sh apps/board/release/kustomization.yaml)"
+checkout="$releases/$version"
+if [ ! -e "$checkout" ]; then
+  partial="$checkout.partial"
+  rm -rf "$partial"
+  git -c advice.detachedHead=false clone --quiet --depth 1 --revision "refs/tags/v$version" \
+    https://github.com/overnightworks/board "$partial" ||
+    fail "release v$version of Board could not be cloned to $partial"
+  entry_point="$(yq -p toml -oy '.project.scripts."board-messenger" // ""' "$partial/pyproject.toml")" &&
+    [ -n "$entry_point" ] ||
+    fail "release v$version declares no command board-messenger, or its pyproject.toml cannot be read, in $partial"
+  uv --directory "$partial" venv --quiet --relocatable .venv &&
+    uv --directory "$partial" sync --frozen --no-dev --no-editable --no-build ||
+    fail "uv could not install release v$version in $partial"
+  [ -x "$partial/.venv/bin/board-messenger" ] ||
+    fail "uv left no command board-messenger of release v$version in $partial/.venv/bin; run this task again without UV_PROJECT_ENVIRONMENT"
+  mv -T "$partial" "$checkout"
+fi
+[ -x "$checkout/.venv/bin/board-messenger" ] && [ -x "$checkout/.venv/bin/python" ] ||
+  fail "release v$version in $checkout has no command board-messenger that can run; remove that directory and run this task again"
+
+installed=""
+if [ -e "$unit_file" ]; then
+  exec_start="$(sed -n 's/^ExecStart=//p' "$unit_file")"
+  installed="${exec_start#"$releases/"}"
+  installed="${installed%%/*}"
+fi
+find "$releases" -mindepth 1 -maxdepth 1 -type d ! -name "$version" ! -name "$installed" -exec rm -rf {} +
+echo "bootstrap:messenger: release v$version is installed in $checkout; next: scripts/bootstrap_pc.sh --only linux-systemd-units"
 '''
 
 [tasks."bootstrap:docker-group"]

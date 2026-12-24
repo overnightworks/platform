@@ -238,6 +238,10 @@ the app's Gatus row and opens the item at the app for a red after the rerun; exi
 running, and the head runs it again after that run ends. A red whose line names another app's leftover goes to platform's
 head.
 
+Board's image ref is also the release of its messenger, which runs on the PC (`docs/operations.md`, Board's messenger).
+So after each Board release an agent runs `mise run bootstrap:messenger`, then the units part, and records it in Board's
+release item.
+
 ## Live journeys
 
 An app where a person signs in may ship journeys that platform runs on the operator's PC against the public names, never
