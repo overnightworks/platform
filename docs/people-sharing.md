@@ -4,8 +4,9 @@ Reference for the builder of an app that reads the list. Question answered: what
 conclude from it.
 
 Each person's choice to share places with agents is the realm attribute `share_with_agents`, `yes` or `no`, which only
-an administrator reads and writes; unset counts as `no`. `people-sharing` reads the realm and serves the list derived
-from it. It decides nothing: the reader does. `agents.sharing` parses the list and `agents.sharing_fetch` fetches it.
+an administrator reads and writes, writing it with `mise run keycloak:share-with-agents <username> <yes|no>`; unset
+counts as `no`. `people-sharing` reads the realm and serves the list derived from it. It decides nothing: the reader
+does. `agents.sharing` parses the list and `agents.sharing_fetch` fetches it.
 
 ## Address
 

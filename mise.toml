@@ -1645,33 +1645,11 @@ set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 client="${usage_client?}" username="${usage_username?}" realm_file=infrastructure/keycloak/realm.yaml
 realm="$(yq '.realm' "$realm_file")"
-say() { echo "keycloak:agent-owner: $1"; }
-# A refusal before the first write ends in "nothing changed"; after one it names what was written or may have been.
-attempted=()
-failure=""
-report() {
-  if [ -z "${attempted[*]:-}" ]; then echo "keycloak:agent-owner: $1; nothing changed" >&2
-  else
-    written="$(printf '%s, ' "${attempted[@]}")"
-    echo "keycloak:agent-owner: $1; written or possibly written: ${written%, }; run again to complete it" >&2
-  fi
-}
-# fail only keeps the words, which clean_up prints, so a signal on the way out neither drops nor doubles them.
-fail() { failure="$1"; exit 1; }
+task_name=keycloak:agent-owner
 # shellcheck source=scripts/keycloak_kcadm.sh
 source scripts/keycloak_kcadm.sh
-# shellcheck source=scripts/clean_up.sh
-source scripts/clean_up.sh
-all_read_back=false
-# clean_up <status> <signal>
-clean_up() {
-  if [ -n "$failure" ]; then report "$failure"; return; fi
-  [ -n "$2" ] || return 0
-  # All is written and read back, so a signal leaves nothing to complete.
-  if [ "$all_read_back" = true ]; then echo "keycloak:agent-owner: interrupted; everything is written and read back" >&2
-  else report interrupted; fi
-}
-clean_up_at_end clean_up
+# shellcheck source=scripts/keycloak_write_report.sh
+source scripts/keycloak_write_report.sh
 
 CLIENT="$client" yq --exit-status '.clients[] | select(.clientId == strenv(CLIENT) and .serviceAccountsEnabled == true
   and (.defaultClientScopes // [] | contains(["agent-identity"])))' "$realm_file" >/dev/null 2>&1 ||
@@ -1689,10 +1667,7 @@ owner="$(yq -p json '.attributes.agent_owner // [] | join(",")' <<<"$account")"
 find_callers_group
 
 if [ -z "$owner" ]; then
-  attempted+=("agent_owner of $client")
-  # The whole representation goes back, so what this run does not set stays as it is.
-  USER_ID="$person_id" yq -p json -o json '.attributes.agent_owner = [strenv(USER_ID)]' <<<"$account" |
-    kcadm update "users/$account_id" --target-realm "$realm" --file - --no-merge ||
+  write_user_attribute "$account_id" "$account" agent_owner "$person_id" "agent_owner of $client" ||
     fail "$client's agent_owner could not be written"
 fi
 if [ "$callers_group_exists" = false ]; then
@@ -1710,6 +1685,66 @@ find_callers_group
 all_read_back=true
 say "$client's agent_owner is $username; $username's callers group is $callers_group"
 [ -n "${attempted[*]:-}" ] || say "nothing changed"
+'''
+
+[tasks."keycloak:share-with-agents"]
+description = "Set one person's choice to share places with agents (share_with_agents); run only after that person's own yes or no"
+usage = '''
+arg "<username>" help="A person, which no service account is"
+arg "<value>" help="yes or no, as that person said" {
+  choices "yes" "no"
+}
+'''
+quiet = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+username="${usage_username?}" value="${usage_value?}" realm="$(yq '.realm' infrastructure/keycloak/realm.yaml)"
+task_name=keycloak:share-with-agents attribute=share_with_agents
+# shellcheck source=scripts/keycloak_kcadm.sh
+source scripts/keycloak_kcadm.sh
+# shellcheck source=scripts/keycloak_write_report.sh
+source scripts/keycloak_write_report.sh
+# kcadm's diagnostics can quote an address with the person's id.
+exec {kcadm_diagnostics_fd}>/dev/null {kcadm_update_output_fd}>/dev/null
+
+# read_account: sets account to the person's; a failed or empty read and another account end the run.
+read_account() {
+  account="$(kcadm get "users/$person_id" --target-realm "$realm")" &&
+    [ "$(yq -p json '.id' <<<"$account")" = "$person_id" ] || fail "$username's account cannot be read"
+}
+choice() { yq -p json ".attributes.$attribute // [] | join(\",\")" <<<"$account"; }
+# other_fields: one line per field of the account but the choice, its name before a tab. The order of keys and lists does
+# not count, and Keycloak leaves attributes out of an account that has none.
+other_fields() {
+  ATTRIBUTE="$attribute" yq -p json -r 'sort_keys(..) | (.. | select(tag == "!!seq")) |= sort_by(to_json(0))
+    | .attributes = (.attributes // {}) | del(.attributes[strenv(ATTRIBUTE)])
+    | ((to_entries | .[] | select(.key != "attributes")), (.attributes | to_entries | .[] | .key |= "attributes." + .))
+    | .key + "\t" + (.value | to_json(0))' <<<"$account"
+}
+
+find_person "$username"
+read_account
+if [ "$(choice)" = "$value" ]; then
+  say "$username's $attribute is already $value; nothing changed"
+  exit 0
+fi
+before="$(other_fields)"
+write_user_attribute "$person_id" "$account" "$attribute" "$value" "$attribute of $username" ||
+  fail "$username's $attribute could not be written"
+read_account
+# A field that differs stands on one side alone.
+differing="$({ echo "$before"; other_fields; } | LC_ALL=C sort | uniq -u | cut -f1 | LC_ALL=C sort -u | paste -sd,)"
+# Another run would take a differing field as read and end 0, so a difference outranks a choice that reads back wrong.
+if [ -n "$differing" ]; then
+  outcome="is written as $value"
+  [ "$(choice)" = "$value" ] || outcome="is possibly written but did not read back as $value"
+  fail_for_good "$username's $attribute $outcome; the account differs from before in ${differing//,/, }"
+fi
+[ "$(choice)" = "$value" ] || fail "$username's $attribute did not read back as $value"
+all_read_back=true
+say "$username's $attribute is $value"
 '''
 
 # Read-only: who is in one owner's callers group.
