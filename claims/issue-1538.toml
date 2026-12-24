@@ -3,6 +3,6 @@ agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
 role = "builder"
 base = "580ab0ef798feb1a0b516291219375abafb3a723"
 branch = "claude/issue-1538-a-backup-older-than-the-running-schema-c"
-scope = ["docs/runbooks/restore-a-database.md", "mise.toml", "tests/backup", "tests/postgres"]
+scope = ["docs/app.md", "docs/runbooks/restore-a-database.md", "mise.toml", "tests/backup", "tests/postgres"]
 opened_commit = "67e8a03d430092c03a27c4cc82801728cba21ec6"
 whole_reason = "One transaction in one task, its runbook and the cells that prove its ends."
