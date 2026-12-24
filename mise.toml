@@ -1151,7 +1151,7 @@ flag "--compare" help="Also compare every table's row count and the sha256 of it
 flag "--resume" help="Only resume the Kustomization a killed load left suspended, once no other session holds the database"
 flag "--empty-bucket" help="Delete every object of the namespace's bucket before the load puts the snapshot's objects in, which a layer with a bucket requires unless the bucket is empty"
 arg "<namespace>" help="The namespace whose Postgres is loaded; its Flux Kustomization has the same name"
-arg "[file]" help="The custom-format dump, outside the repository's checkout, a relative one in the caller's directory; pg_restore's messages go to <file>.load.log beside it, mode 0600"
+arg "[file]" help="The custom-format dump, outside the repository's checkout, a relative one in the caller's directory; the restore's messages go to <file>.load.log beside it, mode 0600"
 '''
 quiet = true
 run = '''
@@ -1176,19 +1176,20 @@ other_sessions() {
   in_postgres psql --username=postgres --no-psqlrc --tuples-only --no-align --command="SELECT count(*) FROM pg_stat_activity
     WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()"
 }
-# pg_restore reads the archive's header and table of contents before it connects, so one whose client died can run
-# without a session yet. Fails while one runs in the container, the processes cannot be listed, or one that still
-# exists cannot be read; only a process that is gone is skipped.
+# The restore is pg_restore feeding psql. pg_restore never connects, and can end, its whole script in the pipe, before
+# psql has connected, so a restore whose client died can run without a session. Fails while either program runs in the
+# container, the processes cannot be listed, or one that still exists cannot be read; only a process that is gone is
+# skipped.
 no_restore_runs() {
   in_postgres sh -c 'set -- /proc/[0-9]*/comm; [ -e "$1" ] || exit 1
     for comm; do
-      if name="$(cat "$comm" 2>/dev/null)"; then [ "$name" != pg_restore ] || exit 1
+      if name="$(cat "$comm" 2>/dev/null)"; then case "$name" in pg_restore | psql) exit 1 ;; esac
       elif [ -e "${comm%/comm}" ]; then exit 1; fi
     done'
 }
-# A killed load's remote pg_restore, a backup's pg_dump: a session that could still write or read half a load. The
-# processes come first: a restore connects before it ends, and its backend outlives it until its commit is done, so
-# a restore the scan no longer finds has either never connected or left a session the next check counts.
+# A killed load's remote restore, a backup's pg_dump: a session that could still write or read half a load. The
+# processes come first: psql connects before it ends, and its backend outlives it until its commit is done, so a
+# restore the scan no longer finds has either never connected or left a session the next check counts.
 wait_alone() {
   local deadline=$((SECONDS + alone_seconds))
   until no_restore_runs && [ "$(other_sessions)" = 0 ]; do [ "$SECONDS" -lt "$deadline" ] || return 1; sleep 2; done
@@ -1266,7 +1267,7 @@ stay_suspended() {
 }
 unknown_outcome() { stay_suspended "whether the load changed the data is unknown"; }
 claim_unfinished() { stay_suspended "the load of $namespace with its claim did not finish or is not verified"; }
-# A non-zero status or a signal can follow a committed restore, and a client that died can leave its remote pg_restore
+# A non-zero status or a signal can follow a committed restore, and a client that died can leave its remote restore
 # running, so the data counts as unchanged only once the database is alone, holds no relation the fingerprint leaves
 # out, and its fingerprint is the one before. A TERM before that decision leaves the outcome unknown.
 failed_load() {
@@ -1357,15 +1358,27 @@ before_load="$(fingerprint)" || fail "cannot read the database $namespace before
 
 log="$file.load.log"
 : >"$log" && chmod 0600 "$log"
-say "loading $file in one transaction; pg_restore's messages go to $log"
+say "loading $file in one transaction; the restore's messages go to $log"
 # A COPY error quotes a row, also in the server's log, which these settings, a superuser's, keep silent for this
 # session.
 clean_up_at_end failed_load
 load_status=0
+# One transaction drops all the app's role owns, with what depends on it, loads the dump and reads the layer's key
+# tables, so a failure leaves the data as it was and a dump without those tables loads nothing. COMMIT follows only a
+# pg_restore that ended with 0: psql takes the end of its input inside a COPY for the end of the data, so its
+# --single-transaction would commit a cut dump. The transaction holds only without large objects, which no app is given
+# (docs/app.md): pg_restore wraps them in a BEGIN and COMMIT of its own. psql's results go nowhere, since the script
+# prints the values its setval calls set.
 kubectl --namespace "$namespace" exec --stdin "$pod" --container postgres -- "${reading_whole_input[@]}" \
-  env PGOPTIONS='-c log_min_messages=panic -c log_min_error_statement=panic' pg_restore --clean --if-exists --no-owner \
-  --username=postgres --role="$namespace" --single-transaction --exit-on-error --dbname="$namespace" <"$file" 2>"$log" || load_status=$?
-[ "$load_status" = 0 ] || fail "pg_restore exited $load_status with $(grep -c . "$log") lines in $log"
+  env PGOPTIONS='-c log_min_messages=panic -c log_min_error_statement=panic' sh -c 'set -o pipefail
+    { echo "BEGIN; DROP OWNED BY \"$1\" CASCADE;" &&
+      pg_restore --no-owner --role="$1" --file=- &&
+      tables="$(cat /etc/postgres-checks/key-tables)" &&
+      for table in $tables; do echo "SELECT FROM public.\"$table\" LIMIT 0;"; done &&
+      echo "COMMIT;"; } |
+      psql --username=postgres --no-psqlrc --quiet --output=/dev/null --set=ON_ERROR_STOP=1 --dbname="$1" --file=-' \
+  sh "$namespace" <"$file" 2>"$log" || load_status=$?
+[ "$load_status" = 0 ] || fail "the restore exited $load_status with $(grep -c . "$log") lines in $log"
 # The data is committed: until it is verified, a signal or a failure leaves the writers stopped, not resumed on it.
 unverified() { stay_suspended "the loaded data is not verified against $file"; }
 clean_up_at_end unverified
