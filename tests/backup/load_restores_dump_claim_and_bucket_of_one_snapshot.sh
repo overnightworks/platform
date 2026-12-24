@@ -4,12 +4,11 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/staging_cell.sh"
 # `mise run db:load-dump` puts songmaker's database, its audio claim and its bucket back to one staging snapshot: after a
 # Backup and `backup:fetch`, a load without the flag into an emptied bucket, over a newer schema, leaves all three equal
-# to the snapshot, a load
-# without the flag into a bucket that holds objects refuses with all three unchanged, a dump of no snapshot refuses before
-# anything is suspended, the flag makes all three equal again, and a hard kill during rclone's copy, the claim's restore
-# or the restore leaves Flux suspended with the writers at 0 until the same command, with the flag, converges. No output
-# holds the marker that every file name, file content and key of the cell carries, and no loader Pod outlives a load that
-# ended. It needs APP_MANIFEST (the web's manifest, which the client Pod that reads and fills the bucket is furnished
+# to the snapshot, a load without the flag into a bucket that holds objects refuses with all three unchanged, a dump of no
+# snapshot refuses before anything is suspended, the flag makes all three equal again, and a hard kill during rclone's
+# copy, the claim's restic restore or the database's restore leaves Flux suspended with the writers at 0 until the same
+# command, with the flag, converges. No output holds the marker that every file name, file content and key of the cell
+# carries, and no loader Pod outlives a load that ended. It needs APP_MANIFEST (the web's manifest, which the client Pod that reads and fills the bucket is furnished
 # from). Prints names, counts and verdicts.
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$SONGMAKER_NAMESPACE"

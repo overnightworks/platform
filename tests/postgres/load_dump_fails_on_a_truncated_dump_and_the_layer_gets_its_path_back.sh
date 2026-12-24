@@ -2,8 +2,8 @@
 # Proves on the proof layer that db:load-dump resumes on unchanged data after a HUP to every process, as a closed terminal
 # sends it, and after a truncated dump whose output nobody reads. Proves too that it loads nothing beside a psql in the
 # container, that it fails on a dump without the layer's key table and on a truncated dump with the data unchanged, a
-# newer table included, and reports an unknown outcome beside a materialized view, then gives the layer its own path back on an
-# emptied database. Needs PROOF_LAYER, PROBE_IMAGE and RUNNER_TEMP.
+# newer table included, and reports an unknown outcome beside a materialized view, then gives the layer its own path back
+# on an emptied database. Needs PROOF_LAYER, PROBE_IMAGE and RUNNER_TEMP.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -23,7 +23,6 @@ cat "$output"
 ! grep -q "$marker" "$output" || fail "interrupt_load.sh HUP printed a row"
 writers_ran
 
-(
 # A restore's psql can still be on its way to the server, so a psql in the container holds the load back. This one is
 # connected to another database, so no count of sessions sees it.
 hold_foreign_session --dbname=postgres
@@ -35,7 +34,6 @@ grep -qF 'still holds another session' "$output" && ! grep -qF 'in one transacti
   fail "the Kustomization $layer stayed suspended after a load that loaded nothing"
 writers_ran
 echo "a psql in the container, connected to another database, held the load back and the Kustomization $layer resumed"
-) || true
 
 # A dump without the layer's key table commits nothing, since the load would replace the data with another app's.
 if loaded "$layer" "$keyless_dump"; then fail "the load of a dump without $key_table exited 0"; fi
