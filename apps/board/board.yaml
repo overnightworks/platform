@@ -97,6 +97,9 @@ spec:
               value: /run/secrets/board/object-store/credentials
             - name: BOARD_S3_BUCKET
               value: board
+            # The address of the list of who says yes to agents (docs/people-sharing.md). The image refuses to start without this setting; a list that does not answer stops no start.
+            - name: BOARD_SHARING_LIST_URL
+              value: http://people-sharing.keycloak.svc.cluster.local:8080/sharing.json
             # `board serve` reads the realm's discovery document at its start, so the public issuer must answer then.
             - name: BOARD_OIDC_ISSUER
               value: https://auth.hallucinai.de/realms/hallucinai
