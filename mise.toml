@@ -1197,8 +1197,8 @@ wait_alone() {
 # shellcheck source=scripts/clean_up.sh
 source scripts/clean_up.sh
 # recover <command>...: in a process group of its own, out of reach of a signal to the command's group, since a Go program
-# takes a signal again although it was started with it ignored; and bounded, since the handler that waits for it ignores
-# every signal.
+# takes a signal again although it was started with it ignored; and bounded, since what waits for it runs on through a
+# signal.
 recover() { timeout -k 5 360 "$@"; }
 # A claim layer's loader holds the app's key and a restic with the claim mounted, so Flux resumes only once the loader is
 # gone: one that outlives its killed kubectl exec could still write after the writers restart.
@@ -1209,7 +1209,7 @@ writers at 0: delete the Pod $loader in $namespace, then run flux resume kustomi
   fi
   # flux ends at its first message to a closed pipe, before it resumes; the shell reads on and prints what it can.
   recover flux resume kustomization "$namespace" --wait 2>&1 |
-    (trap '' TERM; while IFS= read -r line; do echo "$line" >&2 || true; done) || exit
+    while IFS= read -r line; do echo "$line" >&2 || true; done || exit
 }
 # A signal reaches the command's group and mise passes it on once more, so a closed terminal and a Ctrl-C are ignored
 # until Flux has resumed.
@@ -1221,12 +1221,19 @@ resume() {
     stay_suspended "the database $namespace still holds another session, or cannot be read, after $alone_seconds seconds"
     exit 1
   }
-  # From here on a TERM is only noted and ends the run after the resume, which it would otherwise cut between the
-  # loader's deletion and flux.
-  local ended=false
+  # From here on a TERM is only noted and ends the run after the resume. A child forked while TERM is trapped dies at it
+  # until the child ignores it or has left the group, so the resume starts as a job while TERM is ignored, which all it
+  # runs inherits, and only this shell notes it.
+  local ended=false job status=0
+  trap '' TERM
+  resume_flux &
+  job=$!
   trap 'ended=true' TERM
-  resume_flux
+  # A noted TERM ends a wait while the job still runs.
+  while kill -0 "$job" 2>/dev/null; do wait "$job" || true; done
+  wait "$job" || status=$?
   trap - TERM
+  [ "$status" = 0 ] || exit "$status"
   [ "$ended" = false ] || exit 143
 }
 # The sha256 of the whole database as pg_dump writes it: schema, rows and sequence values. The fixed restrict key

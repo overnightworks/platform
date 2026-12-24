@@ -24,6 +24,15 @@ echo "$1" >"$FAKE_DIR/at-$1"
 for _ in $(seq 3000); do [ -e "$FAKE_DIR/at-$1.acted" ] && exit; sleep 0.01; done
 exit 1
 FAKE
+cat >"$fake_bin/timeout" <<'FAKE'
+#!/usr/bin/env bash
+# The moment before the real timeout has left the run's process group, for the two commands the resume runs through it.
+case "$*" in
+  *"flux resume"*) stand_at timeout-flux ;;
+  *"load_snapshot.sh stop"*) stand_at timeout-delete-loader ;;
+esac
+exec "$FAKE_REAL_TIMEOUT" "$@"
+FAKE
 cat >"$fake_bin/taking_signals" <<'FAKE'
 #!/usr/bin/env -S python3 -I
 # taking_signals <signal>... -- <command>...: runs the command with those signals at their default again, as a Go program
@@ -196,6 +205,8 @@ exec /bin/chmod "$@"
 FAKE
 chmod +x "$fake_bin"/*
 export FAKE_CHECKS="$work_directory/postgres-checks" FAKE_CRONJOB="$work_directory/restore-test.json"
+FAKE_REAL_TIMEOUT="$(command -v timeout)"
+export FAKE_REAL_TIMEOUT
 yq --output-format json 'select(.kind == "CronJob")' "$repository_root/infrastructure/postgres/backup/backup.yaml" >"$FAKE_CRONJOB"
 mkdir "$FAKE_CHECKS"
 yq 'select(.kind == "ConfigMap") | .data."table-digests.sh"' "$repository_root/infrastructure/postgres/postgres.yaml" \
@@ -892,7 +903,7 @@ cell_hup_during_the_resume_does_not_cut_it() {
 
 cell_term_during_a_verified_resume_ends_after_flux() {
   local moment event claim
-  for moment in delete-loader:audiofiles flux-resume:; do
+  for moment in delete-loader:audiofiles flux-resume: timeout-delete-loader:audiofiles timeout-flux:; do
     IFS=: read -r event claim <<<"$moment"
     cell="term-during-a-verified-resume-ends-after-flux-at-$event"
     FAKE_CLAIM="$claim" FAKE_AT="$event" start_loader x "$dump"
