@@ -1,0 +1,7 @@
+claim_id = "a42f35abc8cd479b9e6298c4e5762344"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "4127bb7d42472b1da3a55ff24a4fcf2edfd45c4d"
+branch = "claude/issue-1552-apps-log-cells-run-in-a-part-of-their-ow"
+scope = ["mise.toml", "tests/flux/parts.yaml"]
+opened_commit = "4d82210283660e7dc75544e2541a26bf68f6c147"
