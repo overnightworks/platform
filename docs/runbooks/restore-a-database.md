@@ -45,9 +45,13 @@ Impact: the namespace's writers stop, and its Flux Kustomization stays suspended
    `--empty-bucket`; the window lasts until the next Sunday 03:30 prune forgets its snapshot. Do not load at Sunday's
    backup time: a Backup that runs during the load stages a half-loaded claim or bucket into the newest snapshot.
 4. A load brings back every sign-in session that ended since the dump, so a signed-out browser or a blocked session is
-   valid again. Once the app runs on the loaded data, an agent takes the app's own step after a restore, which deletes
-   the sessions, and everybody signs in once more. The app's documents name its statement (songmaker:
-   `docs/security.md`, "Restores and older versions"); where they name none, the app's head gives it before the load.
+   valid again. Once the app runs again after a load that committed, or may have (a HUP, a resume of step 5 without a
+   verification, or a manual `flux resume`), an agent deletes the sessions with the app's own statement, and everybody
+   signs in once more. The app's documents name the statement (songmaker: `docs/security.md`, "Restores and older
+   versions"); where they name none, the app's head gives it before the load. It runs on the namespace's database as
+   the bootstrap role, which the container's local trust admits without a credential:
+   `kubectl --namespace <namespace> exec --stdin postgres-0 --container postgres -- psql --username=postgres --no-psqlrc --set=ON_ERROR_STOP=1 --dbname=<namespace>`,
+   with the statement on stdin.
 5. After a hard kill of step 2 and the operator's yes to resuming without a verification, an agent:
    `mise run db:load-dump --resume <namespace>`. It verifies nothing. A claim layer's load has no resume: it stays
    suspended with its writers at 0, and the same command, run again, deletes an earlier loader Pod and converges, with
@@ -74,7 +78,8 @@ that serves is a dump fetched before the load, other than the one loaded.
 HUP and a closed terminal end a load as Ctrl-C does, but nothing can then say how it ended; once the task's processes
 are gone, `flux get kustomization <namespace>` shows it. Suspended means Escalate, for a claim layer step 5. Not
 suspended means that the app runs, on the old data or on the verified dump, and nothing tells which: the operator decides
-whether step 2 runs again, since it replaces everything the app wrote since.
+whether step 2 runs again, since it replaces everything the app wrote since. Either way step 4 applies once the app runs
+again, since a load that may have committed brought the sessions back.
 
 ### Back to an older version
 
