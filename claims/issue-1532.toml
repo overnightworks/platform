@@ -1,8 +1,0 @@
-claim_id = "ecb8bb31d1bb4cf989440bcf6f43b0ef"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
-role = "builder"
-base = "4b0edb614341251d6052b3e85c4cc4f5471cf1b6"
-branch = "claude/issue-1532-board-reads-the-list-live"
-scope = ["apps/board", "docs/app.md", "docs/personal-data.md", "tests/board", "tests/flux/parts.yaml", "tests/people-sharing"]
-opened_commit = "717746138b849721cdf2ad5f25d3f4866f0d46ca"
-whole_reason = "The image, the setting it refuses to start without and the documents that describe them are true only together."
