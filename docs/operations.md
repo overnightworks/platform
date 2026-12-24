@@ -1,7 +1,7 @@
 # Operations
 
 Reader: the operator, and a lane that touches a key's check, an alert, a check, a page, Grafana, a
-scrape job, the PC's disk, the AI budgets or the live check.
+scrape job, the PC's disk, Board's messenger, the AI budgets or the live check.
 
 ## The key check (`scripts/keys_check.sh`)
 
@@ -252,6 +252,34 @@ ephemeral storage: the kubelet's hard nodefs threshold plus any storage reservat
 and bytes in the stager's `stage: fit:` line and counts beside the `WARNING` of `mise run disk` at 85 %, which tells of
 disk pressure in general. Since the line is the nodefs threshold, an imagefs threshold set above it in `host/k3s/config.yaml`
 is not seen; a change of that file meets this sentence.
+
+## Board's messenger (`board-messenger` in `mise.toml`)
+
+`board-messenger`, the second command of overnightworks/board, keeps the PC's agent account Babbage reachable at Board
+over an outbound connection. It runs as the user unit `dev.mise.board-messenger` at the release Board's Component names.
+`mise run bootstrap:messenger` installs that release from its tag and lockfile into
+`~/.local/share/platform/board/<release>`; it keeps that release and the one the installed unit runs, and starts
+nothing. The units part (`scripts/bootstrap_pc.sh --only linux-systemd-units`) writes the unit and starts it.
+
+The unit starts at boot without a login and starts again five minutes after it ended on a failure. The messenger waits
+out every outage itself; a refusal, a broken setting or a defect ends it with a line in the journal. It reads its client
+secret from `~/.config/aco/centre-client.secret` at each token mint, so the unit holds only the path; after a rotation
+that file is written anew.
+
+After each Board release an agent on the PC, from a clean checkout of main, runs `mise run bootstrap:messenger`, then
+`mise bootstrap linux systemd-units status`, then the units part, and records it in Board's release item. A unit that
+`status` shows as not as declared, other than this one, is settled first, since the apply changes it too. Board and a
+messenger one release apart work in both directions. A Board rolled back to a release without the command changes only
+the Component: the task refuses that release, nobody applies the units part, and the running messenger stays ahead until
+Board moves forward; a full bootstrap ends red at its last step until then.
+
+- Journal: `journalctl --user -u dev.mise.board-messenger`. `messenger.started` names the release. `messenger.waiting`
+  with its code and no later `messenger.resumed` is a wait that still runs: `http_401` is a token Board refuses, or a
+  Board that cannot read the realm's keys; `http_503` is a Board without its first list. A stderr line about the token
+  endpoint is a client or secret the realm refuses: stop the unit and report. "names no owner" is a missing
+  `agent_owner`.
+- Stop: `systemctl --user stop dev.mise.board-messenger`; it stays stopped until the next boot or apply of the units
+  part. A leaked secret: disable the client `agent-babbage`.
 
 ## AI budgets (`scripts/litellm_keys.sh`)
 

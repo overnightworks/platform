@@ -10,6 +10,8 @@
 - `keys:check`: keys ending within 30 days or refused, and writes his key page (`keys:page-file`); the PC.
 - The operator's: `secrets:new-key` (age keys; one copy each, in his password manager), `check:pod-logs`
   (sudo), `keycloak:admin` (his console sign-in) and `litellm:ui` (page password to his clipboard).
+- After each Board release an agent runs `bootstrap:messenger`, then the units part (`scripts/bootstrap_pc.sh --only
+  linux-systemd-units`), and records it in Board's release item (`docs/operations.md`, Board's messenger).
 - An agent runs `bootstrap:secrets` once the age key file exists, `litellm:admin <username>` only for a person he
   names, `gpu:use <songs|speech>` only in a window he named and `gpu:use free` for a prepared measurement at most
   daily, 60 minutes, any hour, 1-minute load below 6, no `speak.ended` or `hearing.measured` 15 minutes before,
