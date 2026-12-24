@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Reads a person, a group or its members and writes a user attribute or a group membership through kcadm in Keycloak's
-# own container, signed in as config-cli, so no secret reaches the caller's shell. The script that sources it sets realm, the functions fail
-# (which ends the task) and, in attempted, the writes it sent or may have sent.
+# own container, signed in as config-cli, so no secret reaches the caller's shell. The script that sources it sets realm,
+# the functions fail (which ends the task) and, in attempted, the writes it sent or may have sent.
 # shellcheck source=loopback_forward.sh
 source "$(dirname "${BASH_SOURCE[0]}")/loopback_forward.sh"
 kcadm_path=/opt/keycloak/bin/kcadm.sh
