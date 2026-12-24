@@ -218,21 +218,25 @@ cd "$repository_root"
 
 dump="$work_directory/dump"
 printf 'dump' >"$dump"
-# Runs mise run db:load-dump "$@" and sets status, output and flux_calls (the verbs the fake flux got).
-run_loader() {
+# Sets FAKE_DIR, the cell's state of the fakes, with no flux call yet.
+new_state() {
   export FAKE_DIR="$work_directory/state-$cell"
   mkdir -p "$FAKE_DIR"
   : >"$FAKE_DIR/flux.log"
+}
+# Sets flux_calls, the verbs the fake flux got.
+read_flux_calls() { flux_calls="$(tr '\n' ' ' <"$FAKE_DIR/flux.log")"; }
+# Runs mise run db:load-dump "$@" and sets status, output and flux_calls.
+run_loader() {
+  new_state
   status=0
   output="$(mise run db:load-dump "$@" 2>&1)" || status=$?
-  flux_calls="$(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
+  read_flux_calls
 }
 # Starts mise run db:load-dump "$@" in a session of its own; it sets FAKE_DIR and loader, and the shell's EXIT kills the
 # session.
 start_loader() {
-  export FAKE_DIR="$work_directory/state-$cell"
-  mkdir -p "$FAKE_DIR"
-  : >"$FAKE_DIR/flux.log"
+  new_state
   "${in_own_session[@]}" mise run db:load-dump "$@" >"$FAKE_DIR/output" 2>&1 &
   loader=$!
   trap 'end_session "$loader"; wait "$loader" 2>/dev/null || true' EXIT
@@ -261,20 +265,18 @@ finish_loader() {
   status=0
   wait "$loader" || status=$?
   output="$(cat "$FAKE_DIR/output")"
-  flux_calls="$(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
+  read_flux_calls
 }
 # close_terminal_at <event> <task argument>...: runs db:load-dump in a terminal of its own, which closes once a fake
 # stands at the event, and sets status and flux_calls once no process of it is left. Nothing reads what it says after.
 close_terminal_at() {
   local event="$1"
   shift
-  export FAKE_DIR="$work_directory/state-$cell"
-  mkdir -p "$FAKE_DIR"
-  : >"$FAKE_DIR/flux.log"
+  new_state
   status=0
   FAKE_AT="$event" in_terminal close "$FAKE_DIR/at-$event" "$FAKE_DIR/output" mise run db:load-dump "$@" || status=$?
   [ -e "$FAKE_DIR/at-$event.acted" ] || fail "$cell: the terminal did not close at $event: $(cat "$FAKE_DIR/output")"
-  flux_calls="$(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
+  read_flux_calls
 }
 sql_for() {
   local name
@@ -960,7 +962,7 @@ cell_second_signal_does_not_cut_flux() {
     signal_at stop-writers "$first"
     signal_at flux-resume "$second"
     finish_loader
-    [[ $flux_calls == *resume* ]] ||
+    [ "$status" = "${signal_status[$first]}" ] && [[ $flux_calls == *resume* ]] ||
       fail "$first as the writers stop and $second as flux starts exited $status with '$output' after flux $flux_calls"
   done
 }
@@ -973,7 +975,8 @@ cell_second_signal_does_not_cut_the_loader_s_deletion() {
     signal_at stop-writers "$signal"
     signal_at delete-loader "$signal"
     finish_loader
-    grep -q db-load-snapshot "$FAKE_DIR/deleted-after-signal" && [[ $flux_calls == *resume* ]] ||
+    [ "$status" = "${signal_status[$signal]}" ] && grep -q db-load-snapshot "$FAKE_DIR/deleted-after-signal" &&
+      [[ $flux_calls == *resume* ]] ||
       fail "$signal as the writers stop and at the loader's deletion exited $status with '$output' after flux $flux_calls"
   done
 }

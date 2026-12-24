@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Proves on the proof layer that db:load-dump resumes on unchanged data after a HUP to every process, as a closed terminal
-# sends it, and after a truncated dump whose output nobody reads, that it fails on a truncated dump with the data
-# unchanged and reports an unknown outcome beside a materialized view, then gives the layer its own path back on an emptied database. Needs PROOF_LAYER,
-# PROBE_IMAGE and RUNNER_TEMP.
+# sends it, and after a truncated dump whose output nobody reads. Proves too that it fails on a truncated dump with the
+# data unchanged and reports an unknown outcome beside a materialized view, then gives the layer its own path back on an
+# emptied database. Needs PROOF_LAYER, PROBE_IMAGE and RUNNER_TEMP.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
