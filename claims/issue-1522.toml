@@ -1,0 +1,8 @@
+claim_id = "34a6278d6ce049de9a8bdb298d88b394"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "a4b97204d8972cca22c72c3ed6dd0f37fbe76732"
+branch = "claude/issue-1522-board-s-messenger-runs-on-the-pc"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "docs/app.md", "docs/operations.md", "docs/runbooks/install-the-pc.md", "docs/runbooks/remove-a-host-part.md", "mise.toml", "tests/bootstrap"]
+opened_commit = "c9edb267b3e5594eb381a0189881030d697383ce"
+whole_reason = "The installer, the unit and the cells prove one path; half of it is a unit without its command."
