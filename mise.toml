@@ -326,6 +326,26 @@ environment = { PATH = "%h/.local/share/mise/shims:/usr/local/sbin:/usr/local/bi
 start = false
 wanted_by = ["default.target"]
 
+# Board's messenger holds the PC's agent account at Board, the outbound second command of Board's repository, and runs at
+# the release Board's image runs: Board's Component is the one pin, which bootstrap:messenger installs from and this unit
+# reads, so image and messenger move together. mise enables it for default.target and the user manager lingers, so it
+# starts at boot without a login; a stop by hand holds until the next boot or apply. The unit names the client secret's
+# file, which the messenger reads at each token mint, and never the secret. It has no PATH: it starts no other program.
+[bootstrap.linux.systemd.units.board-messenger]
+description = "Keep Babbage, the PC's agent account, reachable at Board"
+exec_start = "~/.local/share/platform/board/{{ read_yaml(path='apps/board/release/kustomization.yaml')['images'][0]['newTag'] }}/.venv/bin/board-messenger"
+restart = "on-failure"
+restart_sec = "5min"
+
+[bootstrap.linux.systemd.units.board-messenger.environment]
+BOARD_MESSENGER_ORIGIN = "https://board.hallucinai.de"
+BOARD_MESSENGER_TOKEN_ENDPOINT = "https://auth.hallucinai.de/realms/hallucinai/protocol/openid-connect/token"
+BOARD_MESSENGER_CLIENT_ID = "agent-babbage"
+BOARD_MESSENGER_SCOPE = "mcp-board"
+BOARD_MESSENGER_CLIENT_SECRET_FILE = "%h/.config/aco/centre-client.secret"
+# The release its log lines name.
+SERVICE_VERSION = "{{ read_yaml(path='apps/board/release/kustomization.yaml')['images'][0]['newTag'] }}"
+
 # The PC's ufw keeps its defaults and the operator's own rules (no exclusive, whose ufw reset would delete them).
 # The pods reach the API server and the kubelet on the host through cni0, which only pods sit on, so one rule on the
 # interface alone admits them. mise's ufw check reads the "/16" of a source CIDR as a protocol, so a rule with a
