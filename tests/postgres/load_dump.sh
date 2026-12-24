@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Drive `mise run db:load-dump` and tests/postgres/interrupt_load.sh against fake kubectl, flux, pg_restore, psql,
-# pg_dump and mise on PATH: the outcomes the loader owes where a command fails, a signal arrives or a table is empty, none of which
-# the cluster proofs can arrange on demand. The fakes run the remote commands locally, with the ConfigMap postgres's
-# table-digests.sh, so the task compares the fake dump with the fake database as in the container. Where a cell signals a
-# run or takes its terminal or its reader away, a fake stands still at a named event until the cell has done so.
+# pg_dump and mise on PATH: the outcomes the loader owes where a command fails, a signal arrives or a table is empty,
+# none of which the cluster proofs can arrange on demand. The fakes run the remote commands locally, with the ConfigMap
+# postgres's table-digests.sh, so the task compares the fake dump with the fake database as in the container. Where a
+# cell signals a run or takes its terminal or its reader away, a fake stands still at a named event until the cell has
+# done so.
 # Usage: mise exec -- tests/postgres/load_dump.sh
 set -euo pipefail
 

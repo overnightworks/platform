@@ -64,6 +64,12 @@ held_back() {
     [ "$(kubectl --namespace "$layer" get deployment writer -o jsonpath='{.spec.replicas}')" = 0 ]
 }
 
+# resumed_after <what>: fails when the Kustomization $layer stayed suspended after what is named.
+resumed_after() {
+  [ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
+    fail "the Kustomization $layer stayed suspended after $1"
+}
+
 prepare_loader_proof() {
 # The writers: the Postgres base and a Deployment and a Job Flux applies from tests/postgres/writers, in place of
 # the layer's own path and with the probe image, so the loader and the interrupts stop and restore real

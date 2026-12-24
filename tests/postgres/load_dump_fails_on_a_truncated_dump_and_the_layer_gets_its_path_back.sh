@@ -30,8 +30,7 @@ if DB_LOAD_DUMP_ALONE_SECONDS=5 loaded "$layer" "$dump"; then fail "the load ran
 end_foreign_session
 grep -qF 'still holds another session' "$output" && ! grep -qF 'in one transaction' "$output" ||
   fail "a psql in the container did not stop the load before the restore"
-[ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
-  fail "the Kustomization $layer stayed suspended after a load that loaded nothing"
+resumed_after "a load that loaded nothing"
 writers_ran
 echo "a psql in the container, connected to another database, held the load back and the Kustomization $layer resumed"
 
@@ -39,8 +38,7 @@ echo "a psql in the container, connected to another database, held the load back
 if loaded "$layer" "$keyless_dump"; then fail "the load of a dump without $key_table exited 0"; fi
 grep -qF "the data is unchanged; resuming the Kustomization $layer" "$output" ||
   fail "the load of a dump without $key_table did not report the data unchanged"
-[ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
-  fail "the Kustomization $layer stayed suspended after the load of a dump without $key_table"
+resumed_after "the load of a dump without $key_table"
 writers_ran
 [ "$(sql "$layer" "SELECT count(*) FROM \"$key_table\"")" = 7 ] || fail "the failed load changed $key_table"
 echo "a dump without $key_table failed to load, the data is unchanged and the Kustomization $layer resumed"
@@ -51,8 +49,7 @@ sql "$layer" "CREATE TABLE newer_sessions (token text REFERENCES \"$key_table\")
 truncated="$dump_dir/truncated.dump"
 head -c "$(($(stat -c %s "$dump") / 2))" "$dump" > "$truncated"
 if loaded --compare "$layer" "$truncated"; then fail "the truncated load exited 0"; fi
-[ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
-  fail "the Kustomization $layer stayed suspended after the failed load"
+resumed_after "the failed load"
 writers_ran
 [ "$(sql "$layer" "SELECT count(*) FROM \"$key_table\"")" = 7 ] || fail "the failed load changed $key_table"
 [ "$(sql "$layer" 'SELECT count(*) FROM newer_sessions')" = 7 ] || fail "the failed load changed the newer table"
@@ -69,8 +66,7 @@ fi
 cat "$output"
 grep -q 'loading .* in one transaction' "$output" || fail "the run never said that it loads, so its reader never left"
 [ -s "$truncated.load.log" ] || fail "the restore did not run in the load into a pipe nobody reads"
-[ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
-  fail "the Kustomization $layer stayed suspended after the failed load into a pipe nobody reads"
+resumed_after "the failed load into a pipe nobody reads"
 writers_ran
 [ "$(sql "$layer" "SELECT count(*) FROM \"$key_table\"")" = 7 ] || fail "the failed load changed $key_table"
 echo "a failed load whose reader had left resumed the Kustomization $layer on unchanged data"

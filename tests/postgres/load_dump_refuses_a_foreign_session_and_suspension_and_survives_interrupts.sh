@@ -32,8 +32,7 @@ if DB_LOAD_DUMP_ALONE_SECONDS=10 loaded "$layer" "$dump"; then fail "the load ra
 end_foreign_session
 [ "$(grep -c 'still holds another session' "$output")" = 1 ] && ! grep -qF 'in one transaction' "$output" ||
   fail "a foreign session did not cost exactly one wait and one line, or the load ran"
-[ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
-  fail "the Kustomization $layer stayed suspended after a load that loaded nothing"
+resumed_after "a load that loaded nothing"
 writers_ran
 echo "a foreign session cost one wait and one line, nothing loaded and the Kustomization $layer resumed"
 
@@ -54,8 +53,7 @@ grep -F 'relation "spend_logs" already exists' "$dump.load.log" || fail "the res
 grep -qF 'db:load-dump: the restore exited 3 with' "$output" &&
   grep -qF "the data is unchanged; resuming the Kustomization $layer" "$output" ||
   fail "a load whose restore fails early did not end with its own message and the data unchanged"
-[ "$(kubectl --namespace flux-system get kustomization "$layer" -o jsonpath='{.spec.suspend}')" != true ] ||
-  fail "the Kustomization $layer stayed suspended after the early failure"
+resumed_after "the early failure"
 writers_ran
 [ "$(sql "$layer" 'SELECT count(*) FROM spend_logs')" = 200000 ] &&
   [ "$(sql "$layer" "SELECT count(*) FROM \"$key_table\"")" = 7 ] || fail "the failed load changed the database"
