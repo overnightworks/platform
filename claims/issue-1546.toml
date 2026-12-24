@@ -1,0 +1,7 @@
+claim_id = "4782cc69b727496ebdc011af228a69c3"
+agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+role = "builder"
+base = "98c67c539b2eee390c3f6f0e536d36c5cf899489"
+branch = "claude/issue-1546-the-restore-runbook-ends-the-sign-in-ses"
+scope = ["docs/runbooks/restore-a-database.md"]
+opened_commit = "011dd27dff66d6d44a1b52ca571e4fcb5c7d7a59"
