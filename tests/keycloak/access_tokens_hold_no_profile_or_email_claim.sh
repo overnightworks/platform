@@ -2,7 +2,8 @@
 # access_tokens_hold_no_profile_or_email_claim.sh: a person signs in to every client of REALM_FILE with the standard
 # flow (authorization code with PKCE, then a refresh grant), and no access token holds a claim that a mapper of the live
 # scopes profile and email names, while the ID tokens keep the identity the apps read, the account's language and its
-# choice of light or dark, and the tokens for a service keep their audience, subject, authorized party and groups. Prints
+# choice of light or dark, and the tokens for a service keep their audience, subject, authorized party and groups; and
+# each client whose service account the file gives realm roles has exactly those in its live realm scope mappings. Prints
 # names and outcomes, never a token, a claim value, a secret or a password; the throwaway person is deleted on every exit.
 set -euo pipefail
 umask 077
@@ -17,14 +18,25 @@ password_file="$scratch/password"
 # shellcheck source=sign_in.sh
 source "$(dirname "${BASH_SOURCE[0]}")/sign_in.sh"
 remove_throwaways() {
-  local id
-  id="$(admin GET "$realm/users?exact=true&username=$person" | jq --raw-output '.[0].id // empty')" || id=""
-  [ -z "$id" ] || admin DELETE "$realm/users/$id" || echo "::warning::the throwaway user $person was not deleted"
+  delete_person "$person"
   rm -rf -- "$scratch" "$admin_secret_file"
   kill "$forward_pid" 2>/dev/null || true
 }
 trap remove_throwaways EXIT
 trap 'exit 143' TERM INT
+
+# A client without full scope gets a realm role only from its scope mappings, so a workload keeps its roles only if each
+# is mapped to its client.
+workload_clients="$(yq '.users[] | select(has("serviceAccountClientId") and has("realmRoles")) | .serviceAccountClientId' "$REALM_FILE")"
+[ -n "$workload_clients" ] || fail "$REALM_FILE gives no service account a realm role"
+for client_id in $workload_clients; do
+  file_roles="$(CLIENT="$client_id" yq '.users[] | select(.serviceAccountClientId == strenv(CLIENT)) | .realmRoles | sort | join(" ")' "$REALM_FILE")"
+  client_uuid="$(admin GET "$realm/clients?clientId=$client_id" | jq --raw-output '.[0].id')"
+  mapped_roles="$(admin GET "$realm/clients/$client_uuid/scope-mappings/realm" | jq --raw-output '[.[].name] | sort | join(" ")')"
+  [ "$mapped_roles" = "$file_roles" ] ||
+    fail "R13: the realm scope mappings of $client_id are '$mapped_roles', not its service account's '$file_roles'"
+  echo "R13: the realm scope mappings of $client_id hold exactly $mapped_roles"
+done
 
 # The claims the live scopes' mappers write, and a count to compare with the file's, so a scope that lost its mappers
 # cannot make the check below vacuous. A full-name mapper writes the claim name.
@@ -85,7 +97,7 @@ check_service() {
   jq --exit-status --arg audience "$3" --arg client "$client" --arg person "$person_id" --argjson groups "$person_groups" \
     '([.aud] | flatten | index($audience)) != null and .sub == $person and .azp == $client and (.groups | sort) == $groups' \
     >/dev/null <<<"$(claims_of "$2")" || fail "the access token of $client ($1) misses $3 as audience, the person, the client as azp or the groups"
-  echo "the access token of $client ($1) names $3, the person, the client as azp and the person's groups"
+  echo "R14: the access token of $client ($1) names $3, the person, the client as azp and the person's groups"
 }
 
 for client_id in $(yq '.clients[] | select(.standardFlowEnabled != false) | .clientId' "$REALM_FILE"); do
@@ -134,6 +146,6 @@ for client_id in $(yq '.clients[] | select(.standardFlowEnabled != false) | .cli
       '(.realm_access.roles | index($role)) != null and .client_id == $client and ([.aud] | flatten | index($audience)) != null' \
       >/dev/null <<<"$(claims_of "$(jq --raw-output .access_token "$response_file")")" ||
       fail "the workload token of $client misses the role $workload_role, client_id or the audience $service_audience"
-    echo "the workload token of $client holds the role $workload_role, its client_id and the audience $service_audience"
+    echo "R14: the workload token of $client holds the role $workload_role, its client_id and the audience $service_audience"
   done
 done

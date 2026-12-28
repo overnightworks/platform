@@ -140,6 +140,7 @@ keycloak:
         KEYCLOAK_NAMESPACE: keycloak
         REALM_FILE: infrastructure/keycloak/realm.yaml
         AGENTS_CLIENT: agents
+        WRITE_SCOPE: account-theme
 # The cookie cell runs Traefik and legal's image; apps holds both layers but applies most apps beside them, and access and
 # observability-2 lack legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride
 # along, and so do the tunnel's cells that read no layer but tunnel, and the two k3s cells, which read no layer. The cell

@@ -17,19 +17,21 @@ base_url="$local_url/realms/$realm/protocol/openid-connect"
 claims_of() { jwt_part 2 "$1" | jq --compact-output .; }
 
 # use_client <clientId>: sets client, its entry of REALM_FILE as JSON, the scope that asks for all it lists, its first
-# redirect_uri and, for a confidential client, client_auth with the live secret, which stays in its file.
+# redirect_uri and, for a confidential client, client_auth with the live secret, which stays in its file. The scope leaves
+# out each one that holds a role of the client account: a sign-in that asks for it holds that role in every ordinary
+# token, which no sign-in of an app does.
 use_client() {
   client="$1"
   entry="$(CLIENT="$client" yq --output-format json '.clients[] | select(.clientId == strenv(CLIENT))' "$REALM_FILE")"
   [ -n "$entry" ] || fail "$REALM_FILE declares no client $client"
-  scope="$(jq --raw-output '["openid"] + (.defaultClientScopes // []) + (.optionalClientScopes // []) | join(" ")' <<<"$entry")"
+  local account_scopes
+  account_scopes="$(file_account_scopes | jq --raw-input . | jq --slurp --compact-output .)"
+  scope="$(jq --raw-output --argjson account "$account_scopes" \
+    '["openid"] + (.defaultClientScopes // []) + (.optionalClientScopes // []) - $account | join(" ")' <<<"$entry")"
   redirect_uri="$(jq --raw-output '.redirectUris[0]' <<<"$entry")"
   client_auth=()
   if [ "$(jq --raw-output '.publicClient // false' <<<"$entry")" = false ]; then
-    local uuid
-    uuid="$(admin GET "$realm/clients?clientId=$client" | jq --raw-output '.[0].id')"
-    admin GET "$realm/clients/$uuid/client-secret" | jq --join-output .value >"$secret_file"
-    mask_secret "$(<"$secret_file")"
+    live_client_secret_to_file "$client" "$secret_file"
     client_auth=(--data-urlencode "client_secret@$secret_file")
   fi
 }
