@@ -78,7 +78,8 @@ Board at once, until the next boot or apply of the units part):
     installed and starting at boot; the task `bootstrap:messenger`, its entry in `[tasks.bootstrap]`, its two cells in
     `tests/bootstrap` with their support file and their steps in `ci.yml` go.
 21. An agent: `scripts/bootstrap_pc.sh --only linux-systemd-units`, then deletes `~/.local/share/platform/board`. The
-    cards already copied stay at Board; no shipped command deletes them, and deleting them is a write to Board's live database, after a backup and with the operator's yes. The seat stands until the operator sends Babbage away.
+    cards already copied stay at Board; no shipped command deletes them, and deleting them is a write to Board's live
+    database, after a backup and with the operator's yes. The seat stands until the operator sends Babbage away.
 
 Rollback: [install the PC](install-the-pc.md), steps 9, 10 and 12.
 
