@@ -1,7 +1,0 @@
-claim_id = "a4193f0c21824023bb0a86e76a9fef9c"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "e8615977e855ab4dc3531d05d4d1c9b7e783e42d"
-branch = "claude/issue-1566-the-object-store-runbook-and-two-headers"
-scope = ["apps/songmaker/acestep-worker.yaml", "apps/songmaker/music-worker.yaml", "docs/runbooks/restore-the-object-store-metadata.md"]
-opened_commit = "43c1811c5db87666558c124e818060a32fe2ba81"
