@@ -45,8 +45,8 @@ so no change adds state that lives only in a pod, and a gap in what exists close
     before it holds one.
 
 Each app proves these rules in its own CI with two app processes against one Postgres and Redis. Platform's two-pod
-cell in the `cluster` job proves only the manifest: two pods Ready and a rollout without an unavailable moment; Where
-each rule is checked names what it covers today.
+cells in the `cluster` job prove only the manifest: two pods Ready, a rollout without an unavailable moment and, where
+Where each rule is checked says so, no failed request of a client that holds the route cookie.
 
 ## What an app may rely on
 
@@ -56,6 +56,12 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
   to carries Traefik's sticky-cookie annotations, the same on every app's, so that the app can run several pods
   without a change of its own: a visitor's requests then reach one pod, by a host-only cookie that lives for the session.
   The exception is the agents runner's member client, which keeps no cookie, so its `/mcp` requests reach any pod.
+- **A stop that Traefik sees first**, for a Deployment that includes the Component
+  `infrastructure/network/unrouted-before-stop` and carries its label; skat does. When its pod is deleted, the pod turns
+  unready within about two seconds, and the app gets SIGTERM only after a pause longer than Traefik needs to let go of
+  the pod, so a rollout sends no request, with or without the cookie, to a pod that no longer answers. The app serves as
+  usual until SIGTERM. Its grace period covers the pause and its own drain. A pod that dies without being deleted has no
+  such pause.
 - Its own Namespace with Pod Security `restricted` enforced, never pruned (presentator's enforces none, since its build
   worker's init container holds `NET_ADMIN`: `apps/presentator/worker.yaml`, #589), and a NetworkPolicy naming its
   senders. The Namespace is an entry in the platform's namespaces layer (`infrastructure/namespaces/namespaces.yaml`,
@@ -185,6 +191,7 @@ Provided for an app's database: the app's role, named like its namespace, which 
 | A name a manifest under `apps/` hands under a `REALM_` key is a plain value, declared in `realm.yaml` as an object of that key's kind, and the layer's own app's or one of the fleet's; every key the realm file demands of the app is handed; no container there takes `envFrom` | the `checks` job, by rendering every layer under `apps/` that `clusters/pc/apps.yaml` names |
 | Every Service an Ingress routes to carries the same five sticky-cookie annotations | the `checks` job, by rendering every layer of `clusters/pc` |
 | A second request with the cookie reaches the same one of two pods, and the cookie is `Secure`, `HttpOnly` and host-only | the `cluster` job's part `ingress`, on a throwaway namespace |
+| No request of a client that holds the route cookie fails in a rollout | the `cluster` job's part `load-2`, on a stand-in and on skat |
 | A Pod with board's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `board` |
 | A Pod with board's labels, settings and key puts and gets an object in board's bucket under board's NetworkPolicy, and the key reaches no other bucket | the `cluster` job's part `board-2` |
 | A Pod with skat's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `load-2` |
