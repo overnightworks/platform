@@ -10,7 +10,8 @@ back.
 1. An agent: `kubectl -n objectstore logs garage-0 --previous`. A line that names `db.sqlite` as unreadable or corrupt
    confirms it; another error is not this runbook's.
 2. An agent: `kubectl -n objectstore get pvc data-garage-0`. It is `Bound`: the claim holds the data blocks and the
-   snapshots, and a lost claim is not a metadata loss (the objects are gone, and each app rebuilds what it keeps there).
+   snapshots, and a lost claim is not a metadata loss (the objects are gone; presentator rebuilds what it keeps there,
+   and board and songmaker keep nothing there that has to come back).
 
 ## Fix
 
@@ -41,11 +42,11 @@ back.
    followed by `holds backup key <id> read only` or `has no backup key granted`.
 
 Objects written after the snapshot lose their metadata: they are unreachable, and their blocks stay on the claim until
-Garage's own sweep. presentator rebuilds what its bucket holds, songmaker's bucket holds only what it can rebuild
-(its queue's stream snapshots), and board's bucket is empty, since its app cannot upload yet. An app that keeps a file
-only in a declared bucket can load that bucket from its latest weekly backup with `mise run db:load-dump`
-(restore-a-database.md), which brings back only what existed at that backup and rewinds the app's database and claim to
-the same snapshot.
+Garage's own sweep. presentator rebuilds what its bucket holds. songmaker writes nothing to its bucket and only sweeps
+the stream snapshots earlier versions left there, so nothing in it has to come back and an empty bucket is no loss.
+board's bucket is empty, since its app cannot upload yet. An app that keeps a file only in a declared bucket can load
+that bucket from its latest weekly backup with `mise run db:load-dump` (restore-a-database.md), which brings back only
+what existed at that backup and rewinds the app's database and claim to the same snapshot.
 
 Rollback: the corrupt file stays at `/data/meta/db.sqlite.corrupt` until the operator deletes it; copying it back
 returns to the state before step 3.
@@ -53,5 +54,5 @@ returns to the state before step 3.
 ## Escalate
 
 No snapshot is older than the corruption, `/data/meta/snapshots` is empty, Garage still fails after step 5, or the Job
-`apply` fails in step 6: stop and give the pod's log to the head. A store that is rebuilt from nothing deletes `data-garage-0`, which is the operator's
-call, and every app then fills its bucket anew.
+`apply` fails in step 6: stop and give the pod's log to the head. A store that is rebuilt from nothing deletes
+`data-garage-0`, which is the operator's call, and presentator then fills its bucket anew.

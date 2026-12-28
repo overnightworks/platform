@@ -2,7 +2,7 @@
 # the Secret songmaker it reads and the namespace's Postgres password, which songmaker reads from the fixed directory
 # /run/secrets. Its settings refuse any other file there. It has no port; it is ready while the file it writes under /tmp
 # holds this start's owner id and PID 1's current start ticks and that owner's lease is live. It calls the GPU
-# worker by the host the database holds, which no workload of this layer serves yet.
+# worker by the host the database holds, which the Service in acestep-worker.yaml of this layer serves.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
