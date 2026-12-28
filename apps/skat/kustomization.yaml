@@ -8,6 +8,7 @@ resources:
 components:
   - ../../infrastructure/postgres/backup
   - ../../infrastructure/network/public-https
+  - ../../infrastructure/network/unrouted-before-stop
   - release
 configMapGenerator:
   - name: postgres

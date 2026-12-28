@@ -12,6 +12,8 @@ kind: Deployment
 metadata:
   name: skat
   namespace: skat
+  labels:
+    hallucinai.de/unrouted-before-stop: "true"
   annotations:
     # skat's one engine holds a pool of 5 + 10 overflow, plus the health probe's own connection.
     hallucinai.de/postgres-connections-per-pod: "16"
@@ -73,14 +75,8 @@ spec:
           ports:
             - name: http
               containerPort: 8080
-          # The pause lets the Service drop this pod before SIGTERM, so that no request without the sticky cookie
-          # reaches a stopping pod. A browser that holds the cookie stays with it, and its requests after SIGTERM
-          # can fail. On SIGTERM skat ends its open streams and agents' listens and gives requests in flight a few
-          # seconds, well within the grace period.
-          lifecycle:
-            preStop:
-              sleep:
-                seconds: 5
+          # On SIGTERM skat ends its open streams and agents' listens and gives requests in flight a few seconds, well
+          # within the grace period, which also covers the pause of the Component unrouted-before-stop.
           env:
             - name: SKAT_HOST
               value: 0.0.0.0
