@@ -1,8 +1,0 @@
-claim_id = "2e8bfe805c1646529ff53c98556e5a0b"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "f3e3a3f7aa6ce8bd580120f0bf73e0f36bf5c34e"
-branch = "claude/issue-557-the-pc-s-caches-stay-bounded"
-scope = ["docs/operations.md", "docs/runbooks/remove-a-host-part.md", "host/disk", "mise.toml", "tests/bootstrap", "tests/disk"]
-opened_commit = "4e2cf29afbf5d5154c65378a263b8463e2b56aa0"
-whole_reason = "One bound on the home's caches: the two units, the cell that proves them and the documents that name them."
