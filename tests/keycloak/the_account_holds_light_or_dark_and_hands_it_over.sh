@@ -143,15 +143,15 @@ while IFS='|' read -r change stored claim; do
   status="$(write_theme "$(jq --raw-output .access_token "$response_file")" "$stored")"
   [ "$status" = 204 ] || fail "M4: the $change with the token of $client got $status, not 204"
   expect_stored "$stored" "M4: the $change with the token of $client"
-  echo "M4: the token of $client from the refresh grant makes the $change, and the account holds $stored"
+  echo "M4: the $change with the token of $client from the refresh grant answers 204 and the account holds $stored"
   [ "$(others_of)" = "$before" ] || fail "M6: the $change changed more than the choice"
   echo "M6: after the $change every other field of the person reads back equal through the admin API"
   refresh_grant
   expect_id_claim "$claim" "after the $change the next refresh"
 done <<'CHANGES'
-set|["light"]|"light"
-change|["dark"]|"dark"
-remove|[]|"no claim"
+write of light|["light"]|"light"
+write of dark|["dark"]|"dark"
+removal|[]|"no claim"
 CHANGES
 
 # M8: the sign-in of a person's own agents, with every scope it may ask for, reads and writes nothing.
