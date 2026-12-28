@@ -8,6 +8,8 @@
 # declared object (a flow step, a mapper, a client's scope list, a service account's client role,
 # a flow binding override) is reset on the next apply; change a declared object here.
 # A deletion needs the operator's yes and a backup first; an agent may run it.
+# The apply never deletes a text: a key of messageBundles removed or renamed here stays in Keycloak until it is deleted
+# there.
 # The public client `agents` is the one sign-in of a person's own AI agents.
 realm: hallucinai
 enabled: true
@@ -33,7 +35,9 @@ adminEventsEnabled: true
 attributes:
   adminEventsExpiration: "31536000"   # admin events: 1 year
   userProfileEnabled: "true"          # config-cli applies userProfile only with this attribute set
-# Keycloak's default profile, and agent_owner and share_with_agents, which only an administrator reads and writes.
+# Keycloak's default profile; theme, a person's light or dark, which the person and an administrator read and write and
+# which every app reads from the ID token and writes with its token for the person; and agent_owner and
+# share_with_agents, which only an administrator reads and writes.
 # config-cli sends this block as the realm's whole profile, so a console change to the profile is reset on the next apply.
 userProfile:
   attributes:
@@ -65,6 +69,17 @@ userProfile:
       validations:
         length: {max: 255}
         person-name-prohibited-characters: {}
+    # Unset means the pages follow the device. A select: radio buttons have no way back to none, and without an input
+    # type the account page shows a free text field.
+    - name: theme
+      displayName: ${personTheme}
+      multivalued: false
+      permissions: {view: [admin, user], edit: [admin, user]}
+      validations:
+        options: {options: [light, dark]}
+      annotations:
+        inputType: select
+        inputOptionLabels: {light: "${personThemeLight}", dark: "${personThemeDark}"}
     # The user id of the person who owns an agent, on the agent's service account; a token's claim, set only by an
     # administrator (keycloak:agent-owner).
     - name: agent_owner
@@ -83,6 +98,16 @@ userProfile:
     - name: user-metadata
       displayHeader: User metadata
       displayDescription: Attributes, which refer to user metadata
+# The words of the profile fields of ours, which the account and the sign-in pages show; a realm text wins over a theme's.
+messageBundles:
+  de:
+    personTheme: Darstellung
+    personThemeLight: Hell
+    personThemeDark: Dunkel
+  en:
+    personTheme: Theme
+    personThemeLight: Light
+    personThemeDark: Dark
 roles:
   realm:
     - name: speech-workload
@@ -140,6 +165,7 @@ clientScopes:
   # declared scope that the file leaves out. Only the access and introspection claims are off: no client or service
   # reads a name or an e-mail from an access token, which goes on to other services (speech), so it holds none of
   # them (data minimisation). ID token and userinfo carry every claim; "true" turns a claim back on.
+  # theme in profile is the one mapper of ours, which a Keycloak bump keeps.
   - name: profile
     description: "OpenID Connect built-in scope: profile"
     protocol: openid-connect
@@ -267,6 +293,18 @@ clientScopes:
           introspection.token.claim: "false"
           jsonType.label: String
           user.attribute: locale
+          userinfo.token.claim: "true"
+      - name: theme
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-attribute-mapper
+        consentRequired: false
+        config:
+          access.token.claim: "false"
+          claim.name: theme
+          id.token.claim: "true"
+          introspection.token.claim: "false"
+          jsonType.label: String
+          user.attribute: theme
           userinfo.token.claim: "true"
       - name: updated at
         protocol: openid-connect

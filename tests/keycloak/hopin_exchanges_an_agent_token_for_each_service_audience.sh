@@ -311,12 +311,13 @@ echo "re-enabled, $exchanger's exchange answers 200"
 # A person's token at every client, with no scope and with each optional scope, is what the base gave: the same
 # audiences, realm roles and client roles, but for the audience the exchange adds to mcp-hopin. The base is the realm
 # file at the merge base with BASE_REF, imported as a throwaway realm with the scopes Keycloak ships and the file does not
-# declare, which an import that names client scopes does not create; a client is compared through a twin of its
-# representation that takes the password grant.
+# declare, which an import that names client scopes does not create; userProfile and messageBundles are config-cli's keys,
+# which the admin API's import does not take. A client is compared through a twin of its representation that takes the
+# password grant.
 git show "$(git merge-base HEAD "$base_ref"):$REALM_FILE" >"$scratch/base-realm.yaml"
 shipped_scopes="$(admin GET "$realm/client-scopes" | jq --argjson declared "$(yq --output-format json '[.clientScopes[].name]' "$scratch/base-realm.yaml")" \
   '[.[] | select(.name as $name | $declared | index($name) | not) | del(.id) | del(.protocolMappers[]?.id)]')"
-BASE_REALM="$base_realm" yq --output-format json '.realm = strenv(BASE_REALM) | del(.users) | del(.userProfile)
+BASE_REALM="$base_realm" yq --output-format json '.realm = strenv(BASE_REALM) | del(.users) | del(.userProfile) | del(.messageBundles)
   | (.clients[] | select(has("secret")) | .secret) = "unused"' "$scratch/base-realm.yaml" |
   jq --argjson shipped "$shipped_scopes" '.clientScopes += $shipped' >"$scratch/base-realm.json"
 admin POST "" "@$scratch/base-realm.json" >/dev/null
