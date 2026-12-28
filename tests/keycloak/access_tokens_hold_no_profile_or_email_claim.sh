@@ -76,6 +76,8 @@ check_id() {
   shift 2
   missing="$(jq --raw-output --arg wanted "$*" '. as $held | $wanted | split(" ") | map(select(. as $name | $held | has($name) | not)) | join(",")' <<<"$claims")"
   [ -z "$missing" ] || fail "the ID token of $client ($label) lacks the claims: $missing"
+  [ "$has_profile" = false ] || [ "$(jq --raw-output .theme <<<"$claims")" = dark ] ||
+    fail "M2: the theme in the ID token of $client ($label) is not the stored dark"
   echo "the ID token of $client ($label) holds $*"
 }
 # check_service <label> <access token> <audience>: the audience, the person, the authorized party and the groups.
