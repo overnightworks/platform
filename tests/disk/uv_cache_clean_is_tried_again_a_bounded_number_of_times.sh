@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Spec: OPS-113. A cluster-free cell: the uv clean's service keys of mise.toml and the start limit of its drop-in, read
-# from their owners, so no value chosen there is restated here: systemd reads them, a failed run is tried again within
-# the day, the limit is reached before its own window ends, and the window is over before the timer's next run.
+# from their owners, so no value chosen there is restated here: the clean is never forced, systemd reads them, a failed
+# run is tried again within the day, the limit is reached before its own window ends, and the window is over before the
+# timer's next run.
 set -eo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -15,6 +16,8 @@ toml_value() { mise exec -- yq -p toml -oy "$1 // \"\"" mise.toml; }
 service_value() { toml_value "${units}[\"uv-cache-clean\"].$1"; }
 
 [ "$(service_value restart)" = on-failure ] || fail "a failed uv clean is not tried again: restart is '$(service_value restart)'"
+# A forced clean deletes under a running uv.
+[[ "$(service_value exec_start)" != *--force* ]] || fail "the uv clean is forced: '$(service_value exec_start)'"
 dropin="$(toml_value '.dotfiles | to_entries | .[] | select(.key | test("/systemd/user/dev\.mise\.uv-cache-clean\.service\.d/[^/]+\.conf$")) | .value.source')"
 [ -f "$dropin" ] || fail "mise.toml writes no drop-in of the uv clean's service: '$dropin'"
 
