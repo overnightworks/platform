@@ -27,6 +27,8 @@ refused_request() {
 }
 # ask_refused: refused_request with the same arguments, beside the other questions; end_questions gives the verdicts.
 ask_refused() { start_question "$1/$2" refused_request "$@"; }
+# A check that fails before end_questions still waits for the questions and prints what they said.
+trap end_questions EXIT
 
 request "$TUNNEL_NAMESPACE" unrouted-request "$UNROUTED_HOST" "$traefik_url/"
 [ "$status" = 404 ] || fail "Traefik answered $status, not 404, to a Pod in $TUNNEL_NAMESPACE for the unrouted host $UNROUTED_HOST"
