@@ -20,6 +20,7 @@ keep() {
 ask() {
   holder=$1 kind=$2 path=$3
   shift 3
+  : >"/tmp/headers.$holder.$kind"
   code=$(curl --silent --output /dev/null --dump-header "/tmp/headers.$holder.$kind" --max-time 10 \
     --write-out "%{http_code}" --header "Host: $host" --header "Cookie: $cookie_name=$(cat "/tmp/cookie.$holder")" \
     "$@" "$origin$path") || code=transport-$?
@@ -109,11 +110,19 @@ holders_start() {
   shell_pod "$TUNNEL_NAMESPACE" "$1" "$holders_script" "$(traefik_web_origin)" "${@:2}" "$cookie_name"
 }
 
-holders_printed_ready() { kubectl --namespace "$TUNNEL_NAMESPACE" logs "$1" 2>/dev/null | grep -qx ready; }
+# The line stands at the log's start, and the log is read whole into a variable, since a pipe's early end would fail
+# kubectl under pipefail once the loops have printed much.
+holders_printed_ready() {
+  local log
+  log="$(kubectl --namespace "$TUNNEL_NAMESPACE" logs "$1" --limit-bytes=4096 2>/dev/null)" && grep -qx ready <<<"$log"
+}
 
 # holders_ready <pod>: the Pod's cookies have had their first 200 and its streams are open.
 holders_ready() {
-  until_true 180 "the client Pod $1 had its cookies and streams ready" holders_printed_ready "$1"
+  (until_true 180 "the client Pod $1 had its cookies and streams ready" holders_printed_ready "$1") || {
+    kubectl --namespace "$TUNNEL_NAMESPACE" logs "$1" --limit-bytes=4096
+    exit 1
+  }
 }
 
 # holders_stop <pod>: ends the Pod's loops and sets holders_log to its lines and holders_lines to those after "ready",
