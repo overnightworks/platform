@@ -25,9 +25,11 @@ new_world() {
 
 # in_world <command>...: the command in the world's repository with the world's home and the fake systemctl. mise skips
 # every unit without DBUS_SESSION_BUS_ADDRESS, and neither that address nor the runtime directory leads to a user
-# manager. The uv variables that could lead the install of bootstrap:messenger out of the world are unset too.
+# manager. The uv variables that could lead the install of bootstrap:messenger or uv's tool directory out of the world
+# are unset too.
 in_world() {
   (cd "$world/repository" && in_world_home -u UV_PYTHON_INSTALL_DIR -u UV_PYTHON_DOWNLOADS -u UV_PROJECT_ENVIRONMENT \
+    -u UV_TOOL_BIN_DIR \
     "XDG_RUNTIME_DIR=$world/run" \
     "DBUS_SESSION_BUS_ADDRESS=unix:path=$world/run/bus" "MISE_CONFIG_DIR=$world/home/.config/mise" \
     "MISE_STATE_DIR=$world/home/.local/state/mise" "MISE_TRUSTED_CONFIG_PATHS=$world/repository" \

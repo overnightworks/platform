@@ -256,8 +256,9 @@ is not seen; a change of that file meets this sentence.
 ## Board's messenger (`board-messenger` in `mise.toml`)
 
 `board-messenger`, the second command of overnightworks/board, keeps the PC's agent account Babbage reachable at Board
-over an outbound connection. It runs as the user unit `dev.mise.board-messenger` at the release Board's Component names.
-`mise run bootstrap:messenger` installs that release from its tag and lockfile into
+over an outbound connection. About every two minutes it also reads the operator's open cards through `aco mcp` and copies
+them to Board, those of private repositories included. It runs as the user unit `dev.mise.board-messenger` at the
+release Board's Component names. `mise run bootstrap:messenger` installs that release from its tag and lockfile into
 `~/.local/share/platform/board/<release>`; it keeps that release and the one the installed unit runs, and starts
 nothing. The units part (`scripts/bootstrap_pc.sh --only linux-systemd-units`) writes the unit and starts it.
 
@@ -265,6 +266,11 @@ The unit starts at boot without a login and starts again five minutes after it e
 out every outage itself; a refusal, a broken setting or a defect ends it with a line in the journal. It reads its client
 secret from `~/.config/aco/centre-client.secret` at each token mint, so the unit holds only the path; after a rotation
 that file is written anew.
+
+The copying needs on the PC `aco` v13.0.0 or newer in `~/.local/bin`, the login of `gh`, and aco's configuration and
+state directories at their defaults below the home. Without `aco` the seat still stands; an older `aco` stops every
+sweep. `gh`'s login lies in the desktop's keyring, which may be closed after a boot without a sign-in: a sweep that can
+read no repository sends nothing, so Board keeps its cards, and the next sweep tries again.
 
 After each Board release an agent on the PC, from a clean checkout of main, runs `mise run bootstrap:messenger`, then
 `mise bootstrap linux systemd-units status`, then the units part, and records it in Board's release item. A unit that
@@ -278,8 +284,12 @@ Board moves forward; a full bootstrap ends red at its last step until then.
   Board that cannot read the realm's keys; `http_503` is a Board without its first list. A stderr line about the token
   endpoint is a client or secret the realm refuses: stop the unit and report. "names no owner" is a missing
   `agent_owner`.
-- Stop: `systemctl --user stop dev.mise.board-messenger`; it stays stopped until the next boot or apply of the units
-  part. A leaked secret: disable the client `agent-babbage`.
+- The copying in the journal: `messenger.reported` counts what Board took. `messenger.sweep_stopped` sent no report, and
+  its code says why: `aco_missing`, `aco_too_old`, or `no_repository` when no repository could be read. No line holds a
+  card's text.
+- Stop, the copying too: `systemctl --user stop dev.mise.board-messenger`; it stays stopped until the next boot or apply
+  of the units part, and [remove a host part](runbooks/remove-a-host-part.md) ends it for good. Cards already at Board
+  stay until the next report or an erase. A leaked secret: disable the client `agent-babbage`.
 
 ## AI budgets (`scripts/litellm_keys.sh`)
 

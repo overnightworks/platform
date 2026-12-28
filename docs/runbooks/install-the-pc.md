@@ -50,7 +50,9 @@ Impact: the platform does not run on the PC before step 6.
     `systemctl --user is-enabled dev.mise.gpu-use-return-at-boot` prints `enabled`. Reading a night: `docs/operations.md` OPS-24; a day's key check: OPS-64.
 12. Board's messenger, an agent, from `~/git/platform`: `mise run bootstrap:messenger`, then
     `scripts/bootstrap_pc.sh --only linux-systemd-units`; a full run does both, the task as its last step. It needs the
-    client secret's file, which no command here writes (`docs/operations.md`, Board's messenger).
+    client secret's file, which no command here writes. Once started it copies the operator's open cards, private
+    repositories included, to Board about every two minutes, for which it needs `aco` and the login of `gh`
+    (`docs/operations.md`, Board's messenger).
 
 Rollback: [remove a host part](remove-a-host-part.md), or [uninstall k3s](uninstall-k3s.md).
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The unit board-messenger as mise writes it from mise.toml: it runs the release Board's Component names, its settings are
-# the ones their owners declare, and it names the secret's file and never the secret. systemctl is a fake, so nothing
-# starts.
+# the ones their owners declare, its PATH finds what the messenger starts, and it names the secret's file and never the
+# secret. systemctl is a fake, so nothing starts.
 # Usage: tests/bootstrap/board_messengers_unit_follows_boards_release_and_its_owners_settings.sh
 set -euo pipefail
 # shellcheck source=messenger_support.sh
@@ -48,6 +48,16 @@ CLIENT="$client" SCOPE="$(unit_variable BOARD_MESSENGER_SCOPE)" in_world mise ex
   "$repository_root/infrastructure/keycloak/realm.yaml" >/dev/null 2>&1 ||
   fail "'$client' is no service-account client of realm.yaml that lists the unit's scope"
 
+# The messenger starts `aco mcp` with the unit's environment, and aco reads the forge with git and gh. So PATH holds uv's
+# tool directory of the login, where aco lies, and the system's directory of git and of gh beside it, which the bare
+# image of CI does not install.
+search_path="$(unit_variable PATH)"
+search_path="${search_path//%h/$world/home}"
+tool_directory="$(in_world mise exec -- uv tool dir --bin)"
+[[ :$search_path: == *":$tool_directory:"* ]] ||
+  fail "PATH is '$search_path', without uv's tool directory $tool_directory, where aco lies"
+env -i "PATH=$search_path" /bin/sh -c 'command -v git' >/dev/null || fail "PATH is '$search_path', which finds no git"
+
 # A variable named like a secret names a file, never a value; a failure prints the name only, as the value may be one.
 mapfile -t secret_variables < <(unit_variables | grep -E '^[A-Z_]*((SECRET|PASSWORD|CREDENTIAL)[A-Z_]*|(TOKEN|KEY)(_FILE)?)=')
 [ "${#secret_variables[@]}" -gt 0 ] || fail "the unit names no secret's file"
@@ -63,4 +73,4 @@ apply_units
 compgen -G "${unit_file%/*}/dev.mise.*.service" >/dev/null || fail "the units part wrote no unit at all: $(cat "$world/apply.log")"
 [ ! -e "$unit_file" ] || fail "a Component without newTag still gives a messenger unit"
 
-echo "the unit runs the Component's release $first_release and follows it to a moved one, takes its settings from their owners and names only the secret's file; a Component without newTag gives no unit"
+echo "the unit runs the Component's release $first_release and follows it to a moved one, takes its settings from their owners, finds what the messenger starts and names only the secret's file; a Component without newTag gives no unit"

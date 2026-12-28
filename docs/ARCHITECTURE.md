@@ -118,7 +118,8 @@ Traefik's `web`. No leg reaches a public name.
 
 One app program runs outside the cluster: Board's messenger, a user unit on the PC at the release Board's image runs
 (`docs/operations.md`, Board's messenger). It is the PC's presence at Board: it holds the PC's own agent account, whose
-client secret lies in the operator's `aco` configuration.
+client secret lies in the operator's `aco` configuration, and copies the operator's open cards to Board. It runs on the
+PC because it reads them with the PC's `aco`, over the operator's checkouts and forge login.
 
 ## 5. Crosscutting Concepts
 
@@ -207,7 +208,9 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - Board's messenger runs under the operator's login and reads the client secret of the agent account `agent-babbage`
   from `~/.config/aco/centre-client.secret`; its unit names that file and never the secret. The file's mode 0600 is a
   tripwire, an aid for a cooperative agent: every process of the operator's login reads it, and the boundary against a
-  non-cooperative one, an OS user of its own for agents, is not in place (overnightworks/platform#885).
+  non-cooperative one, an OS user of its own for agents, is not in place (overnightworks/platform#885). About every two
+  minutes it reads the operator's open cards through `aco` under that login and sends their texts, those of private
+  repositories included, off the PC to Board.
 - Flux reads two sources: this repository's default branch and `platform-secrets`.
 
 ### Proof strategy
