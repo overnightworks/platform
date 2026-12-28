@@ -185,7 +185,9 @@ delete_holders() {
 
 # old_pods <namespace> <label selector>: sets old_pod_names to the pods there now.
 old_pods() {
-  mapfile -t old_pod_names < <(kubectl --namespace "$1" get pods --selector "$2" -o name)
+  local names
+  names="$(kubectl --namespace "$1" get pods --selector "$2" -o name)"
+  mapfile -t old_pod_names < <(printf %s "$names")
 }
 
 # await_old_pods_gone <namespace>: the pods of old_pods are gone, and the clients have had time to reach the new ones.
