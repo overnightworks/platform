@@ -290,7 +290,8 @@ Board moves forward; a full bootstrap ends red at its last step until then.
   codes. No line holds a card's text.
 - Stop, the copying too: `systemctl --user stop dev.mise.board-messenger`; it stays stopped until the next boot or apply
   of the units part, and [remove a host part](runbooks/remove-a-host-part.md) ends it for good. Cards already at Board
-  stay until the next report or an erase. A leaked secret: disable the client `agent-babbage`.
+  stay there while no report comes, and no shipped command deletes them; deleting them is a write to Board's live
+  database, after a backup and with the operator's yes. A leaked secret: disable the client `agent-babbage`.
 
 ## AI budgets (`scripts/litellm_keys.sh`)
 
