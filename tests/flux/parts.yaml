@@ -141,13 +141,14 @@ keycloak:
         REALM_FILE: infrastructure/keycloak/realm.yaml
         AGENTS_CLIENT: agents
 # The cookie cell runs Traefik and legal's image; apps holds both layers but applies most apps beside them, and access and
-# observability-2 lack legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride along, and so do
-# the tunnel's cells that read no layer but tunnel. The cell that sends requests as cloudflared forwards them judges each
-# host by the Ingresses of the cluster, so it stays in core, which applies every app.
+# observability-2 lack legal. The two promtool steps and the Grafana and Postgres policy cells need no cluster and ride
+# along, and so do the tunnel's cells that read no layer but tunnel, and the two k3s cells, which read no layer. The cell
+# that sends requests as cloudflared forwards them judges each host by the Ingresses of the cluster, so it stays in core,
+# which applies every app.
 ingress:
   layers: [traefik, legal, tunnel]
   paths: [infrastructure/grafana/rendered.yaml, infrastructure/prometheus/rendered.yaml,
-    infrastructure/prometheus/rules.yaml, apps/personas/*, tests/cloudflared/*]
+    infrastructure/prometheus/rules.yaml, apps/personas/*, tests/cloudflared/*, tests/k3s/*]
   cells:
     - {run: tests/prometheus/rules_pass_promtool_and_their_tests.sh, after: before-cluster}
     - {run: tests/prometheus/live_check_reds_share_one_group_and_the_mail_lists_resolved_rows_apart.sh, after: before-cluster}
@@ -164,8 +165,12 @@ ingress:
         ROOT_LAYER: flux-system/flux-system
         TUNNEL_LAYER: flux-system/tunnel
         OFFLINE_SCRIPT: scripts/take_platform_offline_or_online.sh
+    - run: tests/k3s/k3s_runs_with_the_host_config.sh
+      after: before-reconcile
+    - run: tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh
+      after: before-reconcile
 # The agents' runs of the P2 cells: a run takes about two minutes, so the part keycloak holds agent-mozart's alone, and
-# the other agents that hold its groups stand in the parts agents and presentator.
+# the other agents that hold its groups stand in the parts agents and agents-2.
 agents:
   layers: [keycloak]
   cells:
@@ -324,11 +329,11 @@ apps:
         DESIGN_DIRECTORY: infrastructure/design
         LEGAL_HOST: hallucinai.de
         OTHER_NAMESPACE: legal-client
-# What Loki and Alloy keep, ship and count. The Alloy cell writes into the namespace hopin, which admission's dependency
-# on namespaces makes; no app is applied.
+# What Loki and Alloy keep, ship and count, and what the kubelet keeps of a container's log. The Alloy cell writes into the
+# namespace hopin, which admission's dependency on namespaces makes; no app is applied.
 logs:
   layers: [loki, alloy]
-  paths: [tests/alloy/*, tests/loki/*, scripts/logs_count.sh]
+  paths: [tests/alloy/*, tests/loki/*, scripts/logs_count.sh, host/pod-logs/*]
   cells:
     - run: tests/loki/loki_keeps_lines_under_28_days.sh
       env:
@@ -346,6 +351,8 @@ logs:
         LOKI_NAMESPACE: loki
         ALLOY_NAMESPACE: alloy
         SOURCE_NAMESPACE: logs-count-source
+    - run: tests/pod-logs/kubelet_keeps_reopens_and_never_compresses_logs.sh
+      after: before-reconcile
 # The Postgres cells loop over every namespace whose layer includes the Postgres base, the reader's among them.
 load-1:
   layers: [board, hopin, keycloak, litellm, personas, presentator, skat, songmaker, nvidia, traefik]
@@ -418,13 +425,17 @@ load-3:
       env:
         PROOF_LAYER: litellm
 # load-3 has no room for the loader's cells of a full load and of a failed one; each calls prepare_loader_proof, which a
-# job takes once, so each has a part of its own.
+# job takes once, so each has a part of its own. load-4 also runs the loader's cell without a cluster, whose task runs
+# scripts/load_snapshot.*.
 load-4:
   layers: [litellm]
+  paths: [scripts/load_snapshot.*]
   cells:
     - run: tests/postgres/load_dump_verifies_every_table_and_holds_the_layer_back_on_a_difference_or_an_interrupt.sh
       env:
         PROOF_LAYER: litellm
+    - run: tests/postgres/load_dump.sh
+      after: before-reconcile
 load-5:
   layers: [litellm]
   cells:
@@ -460,7 +471,7 @@ backup-1:
     - run: tests/prometheus/backup_alerts_read_every_schedule_and_namespace.sh
       env:
         PROMETHEUS_NAMESPACE: prometheus
-# backup-2, backup-4 and backup-5 fill songmaker's bucket from a client Pod that the objectstore cell's helper builds from litellm's image.
+# backup-2, backup-4, backup-5 and backup-7 fill songmaker's bucket from a client Pod that the objectstore cell's helper builds from litellm's image.
 backup-2:
   layers: [backup, songmaker]
   paths: [infrastructure/litellm/litellm.yaml]
@@ -512,23 +523,31 @@ backup-6:
       env:
         SONGMAKER_NAMESPACE: songmaker
         APP_MANIFEST: apps/songmaker/web.yaml
-# The load of songmaker's database, claim and bucket restores them after each of several refusals, kills and re-runs, which takes
-# a part's time on its own.
+# The load of songmaker's database, claim and bucket restores them after each of several refusals, kills and re-runs:
+# backup-5 runs the refusals and backup-7 the kills, each of which takes a part's time on its own.
 backup-5:
   layers: [backup, songmaker]
   paths: [scripts/load_snapshot.*, infrastructure/litellm/litellm.yaml]
   cells:
     - run: tests/backup/load_restores_dump_claim_and_bucket_of_one_snapshot.sh
+      args: [refusals]
       env:
         SONGMAKER_NAMESPACE: songmaker
         APP_MANIFEST: apps/songmaker/web.yaml
-# board's cells probe the egress its NetworkPolicy leaves it, from Pods of its own namespace, what its pod holds, its
-# start on the realm that the tunnel stand-in forwards to, and its bucket in the object store, from client Pods under that
-# NetworkPolicy. The bucket cell runs last: it rotates the key in the Secret and starts Pods with the labels of board's
-# other workloads. It reads litellm's manifest for the client image and the loader's label of db:load-dump.
+backup-7:
+  layers: [backup, songmaker]
+  paths: [scripts/load_snapshot.*, infrastructure/litellm/litellm.yaml]
+  cells:
+    - run: tests/backup/load_restores_dump_claim_and_bucket_of_one_snapshot.sh
+      args: [kills]
+      env:
+        SONGMAKER_NAMESPACE: songmaker
+        APP_MANIFEST: apps/songmaker/web.yaml
+# board's cells probe the egress its NetworkPolicy leaves it, from Pods of its own namespace, what its pod holds, and
+# its start on the realm that the tunnel stand-in forwards to.
 board:
   layers: [board, keycloak, traefik, people-sharing, objectstore]
-  paths: [tests/people-sharing/*, infrastructure/litellm/litellm.yaml, scripts/load_snapshot.*]
+  paths: [tests/people-sharing/*]
   cells:
     - {run: tests/people-sharing/the_list_holds_only_a_whole_read_of_the_realm.sh, after: before-cluster}
     - run: tests/network/an_app_reaches_only_its_stores_and_public_443.sh
@@ -543,14 +562,34 @@ board:
         REALM_FILE: infrastructure/keycloak/realm.yaml
         BOARD_NAMESPACE: board
         OUTSIDE_TARGET: github.com:443
+# board's bucket in the object store, from client Pods that carry board's labels, so board's NetworkPolicy holds them where
+# its layer is applied. The cell rotates the key in the Secret and starts Pods with the labels of board's other workloads.
+# It reads litellm's manifest for the client image and the loader's label of db:load-dump.
+board-2:
+  layers: [board, keycloak, traefik, objectstore]
+  paths: [infrastructure/litellm/litellm.yaml, scripts/load_snapshot.*]
+  cells:
     - run: tests/objectstore/bucket_key_reaches_only_its_bucket.sh
       env:
         APP_NAMESPACE: board
         APP_MANIFEST: apps/board/board.yaml
         OTHER_NAMESPACE: objectstore-client
-# The test agents' cells drive Keycloak.
 presentator:
-  layers: [presentator, keycloak]
+  layers: [presentator]
+  cells:
+    - run: tests/presentator/postgres_is_reached_by_the_web_and_never_by_the_sealed_worker.sh
+    - run: tests/presentator/the_web_serves_from_its_postgres.sh
+    - run: tests/redis/app_url_names_the_redis_service_in_its_namespace.sh
+      env:
+        APP_NAMESPACE: presentator
+        APP_DEPLOYMENT: web
+        APP_CONTAINER: web
+        REDIS_URL_VARIABLE: PRESENTATOR_REDIS_URL
+    - run: tests/presentator/build_workers_are_two_pods_behind_one_service_with_one_key.sh
+    - run: tests/presentator/a_used_worker_pod_is_replaced_by_a_fresh_one.sh
+    - run: tests/presentator/a_rollout_restart_keeps_every_web_replica_available.sh
+agents-2:
+  layers: [keycloak]
   cells:
     - run: tests/keycloak/agent_client_tokens_and_groups.sh
       env: &humboldt
@@ -576,17 +615,6 @@ presentator:
         BASE_REF: origin/main
     - run: tests/keycloak/hopin_exchanges_an_agent_token_for_each_service_audience.sh
       env: *curie
-    - run: tests/presentator/postgres_is_reached_by_the_web_and_never_by_the_sealed_worker.sh
-    - run: tests/presentator/the_web_serves_from_its_postgres.sh
-    - run: tests/redis/app_url_names_the_redis_service_in_its_namespace.sh
-      env:
-        APP_NAMESPACE: presentator
-        APP_DEPLOYMENT: web
-        APP_CONTAINER: web
-        REDIS_URL_VARIABLE: PRESENTATOR_REDIS_URL
-    - run: tests/presentator/build_workers_are_two_pods_behind_one_service_with_one_key.sh
-    - run: tests/presentator/a_used_worker_pod_is_replaced_by_a_fresh_one.sh
-    - run: tests/presentator/a_rollout_restart_keeps_every_web_replica_available.sh
 # The attestation probe patches a live presentator Pod, and speech's cell of the two small pods needs the speech layer.
 presentator-2:
   layers: [presentator, speech]
@@ -618,18 +646,9 @@ speech:
 # workloads, and reads litellm's manifest for the client image.
 objectstore:
   layers: [objectstore]
-  paths: [tests/k3s/*, apps/presentator/*, apps/songmaker/*, infrastructure/litellm/litellm.yaml,
-    scripts/load_snapshot.*, host/pod-logs/*]
+  paths: [apps/presentator/*, apps/songmaker/*, infrastructure/litellm/litellm.yaml, scripts/load_snapshot.*]
   cells:
     - run: tests/secrets/bootstrap_secrets.sh
-      after: before-reconcile
-    - run: tests/postgres/load_dump.sh
-      after: before-reconcile
-    - run: tests/k3s/k3s_runs_with_the_host_config.sh
-      after: before-reconcile
-    - run: tests/k3s/a_crash_looping_container_restarts_within_the_kubelet_cap.sh
-      after: before-reconcile
-    - run: tests/pod-logs/kubelet_keeps_reopens_and_never_compresses_logs.sh
       after: before-reconcile
     - run: tests/objectstore/bucket_key_reaches_only_its_bucket.sh
       env:
