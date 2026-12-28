@@ -214,12 +214,13 @@ script at the path it was armed from, so run `free` from the main checkout.
 
 ## The PC's disk and its bounds (`host/disk/` and the user units of `mise.toml`)
 
-Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 to OPS-63.
+Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12, OPS-61 to OPS-63, OPS-112 and OPS-113.
 
 - OPS-8: `mise run disk` runs without sudo and prints what fills the disk of the home directory by size and name (named
   directories of `$HOME`, the rest of `$HOME`, and what lies outside it, which is Docker's `/var/lib/docker` and the
   system, since only root reads that), then Docker's own count when the daemon answers within 2 minutes, else one line
-  saying it does not answer in time; from 85 % use it first prints a `WARNING` line on stderr, and it still exits 0.
+  saying it does not answer in time; from 85 % use, where the kubelet's image garbage collection starts to delete images,
+  it first prints a `WARNING` line on stderr, and it still exits 0.
 
 - OPS-9: Docuum keeps `docker system df`'s Images line, which counts a shared layer once, at 100 GB, deleting images least
   recently used first, never one younger than a day, one a container uses, one tagged `previous`, a `-base` image or one
@@ -232,6 +233,11 @@ Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 t
   deletion date is older than 30 days, with that file, and leaves an entry without a `.trashinfo`, one whose `.trashinfo`
   it cannot read and the Trash of other mounts; the unit creates the home Trash first, since gtrash fails on a missing
   one.
+
+- OPS-112: A second tmpfiles line deletes a file of Node's compile cache, `~/.cache/node-compile-cache`, 7 days after it
+  was written, however recently it was read.
+
+- OPS-113: uv's cache is emptied weekly without `--force`; a failed run is tried again after an hour, at most 3 times.
 
 - OPS-12: Claude's sessions, Docker's volumes and its build cache (bounded by the bootstrap's `daemon.json`) are never cleaned here.
 

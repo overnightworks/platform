@@ -189,9 +189,9 @@ enabled = true
 on_change = "restart"
 
 # The disk's bounds run in the operator's own user manager, with no sudo: Docuum keeps Docker's images within 100 GB, a
-# weekly clean empties uv's cache, a daily tmpfiles clean deletes Codex sessions after 30 days and a daily gtrash
-# prune deletes Trash entries whose .trashinfo date is older than 30 days. mise writes each unit
-# to ~/.config/systemd/user as dev.mise.<name>.
+# weekly clean empties uv's cache, a daily tmpfiles clean deletes Codex sessions after 30 days and the files of Node's
+# compile cache 7 days after they were written, and a daily gtrash prune deletes Trash entries whose .trashinfo date is
+# older than 30 days. mise writes each unit to ~/.config/systemd/user as dev.mise.<name>.
 [dotfiles."~/.config/user-tmpfiles.d/disk.conf"]
 source = "host/disk/user-tmpfiles.conf"
 mode = "copy"
@@ -218,10 +218,18 @@ exec_start = "~/.local/share/mise/installs/docuum/0/docuum --threshold '100 GB' 
 restart = "on-failure"
 restart_sec = "1min"
 
+# A clean that meets a held lock gives up after uv's lock timeout, so a failed run is tried again. `--force` stays out,
+# as it deletes under a running uv. mise's unit table has no start limit, so a drop-in bounds the attempts.
+[dotfiles."~/.config/systemd/user/dev.mise.uv-cache-clean.service.d/start-limit.conf"]
+source = "host/disk/uv-cache-clean-start-limit.conf"
+mode = "copy"
+
 [bootstrap.linux.systemd.units.uv-cache-clean]
 description = "Empty uv's cache"
 type = "oneshot"
 exec_start = "~/.local/bin/uv cache clean"
+restart = "on-failure"
+restart_sec = "1h"
 start = false
 wanted_by = []
 
