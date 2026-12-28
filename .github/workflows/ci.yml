@@ -70,6 +70,9 @@ jobs:
           mise exec -- tests/flux/reconcile_trusts_the_stand_in_only_where_it_runs.sh
           mise exec -- tests/flux/public_names_derives_the_tunnel_names_from_the_ingress_lines.sh
 
+      - name: Check that one failed question of those a cell asks side by side ends the cell red and is named
+        run: mise exec -- tests/flux/a_failed_question_ends_its_cell_red_and_is_named.sh
+
       - name: Check that the failure report names what each Pod that is not Ready waits on and the node's state, and reads no Secret
         run: mise exec -- tests/flux/print_flux_state_names_what_each_not_ready_pod_waits_on.sh
 

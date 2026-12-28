@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Sourced by the scripts under tests/ that send requests from client Pods, or run writer Pods that only print lines,
-# built from CLIENT_POD with CLIENT_IMAGE, or probe a NetworkPolicy's egress from Pods of PROBE_IMAGE.
+# built from CLIENT_POD with CLIENT_IMAGE, probe a NetworkPolicy's egress from Pods of PROBE_IMAGE, or ask questions
+# side by side.
 # shellcheck source=failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/failure.sh"
 
@@ -52,22 +53,45 @@ writer_pod() {
 }
 
 # egress_probe <namespace> <name> <labels as JSON> <target>...: a Pod of PROBE_IMAGE in the namespace with the labels
-# tries each host:port target for up to a minute, since a fresh Pod can be refused until the NetworkPolicy controller
-# admits its address, and reports a target closed only when the last try failed too; sets probe_log to one line per
-# target, and the Pod is deleted.
+# asks all host:port targets at once, each up to probe_tries times (12 unless the caller sets it), since a fresh Pod can
+# be refused until the NetworkPolicy controller admits its address, and reports a target closed only when the last try
+# failed too; sets probe_log to one "<target> open|closed" line per target in the order given, and the Pod is deleted.
 egress_probe() {
   local namespace="$1" name="$2" labels="$3"
   shift 3
-  NAME="$name" LABELS="$labels" IMAGE="$PROBE_IMAGE" TARGETS="$*" yq --null-input '
+  NAME="$name" LABELS="$labels" IMAGE="$PROBE_IMAGE" TRIES="${probe_tries:-12}" TARGETS="$*" yq --null-input '
     {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": strenv(NAME), "labels": (strenv(LABELS) | from_yaml)},
      "spec": {"restartPolicy": "Never", "automountServiceAccountToken": false,
        "securityContext": {"runAsNonRoot": true, "runAsUser": 65534, "seccompProfile": {"type": "RuntimeDefault"}},
        "containers": [{"name": "probe", "image": strenv(IMAGE),
-         "command": ["sh", "-c", "for target; do state=closed; for try in 1 2 3 4 5 6 7 8 9 10 11 12; do if nc -z -w 2 \"${target%:*}\" \"${target##*:}\" 2>/dev/null; then state=open; break; fi; sleep 3; done; echo \"$target $state\"; done", "sh"] + (strenv(TARGETS) | split(" ")),
+         "command": ["sh", "-c", "tries=$1; shift; asked=; for target; do (try=1; until nc -z -w 5 \"${target%:*}\" \"${target##*:}\" 2>/dev/null; do [ \"$try\" -lt \"$tries\" ] || exit 1; try=$((try + 1)); sleep 3; done) & asked=\"$asked $!\"; done; for question in $asked; do if wait \"$question\"; then echo \"$1 open\"; else echo \"$1 closed\"; fi; shift; done", "sh", strenv(TRIES)] + (strenv(TARGETS) | split(" ")),
          "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}}}]}}' |
     kubectl --namespace "$namespace" create -f -
   kubectl --namespace "$namespace" wait "pod/$name" --for=jsonpath='{.status.phase}'=Succeeded --timeout=5m
   probe_log="$(kubectl --namespace "$namespace" logs "pod/$name")"
   printf '%s\n' "$probe_log"
   kubectl --namespace "$namespace" delete pod "$name" --wait --timeout=2m
+}
+
+# start_question <name> <command>...: the command runs beside the others in a shell of its own, its output in a log.
+# end_questions: waits for every started question, prints the logs in the order of the starts and fails, naming them,
+# when one did not end with status 0.
+question_names=() question_processes=() question_logs=""
+start_question() {
+  local name="$1"
+  shift
+  [ -n "$question_logs" ] || question_logs="$(mktemp -d)"
+  "$@" >"$question_logs/${#question_names[@]}" 2>&1 &
+  question_processes+=("$!")
+  question_names+=("$name")
+}
+end_questions() {
+  local index unanswered=()
+  for index in "${!question_names[@]}"; do
+    wait "${question_processes[index]}" || unanswered+=("${question_names[index]}")
+    cat "$question_logs/$index"
+  done
+  rm -rf "$question_logs"
+  question_names=() question_processes=() question_logs=""
+  [ "${#unanswered[@]}" -eq 0 ] || fail "the questions that failed: ${unanswered[*]}"
 }

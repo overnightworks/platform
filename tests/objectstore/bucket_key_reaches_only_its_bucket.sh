@@ -23,6 +23,8 @@ apply_job="$(yq 'select(.kind == "Job") | .metadata.name' "$layer/apply.yaml")"
 source "$here/../layer_includes.sh"
 # shellcheck source=client_pod.sh
 source "$here/client_pod.sh"
+# shellcheck source=../client_pod.sh
+source "$here/../client_pod.sh"
 app_labels="$(yq -o json '.spec.template.metadata.labels' <<<"$app_deployment")"
 app_name="$(jq -r '."app.kubernetes.io/name"' <<<"$app_labels")"
 # The Secret that holds the backup's read-only key, which the Job's ClusterRole names beside the app's, under the same key.
@@ -151,28 +153,14 @@ install_client
 run_client client-allowed "$credentials_secret" allowed "$bucket_variable" "$throwaway"
 echo "a Pod furnished as the app's pod reached its bucket with the contract's environment alone, and nothing else"
 
-# probe <namespace> <name> <labels as JSON> <host> <port>: a Pod tries the port; sets probe_log to open or closed.
-probe() {
-  HOST="$4" PORT="$5" NAME="$2" LABELS="$3" IMAGE="$PROBE_IMAGE" yq --null-input '
-    {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": strenv(NAME), "labels": (strenv(LABELS) | from_json)},
-     "spec": {"restartPolicy": "Never", "automountServiceAccountToken": false,
-       "securityContext": {"runAsNonRoot": true, "runAsUser": 65534, "seccompProfile": {"type": "RuntimeDefault"}},
-       "containers": [{"name": "probe", "image": strenv(IMAGE),
-         "command": ["sh", "-c", "if nc -z -w 5 \"$1\" \"$2\"; then echo open; else echo closed; fi", "sh", strenv(HOST), strenv(PORT)],
-         "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}}}]}}' |
-    kubectl --namespace "$1" create -f -
-  kubectl --namespace "$1" wait "pod/$2" --for=jsonpath='{.status.phase}'=Succeeded --timeout=3m
-  probe_log="$(kubectl --namespace "$1" logs "pod/$2")"
-  kubectl --namespace "$1" delete pod "$2" --wait --timeout=2m
-}
 kubectl create namespace "$OTHER_NAMESPACE"
 s3_host="$service_name.$store_namespace.svc.cluster.local"
 admin_host="$store_pod.$(yq '.spec.serviceName' <<<"$store_set").$store_namespace.svc.cluster.local"
+# expect_probe <open|closed> <description> <namespace> <name> <labels as JSON> <host> <port>: a Pod asks the port once.
 expect_probe() {
-  local verdict="$1" description="$2"
-  shift 2
-  probe "$@"
-  [ "$probe_log" = "$verdict" ] || fail "$description: the port answered '$probe_log', not $verdict"
+  local verdict="$1" description="$2" target="$6:$7"
+  probe_tries=1 egress_probe "$3" "$4" "$5" "$target"
+  [ "$probe_log" = "$target $verdict" ] || fail "$description: the port answered '$probe_log', not $verdict"
   echo "$description: $verdict"
 }
 expect_probe closed "a Pod in $APP_NAMESPACE without the app's labels, to the S3 port" "$APP_NAMESPACE" s3-unlabelled '{"cell": "object-store"}' "$s3_host" "$service_port"
