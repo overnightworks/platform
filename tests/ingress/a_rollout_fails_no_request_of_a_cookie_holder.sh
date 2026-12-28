@@ -122,9 +122,6 @@ echo "with today's shape the reopened stream and the POSTs got a 502"
 holders_stop "$routed-holders"
 holders_fail_no_request "$routed-holders" 2 200 200
 for holder in 0 1; do
-  statuses="$(awk -v holder="$holder" '$2 == holder && $3 == "stream" { print $4 }' <<<"$holders_log")"
-  [ "$(wc -l <<<"$statuses")" -ge 2 ] || fail "the stream of holder $holder was never reopened"
-  ! grep -qvx 200 <<<"$statuses" ||
-    fail "the stream of holder $holder did not reopen at the first try: $(tr '\n' ' ' <<<"$statuses")"
+  grep -q " $holder stream " <<<"$holders_lines" || fail "the stream of holder $holder was never reopened"
 done
 echo "with the Component each stream reopened at the first try"

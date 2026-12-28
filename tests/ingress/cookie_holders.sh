@@ -144,14 +144,15 @@ holders_ready() {
   }
 }
 
-# holders_stop <pod>: ends the Pod's loops and sets holders_log to its lines and holders_lines to those after "ready",
-# and prints how often each holder's kind of request got each status.
+# holders_stop <pod>: ends the Pod's loops, sets holders_lines to its lines after "ready" and prints how often each
+# holder's kind of request got each status.
 holders_stop() {
   kubectl --namespace "$TUNNEL_NAMESPACE" exec "$1" -- touch /tmp/stop
   kubectl --namespace "$TUNNEL_NAMESPACE" wait "pod/$1" --timeout=2m \
     --for=jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}'=0
-  holders_log="$(kubectl --namespace "$TUNNEL_NAMESPACE" logs "$1")"
-  holders_lines="$(awk 'ready; /^ready$/ { ready = 1 }' <<<"$holders_log")"
+  local log
+  log="$(kubectl --namespace "$TUNNEL_NAMESPACE" logs "$1")"
+  holders_lines="$(awk 'ready; /^ready$/ { ready = 1 }' <<<"$log")"
   echo "the client Pod $1, after ready, by holder, kind and status:"
   awk '{ count[$2 " " $3 " " $4]++ } END { for (seen in count) print "  " seen ": " count[seen] }' <<<"$holders_lines" | sort
 }
