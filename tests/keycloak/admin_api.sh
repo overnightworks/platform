@@ -39,6 +39,12 @@ bearer_curl() {
   shift
   curl --header @<(printf 'Authorization: Bearer %s\n' "$token") "$@"
 }
+# http_status <token> <curl argument>...: the status of a JSON request that carries the token; the body goes to the file
+# answer under scratch, which the caller sets. Without the Accept header the account path serves its web console.
+http_status() {
+  bearer_curl "$1" --silent --output "$scratch/answer" --write-out '%{http_code}' --header 'Accept: application/json' \
+    "${@:2}"
+}
 # admin <method> <path> [<JSON body or @file>]: one admin REST call with a fresh token; prints the answer's body.
 admin() {
   local body=()
