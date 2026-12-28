@@ -219,8 +219,7 @@ Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12, OPS-61 to O
 - OPS-8: `mise run disk` runs without sudo and prints what fills the disk of the home directory by size and name (named
   directories of `$HOME`, the rest of `$HOME`, and what lies outside it, which is Docker's `/var/lib/docker` and the
   system, since only root reads that), then Docker's own count when the daemon answers within 2 minutes, else one line
-  saying it does not answer in time; from 85 % use, where the kubelet's image garbage collection starts to delete images,
-  it first prints a `WARNING` line on stderr, and it still exits 0.
+  saying it does not answer in time; from 85 % use it first prints a `WARNING` line on stderr, and it still exits 0.
 
 - OPS-9: Docuum keeps `docker system df`'s Images line, which counts a shared layer once, at 100 GB, deleting images least
   recently used first, never one younger than a day, one a container uses, one tagged `previous`, a `-base` image or one
@@ -251,6 +250,8 @@ Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12, OPS-61 to O
   lists no PersistentVolume and no Pod, or a path is not absolute.
 
 The list is a floor: a CronJob's or Job's `hostPath` appears only while its Pod exists.
+
+OPS-8 warns at 85 % because the kubelet's image garbage collection deletes app images from there.
 
 A Backup or a seed of a claim layer's copies (`backup:now`, docs/app.md) refuses, before any sync, a copy that would leave
 the staging volume less free than the kubelet's eviction line, which is the volume's size minus the node's allocatable
