@@ -1,0 +1,8 @@
+claim_id = "d00a08b6115b482b9c2d622fe3b92f39"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "e9a65cd6fc89a36ffa2646751c303cd74ac0afa4"
+branch = "claude/issue-1572-the-parts-at-the-limit-give-cells-away"
+scope = [".github/workflows/ci.yml", "docs/app.md", "tests/backup/backup_restores_keeps_repositories_apart_and_prunes_by_the_rule.sh", "tests/backup/every_group_of_the_load_cell_runs_in_a_part.sh", "tests/backup/load_restores_dump_claim_and_bucket_of_one_snapshot.sh", "tests/flux/parts.yaml"]
+opened_commit = "70d979e81ab373eec8d6fd485a802f3a2e9663b1"
+whole_reason = "One cut of the matrix against one set of bounds: a part of it leaves a part above its bound."
