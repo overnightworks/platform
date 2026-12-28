@@ -7,6 +7,8 @@ set -Eeuo pipefail
 trap 'echo "::error::the command \`$BASH_COMMAND\` ended with a failure at line $LINENO"' ERR
 # shellcheck source=../client_pod.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
+# shellcheck source=sticky_pods.sh
+source "$(dirname "${BASH_SOURCE[0]}")/sticky_pods.sh"
 
 host=sticky.invalid
 run="$RANDOM$RANDOM"
@@ -30,72 +32,12 @@ command_json="$(yq --output-format json --indent 0 'select(.kind == "Deployment"
 
 kubectl create namespace "$STICKY_NAMESPACE"
 kubectl label namespace "$STICKY_NAMESPACE" pod-security.kubernetes.io/enforce=restricted
-manifest="$(cat <<'YAML'
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: pods
-spec:
-  replicas: 2
-  selector:
-    matchLabels: {app: pods}
-  template:
-    metadata:
-      labels: {app: pods}
-    spec:
-      automountServiceAccountToken: false
-      enableServiceLinks: false
-      securityContext:
-        runAsNonRoot: true
-        seccompProfile: {type: RuntimeDefault}
-      containers:
-        - name: nginx
-          image: "@IMAGE@"
-          command: @COMMAND@
-          ports:
-            - {name: http, containerPort: 8080}
-          readinessProbe:
-            httpGet: {path: /, port: http}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: {drop: [ALL]}
-          volumeMounts:
-            - {name: temporary, mountPath: /tmp}
-      volumes:
-        - {name: temporary, emptyDir: {}}
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: pods
-spec:
-  selector: {app: pods}
-  ports:
-    - {name: http, port: 8080, targetPort: http}
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: pods
-spec:
-  ingressClassName: traefik
-  rules:
-    - host: "@HOST@"
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: pods
-                port: {number: 8080}
-YAML
-)"
-manifest="${manifest//@IMAGE@/$image}"
-manifest="${manifest//@COMMAND@/$command_json}"
-manifest="${manifest//@HOST@/$host}"
-ANNOTATIONS="$annotations" yq '(select(.kind == "Service") | .metadata.annotations) = (strenv(ANNOTATIONS) | from_yaml)' <<<"$manifest" |
+sticky_pods "$STICKY_NAMESPACE" pods "$host" "$image" "$annotations" |
+  COMMAND="$command_json" yq '(select(.kind == "Deployment") | .spec.template.spec) |= (
+      .containers[0].command = (strenv(COMMAND) | from_yaml)
+      | .containers[0].readinessProbe = {"httpGet": {"path": "/", "port": "http"}}
+      | .containers[0].volumeMounts = [{"name": "temporary", "mountPath": "/tmp"}]
+      | .volumes = [{"name": "temporary", "emptyDir": {}}])' |
   kubectl --namespace "$STICKY_NAMESPACE" apply -f -
 kubectl --namespace "$STICKY_NAMESPACE" wait deployment/pods --for=condition=Available --timeout=3m
 mapfile -t pods < <(kubectl --namespace "$STICKY_NAMESPACE" get pods --selector app=pods -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')

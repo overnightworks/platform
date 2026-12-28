@@ -9,6 +9,8 @@ set -Eeuo pipefail
 trap 'echo "::error::the command \`$BASH_COMMAND\` ended with a failure at line $LINENO"' ERR
 # shellcheck source=cookie_holders.sh
 source "$(dirname "${BASH_SOURCE[0]}")/cookie_holders.sh"
+# shellcheck source=sticky_pods.sh
+source "$(dirname "${BASH_SOURCE[0]}")/sticky_pods.sh"
 
 today=rollout-today
 routed=rollout-routed
@@ -75,79 +77,14 @@ probe="$(jq --compact-output .readinessProbe <<<"$skat_container")"
 annotations="$(kubectl --namespace skat get service skat -o json |
   jq --compact-output '.metadata.annotations | with_entries(select(.key | startswith("traefik.ingress.kubernetes.io/")))')"
 
-# stand_in <name>: the Deployment, Service and Ingress of the stand-in of that name, whose host is <name>.invalid.
+# stand_in <name>: the pods, Service and Ingress of the stand-in of that name, whose host is <name>.invalid.
 stand_in() {
-  local manifest
-  manifest="$(cat <<'YAML'
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: "@NAME@"
-  namespace: skat
-spec:
-  replicas: 2
-  strategy:
-    type: RollingUpdate
-    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
-  selector:
-    matchLabels: {app: "@NAME@"}
-  template:
-    metadata:
-      labels: {app: "@NAME@"}
-    spec:
-      automountServiceAccountToken: false
-      enableServiceLinks: false
-      imagePullSecrets:
-        - name: ghcr-pull
-      securityContext:
-        runAsNonRoot: true
-        seccompProfile: {type: RuntimeDefault}
-      containers:
-        - name: stand-in
-          image: "@IMAGE@"
-          command: [python, -c]
-          ports:
-            - {name: http, containerPort: 8080}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: {drop: [ALL]}
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: "@NAME@"
-  namespace: skat
-spec:
-  selector: {app: "@NAME@"}
-  ports:
-    - {name: http, port: 8080, targetPort: http}
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: "@NAME@"
-  namespace: skat
-spec:
-  ingressClassName: traefik
-  rules:
-    - host: "@NAME@.invalid"
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: "@NAME@"
-                port: {number: 8080}
-YAML
-)"
-  manifest="${manifest//@NAME@/$1}"
-  manifest="${manifest//@IMAGE@/$image}"
-  PROGRAM="$program" PROBE="$probe" ANNOTATIONS="$annotations" yq '
-    (select(.kind == "Deployment") | .spec.template.spec.containers[0]) |=
-      (.args = [strenv(PROGRAM)] | .readinessProbe = (strenv(PROBE) | from_yaml))
-    | (select(.kind == "Service") | .metadata.annotations) = (strenv(ANNOTATIONS) | from_yaml)' <<<"$manifest"
+  sticky_pods skat "$1" "$1.invalid" "$image" "$annotations" |
+    PROGRAM="$program" PROBE="$probe" yq '(select(.kind == "Deployment") | .spec) |= (
+        .strategy = {"type": "RollingUpdate", "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0}}
+        | .template.spec.imagePullSecrets = [{"name": "ghcr-pull"}]
+        | .template.spec.containers[0] |=
+          (.command = ["python", "-c"] | .args = [strenv(PROGRAM)] | .readinessProbe = (strenv(PROBE) | from_yaml)))'
 }
 
 {
