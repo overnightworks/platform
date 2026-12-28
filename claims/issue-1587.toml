@@ -1,0 +1,8 @@
+claim_id = "0282c4172f1c451b916d8f71f9644df4"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "f7b9b3866246347cbcc0926132d529950aa48596"
+branch = "claude/issue-1587-presentator-leaves-traefik-first"
+scope = [".github/workflows/ci.yml", "apps/presentator/kustomization.yaml", "apps/presentator/web.yaml", "docs/app.md", "tests/flux/parts.yaml", "tests/ingress", "tests/presentator"]
+opened_commit = "ece22832fb641525e4d237a7d1752d48a679a9c9"
+whole_reason = "The check can turn on only when every rolling app complies, so presentator's change and the check land together."
