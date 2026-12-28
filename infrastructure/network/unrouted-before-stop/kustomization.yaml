@@ -1,0 +1,39 @@
+# A stop that Traefik sees first, a component a Deployment opts into with the label hallucinai.de/unrouted-before-stop.
+# Traefik sends a sticky cookie's requests to a pod for as long as the pod counts as serving, and an app closes its port
+# at SIGTERM. So the container routed, which holds a port open for a readiness probe, ends at the pod's deletion and
+# takes the pod's readiness with it, while the app's preStop pause lets it serve on until Traefik has let go of the pod.
+# The container is appended, so that containers[0] stays the app's.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Deployment
+      labelSelector: hallucinai.de/unrouted-before-stop=true
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/-
+        value:
+          name: routed
+          image: docker.io/library/busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+          # The shell is PID 1, which ignores a TERM it does not trap, and the probe needs the port to close at once.
+          command: [sh, -c, "trap 'kill $!; exit 0' TERM; httpd -f -p 8099 -h /tmp & wait"]
+          # Two failures, so that one stalled dial on a loaded machine takes no pod out.
+          readinessProbe:
+            tcpSocket:
+              port: 8099
+            periodSeconds: 1
+            timeoutSeconds: 5
+            failureThreshold: 2
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      - op: add
+        path: /spec/template/spec/containers/0/lifecycle
+        value:
+          preStop:
+            sleep:
+              seconds: 10

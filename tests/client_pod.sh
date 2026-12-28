@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced by the scripts under tests/ that send requests from client Pods, or run writer Pods that only print lines,
+# Sourced by the scripts under tests/ that send requests from client Pods, or run Pods with a shell script of their own,
 # built from CLIENT_POD with CLIENT_IMAGE, probe a NetworkPolicy's egress from Pods of PROBE_IMAGE, or ask questions
 # side by side.
 # shellcheck source=failure.sh
@@ -39,17 +39,32 @@ request() {
 # request_body <namespace> <name> <host> <url> [<curl argument>...]: request, with status holding what the URL answered.
 request_body() { client_report=body request "$@"; }
 
-# writer_pod <namespace> <name> <lines>: creates a Pod from CLIENT_POD that prints the lines once and then sleeps, so
-# that Alloy ships them to Loki; sets writer_container to the name of its container.
-writer_pod() {
+# shell_pod <namespace> <name> <script> [<argument>...]: creates a Pod from CLIENT_POD that runs the script in sh with
+# the arguments as its positional parameters.
+shell_pod() {
   local namespace="$1" name="$2" manifest
   manifest="${CLIENT_POD//@IMAGE@/${CLIENT_IMAGE}}"
   manifest="${manifest//@NAME@/${name}}"
-  manifest="$(LINES="$3" yq '.spec.containers[0].command = ["sh", "-c"]
-    | .spec.containers[0].args = ["printf \"%s\\n\" \"$LINES\"; sleep 600"]
-    | .spec.containers[0].env = [{"name": "LINES", "value": strenv(LINES)}]' <<<"$manifest")"
-  writer_container="$(yq '.spec.containers[0].name' <<<"$manifest")"
+  manifest="$(SCRIPT="$3" yq '.spec.containers[0].command = ["sh", "-c"]
+    | .spec.containers[0].args = [strenv(SCRIPT), "sh"]' <<<"$manifest")"
+  shift 3
+  local argument
+  for argument; do
+    manifest="$(ARGUMENT="$argument" yq '.spec.containers[0].args += [strenv(ARGUMENT)]' <<<"$manifest")"
+  done
   kubectl -n "$namespace" create -f - <<<"$manifest"
+}
+
+# writer_pod <namespace> <name> <lines>: creates a Pod from CLIENT_POD that prints the lines once and then sleeps, so
+# that Alloy ships them to Loki; sets writer_container to the name of its container.
+writer_pod() {
+  shell_pod "$1" "$2" 'printf "%s\n" "$1"; sleep 600' "$3"
+  writer_container="$(kubectl -n "$1" get pod "$2" -o jsonpath='{.spec.containers[0].name}')"
+}
+
+# traefik_web_origin: the URL of Traefik's web port as a Pod reaches it.
+traefik_web_origin() {
+  echo "http://traefik.traefik.svc:$(kubectl --namespace traefik get service traefik -o jsonpath='{.spec.ports[?(@.name=="web")].port}')"
 }
 
 # The shell text of a probe Pod, which asks every host:port argument at once and prints one "<target> open|closed" line

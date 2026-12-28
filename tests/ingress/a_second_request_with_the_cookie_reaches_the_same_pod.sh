@@ -101,8 +101,7 @@ kubectl --namespace "$STICKY_NAMESPACE" wait deployment/pods --for=condition=Ava
 mapfile -t pods < <(kubectl --namespace "$STICKY_NAMESPACE" get pods --selector app=pods -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')
 [ "${#pods[@]}" = 2 ] || fail "the Deployment pods runs ${#pods[@]} pods, not two"
 
-web_port="$(kubectl --namespace traefik get service traefik -o jsonpath='{.spec.ports[?(@.name=="web")].port}')"
-traefik_origin="http://traefik.traefik.svc:${web_port}"
+traefik_origin="$(traefik_web_origin)"
 counter=0
 
 # ask <path> [<cookie value>]: a client Pod asks Traefik for the path with the host, with the cookie when given; sets
