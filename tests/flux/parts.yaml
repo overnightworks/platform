@@ -466,7 +466,7 @@ backup-1:
     - run: tests/prometheus/backup_alerts_read_every_schedule_and_namespace.sh
       env:
         PROMETHEUS_NAMESPACE: prometheus
-# backup-2, backup-4 and backup-5 fill songmaker's bucket from a client Pod that the objectstore cell's helper builds from litellm's image.
+# backup-2, backup-4, backup-5 and backup-7 fill songmaker's bucket from a client Pod that the objectstore cell's helper builds from litellm's image.
 backup-2:
   layers: [backup, songmaker]
   paths: [infrastructure/litellm/litellm.yaml]
@@ -518,13 +518,23 @@ backup-6:
       env:
         SONGMAKER_NAMESPACE: songmaker
         APP_MANIFEST: apps/songmaker/web.yaml
-# The load of songmaker's database, claim and bucket restores them after each of several refusals, kills and re-runs, which takes
-# a part's time on its own.
+# The load of songmaker's database, claim and bucket restores them after each of several refusals, kills and re-runs:
+# backup-5 runs the refusals and backup-7 the kills, each of which takes a part's time on its own.
 backup-5:
   layers: [backup, songmaker]
   paths: [scripts/load_snapshot.*, infrastructure/litellm/litellm.yaml]
   cells:
     - run: tests/backup/load_restores_dump_claim_and_bucket_of_one_snapshot.sh
+      args: [refusals]
+      env:
+        SONGMAKER_NAMESPACE: songmaker
+        APP_MANIFEST: apps/songmaker/web.yaml
+backup-7:
+  layers: [backup, songmaker]
+  paths: [scripts/load_snapshot.*, infrastructure/litellm/litellm.yaml]
+  cells:
+    - run: tests/backup/load_restores_dump_claim_and_bucket_of_one_snapshot.sh
+      args: [kills]
       env:
         SONGMAKER_NAMESPACE: songmaker
         APP_MANIFEST: apps/songmaker/web.yaml
