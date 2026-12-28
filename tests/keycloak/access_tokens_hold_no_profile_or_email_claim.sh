@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # access_tokens_hold_no_profile_or_email_claim.sh: a person signs in to every client of REALM_FILE with the standard
 # flow (authorization code with PKCE, then a refresh grant), and no access token holds a claim that a mapper of the live
-# scopes profile and email names, while the ID tokens keep the identity the apps read and the account's language, and the
-# tokens for a service keep their audience, subject, authorized party and groups. Prints names and outcomes,
-# never a token, a claim value, a secret or a password; the throwaway person is deleted on every exit.
+# scopes profile and email names, while the ID tokens keep the identity the apps read, the account's language and its
+# choice of light or dark, and the tokens for a service keep their audience, subject, authorized party and groups. Prints
+# names and outcomes, never a token, a claim value, a secret or a password; the throwaway person is deleted on every exit.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -55,7 +55,7 @@ for service_scope in $service_scopes; do
 done
 openssl rand -hex 24 | tr -d '\n' >"$password_file"
 mask_secret "$(<"$password_file")"
-create_person "$person" '{"locale": ["de"]}'
+create_person "$person" '{"locale": ["de"], "theme": ["dark"]}'
 person_id="$(person_id "$person")"
 for group in $service_groups $(yq '.groups[] | select(.name == "apps") | .subGroups[] | "/apps/" + .name' "$REALM_FILE"); do
   admin PUT "$realm/users/$person_id/groups/$(admin GET "$realm/group-by-path$group" | jq --raw-output .id)" >/dev/null
@@ -96,7 +96,7 @@ for client_id in $(yq '.clients[] | select(.standardFlowEnabled != false) | .cli
   done
   has_profile="$(jq --raw-output '(.defaultClientScopes // []) | index("profile") != null' <<<"$entry")"
   id_claims=(groups)
-  [ "$has_profile" = false ] || id_claims+=(preferred_username locale)
+  [ "$has_profile" = false ] || id_claims+=(preferred_username locale theme)
 
   sign_in
   exchange_code
@@ -118,6 +118,8 @@ for client_id in $(yq '.clients[] | select(.standardFlowEnabled != false) | .cli
   else
     echo "$client is declared without refresh tokens, so no refresh grant is made"
   fi
+  [ "$has_profile" = false ] ||
+    echo "M2, M3: every ID token of $client carries theme of the stored dark, and no access token does"
 
   # A service account's workload token: its realm role of the service, the client and the service's audience. The role
   # is the account's one that starts with the audience's service name.
