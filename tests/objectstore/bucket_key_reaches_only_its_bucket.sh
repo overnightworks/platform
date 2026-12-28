@@ -158,8 +158,9 @@ s3_host="$service_name.$store_namespace.svc.cluster.local"
 admin_host="$store_pod.$(yq '.spec.serviceName' <<<"$store_set").$store_namespace.svc.cluster.local"
 # expect_probe <open|closed> <description> <namespace> <name> <labels as JSON> <host> <port>: a Pod asks the port once.
 expect_probe() {
-  local verdict="$1" description="$2" target="$6:$7"
-  probe_tries=1 egress_probe "$3" "$4" "$5" "$target"
+  local verdict="$1" description="$2" target="$6:$7" mark=""
+  [ "$verdict" = open ] || mark="!"
+  egress_probe "$3" "$4" "$5" "$mark$target"
   [ "$probe_log" = "$target $verdict" ] || fail "$description: the port answered '$probe_log', not $verdict"
   echo "$description: $verdict"
 }

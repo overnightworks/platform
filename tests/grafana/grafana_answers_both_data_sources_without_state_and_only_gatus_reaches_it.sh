@@ -120,10 +120,10 @@ loki_target="loki.$LOKI_NAMESPACE.svc.cluster.local:$loki_port"
 prometheus_target="prometheus-server.$PROMETHEUS_NAMESPACE.svc.cluster.local:$prometheus_port"
 service_target="${CLUSTER_SERVICE#*/}.${CLUSTER_SERVICE%/*}.svc.cluster.local:$service_port"
 grafana_labels='{"app.kubernetes.io/name": "grafana"}'
-probe_tries=1 egress_probe "$GRAFANA_NAMESPACE" grafana-egress-probe "$grafana_labels" "$loki_target" "$prometheus_target" "$service_target" "$OUTSIDE_TARGET"
+egress_probe "$GRAFANA_NAMESPACE" grafana-egress-probe "$grafana_labels" "$loki_target" "$prometheus_target" "!$service_target" "!$OUTSIDE_TARGET"
 [ "$probe_log" = "$loki_target open"$'\n'"$prometheus_target open"$'\n'"$service_target closed"$'\n'"$OUTSIDE_TARGET closed" ] ||
   fail "a Pod in namespace $GRAFANA_NAMESPACE does not reach exactly Loki and Prometheus"
-probe_tries=1 egress_probe "$OTHER_NAMESPACE" free-egress-probe "$grafana_labels" "$service_target" "$OUTSIDE_TARGET"
+egress_probe "$OTHER_NAMESPACE" free-egress-probe "$grafana_labels" "$service_target" "$OUTSIDE_TARGET"
 [ "$probe_log" = "$service_target open"$'\n'"$OUTSIDE_TARGET open" ] ||
   fail "a Pod outside the policy does not reach both targets, so the probe proves no policy"
 echo "a Pod with Grafana's labels reaches Loki and Prometheus, neither $CLUSTER_SERVICE nor $OUTSIDE_TARGET"

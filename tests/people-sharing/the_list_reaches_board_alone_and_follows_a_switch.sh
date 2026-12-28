@@ -135,7 +135,7 @@ echo "a Pod of board's namespace without board's labels is refused"
 job_labels="$(kubectl --namespace "$namespace" get deployment people-sharing -o json | jq --compact-output .spec.template.metadata.labels)"
 open_target="keycloak.$namespace.svc.cluster.local:8080"
 closed_targets=("postgres.$namespace.svc.cluster.local:5432" "$OUTSIDE_TARGET")
-egress_probe "$namespace" people-sharing-egress-probe "$job_labels" "$open_target" "${closed_targets[@]}"
+egress_probe "$namespace" people-sharing-egress-probe "$job_labels" "$open_target" "${closed_targets[@]/#/!}"
 [ "$probe_log" = "$(printf '%s open\n' "$open_target" && printf '%s closed\n' "${closed_targets[@]}")" ] ||
   fail "a Pod with people-sharing's labels does not reach exactly $open_target"
 egress_probe "$namespace" free-egress-probe '{}' "$open_target" "${closed_targets[@]}"

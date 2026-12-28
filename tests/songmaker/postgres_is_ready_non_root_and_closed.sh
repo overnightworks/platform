@@ -24,10 +24,10 @@ read -r uid image_uid < <(kubectl --namespace "$SONGMAKER_NAMESPACE" exec postgr
 echo "postgres in $SONGMAKER_NAMESPACE is Ready and runs as uid $uid"
 
 postgres_target="postgres.$SONGMAKER_NAMESPACE.svc.cluster.local:5432"
-probe_tries=1 egress_probe "$SONGMAKER_NAMESPACE" own-probe '{}' "$postgres_target"
+egress_probe "$SONGMAKER_NAMESPACE" own-probe '{}' "$postgres_target"
 [ "$probe_log" = "$postgres_target open" ] ||
   fail "a Pod in $SONGMAKER_NAMESPACE does not reach Postgres, so the probe proves no policy"
-probe_tries=1 egress_probe "$OTHER_NAMESPACE" other-probe '{}' "$postgres_target"
+egress_probe "$OTHER_NAMESPACE" other-probe '{}' "!$postgres_target"
 [ "$probe_log" = "$postgres_target closed" ] ||
   fail "a Pod in $OTHER_NAMESPACE reaches Postgres of $SONGMAKER_NAMESPACE"
 echo "a Pod in $OTHER_NAMESPACE gets no answer from Postgres, one in $SONGMAKER_NAMESPACE does"

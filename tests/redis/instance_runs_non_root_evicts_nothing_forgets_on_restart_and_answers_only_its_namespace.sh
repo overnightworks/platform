@@ -32,9 +32,9 @@ config_value() {
 echo "Redis in $APP_NAMESPACE has no snapshots, no append-only file and the policy noeviction"
 
 redis_target="redis.$APP_NAMESPACE.svc.cluster.local:6379"
-probe_tries=1 egress_probe "$APP_NAMESPACE" redis-own-probe '{}' "$redis_target"
+egress_probe "$APP_NAMESPACE" redis-own-probe '{}' "$redis_target"
 [ "$probe_log" = "$redis_target open" ] || fail "a Pod in $APP_NAMESPACE gets no answer from Redis, so the probe proves no policy"
-probe_tries=1 egress_probe "$OTHER_NAMESPACE" redis-other-probe '{}' "$redis_target"
+egress_probe "$OTHER_NAMESPACE" redis-other-probe '{}' "!$redis_target"
 [ "$probe_log" = "$redis_target closed" ] || fail "a Pod in $OTHER_NAMESPACE reaches Redis in $APP_NAMESPACE"
 echo "a Pod in $OTHER_NAMESPACE gets no answer from Redis, one in $APP_NAMESPACE does"
 

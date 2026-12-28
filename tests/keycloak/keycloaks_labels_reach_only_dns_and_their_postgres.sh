@@ -16,10 +16,10 @@ service_port="$(kubectl --namespace "${CLUSTER_SERVICE%/*}" get service "${CLUST
   -o jsonpath='{.spec.ports[0].port}')"
 service_target="${CLUSTER_SERVICE#*/}.${CLUSTER_SERVICE%/*}.svc.cluster.local:$service_port"
 targets=("$postgres_target" "$service_target" "$OUTSIDE_TARGET")
-probe_tries=1 egress_probe "$EGRESS_NAMESPACE" keycloak-egress-probe "$keycloak_labels" "${targets[@]}"
+egress_probe "$EGRESS_NAMESPACE" keycloak-egress-probe "$keycloak_labels" "$postgres_target" "!$service_target" "!$OUTSIDE_TARGET"
 [ "$probe_log" = "$postgres_target open"$'\n'"$service_target closed"$'\n'"$OUTSIDE_TARGET closed" ] ||
   fail "a Pod with Keycloak's labels $keycloak_labels does not reach exactly its Postgres"
-probe_tries=1 egress_probe "$EGRESS_NAMESPACE" free-egress-probe '{}' "${targets[@]}"
+egress_probe "$EGRESS_NAMESPACE" free-egress-probe '{}' "${targets[@]}"
 [ "$probe_log" = "$postgres_target open"$'\n'"$service_target open"$'\n'"$OUTSIDE_TARGET open" ] ||
   fail "a Pod without Keycloak's labels does not reach every target, so the probe proves no policy"
 echo "a Pod with Keycloak's labels resolves names and reaches its Postgres, neither $CLUSTER_SERVICE nor $OUTSIDE_TARGET"
