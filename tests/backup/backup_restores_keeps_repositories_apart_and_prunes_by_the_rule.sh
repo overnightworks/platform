@@ -13,11 +13,36 @@ source "$(dirname "${BASH_SOURCE[0]}")/../litellm/port_forward_admin.sh"
 forward=
 cleanup() {
   local cell_status=$?
+  # A question that still runs ends before what it asks from is deleted.
+  end_questions || cell_status=1
   [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
   delete_restic_objects
   end_deletions "$cell_status"
 }
 trap cleanup EXIT
+
+# question <command>...: the command in a question's shell, which keeps its own list of the Pods and Jobs it starts, since
+# what it appends never reaches the cell's, and deletes them in its own exit trap, ending with its own status.
+question() {
+  restic_objects=()
+  trap end_question EXIT
+  "$@"
+}
+end_question() {
+  local question_status=$?
+  delete_restic_objects
+  end_deletions "$question_status"
+}
+
+# ask_each_namespace <function>: the function for every backup namespace side by side, the namespace its argument; each
+# namespace's output is one block, and the cell fails naming those whose function failed.
+ask_each_namespace() {
+  local namespace
+  for namespace in $BACKUP_NAMESPACES; do
+    start_question "$namespace" question "$1" "$namespace"
+  done
+  end_questions
+}
 
 # wait_completed <namespace> <backup|prune> <name>: waits for the k8up object's Completed condition and fails unless it succeeded.
 wait_completed() {
@@ -76,12 +101,15 @@ echo "every restore test reads its dump by path, and each namespace without a Pr
 ready_endpoints="$(kubectl --namespace "$BACKUP_LAYER" get endpointslice --selector kubernetes.io/service-name=rest-server \
   --output jsonpath='{.items[*].endpoints[?(@.conditions.ready==true)].addresses[0]}')"
 [ -n "$ready_endpoints" ] || fail "the Service rest-server in $BACKUP_LAYER has no ready endpoint, so no Pod can reach it"
-for namespace in $BACKUP_NAMESPACES; do
+# empty_repository_fails_its_restore_test <namespace>: restic init, then the restore test, which finds no snapshot.
+empty_repository_fails_its_restore_test() {
+  local namespace="$1"
   init_restic_repository "$namespace"
   echo "$namespace: $(grep '^init retries after refusal' <<<"$restic_output" || echo 'init retries after refusal: not printed')"
   run_restore_test "$namespace" no-snapshot-test
   [ "$status" = failed ] || fail "the restore test of $namespace passed on a repository without a snapshot"
-done
+}
+ask_each_namespace empty_repository_fails_its_restore_test
 echo "the restore test of each namespace fails on its repository without a snapshot"
 
 # A part that does not apply LiteLLM's layer has no key table to fill.
@@ -98,7 +126,9 @@ if [[ " $BACKUP_NAMESPACES " == *" $LITELLM_NAMESPACE "* ]]; then
   echo "the master key made the key that LiteLLM's first key table holds for its restore test"
 fi
 
-for namespace in $BACKUP_NAMESPACES; do
+# backs_up_restores_and_prunes <namespace>: a Backup, its checks, the restore test and the Prune, in this order.
+backs_up_restores_and_prunes() {
+  local namespace="$1"
   # One backup, as the Schedule would start it.
   schedule="$(kubectl --namespace "$namespace" get schedule postgres --output json)"
   kubectl --namespace "$namespace" create --filename - <<<"$(yq --output-format json \
@@ -166,7 +196,8 @@ for namespace in $BACKUP_NAMESPACES; do
   [ "$actual_rule" = "$expected_rule" ] ||
     fail "the prune Job of $namespace keeps $(tr '\n' ' ' <<<"$actual_rule"), the component declares $(tr '\n' ' ' <<<"$expected_rule")"
   echo "the prune Job of $namespace keeps exactly: $(tr '\n' ' ' <<<"$actual_rule")"
-done
+}
+ask_each_namespace backs_up_restores_and_prunes
 
 # The restore test fails on an empty first key table: the same test, with a key-tables file whose first table the
 # database leaves empty. A part that does not apply that namespace's layer has no such table.
@@ -234,12 +265,15 @@ echo "the deleted Kustomization $BACKUP_LAYER left the claim of the rest-server"
 flux reconcile kustomization flux-system --timeout=5m
 kubectl --namespace flux-system wait kustomization "$BACKUP_LAYER" --for=create --timeout=1m
 kubectl --namespace flux-system wait kustomization "$BACKUP_LAYER" --for=condition=Ready --timeout=5m
-for namespace in $BACKUP_NAMESPACES; do
+# snapshots_list_again <namespace>: the repository lists the snapshots of its one run.
+snapshots_list_again() {
+  local namespace="$1" per_run
   per_run="$(snapshots_per_run "$namespace")"
   run_restic "$namespace" snapshots-again 'restic --no-cache snapshots --json | jq length'
   [ "$restic_exit" = 0 ] && [ "$restic_output" = "$per_run" ] ||
     fail "$namespace's snapshots after the root re-created the layer read '$restic_output' (exit $restic_exit), not $per_run"
-done
+}
+ask_each_namespace snapshots_list_again
 echo "each namespace's snapshots list again after the root re-created the Kustomization $BACKUP_LAYER"
 
 # backup:fetch: the shipped task writes the latest dump at mode 0600 from the same init container; a second run refuses.
