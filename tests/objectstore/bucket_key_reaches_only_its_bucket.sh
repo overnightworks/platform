@@ -156,7 +156,7 @@ echo "a Pod furnished as the app's pod reached its bucket with the contract's en
 kubectl create namespace "$OTHER_NAMESPACE"
 s3_host="$service_name.$store_namespace.svc.cluster.local"
 admin_host="$store_pod.$(yq '.spec.serviceName' <<<"$store_set").$store_namespace.svc.cluster.local"
-# expect_probe <open|closed> <description> <namespace> <name> <labels as JSON> <host> <port>: a Pod asks the port once.
+# expect_probe <open|closed> <description> <namespace> <name> <labels as JSON> <host> <port>: a Pod asks the port, marked when the verdict is closed.
 expect_probe() {
   local verdict="$1" description="$2" target="$6:$7" mark=""
   [ "$verdict" = open ] || mark="!"
