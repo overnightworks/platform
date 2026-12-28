@@ -42,8 +42,9 @@ back.
    followed by `holds backup key <id> read only` or `has no backup key granted`.
 
 Objects written after the snapshot lose their metadata: they are unreachable, and their blocks stay on the claim until
-Garage's own sweep. presentator rebuilds what its bucket holds. songmaker writes nothing to its bucket and only sweeps
-the stream snapshots earlier versions left there, so nothing in it has to come back and an empty bucket is no loss.
+Garage's own sweep. presentator rebuilds what its bucket holds. songmaker writes nothing to its bucket: it looks there
+first for a take, cover, reference or voice sample and takes it from its claim when the bucket has none, and it sweeps
+the stream snapshots left there, so nothing in it has to come back and an empty bucket is no loss.
 board's bucket is empty, since its app cannot upload yet. An app that keeps a file only in a declared bucket can load
 that bucket from its latest weekly backup with `mise run db:load-dump` (restore-a-database.md), which brings back only
 what existed at that backup and rewinds the app's database and claim to the same snapshot.
