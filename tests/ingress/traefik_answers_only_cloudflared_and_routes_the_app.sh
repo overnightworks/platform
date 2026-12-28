@@ -20,6 +20,15 @@ assert_no_answer() {
     fail "a Pod in $1 got the status $status from $2, curl exit code $exit_code"
   echo "a Pod in $1 got no answer from $2 (curl exit code $exit_code)"
 }
+# refused_request <namespace> <name> <host> <url> <target>: request, and the Pod got no answer from the target.
+refused_request() {
+  request "$1" "$2" "$3" "$4"
+  assert_no_answer "$1" "$5"
+}
+# ask_refused: refused_request with the same arguments, beside the other questions; end_questions gives the verdicts.
+ask_refused() { start_question "$1/$2" refused_request "$@"; }
+# A check that fails before end_questions still waits for the questions and prints what they said.
+trap end_questions EXIT
 
 request "$TUNNEL_NAMESPACE" unrouted-request "$UNROUTED_HOST" "$traefik_url/"
 [ "$status" = 404 ] || fail "Traefik answered $status, not 404, to a Pod in $TUNNEL_NAMESPACE for the unrouted host $UNROUTED_HOST"
@@ -41,8 +50,7 @@ request "$TUNNEL_NAMESPACE" encoded-slash-request "$ROUTED_HOST" "$traefik_url/a
 [ "$status" = 400 ] || fail "Traefik answered $status, not 400, to a Pod in $TUNNEL_NAMESPACE for $ROUTED_HOST/a%2Fb"
 echo "Traefik answered 400 to a Pod in $TUNNEL_NAMESPACE for $ROUTED_HOST/a%2Fb"
 
-request "$OTHER_NAMESPACE" denied-request "$ROUTED_HOST" "$traefik_url/"
-assert_no_answer "$OTHER_NAMESPACE" "Traefik's web port"
+ask_refused "$OTHER_NAMESPACE" denied-request "$ROUTED_HOST" "$traefik_url/" "Traefik's web port"
 
 # Traefik's own port answers its readiness probe from the node, yet gives a Pod beside cloudflared no answer.
 traefik="$(kubectl -n traefik get deployment traefik -o json)"
@@ -51,8 +59,8 @@ traefik_selector="$(yq '.spec.selector.matchLabels | to_entries | map(.key + "="
 read -r probe_path probe_port < <(yq \
   '.spec.template.spec.containers[0].readinessProbe.httpGet | .path + " " + (.port | tostring)' <<<"$traefik")
 traefik_pod_ip="$(kubectl -n traefik get pods -l "$traefik_selector" -o jsonpath='{.items[0].status.podIP}')"
-request "$TUNNEL_NAMESPACE" probe-port-request "$UNROUTED_HOST" "http://${traefik_pod_ip}:${probe_port}${probe_path}"
-assert_no_answer "$TUNNEL_NAMESPACE" "Traefik's probe port $probe_port"
+ask_refused "$TUNNEL_NAMESPACE" probe-port-request "$UNROUTED_HOST" "http://${traefik_pod_ip}:${probe_port}${probe_path}" \
+  "Traefik's probe port $probe_port"
 
 # The app's Ingress sends its host to the app's Service, whose pods only Traefik's reach.
 # routed_app_answers_only_traefik <manifest>: the app of the manifest is routed and closed to every other Pod.
@@ -70,8 +78,8 @@ routed_app_answers_only_traefik() {
   [ "$status" = 200 ] || fail "Traefik answered $status, not 200, to a Pod in $TUNNEL_NAMESPACE for $app_host$health_path"
   echo "Traefik routes $app_host: a Pod in $TUNNEL_NAMESPACE got 200 for $health_path"
   for namespace in "$OTHER_NAMESPACE" "$TUNNEL_NAMESPACE"; do
-    request "$namespace" app-denied-request "$app_host" "http://$app_service.$app_namespace.svc:$app_port$health_path"
-    assert_no_answer "$namespace" "the Service $app_namespace/$app_service"
+    ask_refused "$namespace" "app-denied-request-$app_namespace" "$app_host" \
+      "http://$app_service.$app_namespace.svc:$app_port$health_path" "the Service $app_namespace/$app_service"
   done
 }
 # Each row of ROUTED_APPS: the app's manifest, its setting of the trusted proxies, its sign-in start and that path's budget.
@@ -92,8 +100,8 @@ request "$SPEECH_CALLER_NAMESPACE" speech-caller-request "$SPEECH_SERVICE" "$spe
 [ "$status" = 200 ] ||
   fail "$SPEECH_SERVICE answered $status, not 200, to a Pod in $SPEECH_CALLER_NAMESPACE, curl exit code $exit_code"
 echo "$SPEECH_SERVICE answered 200 to a Pod in $SPEECH_CALLER_NAMESPACE"
-request "$OTHER_NAMESPACE" speech-denied-request "$SPEECH_SERVICE" "$speech_url"
-assert_no_answer "$OTHER_NAMESPACE" "$SPEECH_SERVICE"
+ask_refused "$OTHER_NAMESPACE" speech-denied-request "$SPEECH_SERVICE" "$speech_url" "$SPEECH_SERVICE"
+end_questions
 
 kubectl delete namespace "$OTHER_NAMESPACE" --wait --timeout=2m
 [ -z "$(kubectl get namespace "$OTHER_NAMESPACE" --ignore-not-found -o name)" ] ||

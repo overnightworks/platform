@@ -57,7 +57,7 @@ app_labels="$(jq --compact-output '.items[0].metadata.labels | del(.["pod-templa
 open_targets=("${store_targets[@]}" "$OUTSIDE_TARGET")
 closed_targets=("$node_target" "$api_address" "$listener_target")
 targets=("${open_targets[@]}" "${closed_targets[@]}")
-egress_probe "$app" "$app-egress-probe" "$app_labels" "${targets[@]}"
+egress_probe "$app" "$app-egress-probe" "$app_labels" "${open_targets[@]}" "${closed_targets[@]/#/!}"
 [ "$probe_log" = "$(printf '%s open\n' "${open_targets[@]}" && printf '%s closed\n' "${closed_targets[@]}")" ] ||
   fail "a Pod with $app's labels $app_labels does not reach exactly ${open_targets[*]}"
 egress_probe "$app" free-egress-probe '{}' "${targets[@]}"
