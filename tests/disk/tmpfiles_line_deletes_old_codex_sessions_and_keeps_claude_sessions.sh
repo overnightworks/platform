@@ -13,7 +13,7 @@ age_seconds=3
 line="$(grep '^e %h/.codex/sessions ' host/disk/user-tmpfiles.conf)"
 test_home="$(mktemp -d)"
 config="$test_home/disk.conf"
-sed -E "\|node-compile-cache|!s/^(e .*) [^ -][^ ]*\$/\1 ${age_seconds}s/" host/disk/user-tmpfiles.conf >"$config"
+sed -E "\|node-compile-cache|!s/^([a-zA-Z].*) [^ -][^ ]*\$/\1 ${age_seconds}s/" host/disk/user-tmpfiles.conf >"$config"
 grep -qE "^e %h/.codex/sessions .* ${age_seconds}s\$" "$config" || fail "the line '$line' sets no age"
 sessions_dir="$test_home$(awk '{ print $2 }' <<<"$line" | sed 's|^%h||')"
 mkdir -p "$sessions_dir/2026/10/01" "$test_home/.claude/projects/p"
