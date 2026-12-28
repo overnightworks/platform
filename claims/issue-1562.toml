@@ -1,7 +1,0 @@
-claim_id = "f5ced28d2b01421989a0377b0994b7d9"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "e8615977e855ab4dc3531d05d4d1c9b7e783e42d"
-branch = "claude/issue-1562-the-restore-test-no-longer-fails-by-chan"
-scope = ["infrastructure/postgres/backup/scripts/restore_test.sh"]
-opened_commit = "620fde232638434eeec308cf00b5315859b91a48"
