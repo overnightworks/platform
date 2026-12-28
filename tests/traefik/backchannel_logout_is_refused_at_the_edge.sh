@@ -11,7 +11,7 @@ client_labels="{\"$pod_label_key\": \"$pod_label_value\"}"
 remove_client_pods() {
   local cell_status=$? namespace
   # A question still asking would create its Pod after the deletion.
-  wait || true
+  end_questions || cell_status=1
   for namespace in "$TUNNEL_NAMESPACE" "$SONGMAKER_NAMESPACE"; do
     delete_object --namespace "$namespace" delete pod --selector "$pod_label_key=$pod_label_value" \
       --ignore-not-found --wait --timeout=2m

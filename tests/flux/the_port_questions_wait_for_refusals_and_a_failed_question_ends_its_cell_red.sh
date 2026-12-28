@@ -95,7 +95,7 @@ echo "a cell with every question answered goes on"
 output="$(bash -c '
   set -euo pipefail
   source "$1"
-  question() { sleep 1; echo "asked"; return 1; }
+  question() { echo "asked"; return 1; }
   delete_after_the_questions() {
     end_questions || echo "a question failed"
     echo "deletes"
