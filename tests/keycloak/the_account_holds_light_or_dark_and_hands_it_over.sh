@@ -149,6 +149,8 @@ removal|[]|"no claim"
 CHANGES
 
 # M8: the sign-in of a person's own agents, with every scope it may ask for, reads and writes nothing.
+# A fresh token of the person: the one of M1 may have outlived the realm's access token lifespan by now.
+own_token="$(person_token "$password_client" "$person")"
 [ "$(write_theme "$own_token" '["dark"]')" = 204 ] || fail "M8: the person could not set dark"
 use_client "$AGENTS_CLIENT"
 sign_in
