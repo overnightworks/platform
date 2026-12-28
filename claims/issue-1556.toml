@@ -1,5 +1,5 @@
 claim_id = "35c31f3a9b7042a393d96e4293f2f9c6"
-agent = "Claude 70ed9dee-5c0d-4989-a408-3ede78679813"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
 role = "builder"
 base = "ff611a308ac28f23cc97e03b37fbb1f6c8dfbd14"
 branch = "claude/issue-1556-refused-probes-run-side-by-side"
