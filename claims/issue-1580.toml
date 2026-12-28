@@ -1,0 +1,8 @@
+claim_id = "d5a7146d2d9041ad8e214bcd98ec12ad"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "ac033d016ed739f086bf147717c4aaaca69293cb"
+branch = "claude/issue-1580-a-browser-with-the-route-cookie-gets-no"
+scope = ["apps/skat/kustomization.yaml", "apps/skat/skat.yaml", "docs/app.md", "infrastructure/admission/image-vendors.yaml", "infrastructure/network/unrouted-before-stop", "tests/flux/parts.yaml", "tests/ingress", "tests/skat", "tests/workloads/apps_run_at_their_full_ref.sh"]
+opened_commit = "27dac6954aa0c49fc15c11c43ebb8fbf6333f7b4"
+whole_reason = "The Component, the one app that uses it and the client that proves it are one change; a part alone is dead code or a red cell."
