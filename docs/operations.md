@@ -284,9 +284,10 @@ Board moves forward; a full bootstrap ends red at its last step until then.
   Board that cannot read the realm's keys; `http_503` is a Board without its first list. A stderr line about the token
   endpoint is a client or secret the realm refuses: stop the unit and report. "names no owner" is a missing
   `agent_owner`.
-- The copying in the journal: `messenger.reported` counts what Board took. `messenger.sweep_stopped` sent no report, and
-  its code says why: `aco_missing`, `aco_too_old`, or `no_repository` when no repository could be read. No line holds a
-  card's text.
+- The copying in the journal: `messenger.reported` is a report Board took, with the counts `waiting`, `incomplete`,
+  `read` and `removed`. `messenger.sweep_stopped` is a sweep without such a report, and its code says why, for example
+  `aco_missing`, `aco_too_old`, or `no_repository` when no repository could be read; Board's messenger owns the other
+  codes. No line holds a card's text.
 - Stop, the copying too: `systemctl --user stop dev.mise.board-messenger`; it stays stopped until the next boot or apply
   of the units part, and [remove a host part](runbooks/remove-a-host-part.md) ends it for good. Cards already at Board
   stay until the next report or an erase. A leaked secret: disable the client `agent-babbage`.
