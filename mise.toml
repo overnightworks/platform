@@ -240,14 +240,14 @@ persistent = true
 unit = "uv-cache-clean"
 
 [bootstrap.linux.systemd.units.user-tmpfiles-clean]
-description = "Delete the user's old files the tmpfiles line names"
+description = "Delete the user's old files the tmpfiles lines name"
 type = "oneshot"
 exec_start = "/usr/bin/systemd-tmpfiles --user --clean %h/.config/user-tmpfiles.d/disk.conf"
 start = false
 wanted_by = []
 
 [bootstrap.linux.systemd.units.user-tmpfiles-clean-daily]
-description = "Delete the user's old files the tmpfiles line names daily"
+description = "Delete the user's old files the tmpfiles lines name daily"
 on_calendar = "daily"
 persistent = true
 unit = "user-tmpfiles-clean"
