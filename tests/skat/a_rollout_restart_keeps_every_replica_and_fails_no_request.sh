@@ -21,4 +21,4 @@ old_pods skat app.kubernetes.io/name=skat
 "$(dirname "${BASH_SOURCE[0]}")/../rollout_keeps_every_replica.sh" skat skat
 await_old_pods_gone skat
 holders_stop skat-holders
-holders_fail_no_request skat-holders "$replicas"
+holders_fail_no_request skat-holders "$replicas" '200|429' '403|429'

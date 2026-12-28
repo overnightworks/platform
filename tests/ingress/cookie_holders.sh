@@ -156,14 +156,18 @@ holders_stop() {
   awk '{ count[$2 " " $3 " " $4]++ } END { for (seen in count) print "  " seen ": " count[seen] }' <<<"$holders_lines" | sort
 }
 
-# failed_requests: the lines of holders_lines whose request Traefik answered with 502, 503 or 504 or that got no answer.
-failed_requests() { awk '$4 ~ /^(502|503|504|transport-.*)$/' <<<"$holders_lines"; }
+# failed_requests <GET statuses> <POST statuses>: the lines of holders_lines whose request got none of the statuses
+# expected of its kind, alternatives of a regular expression and 200 alone for a stream; transport-* is never expected.
+failed_requests() {
+  awk -v get_statuses="^($1)\$" -v post_statuses="^($2)\$" '($3 == "get" && $4 !~ get_statuses) ||
+    ($3 == "post" && $4 !~ post_statuses) || ($3 == "stream" && $4 != 200)' <<<"$holders_lines"
+}
 
-# holders_fail_no_request <pod> <holders>: after holders_stop, no request failed, both loops of every holder asked, and
-# every holder's cookie moved to a new pod.
+# holders_fail_no_request <pod> <holders> <GET statuses> <POST statuses>: after holders_stop, no request failed, both
+# loops of every holder asked, and every holder's cookie moved to a new pod.
 holders_fail_no_request() {
   local holder kind failed
-  failed="$(failed_requests)"
+  failed="$(failed_requests "$3" "$4")"
   [ -z "$failed" ] || fail "the client Pod $1 had $(wc -l <<<"$failed") failed requests, the first: $(head -n 3 <<<"$failed" | tr '\n' ';')"
   for holder in $(seq 0 $(($2 - 1))); do
     for kind in get post; do
