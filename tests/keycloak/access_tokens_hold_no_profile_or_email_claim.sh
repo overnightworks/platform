@@ -10,18 +10,12 @@ export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
 namespace="$KEYCLOAK_NAMESPACE"
 # shellcheck source=admin_api.sh
 source "$(dirname "${BASH_SOURCE[0]}")/admin_api.sh"
-# shellcheck source=../../scripts/keycloak_login_form.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/keycloak_login_form.sh"
 
 person="token-claims-person"
 scratch="$(mktemp -d "$RUNNER_TEMP/token-claims-cells.XXXXXX")"
 password_file="$scratch/password"
-secret_file="$scratch/client-secret"
-verifier_file="$scratch/verifier"
-code_file="$scratch/code"
-refresh_file="$scratch/refresh-token"
-cookie_jar="$scratch/cookies"
-response_file="$scratch/response"
+# shellcheck source=sign_in.sh
+source "$(dirname "${BASH_SOURCE[0]}")/sign_in.sh"
 remove_throwaways() {
   local id
   id="$(admin GET "$realm/users?exact=true&username=$person" | jq --raw-output '.[0].id // empty')" || id=""
@@ -61,31 +55,13 @@ for service_scope in $service_scopes; do
 done
 openssl rand -hex 24 | tr -d '\n' >"$password_file"
 mask_secret "$(<"$password_file")"
-jq --null-input --arg username "$person" --rawfile password "$password_file" \
-  '{username: $username, enabled: true, email: ($username + "@example.invalid"), emailVerified: true,
-    firstName: "Probe", lastName: "Person", attributes: {locale: ["de"]},
-    credentials: [{type: "password", value: $password, temporary: false}]}' >"$scratch/body"
-admin POST "$realm/users" "@$scratch/body" >/dev/null
-rm -f -- "$scratch/body"
-person_id="$(admin GET "$realm/users?exact=true&username=$person" | jq --raw-output '.[0].id')"
-# A create adds the realm's default actions whatever it names, so only an update clears the terms.
-admin PUT "$realm/users/$person_id" '{"requiredActions": []}' >/dev/null
+create_person "$person" '{"locale": ["de"]}'
+person_id="$(person_id "$person")"
 for group in $service_groups $(yq '.groups[] | select(.name == "apps") | .subGroups[] | "/apps/" + .name' "$REALM_FILE"); do
   admin PUT "$realm/users/$person_id/groups/$(admin GET "$realm/group-by-path$group" | jq --raw-output .id)" >/dev/null
 done
 person_groups="$(admin GET "$realm/users/$person_id/groups" | jq --compact-output '[.[].path] | sort')"
 
-base_url="$local_url/realms/$realm/protocol/openid-connect"
-# claims_of <token>: the token's claims as one JSON line.
-claims_of() { jwt_part 2 "$1" | jq --compact-output .; }
-# request_token <client_auth word>... -- <curl argument>...: a token request answered into the response file; fails
-# naming the status, never the body.
-request_token() {
-  local status
-  status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
-    --data-urlencode "client_id=$client" "${client_auth[@]}" "$@" "$base_url/token")"
-  [ "$status" = 200 ] || fail "the token endpoint answered $status for $client, not 200"
-}
 # check_access <label> <access token>: it holds no claim a profile or email mapper names.
 check_access() {
   local held
@@ -110,50 +86,8 @@ check_service() {
   echo "the access token of $client ($1) names $3, the person, the client as azp and the person's groups"
 }
 
-# sign_in <scope> <redirect uri>: the authorization code flow with PKCE as a browser drives it, with the consent a client
-# asks for; leaves the code in its file.
-sign_in() {
-  local scope="$1" redirect_uri="$2" challenge state page="$scratch/page.html" status location
-  openssl rand -hex 32 | tr -d '\n' >"$verifier_file"
-  challenge="$(openssl dgst -sha256 -binary <"$verifier_file" | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
-  state="$(openssl rand -hex 8)"
-  : >"$cookie_jar"
-  status="$(curl --silent --show-error --output "$page" --write-out '%{http_code}' --cookie-jar "$cookie_jar" --cookie "$cookie_jar" \
-    --get --data-urlencode "client_id=$client" --data-urlencode "redirect_uri=$redirect_uri" --data response_type=code \
-    --data-urlencode "scope=$scope" --data code_challenge_method=S256 --data-urlencode "code_challenge=$challenge" \
-    --data "state=$state" "$base_url/auth")"
-  [ "$status" = 200 ] || fail "the login page of $client answered $status, not 200"
-  status="$(post_form "$page" "$local_url" --data-urlencode "username=$person" --data-urlencode password@- <"$password_file")"
-  [ "${status%% *}" = 302 ] || fail "the sign-in of $client answered ${status%% *}, not a redirect"
-  location="${status#* }"
-  if [ "${location%%\?*}" != "$redirect_uri" ]; then
-    # The client asks for a consent: its page is read from the redirect and accepted with the code it carries.
-    status="$(curl --silent --show-error --output "$page" --write-out '%{http_code}' --cookie-jar "$cookie_jar" --cookie "$cookie_jar" \
-      --config <(curl_url "$local_url$(sed -E 's#^https?://[^/]+##' <<<"$location")"))"
-    [ "$status" = 200 ] || fail "the page after the sign-in of $client answered $status, not 200"
-    consent_code="$(grep -o '<input[^>]*name="code"[^>]*' "$page" | sed -n 's/.*value="\([^"]*\)".*/\1/p' | head -n 1)"
-    [ -n "$consent_code" ] || fail "the sign-in of $client redirects to ${location%%\?*}, not $redirect_uri, and asks no consent"
-    status="$(post_form "$page" "$local_url" --config <(printf 'data-urlencode = "code=%s"\n' "$consent_code") --data accept=Yes)"
-    [ "${status%% *}" = 302 ] || fail "the consent of $client answered ${status%% *}, not a redirect"
-    location="${status#* }"
-  fi
-  [ "${location%%\?*}" = "$redirect_uri" ] || fail "the sign-in of $client ends at ${location%%\?*}, not $redirect_uri"
-  [ "$(sed -n 's/.*[?&]state=\([^&]*\).*/\1/p' <<<"$location")" = "$state" ] || fail "the sign-in of $client returns another state"
-  sed -n 's/.*[?&]code=\([^&]*\).*/\1/p' <<<"$location" | tr -d '\n' >"$code_file"
-  [ -s "$code_file" ] || fail "the sign-in of $client returns no code"
-}
-
-for client in $(yq '.clients[] | select(.standardFlowEnabled != false) | .clientId' "$REALM_FILE"); do
-  entry="$(CLIENT="$client" yq --output-format json '.clients[] | select(.clientId == strenv(CLIENT))' "$REALM_FILE")"
-  scope="$(jq --raw-output '["openid"] + (.defaultClientScopes // []) + (.optionalClientScopes // []) | join(" ")' <<<"$entry")"
-  redirect_uri="$(jq --raw-output '.redirectUris[0]' <<<"$entry")"
-  client_auth=()
-  if [ "$(jq --raw-output '.publicClient // false' <<<"$entry")" = false ]; then
-    uuid="$(admin GET "$realm/clients?clientId=$client" | jq --raw-output '.[0].id')"
-    admin GET "$realm/clients/$uuid/client-secret" | jq --join-output .value >"$secret_file"
-    mask_secret "$(<"$secret_file")"
-    client_auth=(--data-urlencode "client_secret@$secret_file")
-  fi
+for client_id in $(yq '.clients[] | select(.standardFlowEnabled != false) | .clientId' "$REALM_FILE"); do
+  use_client "$client_id"
   # The service scopes the client may ask for.
   asked_service_scopes=""
   for service_scope in $service_scopes; do
@@ -164,9 +98,8 @@ for client in $(yq '.clients[] | select(.standardFlowEnabled != false) | .client
   id_claims=(groups)
   [ "$has_profile" = false ] || id_claims+=(preferred_username locale)
 
-  sign_in "$scope" "$redirect_uri"
-  request_token --data grant_type=authorization_code --data-urlencode "code@$code_file" \
-    --data-urlencode "redirect_uri=$redirect_uri" --data-urlencode "code_verifier@$verifier_file"
+  sign_in
+  exchange_code
   access_token="$(jq --raw-output .access_token "$response_file")"
   check_access "code exchange" "$access_token"
   check_id "code exchange" "$(jq --raw-output .id_token "$response_file")" "${id_claims[@]}"
@@ -175,9 +108,7 @@ for client in $(yq '.clients[] | select(.standardFlowEnabled != false) | .client
   done
   refreshes="$(jq --raw-output '(.attributes["use.refresh.tokens"] // "true") != "false"' <<<"$entry")"
   if [ "$refreshes" = true ]; then
-    jq --exit-status '.refresh_token' "$response_file" >/dev/null || fail "the code exchange of $client returns no refresh token"
-    jq --join-output .refresh_token "$response_file" >"$refresh_file"
-    request_token --data grant_type=refresh_token --data-urlencode "refresh_token@$refresh_file"
+    refresh_grant
     access_token="$(jq --raw-output .access_token "$response_file")"
     check_access "refresh grant" "$access_token"
     check_id "refresh grant" "$(jq --raw-output .id_token "$response_file")" "${id_claims[@]}"

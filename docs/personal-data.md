@@ -157,6 +157,14 @@ Decided by the head.
 
 The promise: [keycloak](../infrastructure/legal/sections/keycloak/datenschutz.html#anmeldung).
 
+## A person's light or dark (`infrastructure/keycloak/`)
+
+Ruled by the operator.
+
+- PD-19: A person's choice of light or dark lives with their account; every app may read and write it.
+
+The promise: none yet; the privacy text is written at the pre-launch check.
+
 ## Who says yes to agents (`infrastructure/people-sharing/`)
 
 Decided by the head.
