@@ -185,12 +185,11 @@ delete_holders() {
 
 # old_pods <namespace> <label selector>: sets old_pod_names to the pods there now.
 old_pods() {
-  old_pod_names="$(kubectl --namespace "$1" get pods --selector "$2" -o name)"
+  mapfile -t old_pod_names < <(kubectl --namespace "$1" get pods --selector "$2" -o name)
 }
 
 # await_old_pods_gone <namespace>: the pods of old_pods are gone, and the clients have had time to reach the new ones.
 await_old_pods_gone() {
-  # shellcheck disable=SC2086
-  kubectl --namespace "$1" wait $old_pod_names --for=delete --timeout=3m
+  kubectl --namespace "$1" wait "${old_pod_names[@]}" --for=delete --timeout=3m
   sleep 5
 }
