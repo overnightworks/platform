@@ -53,9 +53,11 @@ writer_pod() {
 }
 
 # egress_probe <namespace> <name> <labels as JSON> <target>...: a Pod of PROBE_IMAGE in the namespace with the labels
-# asks all host:port targets at once, each up to probe_tries times (12 unless the caller sets it), since a fresh Pod can
-# be refused until the NetworkPolicy controller admits its address, and reports a target closed only when the last try
-# failed too; sets probe_log to one "<target> open|closed" line per target in the order given, and the Pod is deleted.
+# asks each host:port target up to probe_tries times (12 unless the caller sets it) and reports it closed only when the
+# last try failed too. A fresh Pod can be refused, or let through where its policy refuses, until the NetworkPolicy
+# controller has set its rules, so the first target, one the Pod reaches if it reaches any, is asked alone and the others
+# at once after it; sets probe_log to one "<target> open|closed" line per target in the order given, and the Pod is
+# deleted.
 egress_probe() {
   local namespace="$1" name="$2" labels="$3"
   shift 3
@@ -64,7 +66,7 @@ egress_probe() {
      "spec": {"restartPolicy": "Never", "automountServiceAccountToken": false,
        "securityContext": {"runAsNonRoot": true, "runAsUser": 65534, "seccompProfile": {"type": "RuntimeDefault"}},
        "containers": [{"name": "probe", "image": strenv(IMAGE),
-         "command": ["sh", "-c", "tries=$1; shift; asked=; for target; do (try=1; until nc -z -w 5 \"${target%:*}\" \"${target##*:}\" 2>/dev/null; do [ \"$try\" -lt \"$tries\" ] || exit 1; try=$((try + 1)); sleep 3; done) & asked=\"$asked $!\"; done; for question in $asked; do if wait \"$question\"; then echo \"$1 open\"; else echo \"$1 closed\"; fi; shift; done", "sh", strenv(TRIES)] + (strenv(TARGETS) | split(" ")),
+         "command": ["sh", "-c", "tries=$1; shift; ask() { try=1; until nc -z -w 5 \"${1%:*}\" \"${1##*:}\" 2>/dev/null; do [ \"$try\" -lt \"$tries\" ] || return 1; try=$((try + 1)); sleep 3; done; }; if ask \"$1\"; then echo \"$1 open\"; else echo \"$1 closed\"; fi; shift; asked=; for target; do ask \"$target\" & asked=\"$asked $!\"; done; for question in $asked; do if wait \"$question\"; then echo \"$1 open\"; else echo \"$1 closed\"; fi; shift; done", "sh", strenv(TRIES)] + (strenv(TARGETS) | split(" ")),
          "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}}}]}}' |
     kubectl --namespace "$namespace" create -f -
   kubectl --namespace "$namespace" wait "pod/$name" --for=jsonpath='{.status.phase}'=Succeeded --timeout=5m
