@@ -1,8 +1,0 @@
-claim_id = "93778b22e5d549a0866b6bcc7395ed32"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "e9a65cd6fc89a36ffa2646751c303cd74ac0afa4"
-branch = "claude/issue-1198-the-account-holds-a-person-s-light-or-da"
-scope = [".github/workflows/ci.yml", "docs/personal-data.md", "infrastructure/keycloak/realm.yaml", "tests/flux/parts.yaml", "tests/keycloak"]
-opened_commit = "1cb0db4811c43fd421ed6f5253fbcba9b45aa14e"
-whole_reason = "The realm's new attribute and claim, the cell that proves them with its shared sign-in helper and CI entry, and the datum's line are one change."
