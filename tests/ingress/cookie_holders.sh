@@ -2,7 +2,7 @@
 # Sourced by the cells that prove a rollout fails no request of a client that holds the route cookie. A client Pod in the
 # tunnel's namespace, built from CLIENT_POD with CLIENT_IMAGE, takes one cookie per pod it starts beside and, for each,
 # asks Traefik with a GET loop and a POST loop and, where the app streams, holds a stream that reopens as soon as it ends.
-# It keeps a new cookie it is handed and never retries, and prints "<time> <holder> <kind> <status>" lines, the status
+# It keeps a new cookie it is handed, naming it first-<n> or new, and never retries, and prints "<time> <holder> <kind> <status>" lines, the status
 # transport-<curl's exit code> when no answer came. Before the line "ready" it asks until every cookie has had a 200 and
 # every stream is open; at the end it prints for each holder whether its cookie moved off all the first ones.
 # Needs TUNNEL_NAMESPACE.
@@ -14,8 +14,19 @@ origin=$1 host=$2 holders=$3 get_path=$4 post_path=$5 stream_path=$6 pause=$7 co
 
 new_cookie() { sed -n "s/^[Ss]et-[Cc]ookie: $cookie_name=\([^;]*\).*/\1/p" | tr -d "\r" | head -n 1; }
 record() { echo "$(date +%T) $1 $2 $3"; }
+# Which of the first cookies a value is, or new, so that the log names a change without the value.
+which_pod() {
+  number=0
+  for old in $first; do
+    [ "$old" != "$1" ] || { echo "first-$number"; return; }
+    number=$((number + 1))
+  done
+  echo new
+}
 keep() {
-  [ -z "$3" ] || { printf %s "$3" >"/tmp/cookie.$1.$2" && mv "/tmp/cookie.$1.$2" "/tmp/cookie.$1"; }
+  [ -n "$3" ] || return 0
+  printf %s "$3" >"/tmp/cookie.$1.$2" && mv "/tmp/cookie.$1.$2" "/tmp/cookie.$1"
+  record "$1" handed "$(which_pod "$3")"
 }
 ask() {
   holder=$1 kind=$2 path=$3
@@ -93,10 +104,11 @@ for holder in $(seq 0 "$last"); do
 done
 for loop in $loops; do wait "$loop"; done
 for holder in $(seq 0 "$last"); do
-  case $first in
-    *" $(cat "/tmp/cookie.$holder") "*) record "$holder" cookie kept ;;
-    *) record "$holder" cookie moved ;;
-  esac
+  if [ "$(which_pod "$(cat "/tmp/cookie.$holder")")" = new ]; then
+    record "$holder" cookie moved
+  else
+    record "$holder" cookie kept
+  fi
 done'
 
 holders_pods=()
@@ -150,7 +162,8 @@ holders_fail_no_request() {
     for kind in get post; do
       grep -q " $holder $kind " <<<"$holders_lines" || fail "holder $holder of $1 sent no $kind request"
     done
-    grep -q " $holder cookie moved$" <<<"$holders_lines" || fail "holder $holder of $1 did not end on a new pod"
+    grep -q " $holder cookie moved$" <<<"$holders_lines" ||
+      fail "holder $holder of $1 did not end on a new pod, being handed: $(grep " $holder handed " <<<"$holders_lines" | tail -n 5 | tr '\n' ';')"
   done
   echo "no request of the client Pod $1 failed, and each of its $2 cookies ended on a new pod"
 }
