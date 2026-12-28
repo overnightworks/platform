@@ -6,15 +6,15 @@ set -eo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 command -v systemd-tmpfiles >/dev/null || apt-get install --yes --no-install-recommends systemd >/dev/null
 export PATH="$HOME/.local/bin:$PATH"
-# The Codex line's age is shortened to seconds, since a session's creation time cannot be set back; its type and path
-# stay as committed, and every other line runs as committed.
+# Every cleaning line's age is shortened to seconds, since a session's creation time cannot be set back, so a line that
+# cleans Claude's sessions deletes them here; the compile-cache line, judged by a time the test sets, runs as committed.
+# Types and paths stay as committed.
 age_seconds=3
 line="$(grep '^e %h/.codex/sessions ' host/disk/user-tmpfiles.conf)"
-short_line="$(sed -E "s/ [0-9a-z]+\$/ ${age_seconds}s/" <<<"$line")"
-[ "$short_line" != "$line" ] || fail "the line '$line' sets no age"
 test_home="$(mktemp -d)"
 config="$test_home/disk.conf"
-sed -E "\|^$line\$| s/ [0-9a-z]+\$/ ${age_seconds}s/" host/disk/user-tmpfiles.conf >"$config"
+sed -E "\|node-compile-cache|!s/^(e .*) [^ -][^ ]*\$/\1 ${age_seconds}s/" host/disk/user-tmpfiles.conf >"$config"
+grep -qE "^e %h/.codex/sessions .* ${age_seconds}s\$" "$config" || fail "the line '$line' sets no age"
 sessions_dir="$test_home$(awk '{ print $2 }' <<<"$line" | sed 's|^%h||')"
 mkdir -p "$sessions_dir/2026/10/01" "$test_home/.claude/projects/p"
 echo old >"$sessions_dir/2026/10/01/old.jsonl"
