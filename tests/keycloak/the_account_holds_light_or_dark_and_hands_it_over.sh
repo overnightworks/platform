@@ -182,7 +182,11 @@ echo "M9: the metadata lists theme, not required and not read-only, with its inp
 mapfile -t text_keys < <(jq --raw-output '[.displayName, .annotations.inputOptionLabels[]]
   | .[] | ltrimstr("${") | rtrimstr("}")' <<<"$listed")
 [ "${#text_keys[@]}" = 3 ] || fail "M9: the metadata names ${#text_keys[@]} texts, not the field and its two entries"
-for language in $(yq '.supportedLocales[]' "$REALM_FILE"); do
+mapfile -t languages < <(yq '.supportedLocales[]' "$REALM_FILE" | sorted_list)
+[ "${#languages[@]}" -gt 0 ] &&
+  [ "${languages[*]}" = "$(yq '.messageBundles | keys | .[]' "$REALM_FILE" | sorted_list | paste -sd ' ' -)" ] ||
+  fail "M9: $REALM_FILE supports the languages '${languages[*]}', which are not the ones messageBundles holds"
+for language in "${languages[@]}"; do
   served="$(curl --silent --show-error --fail "$local_url/resources/$realm/account/$language")"
   for text_key in "${text_keys[@]}"; do
     expected="$(BUNDLE="$language" KEY="$text_key" yq --exit-status '.messageBundles[strenv(BUNDLE)][strenv(KEY)]' "$REALM_FILE")" ||
