@@ -9,6 +9,7 @@ resources:
   - ../../infrastructure/redis
 components:
   - ../../infrastructure/postgres/backup
+  - ../../infrastructure/network/unrouted-before-stop
   - release
 configMapGenerator:
   # The one rule file of the workers' packet filter; its hash suffix rolls the pods when a rule changes.
