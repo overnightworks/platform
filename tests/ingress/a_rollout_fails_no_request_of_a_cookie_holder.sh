@@ -104,7 +104,7 @@ for name in "$today" "$routed"; do
 done
 
 for name in "$today" "$routed"; do
-  holders_start "$name-holders" "$name.invalid" 2 / / /stream 0.2
+  holders_start "$name-holders" skat "$name" "$name.invalid" 2 / / /stream 0.2
 done
 for name in "$today" "$routed"; do holders_ready "$name-holders"; done
 old_pods skat "app in ($today,$routed)"
