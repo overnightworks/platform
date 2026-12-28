@@ -3,8 +3,9 @@
 # tunnel's namespace, built from CLIENT_POD with CLIENT_IMAGE, takes one cookie per pod it starts beside and, for each,
 # asks Traefik with a GET loop and a POST loop and, where the app streams, holds a stream that reopens as soon as it ends.
 # It keeps a new cookie it is handed, naming it first-<n> or new, and never retries, and prints "<time> <holder> <kind> <status>" lines, the status
-# transport-<curl's exit code> when no answer came. Before the line "ready" it asks until every cookie has had a 200 and
-# every stream is open; at the end it prints for each holder whether its cookie moved off all the first ones.
+# transport-<curl's exit code> when no answer came, or transport-unanswered for a stream still waiting at the end.
+# Before the line "ready" it asks until every cookie has had a 200 and every stream is open; at the end it prints for each
+# holder whether its cookie moved off all the first ones.
 # Needs TUNNEL_NAMESPACE.
 # shellcheck source=../client_pod.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
@@ -41,11 +42,13 @@ ask() {
 repeat() { while [ ! -e /tmp/stop ]; do ask "$@"; sleep "$pause"; done; }
 stream() {
   while [ ! -e /tmp/stop ]; do
+    : >"/tmp/pending.$1"
     { curl --no-buffer --silent --include --header "Host: $host" \
       --header "Cookie: $cookie_name=$(cat "/tmp/cookie.$1")" "$origin$stream_path"; echo "exit $?"; } |
       while IFS= read -r line; do
         case $line in
           HTTP/*)
+            rm -f "/tmp/pending.$1"
             status=${line#* }
             status=${status%% *}
             status=${status%"$(printf "\r")"}
@@ -54,7 +57,10 @@ stream() {
             ;;
           [Ss]et-[Cc]ookie:*) keep "$1" stream "$(echo "$line" | new_cookie)" ;;
           "exit 0") ;;
-          "exit "*) record "$1" stream "transport-${line#exit }" ;;
+          "exit "*)
+            rm -f "/tmp/pending.$1"
+            record "$1" stream "transport-${line#exit }"
+            ;;
         esac
       done
     sleep 0.1
@@ -104,6 +110,7 @@ for holder in $(seq 0 "$last"); do
 done
 for loop in $loops; do wait "$loop"; done
 for holder in $(seq 0 "$last"); do
+  [ ! -e "/tmp/pending.$holder" ] || record "$holder" stream transport-unanswered
   if [ "$(which_pod "$(cat "/tmp/cookie.$holder")")" = new ]; then
     record "$holder" cookie moved
   else
