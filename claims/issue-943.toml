@@ -1,0 +1,7 @@
+claim_id = "218d399ef20747c89c3e38674ce74785"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "f7b9b3866246347cbcc0926132d529950aa48596"
+branch = "claude/issue-943-a-failed-signer-lookup-names-itself"
+scope = ["tests/admission/live_app_refs_pass_their_release_checks.sh"]
+opened_commit = "44bb4672e00f1443e838a05c9194df905fb9ac33"
