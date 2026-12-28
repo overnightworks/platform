@@ -22,7 +22,7 @@ if [ "$restore_status" != 0 ]; then
   exit 1
 fi
 counts="$(sh "$checks/check-key-tables.sh" --counts-only)"
-first_table="$(printf '%s\n' "$counts" | head -n 1)"
+first_table="$(printf '%s\n' "$counts" | sed -n 1p)"
 case "$first_table" in
   *": 0 rows") echo "restore-test: the first key table is empty: $first_table"; exit 1 ;;
 esac
