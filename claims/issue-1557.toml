@@ -1,7 +1,0 @@
-claim_id = "fb2f8a624e4a4d67ba119f4d7d1616b0"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "bb509a20303ade33103a4b9c026a3158882f927f"
-branch = "release/board"
-scope = ["apps/board/release/kustomization.yaml"]
-opened_commit = "1a41f0042e4d4575660c1cbb342b91cb41cd3fd7"
