@@ -101,7 +101,8 @@ for manifest in $APP_MANIFESTS; do
       fail "the Deployment $deployment reads '$ready|$replacement', not $replicas Ready pods and a safe replacement"
     fi
   fi
-  image="$(kubectl --namespace "$namespace" get deployment "$name" -o jsonpath='{.spec.template.spec.containers[*].image}')"
+  # The container routed of the Component unrouted-before-stop is no app's image.
+  image="$(kubectl --namespace "$namespace" get deployment "$name" -o jsonpath='{.spec.template.spec.containers[?(@.name!="routed")].image}')"
   [[ $image =~ ^ghcr[.]io/${GITHUB_REPOSITORY_OWNER,,}/[^[:space:]:@]+:[^[:space:]@]+@sha256:[0-9a-f]{64}$ ]] ||
     fail "the Deployment $deployment runs '$image', not one full app ref"
   echo "the Deployment $deployment is Available with $replicas Ready pod(s), replaced by $replacement, and runs the full app ref $image"

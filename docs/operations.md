@@ -214,7 +214,7 @@ script at the path it was armed from, so run `free` from the main checkout.
 
 ## The PC's disk and its bounds (`host/disk/` and the user units of `mise.toml`)
 
-Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 to OPS-63.
+Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12, OPS-61 to OPS-63, OPS-112 and OPS-113.
 
 - OPS-8: `mise run disk` runs without sudo and prints what fills the disk of the home directory by size and name (named
   directories of `$HOME`, the rest of `$HOME`, and what lies outside it, which is Docker's `/var/lib/docker` and the
@@ -233,6 +233,11 @@ Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 t
   it cannot read and the Trash of other mounts; the unit creates the home Trash first, since gtrash fails on a missing
   one.
 
+- OPS-112: A second tmpfiles line deletes a file of Node's compile cache, `~/.cache/node-compile-cache`, 7 days after it
+  was written, however recently it was read.
+
+- OPS-113: uv's cache is emptied weekly without `--force`; a failed run is tried again after an hour, at most 3 times.
+
 - OPS-12: Claude's sessions, Docker's volumes and its build cache (bounded by the bootstrap's `daemon.json`) are never cleaned here.
 
 - OPS-61: `mise run host:paths` prints the host paths the platform owns, which marketplace's `/pc-tidy` never deletes
@@ -245,6 +250,8 @@ Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 t
   lists no PersistentVolume and no Pod, or a path is not absolute.
 
 The list is a floor: a CronJob's or Job's `hostPath` appears only while its Pod exists.
+
+OPS-8 warns at 85 % because the kubelet's image garbage collection deletes app images from there.
 
 A Backup or a seed of a claim layer's copies (`backup:now`, docs/app.md) refuses, before any sync, a copy that would leave
 the staging volume less free than the kubelet's eviction line, which is the volume's size minus the node's allocatable

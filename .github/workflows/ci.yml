@@ -645,8 +645,11 @@ jobs:
       - name: Check that check-pod-logs passes fresh logs and names each breach it can see without a month's wait
         run: tests/pod-logs/check_pod_logs_names_each_breach.sh
 
-      - name: Check that the committed tmpfiles line deletes an old Codex session and keeps a Claude session
+      - name: Check that the committed tmpfiles lines delete an old Codex session and an old compile-cache file and keep a Claude session
         run: tests/disk/tmpfiles_line_deletes_old_codex_sessions_and_keeps_claude_sessions.sh
+
+      - name: Check that a failed uv clean is tried again a bounded number of times, over before the next weekly run
+        run: tests/disk/uv_cache_clean_is_tried_again_a_bounded_number_of_times.sh
 
       - name: Check that no unit cleans Docker's volumes or its build cache and the tmpfiles line names no Docker path
         run: tests/disk/disk_units_never_clean_docker_volumes_or_the_build_cache.sh

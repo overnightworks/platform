@@ -23,9 +23,7 @@ timer="$timers"
 # period apart.
 calendar="$(unit_value "$timer" on_calendar)"
 grep -qw UTC <<<"$calendar" || fail "the calendar '$calendar' names no UTC zone"
-elapses="$(TZ=UTC systemd-analyze calendar --iterations=3 "$calendar")" || fail "systemd-analyze does not parse the calendar '$calendar'"
-mapfile -t elapse_times < <(sed -n 's/^ *Next elapse: //p; s/^ *Iteration #[0-9]*: //p' <<<"$elapses" | while read -r line; do date -d "$line" +%s; done)
-[ "${#elapse_times[@]}" = 3 ] || fail "the calendar '$calendar' yields ${#elapse_times[@]} elapses, not 3"
+TZ=UTC elapse_times_of "$calendar" 3
 period=$((elapse_times[1] - elapse_times[0]))
 [ "$period" -eq $((elapse_times[2] - elapse_times[1])) ] || fail "the elapses of '$calendar' are not evenly spaced"
 

@@ -70,6 +70,15 @@ until_true() {
 # seconds_of_timespan <systemd time span>: the whole seconds `systemd-analyze timespan` reads it as.
 seconds_of_timespan() { systemd-analyze timespan "$1" | awk '/^ *[^ ]+s: /{ print int($2 / 1000000) }'; }
 
+# elapse_times_of <calendar> <count>: sets elapse_times to the epoch seconds of the calendar's next elapses, that many of
+# them, else fails. It sets a variable and prints nothing, so that the failure is not captured.
+elapse_times_of() {
+  local elapses line
+  elapses="$(systemd-analyze calendar --iterations="$2" "$1")" || fail "systemd-analyze does not parse the calendar '$1'"
+  mapfile -t elapse_times < <(sed -n 's/^ *Next elapse: //p; s/^ *Iteration #[0-9]*: //p' <<<"$elapses" | while read -r line; do date -d "$line" +%s; done)
+  [ "${#elapse_times[@]}" = "$2" ] || fail "the calendar '$1' yields ${#elapse_times[@]} elapses, not $2"
+}
+
 # A cell's exit trap deletes its objects with delete_object, which attempts every deletion and names the one that fails;
 # end_deletions then keeps the cell's own failure status and else fails when a deletion did.
 deletion_failures=0
