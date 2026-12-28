@@ -42,8 +42,8 @@ The journal's retention:
 The disk units:
 
 10. An agent, pull request: every disk unit, the Trash's included, gets `state = "absent"`.
-11. An agent: `scripts/bootstrap_pc.sh --only dotfiles,linux-systemd-units`. `~/.config/user-tmpfiles.d/disk.conf`
-   and `~/.local/share/docuum/state.yml` stay, inert without the units.
+11. An agent: `scripts/bootstrap_pc.sh --only dotfiles,linux-systemd-units`. `~/.config/user-tmpfiles.d/disk.conf`,
+   the uv unit's drop-in under `~/.config/systemd/user` and `~/.local/share/docuum/state.yml` stay, inert without the units.
 
 The copy of containerd's AppArmor profile, once `tests/apparmor/containerd_template_lacks_the_stacked_peer_rules_while_the_copy_is_declared.sh`
 is red, which happens in the pull request that moves `K3S_VERSION` to a k3s whose containerd holds the two rules:
