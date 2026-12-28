@@ -45,9 +45,7 @@ pause_seconds="$(seconds_of_timespan "$(service_value restart_sec)")"
   fail "$burst runs that each wait $pause_seconds seconds do not fit in the limit's window of $window_seconds, so it never stops them"
 
 timer="$(toml_value "$units | to_entries | .[] | select(.value.unit == \"uv-cache-clean\") | .value.on_calendar")"
-elapses="$(systemd-analyze calendar --iterations=2 "$timer")" || fail "systemd-analyze does not parse the calendar '$timer'"
-mapfile -t elapse_times < <(sed -n 's/^ *Next elapse: //p; s/^ *Iteration #[0-9]*: //p' <<<"$elapses" | while read -r line; do date -d "$line" +%s; done)
-[ "${#elapse_times[@]}" = 2 ] || fail "the calendar '$timer' yields ${#elapse_times[@]} elapses, not 2"
+elapse_times_of "$timer" 2
 [ "$window_seconds" -lt $((elapse_times[1] - elapse_times[0])) ] ||
   fail "the limit's window of $window_seconds seconds reaches into the timer's next run, which it could refuse"
 echo "a failed uv clean is tried again after $pause_seconds seconds, $burst starts at most in $window_seconds seconds, over before the next run of '$timer'"
