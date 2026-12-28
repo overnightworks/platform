@@ -260,8 +260,6 @@ done
 # R2, M8: the agent's own token is refused at both APIs, reading the account and writing it; a person meets the profile's
 # read-only rule.
 # The account path serves its web console unless a request asks for JSON.
-# http_status <token> <curl argument>...: the status of a JSON request that carries the token; the body goes to a file.
-http_status() { bearer_curl "$1" --silent --output "$scratch/answer" --write-out '%{http_code}' --header 'Accept: application/json' "${@:2}"; }
 attack='{"attributes": {"agent_owner": ["attacker"]}}'
 read_status="$(http_status "$agent_access_token" "$local_url/realms/$realm/account/")"
 account_status="$(http_status "$agent_access_token" --request POST \

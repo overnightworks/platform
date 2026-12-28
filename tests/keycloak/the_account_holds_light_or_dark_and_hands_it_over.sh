@@ -42,24 +42,18 @@ person_id="$(person_id "$person")"
 create_password_client "$password_client"
 
 account_url="$local_url/realms/$realm/account/"
-# account_status <token> <curl argument>...: a request to the person's own account; prints the status, the answer goes to
-# its file.
-account_status() {
-  bearer_curl "$1" --silent --output "$scratch/answer" --write-out '%{http_code}' --header 'Accept: application/json' \
-    "${@:2}" "$account_url"
-}
 # account_with_theme <token> <JSON list>: the account as the token reads it, with the choice set to the list.
 account_with_theme() { account_of "$1" | jq --argjson theme "$2" 'del(.userProfileMetadata) | .attributes.theme = $theme'; }
 # write_theme <token> <JSON list>: the write of an app that reads the account and sends it back with the choice set;
 # prints the status.
 write_theme() {
-  account_with_theme "$1" "$2" | account_status "$1" --header 'Content-Type: application/json' --data @-
+  account_with_theme "$1" "$2" | http_status "$1" --header 'Content-Type: application/json' --data @- "$account_url"
 }
 # admin_write_theme <JSON list>: an administrator's write of the person with the choice set to the list; prints the status.
 admin_write_theme() {
   admin GET "$realm/users/$person_id" | jq --argjson theme "$1" '.attributes.theme = $theme' |
-    bearer_curl "$(admin_token)" --silent --output "$scratch/answer" --write-out '%{http_code}' --request PUT \
-      --header 'Content-Type: application/json' --data @- "$local_url/admin/realms/$realm/users/$person_id"
+    http_status "$(admin_token)" --request PUT --header 'Content-Type: application/json' --data @- \
+      "$local_url/admin/realms/$realm/users/$person_id"
 }
 # expect_stored <JSON list> <what happened>: the choice the administrator reads is the list.
 expect_stored() {
@@ -165,9 +159,9 @@ for token_name in access_token id_token; do
 done
 echo "M8: neither the access nor the ID token of $client holds theme"
 agents_token="$(jq --raw-output .access_token "$response_file")"
-read_status="$(account_status "$agents_token")"
+read_status="$(http_status "$agents_token" "$account_url")"
 write_status="$(account_with_theme "$own_token" '["light"]' |
-  account_status "$agents_token" --header 'Content-Type: application/json' --data @-)"
+  http_status "$agents_token" --header 'Content-Type: application/json' --data @- "$account_url")"
 case "$read_status:$write_status" in 40[13]:40[13]) ;;
   *) fail "M8: the token of $client got $read_status reading and $write_status writing the account, not 401 or 403" ;;
 esac
