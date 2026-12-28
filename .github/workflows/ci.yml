@@ -105,10 +105,11 @@ jobs:
       - name: Load the values the platform-secrets stand-in and its cells read
         run: grep -v '^#' tests/flux/stand_in.vars >> "$GITHUB_ENV"
 
-      - name: Check that the parts that run the backup cells apply every namespace that backs up, and that the check names one they leave out
+      - name: Check that the parts that run the backup cells apply every namespace that backs up and run every group of the load cell, and that the checks name what they leave out
         run: |
           mise exec -- tests/backup/backup_namespaces.sh --covered-by backup-1 backup-3
           mise exec -- tests/backup/backup_namespaces_are_covered_by_the_backup_parts_names_the_one_left_out.sh
+          mise exec -- tests/backup/every_group_of_the_load_cell_runs_in_a_part.sh
 
       - name: Check that backup:now ends non-zero naming a Backup that failed or did not complete without a restore test Job, the Job it could not make or that failed after a Backup that succeeded, and refuses a namespace without exactly one Schedule or without the CronJob making no object
         run: mise exec -- tests/backup/backup_now_ends_non_zero_naming_a_failed_backup_or_the_job_it_could_not_make.sh
