@@ -62,6 +62,8 @@ throwaway_id="" suspended=0 original_credentials="" original_backup=""
 # Every deletion is attempted, whichever fails; the Secret goes back to what platform-secrets holds.
 remove_objects() {
   local cell_status=$?
+  # A check that fails between the port questions leaves them running: each ends before what it asks from is deleted.
+  end_questions || cell_status=1
   [ -z "$original_credentials" ] || set_credentials "$original_credentials" || cell_status=1
   if [ "$suspended" -eq 1 ]; then
     if [ -n "$original_backup" ]; then
@@ -164,14 +166,16 @@ expect_probe() {
   [ "$probe_log" = "$target $verdict" ] || fail "$description: the port answered '$probe_log', not $verdict"
   echo "$description: $verdict"
 }
-expect_probe closed "a Pod in $APP_NAMESPACE without the app's labels, to the S3 port" "$APP_NAMESPACE" s3-unlabelled '{"cell": "object-store"}' "$s3_host" "$service_port"
+# ask_probe: expect_probe with the same arguments, beside the other questions; end_questions gives the verdicts.
+ask_probe() { start_question "$3/$4" expect_probe "$@"; }
+ask_probe closed "a Pod in $APP_NAMESPACE without the app's labels, to the S3 port" "$APP_NAMESPACE" s3-unlabelled '{"cell": "object-store"}' "$s3_host" "$service_port"
 # The app's other workloads, labelled as their templates are, which hold no key.
 worker_number=0
 while IFS= read -r worker_labels; do
   [ -n "$worker_labels" ] || continue
   worker_number=$((worker_number + 1))
   worker_name="$(jq -r '."app.kubernetes.io/name"' <<<"$worker_labels")"
-  expect_probe closed "a Pod labelled as $worker_name in $APP_NAMESPACE, to the S3 port" \
+  ask_probe closed "a Pod labelled as $worker_name in $APP_NAMESPACE, to the S3 port" \
     "$APP_NAMESPACE" "s3-worker-$worker_number" "$worker_labels" "$s3_host" "$service_port"
 done < <(kubectl kustomize "$(dirname "$APP_MANIFEST")" | APP_NAME="$app_name" yq -o json -I0 'select(.kind == "Deployment" or .kind == "StatefulSet")
   | .spec.template.metadata.labels | select(.["app.kubernetes.io/name"] != strenv(APP_NAME))')
@@ -181,23 +185,23 @@ done < <(kubectl kustomize "$(dirname "$APP_MANIFEST")" | APP_NAME="$app_name" y
 bucket_component=infrastructure/postgres/backup/files/bucket
 prebackup_labels="$(yq -o json -I0 '{"k8up.io/preBackupPod": .metadata.name}' <<<"$(yq 'select(.kind == "PreBackupPod")' "$bucket_component/../files.yaml")")"
 if layer_includes "$(dirname "$APP_MANIFEST")/kustomization.yaml" components "$bucket_component"; then prebackup_verdict=open; else prebackup_verdict=closed; fi
-expect_probe "$prebackup_verdict" "a Pod labelled as the PreBackupPod in $APP_NAMESPACE, to the S3 port" \
+ask_probe "$prebackup_verdict" "a Pod labelled as the PreBackupPod in $APP_NAMESPACE, to the S3 port" \
   "$APP_NAMESPACE" s3-prebackup "$prebackup_labels" "$s3_host" "$service_port"
-expect_probe closed "a Pod labelled as the PreBackupPod in $OTHER_NAMESPACE, to the S3 port" \
+ask_probe closed "a Pod labelled as the PreBackupPod in $OTHER_NAMESPACE, to the S3 port" \
   "$OTHER_NAMESPACE" s3-prebackup-other-namespace "$prebackup_labels" "$s3_host" "$service_port"
 # The restore test's pod, which the Component labels where it adds the bucket steps: the same rule.
 restore_test_labels="$(yq '.patches[] | select(.target.kind == "CronJob") | .patch' "$bucket_component/kustomization.yaml" |
   yq -o json -I0 '.[] | select(.op == "add" and .path == "/spec/jobTemplate/spec/template/metadata") | .value.labels')"
 [ -n "$restore_test_labels" ] || fail "the bucket Component gives the restore test's pod no label"
-expect_probe "$prebackup_verdict" "a Pod labelled as the restore test in $APP_NAMESPACE, to the S3 port" \
+ask_probe "$prebackup_verdict" "a Pod labelled as the restore test in $APP_NAMESPACE, to the S3 port" \
   "$APP_NAMESPACE" s3-restore-test "$restore_test_labels" "$s3_host" "$service_port"
-expect_probe closed "a Pod labelled as the restore test in $OTHER_NAMESPACE, to the S3 port" \
+ask_probe closed "a Pod labelled as the restore test in $OTHER_NAMESPACE, to the S3 port" \
   "$OTHER_NAMESPACE" s3-restore-test-other-namespace "$restore_test_labels" "$s3_host" "$service_port"
 # The loader of db:load-dump, which holds the app's key for the load: the same rule, its label read from its fixed shape.
 loader_labels="$(yq -o json -I0 '.pod.metadata.labels' scripts/load_snapshot.yaml)"
-expect_probe "$prebackup_verdict" "a Pod labelled as the loader of db:load-dump in $APP_NAMESPACE, to the S3 port" \
+ask_probe "$prebackup_verdict" "a Pod labelled as the loader of db:load-dump in $APP_NAMESPACE, to the S3 port" \
   "$APP_NAMESPACE" s3-loader "$loader_labels" "$s3_host" "$service_port"
-expect_probe closed "a Pod labelled as the loader of db:load-dump in $OTHER_NAMESPACE, to the S3 port" \
+ask_probe closed "a Pod labelled as the loader of db:load-dump in $OTHER_NAMESPACE, to the S3 port" \
   "$OTHER_NAMESPACE" s3-loader-other-namespace "$loader_labels" "$s3_host" "$service_port"
 # The Component's endpoint, region, bucket and key, read from the owners the app's are read from.
 component_container="$(yq '.patches[] | select(.target.kind == "PreBackupPod") | .patch' "$bucket_component/kustomization.yaml" |
@@ -216,11 +220,12 @@ component_mount="$(VOLUME="$(yq '.name' <<<"$component_volume")" yq '.volumeMoun
   fail "the bucket Component's key file is not in the mount of its Secret"
 [ "$(yq '.secret.secretName' <<<"$component_volume")" = "$backup_secret" ] && [ "$(yq '.secret.items[0].key' <<<"$component_volume")" = "$credentials_key" ] ||
   fail "the bucket Component mounts another Secret or key than $backup_secret and the key $credentials_key the app's Secret holds"
+ask_probe closed "a Pod labelled as the app's pod in $OTHER_NAMESPACE, to the S3 port" "$OTHER_NAMESPACE" s3-other-namespace "$app_labels" "$s3_host" "$service_port"
+ask_probe closed "a Pod labelled as the app's pod in $APP_NAMESPACE, to the admin port" "$APP_NAMESPACE" admin-app "$app_labels" "$admin_host" 3903
+ask_probe closed "a Pod in $OTHER_NAMESPACE, to the admin port" "$OTHER_NAMESPACE" admin-other-namespace '{"cell": "object-store"}' "$admin_host" 3903
+ask_probe open "a Pod in $store_namespace, to the admin port" "$store_namespace" admin-own-namespace '{"cell": "object-store"}' "$admin_host" 3903
+end_questions
 echo "the bucket Component's endpoint, region, bucket and key equal what the store's manifests and the app's Secret give; the PreBackupPod's and the restore test's pods reach the S3 port: $prebackup_verdict"
-expect_probe closed "a Pod labelled as the app's pod in $OTHER_NAMESPACE, to the S3 port" "$OTHER_NAMESPACE" s3-other-namespace "$app_labels" "$s3_host" "$service_port"
-expect_probe closed "a Pod labelled as the app's pod in $APP_NAMESPACE, to the admin port" "$APP_NAMESPACE" admin-app "$app_labels" "$admin_host" 3903
-expect_probe closed "a Pod in $OTHER_NAMESPACE, to the admin port" "$OTHER_NAMESPACE" admin-other-namespace '{"cell": "object-store"}' "$admin_host" 3903
-expect_probe open "a Pod in $store_namespace, to the admin port" "$store_namespace" admin-own-namespace '{"cell": "object-store"}' "$admin_host" 3903
 [ "$(kubectl -n "$store_namespace" get networkpolicy garage -o jsonpath='{.spec.policyTypes}')" = '["Ingress","Egress"]' ] &&
   [ "$(kubectl -n "$store_namespace" get networkpolicy garage -o jsonpath='{.spec.egress}')" = "" ] ||
   fail "the NetworkPolicy garage does not hold Garage's pod to no egress"

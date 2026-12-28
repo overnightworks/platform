@@ -2,7 +2,7 @@
 # The port questions a probe Pod asks (tests/client_pod.sh) report a marked target open unless it closes and stays
 # closed, and an allowed one open once it answers. A cell that asks its questions side by side ends red when one of them
 # fails, names that one alone and prints what every question said in the order of the starts; with every question
-# answered it goes on.
+# answered it goes on. A cell's exit trap that ends the questions still goes on to its deletions when one failed.
 # Usage: mise exec -- tests/flux/the_port_questions_wait_for_refusals_and_a_failed_question_ends_its_cell_red.sh
 set -euo pipefail
 
@@ -90,3 +90,20 @@ output="$(cell 0 2>&1)" || fail "a cell with every question answered ended red: 
 [[ $output == *"second answered"*"third asks"*"the cell goes on"* ]] ||
   fail "a cell with every question answered did not go on: $output"
 echo "a cell with every question answered goes on"
+
+# A cell that fails between its questions ends them in its exit trap, before it deletes what they ask from.
+output="$(bash -c '
+  set -euo pipefail
+  source "$1"
+  question() { sleep 1; echo "asked"; return 1; }
+  delete_after_the_questions() {
+    end_questions || echo "a question failed"
+    echo "deletes"
+  }
+  trap delete_after_the_questions EXIT
+  start_question only question
+  fail "a check between the questions"
+' cell "$helpers" 2>&1)" && fail "a cell that failed between its questions ended green: $output"
+[[ $output == *"a check between the questions"*"asked"*"the questions that failed: only"*"a question failed"*"deletes"* ]] ||
+  fail "the exit trap did not end the questions and go on to its deletions: $output"
+echo "a cell's exit trap ends the questions before its deletions and goes on to them when one failed"

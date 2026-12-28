@@ -115,8 +115,8 @@ egress_probe() {
 }
 
 # start_question <name> <command>...: the command runs beside the others in a shell of its own, its output in a log.
-# end_questions: waits for every started question, prints the logs in the order of the starts and fails, naming them,
-# when one did not end with status 0.
+# end_questions: waits for every started question, prints the logs in the order of the starts and returns 1, naming them,
+# when one did not end with status 0; it does not exit, so that a cell's exit trap goes on to its deletions.
 question_names=() question_processes=() question_logs=""
 start_question() {
   local name="$1"
@@ -134,5 +134,5 @@ end_questions() {
   done
   rm -rf "$question_logs"
   question_names=() question_processes=() question_logs=""
-  [ "${#unanswered[@]}" -eq 0 ] || fail "the questions that failed: ${unanswered[*]}"
+  [ "${#unanswered[@]}" -eq 0 ] || (fail "the questions that failed: ${unanswered[*]}")
 }
