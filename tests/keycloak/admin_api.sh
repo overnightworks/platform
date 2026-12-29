@@ -1,9 +1,11 @@
 # shellcheck shell=bash
 # Sourced by the scripts under tests/keycloak/ that call Keycloak's admin REST API and token endpoint from the runner,
 # through a port-forward, which no NetworkPolicy sees. It needs namespace, REALM_FILE and RUNNER_TEMP; it sets realm,
-# forward_pid, local_url and keycloak, and an EXIT trap that ends the forward, which a script with its own trap keeps.
+# local_url and keycloak, and an EXIT trap that ends the forward; a script with its own trap calls stop_forward in it.
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+# shellcheck source=../../scripts/loopback_forward.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/loopback_forward.sh"
 # mask_secret <value>: tells Actions to hide the value in its logs; outside Actions the command would print it.
 mask_secret() { [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$1"; }
 
@@ -15,17 +17,17 @@ read -r secret_name secret_key < <(keycloak_env KC_BOOTSTRAP_ADMIN_CLIENT_SECRET
 read -r admin_client < <(keycloak_env KC_BOOTSTRAP_ADMIN_CLIENT_ID | yq '.value')
 # The secret lives in a file so curl posts it from there, never from its command line.
 admin_secret_file="$RUNNER_TEMP/keycloak-admin-secret"
+trap 'stop_forward; rm -f -- "$admin_secret_file"' EXIT
 (umask 077 && kubectl -n "$namespace" get secret "$secret_name" \
   -o go-template="{{index .data \"$secret_key\" | base64decode}}" >"$admin_secret_file")
 mask_secret "$(<"$admin_secret_file")"
 
 forward_log="$RUNNER_TEMP/keycloak-forward.log"
-timeout 20m kubectl -n "$namespace" port-forward --address 127.0.0.1 service/keycloak :8080 >"$forward_log" 2>&1 &
-forward_pid=$!
-trap 'kill "$forward_pid" 2>/dev/null || true; rm -f -- "$admin_secret_file"' EXIT
-timeout 30 bash -c 'until grep -q "^Forwarding from 127.0.0.1:" "$0"; do sleep 1; done' "$forward_log" ||
+# Longer than any cell that uses it, so a run that no trap could end leaves no forward behind.
+forward_limit=20m
+start_forward "$namespace" keycloak 8080 "$forward_log" ||
   fail "the port-forward to Keycloak did not start: $(<"$forward_log")"
-local_url="http://127.0.0.1:$(sed -n 's/^Forwarding from 127.0.0.1:\([0-9]*\) .*/\1/p' "$forward_log" | head -n 1)"
+local_url="http://127.0.0.1:$forward_port"
 
 admin_token() {
   curl --silent --show-error --fail --data grant_type=client_credentials --data-urlencode "client_id=$admin_client" \

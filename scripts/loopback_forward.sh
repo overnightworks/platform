@@ -2,6 +2,9 @@
 # Reaches a Service of the cluster through kubectl's port-forward on this PC's loopback: the one reader of what kubectl
 # says and the one starter of a background forward.
 
+# A second source in one shell keeps the state, or it would forget a forward that runs.
+! declare -F start_forward >/dev/null || return 0
+
 # The longest a read of the cluster runs before it is cut, so one stuck call holds no task for long.
 read_timeout_seconds=20
 

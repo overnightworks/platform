@@ -33,7 +33,7 @@ export KUBECONFIG="$HOME/.kube/config"
 namespace="$LITELLM_NAMESPACE"
 app_namespace="$APP_NAMESPACE"
 aliases=(hopin presentator songmaker agent-cell)
-forward="" local_port="" master_key=""
+local_port="" master_key=""
 clear_secret_key() {
   kubectl --namespace "$app_namespace" patch secret "$app_namespace" --type merge --patch '{"data":{"litellm_key":null}}' >/dev/null
 }
@@ -60,7 +60,7 @@ cleanup() {
     done
     attempt admin /budget/delete "$(ID="$budget_id" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
   fi
-  [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
+  stop_forward
   attempt clear_secret_key
   [ -z "$table_original" ] || attempt set_table "$table_original"
   attempt flux resume kustomization litellm

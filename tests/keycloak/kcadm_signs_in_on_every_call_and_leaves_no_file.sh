@@ -27,7 +27,7 @@ remove_throwaways() {
     admin DELETE "$realm/groups/$id" || echo "::warning::the throwaway group $group was not deleted"
   fi
   rm -rf -- "$scratch" "$admin_secret_file"
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
 }
 trap remove_throwaways EXIT
 trap 'exit 143' TERM INT

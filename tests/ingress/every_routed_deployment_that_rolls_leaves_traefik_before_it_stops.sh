@@ -79,8 +79,8 @@ routed="$(yq --output-format json "$spec | .containers[] | select(.name == \"rou
 pause="$(yq "$spec | .containers[0].lifecycle.preStop.sleep.seconds" "$work/skat.yaml")"
 recreate="($on_deployment | .spec.strategy) = {\"type\": \"Recreate\"} | del($spec | .containers[] | select(.name == \"routed\")) | del($spec | .containers[0].lifecycle)"
 
-# mutant <layer> <expected text> <description> <yq expression>: both layers fresh, the one changed by the expression.
-mutant() {
+# broken <layer> <expected text> <description> <yq expression>: both layers fresh, the one changed by the expression.
+broken() {
   cp "$work/skat.yaml" "$throwaway/apps/rolling/render.yaml"
   yq "$recreate" "$work/skat.yaml" >"$throwaway/apps/recreating/render.yaml"
   yq --inplace "$4" "$throwaway/apps/$1/render.yaml"
@@ -92,23 +92,23 @@ yq "$recreate" "$work/skat.yaml" >"$throwaway/apps/recreating/render.yaml"
 unchanged="$(judge_layers "$throwaway")"
 [ -z "$(grep '^problem: ' <<<"$unchanged" || true)" ] || fail "the throwaway root that keeps the rule is red: $unchanged"
 
-mutant rolling "rolling: the Deployment skat/skat is RollingUpdate and lacks the container routed" "a rolling Deployment without routed" \
+broken rolling "rolling: the Deployment skat/skat is RollingUpdate and lacks the container routed" "a rolling Deployment without routed" \
   "del($spec | .containers[] | select(.name == \"routed\"))"
-mutant rolling "rolling: the Deployment skat/skat is RollingUpdate and lacks the container routed" "a Deployment that names no strategy, which rolls, without routed" \
+broken rolling "rolling: the Deployment skat/skat is RollingUpdate and lacks the container routed" "a Deployment that names no strategy, which rolls, without routed" \
   "del($on_deployment | .spec.strategy) | del($spec | .containers[] | select(.name == \"routed\"))"
-mutant rolling "is RollingUpdate and has no preStop pause on its first container" "a rolling Deployment without the pause" \
+broken rolling "is RollingUpdate and has no preStop pause on its first container" "a rolling Deployment without the pause" \
   "del($spec | .containers[0].lifecycle)"
-mutant rolling "is RollingUpdate and has a grace period of $pause s, not above its pause of $pause s" "a grace period no longer than the pause" \
+broken rolling "is RollingUpdate and has a grace period of $pause s, not above its pause of $pause s" "a grace period no longer than the pause" \
   "($spec | .terminationGracePeriodSeconds) = $pause"
-mutant recreating "recreating: the Deployment skat/skat is Recreate and has the container routed" "a Recreate Deployment with routed" \
+broken recreating "recreating: the Deployment skat/skat is Recreate and has the container routed" "a Recreate Deployment with routed" \
   "($spec | .containers) += [$routed]"
-mutant recreating "is Recreate and has a preStop pause" "a Recreate Deployment with a pause" \
+broken recreating "is Recreate and has a preStop pause" "a Recreate Deployment with a pause" \
   "($spec | .containers[0].lifecycle.preStop.sleep.seconds) = $pause"
-mutant rolling "rolling: an Ingress routes to the Service skat/skat, which selects no Deployment of the layer" "a Service that selects no Deployment" \
+broken rolling "rolling: an Ingress routes to the Service skat/skat, which selects no Deployment of the layer" "a Service that selects no Deployment" \
   "($on_deployment | .spec.template.metadata.labels) = {}"
-mutant rolling "rolling: an Ingress routes to the Service skat/skat, which selects no Deployment of the layer" "a pod label that only contains the selector's value" \
+broken rolling "rolling: an Ingress routes to the Service skat/skat, which selects no Deployment of the layer" "a pod label that only contains the selector's value" \
   "($on_deployment | .spec.template.metadata.labels.\"app.kubernetes.io/name\") = \"skat-web\""
-mutant rolling "rolling: an Ingress routes to the Service skat/skat, which the layer does not hold" "an Ingress without its Service" \
+broken rolling "rolling: an Ingress routes to the Service skat/skat, which the layer does not hold" "an Ingress without its Service" \
   'select(.kind != "Service" or .metadata.name != "skat")'
 rm "$throwaway/apps/recreating/render.yaml"
 yq 'select(.kind != "Ingress")' "$work/skat.yaml" >"$throwaway/apps/rolling/render.yaml"

@@ -22,7 +22,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/sign_in.sh"
 remove_throwaways() {
   delete_person "$person"
   rm -rf -- "$scratch" "$admin_secret_file"
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
 }
 trap remove_throwaways EXIT
 trap 'exit 143' TERM INT

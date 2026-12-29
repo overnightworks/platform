@@ -10,9 +10,9 @@ namespace="$LITELLM_NAMESPACE"
 for deployment in litellm litellm-front agent-egress; do
   kubectl --namespace "$namespace" rollout status "deployment/$deployment" --timeout=5m
 done
-service_port() { kubectl --namespace "$2" get service "$1" -o jsonpath='{.spec.ports[0].port}'; }
-front_url="http://litellm-front.$namespace.svc.cluster.local:$(service_port litellm-front "$namespace")"
-litellm_port="$(service_port litellm "$namespace")"
+port_of_service() { kubectl --namespace "$2" get service "$1" -o jsonpath='{.spec.ports[0].port}'; }
+front_url="http://litellm-front.$namespace.svc.cluster.local:$(port_of_service litellm-front "$namespace")"
+litellm_port="$(port_of_service litellm "$namespace")"
 litellm_url="http://litellm.$namespace.svc.cluster.local:$litellm_port"
 config_map="$(kubectl --namespace "$namespace" get deployment litellm \
   -o jsonpath='{.spec.template.spec.volumes[?(@.name=="config")].configMap.name}')"
@@ -20,7 +20,6 @@ config="$(kubectl --namespace "$namespace" get configmap "$config_map" -o jsonpa
 model="$(yq '.model_list[0].model_name' <<<"$config")"
 budget="$(yq '.litellm_settings.max_end_user_budget_id' <<<"$config")"
 # The job's dummy master key, through a port-forward, which no NetworkPolicy sees, as the operator reaches LiteLLM.
-forward=""
 app_key="" budget_made="" end_user=litellm-cells
 # Removes on every exit what the cell made in LiteLLM, which the next cell on this cluster expects without budgets: the
 # end user a request created, the key and the budget; best effort, as the cell's own result stands.
@@ -36,7 +35,7 @@ cleanup() {
   fi
   kubectl --namespace "$APP_NAMESPACE" delete pod "${idle_pod:-}" --ignore-not-found --wait=false \
     > /dev/null 2>&1 || true
-  kill "$forward" 2>/dev/null || true
+  stop_forward
 }
 trap cleanup EXIT
 open_port_forward litellm-port-forward.log

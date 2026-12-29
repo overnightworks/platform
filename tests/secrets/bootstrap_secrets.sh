@@ -121,11 +121,11 @@ run_task() {
   reads_at_key="$(cat "${FAKE_STATE}/reads-at-key" 2>/dev/null || echo none)"
   writes="$(cat "${FAKE_STATE}/writes" 2>/dev/null || echo none)"
   ! grep --quiet --fixed-strings AGE-SECRET-KEY- "${output_file}" "${FAKE_STATE}/arguments" 2>/dev/null ||
-    fail "a private key is in the output or an argument"
-  ! grep --quiet --fixed-strings "${hybrid_recipient}" "${output_file}" || fail "the whole hybrid recipient is printed"
+    case_fail "a private key is in the output or an argument"
+  ! grep --quiet --fixed-strings "${hybrid_recipient}" "${output_file}" || case_fail "the whole hybrid recipient is printed"
 }
-fail() { echo "bootstrap:secrets test: ${case_name}: $1" >&2; sed 's/^/  /' "${output_file}" >&2; exit 1; }
-says() { grep --quiet --fixed-strings -- "$1" "${output_file}" || fail "the output lacks '$1'"; }
+case_fail() { echo "bootstrap:secrets test: ${case_name}: $1" >&2; sed 's/^/  /' "${output_file}" >&2; exit 1; }
+says() { grep --quiet --fixed-strings -- "$1" "${output_file}" || case_fail "the output lacks '$1'"; }
 # names_key <key>: the output holds the start and the end of the key's recipient.
 names_key() {
   local recipient
@@ -136,30 +136,30 @@ names_key() {
 
 ready_at_read=5
 run_task late-source classic classic "${ready_at_read}"
-[ "${status}" = 0 ] || fail "a handled failure followed by Ready within the minute exited ${status}"
-[ "${reads_at_key}" = none ] || fail "a handled failure followed by Ready within the minute fetched the deploy key"
-if grep --quiet 'Key:   ' "${output_file}"; then fail "a handled failure followed by Ready within the minute printed the key block"; fi
+[ "${status}" = 0 ] || case_fail "a handled failure followed by Ready within the minute exited ${status}"
+[ "${reads_at_key}" = none ] || case_fail "a handled failure followed by Ready within the minute fetched the deploy key"
+if grep --quiet 'Key:   ' "${output_file}"; then case_fail "a handled failure followed by Ready within the minute printed the key block"; fi
 says 'GitRepository platform-secrets Ready at'
 # The operator reads only the task he ran, so the subtasks it calls print nothing on success.
-if grep --quiet --invert-match '^bootstrap:secrets: ' "${output_file}"; then fail "a line came from another task"; fi
+if grep --quiet --invert-match '^bootstrap:secrets: ' "${output_file}"; then case_fail "a line came from another task"; fi
 
 run_task no-source classic classic 0
-[ "${status}" != 0 ] || fail "a source that never turns Ready exited 0"
+[ "${status}" != 0 ] || case_fail "a source that never turns Ready exited 0"
 says 'Key:   ssh-ed25519 FAKEKEY'
 [ "${reads_at_key}" -ge "${ready_at_read}" ] ||
-  fail "the key block came after ${reads_at_key} reads, before the ${ready_at_read} that sufficed for a Ready source"
+  case_fail "the key block came after ${reads_at_key} reads, before the ${ready_at_read} that sufficed for a Ready source"
 
 # The Secret follows the key file: <case>:<Secret>:<key file>:<writes>.
 for row in missing-classic:none:classic:created missing-both:none:both:created kept:classic:classic:none \
   kept-both:both:both:none replaced:classic:both:replaced; do
   IFS=: read -r name held file written <<<"${row}"
   run_task "${name}" "${held}" "${file}"
-  [ "${status}" = 0 ] || fail "exited ${status}"
-  [ "${writes}" = "${written}" ] || fail "the Secret's writes are ${writes}, not ${written}"
-  cmp --silent "${keys}/${file}" "${FAKE_STATE}/secret" || fail "the Secret does not hold the key file's keys"
-  [ -e "${FAKE_STATE}/token-kustomization" ] || fail "no reconcile of the Kustomization was asked for"
+  [ "${status}" = 0 ] || case_fail "exited ${status}"
+  [ "${writes}" = "${written}" ] || case_fail "the Secret's writes are ${writes}, not ${written}"
+  cmp --silent "${keys}/${file}" "${FAKE_STATE}/secret" || case_fail "the Secret does not hold the key file's keys"
+  [ -e "${FAKE_STATE}/token-kustomization" ] || case_fail "no reconcile of the Kustomization was asked for"
   says 'Kustomization platform-secrets Ready at'
-  if grep --quiet --invert-match '^bootstrap:secrets: ' "${output_file}"; then fail "a line came from another task"; fi
+  if grep --quiet --invert-match '^bootstrap:secrets: ' "${output_file}"; then case_fail "a line came from another task"; fi
   echo "${name}: the Secret's writes are ${written} and the Kustomization is Ready after this run's reconcile"
 done
 
@@ -167,8 +167,8 @@ done
 for row in lacks-the-classic:both:hybrid:classic lacks-the-hybrid:both:classic:hybrid lacks-another:classic:hybrid:classic; do
   IFS=: read -r name held file missing <<<"${row}"
   run_task "${name}" "${held}" "${file}"
-  [ "${status}" != 0 ] || fail "exited 0"
-  [ "${writes}" = none ] || fail "the Secret was ${writes}"
+  [ "${status}" != 0 ] || case_fail "exited 0"
+  [ "${writes}" = none ] || case_fail "the Secret was ${writes}"
   names_key "${missing}"
   says " lacks $(age-keygen -y "${keys}/${missing}" | head -c 12)"
   if [ "${held}" = both ]; then names_key classic; names_key hybrid; fi
@@ -185,15 +185,15 @@ for row in unreadable:classic:both unreadable-without-secret:none:both garbage-s
   [ "${name%%-*}" != unreadable ] || export FAKE_UNREADABLE=yes
   run_task "${name}" "${held}" "${file}"
   unset FAKE_UNREADABLE
-  [ "${status}" != 0 ] || fail "exited 0"
-  [ "${writes}" = none ] || fail "the Secret was ${writes}"
+  [ "${status}" != 0 ] || case_fail "exited 0"
+  [ "${writes}" = none ] || case_fail "the Secret was ${writes}"
   echo "${name}: stopped with nothing written"
 done
 
 # Ready must come from a reconcile this run asked for, so an interrupted run is caught by the next.
 for kustomization in failing old-ready; do
   run_task "kustomization-${kustomization}" both both 1 "${kustomization}"
-  [ "${status}" != 0 ] || fail "exited 0 with the Kustomization ${kustomization}"
+  [ "${status}" != 0 ] || case_fail "exited 0 with the Kustomization ${kustomization}"
   says 'Kustomization platform-secrets not Ready'
   echo "kustomization-${kustomization}: a kept Secret is no proof"
 done

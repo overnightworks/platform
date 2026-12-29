@@ -48,7 +48,7 @@ remove_throwaways() {
   [ -z "$removed_membership_path" ] || admin PUT "$removed_membership_path" ||
     echo "::warning::$removed_membership_path was not restored"
   rm -rf -- "$scratch" "$admin_secret_file"
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
 }
 trap remove_throwaways EXIT
 trap 'exit 143' TERM INT

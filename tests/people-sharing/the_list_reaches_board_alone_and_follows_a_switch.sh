@@ -41,7 +41,7 @@ remove_throwaways() {
   for username in "${people[@]}"; do delete_person "$username"; done
   delete_client "$password_client"
   rm -rf -- "$scratch" "$admin_secret_file"
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
   end_deletions "$cell_status"
 }
 trap remove_throwaways EXIT

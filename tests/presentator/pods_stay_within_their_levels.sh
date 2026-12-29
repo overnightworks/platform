@@ -268,13 +268,13 @@ fi
 named_by() {
   expect_problem "$1" "${2:0:90}" judge "$work/mutant.yaml"
 }
-# mutant <expected text> <yq expression>: the render changed by the expression.
-mutant() {
+# broken <expected text> <yq expression>: the render changed by the expression.
+broken() {
   yq "$2" "$rendered" >"$work/mutant.yaml"
   named_by "$1" "$2"
 }
-# mutant_with <expected text> <description> <YAML document>: the render with one more document.
-mutant_with() {
+# broken_with <expected text> <description> <YAML document>: the render with one more document.
+broken_with() {
   { cat "$rendered"; printf -- '---\n%s\n' "$3"; } >"$work/mutant.yaml"
   named_by "$1" "$2"
 }
@@ -283,9 +283,9 @@ on_worker="select($WORKER_DOCUMENT)"
 worker_container='.spec.template.spec.containers[] | select(.name == "worker")'
 
 # The web at uid 0 or with an annotation restricted refuses, and a third template at uid 0, also one named like the worker.
-mutant "the Pod web is refused at restricted" "($on_web | .spec.template.spec.securityContext) |= (.runAsUser = 0 | .runAsNonRoot = false)"
-mutant "the Pod web is refused at restricted" "($on_web | .spec.template.metadata.annotations) = {\"container.apparmor.security.beta.kubernetes.io/web\": \"unconfined\"}"
-mutant_with "the Pod build-worker is refused at restricted" "a Deployment named build-worker at uid 0" "$(
+broken "the Pod web is refused at restricted" "($on_web | .spec.template.spec.securityContext) |= (.runAsUser = 0 | .runAsNonRoot = false)"
+broken "the Pod web is refused at restricted" "($on_web | .spec.template.metadata.annotations) = {\"container.apparmor.security.beta.kubernetes.io/web\": \"unconfined\"}"
+broken_with "the Pod build-worker is refused at restricted" "a Deployment named build-worker at uid 0" "$(
   cat <<'EOF'
 apiVersion: apps/v1
 kind: Deployment
@@ -308,7 +308,7 @@ spec:
             runAsUser: 0
 EOF
 )"
-mutant_with "the Pod third is refused at restricted" "a third template at uid 0" "$(
+broken_with "the Pod third is refused at restricted" "a third template at uid 0" "$(
   cat <<'EOF'
 apiVersion: apps/v1
 kind: Deployment
@@ -332,53 +332,53 @@ spec:
 EOF
 )"
 # The CronJob's pod template is among the judged templates.
-mutant "the Pod restore-test is refused at restricted" \
+broken "the Pod restore-test is refused at restricted" \
   "(select(.kind == \"CronJob\" and .metadata.name == \"restore-test\") | .spec.jobTemplate.spec.template.spec.securityContext) |= (.runAsUser = 0 | .runAsNonRoot = false)"
 # The platform's Postgres template is held to restricted in this Namespace, which enforces no level.
-mutant "the Pod postgres is refused at restricted" \
+broken "the Pod postgres is refused at restricted" \
   "(select(.kind == \"StatefulSet\" and .metadata.name == \"postgres\") | .spec.template.spec.securityContext) |= (.runAsUser = 0 | .runAsNonRoot = false)"
 # NET_ADMIN is what makes the worker need baseline.
-mutant "the worker with its init's NET_ADMIN is admitted" "($on_worker | .spec.template.spec.initContainers[0].securityContext.capabilities.add) = []"
+broken "the worker with its init's NET_ADMIN is admitted" "($on_worker | .spec.template.spec.initContainers[0].securityContext.capabilities.add) = []"
 # NET_ADMIN only in the finishing init.
-mutant "a container other than nft-rules holds NET_ADMIN" "($on_worker | $worker_container | .securityContext.capabilities.add) += [\"NET_ADMIN\"]"
-mutant "the worker has a container besides worker" "($on_worker | .spec.template.spec.containers) += [{\"name\": \"second\", \"image\": \"docker.io/library/busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4\", \"securityContext\": {\"allowPrivilegeEscalation\": true, \"capabilities\": {\"add\": [\"MKNOD\", \"DAC_OVERRIDE\"]}}}]"
-mutant "the worker has an init container besides nft-rules" "($on_worker | .spec.template.spec.initContainers) += [{\"name\": \"second\", \"image\": \"docker.io/library/busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4\"}]"
-mutant "an init container of the worker restarts" "($on_worker | .spec.template.spec.initContainers[0].restartPolicy) = \"Always\""
+broken "a container other than nft-rules holds NET_ADMIN" "($on_worker | $worker_container | .securityContext.capabilities.add) += [\"NET_ADMIN\"]"
+broken "the worker has a container besides worker" "($on_worker | .spec.template.spec.containers) += [{\"name\": \"second\", \"image\": \"docker.io/library/busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4\", \"securityContext\": {\"allowPrivilegeEscalation\": true, \"capabilities\": {\"add\": [\"MKNOD\", \"DAC_OVERRIDE\"]}}}]"
+broken "the worker has an init container besides nft-rules" "($on_worker | .spec.template.spec.initContainers) += [{\"name\": \"second\", \"image\": \"docker.io/library/busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4\"}]"
+broken "an init container of the worker restarts" "($on_worker | .spec.template.spec.initContainers[0].restartPolicy) = \"Always\""
 # The init container is exactly the finishing one: its fields, its mount and the file it loads.
 init="$on_worker | .spec.template.spec.initContainers[0]"
-mutant "the init container nft-rules does not hold exactly" "($init | .securityContext.capabilities.add) += [\"CHOWN\"]"
-mutant "the init container nft-rules does not hold exactly" "($init | .securityContext.allowPrivilegeEscalation) = true"
-mutant "the init container nft-rules does not hold exactly" "($init | .securityContext.readOnlyRootFilesystem) = false"
-mutant "the init container nft-rules does not hold exactly" "($init | .securityContext.runAsUser) = 1000"
-mutant "the init container nft-rules does not hold exactly" "del($init | .securityContext.seccompProfile)"
-mutant "the init container nft-rules does not hold exactly" "($init | .securityContext.privileged) = true"
-mutant "the init container nft-rules has an environment, a port or a probe" "($init | .env) = [{\"name\": \"X\", \"value\": \"1\"}]"
-mutant "the init container nft-rules has an environment, a port or a probe" "($init | .readinessProbe) = {\"exec\": {\"command\": [\"true\"]}}"
-mutant "the init container nft-rules does not mount exactly one volume, read-only" "($init | .volumeMounts[0].readOnly) = false"
-mutant "the init container nft-rules does not mount exactly one volume, read-only" "($init | .volumeMounts) += [{\"name\": \"tmp\", \"mountPath\": \"/tmp\"}]"
-mutant "the init container nft-rules does not load a file of the ConfigMap" "($init | .command[-1]) = \"/etc/nftables/other.nft\""
-mutant "the init container nft-rules does not load a file of the ConfigMap" "($init | .volumeMounts[0].mountPath) = \"/etc/other\""
-mutant "the init container nft-rules does not load a file of the ConfigMap" "($on_worker | .spec.template.spec.volumes[0].configMap.name) = \"missing\""
+broken "the init container nft-rules does not hold exactly" "($init | .securityContext.capabilities.add) += [\"CHOWN\"]"
+broken "the init container nft-rules does not hold exactly" "($init | .securityContext.allowPrivilegeEscalation) = true"
+broken "the init container nft-rules does not hold exactly" "($init | .securityContext.readOnlyRootFilesystem) = false"
+broken "the init container nft-rules does not hold exactly" "($init | .securityContext.runAsUser) = 1000"
+broken "the init container nft-rules does not hold exactly" "del($init | .securityContext.seccompProfile)"
+broken "the init container nft-rules does not hold exactly" "($init | .securityContext.privileged) = true"
+broken "the init container nft-rules has an environment, a port or a probe" "($init | .env) = [{\"name\": \"X\", \"value\": \"1\"}]"
+broken "the init container nft-rules has an environment, a port or a probe" "($init | .readinessProbe) = {\"exec\": {\"command\": [\"true\"]}}"
+broken "the init container nft-rules does not mount exactly one volume, read-only" "($init | .volumeMounts[0].readOnly) = false"
+broken "the init container nft-rules does not mount exactly one volume, read-only" "($init | .volumeMounts) += [{\"name\": \"tmp\", \"mountPath\": \"/tmp\"}]"
+broken "the init container nft-rules does not load a file of the ConfigMap" "($init | .command[-1]) = \"/etc/nftables/other.nft\""
+broken "the init container nft-rules does not load a file of the ConfigMap" "($init | .volumeMounts[0].mountPath) = \"/etc/other\""
+broken "the init container nft-rules does not load a file of the ConfigMap" "($on_worker | .spec.template.spec.volumes[0].configMap.name) = \"missing\""
 # The worker's capabilities.
-mutant "the worker does not add exactly SETUID, SETGID and KILL" "($on_worker | $worker_container | .securityContext.capabilities.add) += [\"MKNOD\"]"
-mutant "the worker does not drop ALL capabilities" "del($on_worker | $worker_container | .securityContext.capabilities.drop)"
+broken "the worker does not add exactly SETUID, SETGID and KILL" "($on_worker | $worker_container | .securityContext.capabilities.add) += [\"MKNOD\"]"
+broken "the worker does not drop ALL capabilities" "del($on_worker | $worker_container | .securityContext.capabilities.drop)"
 # Nothing privileged or shared.
-mutant "a container of the worker is privileged" "($on_worker | $worker_container | .securityContext.privileged) = true"
+broken "a container of the worker is privileged" "($on_worker | $worker_container | .securityContext.privileged) = true"
 for field in hostPID hostIPC hostNetwork shareProcessNamespace; do
-  mutant "the worker sets $field" "($on_worker | .spec.template.spec.$field) = true"
+  broken "the worker sets $field" "($on_worker | .spec.template.spec.$field) = true"
 done
 # Seccomp profile and privilege escalation.
-mutant "the worker's seccompProfile is not RuntimeDefault" "($on_worker | $worker_container | .securityContext.seccompProfile.type) = \"Unconfined\""
-mutant "the worker's seccompProfile is not RuntimeDefault" "del($on_worker | $worker_container | .securityContext.seccompProfile)"
-mutant "the worker allows privilege escalation" "($on_worker | $worker_container | .securityContext.allowPrivilegeEscalation) = true"
+broken "the worker's seccompProfile is not RuntimeDefault" "($on_worker | $worker_container | .securityContext.seccompProfile.type) = \"Unconfined\""
+broken "the worker's seccompProfile is not RuntimeDefault" "del($on_worker | $worker_container | .securityContext.seccompProfile)"
+broken "the worker allows privilege escalation" "($on_worker | $worker_container | .securityContext.allowPrivilegeEscalation) = true"
 # The worker container's restart policy.
-mutant "the worker container's restartPolicy is not exactly Never" "($on_worker | $worker_container | .restartPolicy) = \"Always\""
-mutant "the worker container's restartPolicy is not exactly Never" "($on_worker | $worker_container | .restartPolicy) = \"OnFailure\""
-mutant "the worker container's restartPolicy is not exactly Never" "del($on_worker | $worker_container | .restartPolicy)"
-mutant "the worker container has restartPolicyRules" \
+broken "the worker container's restartPolicy is not exactly Never" "($on_worker | $worker_container | .restartPolicy) = \"Always\""
+broken "the worker container's restartPolicy is not exactly Never" "($on_worker | $worker_container | .restartPolicy) = \"OnFailure\""
+broken "the worker container's restartPolicy is not exactly Never" "del($on_worker | $worker_container | .restartPolicy)"
+broken "the worker container has restartPolicyRules" \
   "($on_worker | $worker_container | .restartPolicyRules) = [{\"action\": \"Restart\", \"exitCodes\": {\"operator\": \"In\", \"values\": [2]}}]"
 # No Role, binding or token.
-mutant_with "the render holds a Role" "a Role" "$(
+broken_with "the render holds a Role" "a Role" "$(
   cat <<'EOF'
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -391,7 +391,7 @@ rules:
     verbs: [delete]
 EOF
 )"
-mutant_with "the render holds a Role" "a RoleBinding" "$(
+broken_with "the render holds a Role" "a RoleBinding" "$(
   cat <<'EOF'
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -408,7 +408,7 @@ subjects:
     namespace: presentator
 EOF
 )"
-mutant_with "the render holds a Role" "a ClusterRole" "$(
+broken_with "the render holds a Role" "a ClusterRole" "$(
   cat <<'EOF'
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -420,7 +420,7 @@ rules:
     verbs: [delete]
 EOF
 )"
-mutant_with "the render holds a Role" "a ClusterRoleBinding" "$(
+broken_with "the render holds a Role" "a ClusterRoleBinding" "$(
   cat <<'EOF'
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -436,73 +436,73 @@ subjects:
     namespace: presentator
 EOF
 )"
-mutant "the worker mounts a ServiceAccount token" "($on_worker | .spec.template.spec.automountServiceAccountToken) = true"
-mutant "the worker projects a ServiceAccount token" \
+broken "the worker mounts a ServiceAccount token" "($on_worker | .spec.template.spec.automountServiceAccountToken) = true"
+broken "the worker projects a ServiceAccount token" \
   "($on_worker | .spec.template.spec.volumes) += [{\"name\": \"token\", \"projected\": {\"sources\": [{\"serviceAccountToken\": {\"path\": \"token\"}}]}}]"
-mutant "the web projects a ServiceAccount token" \
+broken "the web projects a ServiceAccount token" \
   "($on_web | .spec.template.spec.volumes[] | select(.name == \"secrets\") | .projected.sources) += [{\"serviceAccountToken\": {\"path\": \"token\"}}]"
 # Replicas, strategy, process sharing, fsGroup and exec probes.
-mutant "the web does not turn the kubelet's ServiceAccount token automount off" "($on_web | .spec.template.spec.automountServiceAccountToken) = true"
-mutant "the web does not mount that volume read-only at /run/secrets" "($on_web | .spec.template.spec.containers[0].volumeMounts[] | select(.name == \"secrets\") | .readOnly) = false"
-mutant "the web or the worker runs fewer than two replicas" "($on_web | .spec.replicas) = 1"
-mutant "the web or the worker runs fewer than two replicas" "($on_worker | .spec.replicas) = 1"
-mutant "the web or the worker runs fewer than two replicas" "del($on_web | .spec.replicas)"
-mutant "the web or the worker runs fewer than two replicas" "del($on_worker | .spec.replicas)"
-mutant "the worker sets podManagementPolicy without the annotation" "del($on_worker | .metadata.annotations)"
-mutant "the worker sets podManagementPolicy without the annotation" "($on_worker | .metadata.annotations.\"kustomize.toolkit.fluxcd.io/force\") = \"disabled\""
-mutant "the web takes a pod away before its replacement is Ready" "($on_web | .spec.strategy.rollingUpdate.maxUnavailable) = 1"
-mutant "the web takes a pod away before its replacement is Ready" "($on_web | .spec.strategy.type) = \"Recreate\""
-mutant "the web does not share its process namespace" "($on_web | .spec.template.spec.shareProcessNamespace) = false"
+broken "the web does not turn the kubelet's ServiceAccount token automount off" "($on_web | .spec.template.spec.automountServiceAccountToken) = true"
+broken "the web does not mount that volume read-only at /run/secrets" "($on_web | .spec.template.spec.containers[0].volumeMounts[] | select(.name == \"secrets\") | .readOnly) = false"
+broken "the web or the worker runs fewer than two replicas" "($on_web | .spec.replicas) = 1"
+broken "the web or the worker runs fewer than two replicas" "($on_worker | .spec.replicas) = 1"
+broken "the web or the worker runs fewer than two replicas" "del($on_web | .spec.replicas)"
+broken "the web or the worker runs fewer than two replicas" "del($on_worker | .spec.replicas)"
+broken "the worker sets podManagementPolicy without the annotation" "del($on_worker | .metadata.annotations)"
+broken "the worker sets podManagementPolicy without the annotation" "($on_worker | .metadata.annotations.\"kustomize.toolkit.fluxcd.io/force\") = \"disabled\""
+broken "the web takes a pod away before its replacement is Ready" "($on_web | .spec.strategy.rollingUpdate.maxUnavailable) = 1"
+broken "the web takes a pod away before its replacement is Ready" "($on_web | .spec.strategy.type) = \"Recreate\""
+broken "the web does not share its process namespace" "($on_web | .spec.template.spec.shareProcessNamespace) = false"
 routed="$on_web | .spec.template.spec.containers[] | select(.name == \"routed\")"
-mutant "the web has a container besides web and routed" "($on_web | .spec.template.spec.containers) += [{\"name\": \"second\"}]"
-mutant "the web's container routed does not run as uid 65534" "($routed | .securityContext.runAsUser) = 1001"
-mutant "the web's container routed holds a store credential" "($routed | .volumeMounts) = [{\"name\": \"secrets\", \"mountPath\": \"/run/secrets\"}]"
-mutant "the web's container routed holds a store credential" "($routed | .env) = [{\"name\": \"PRESENTATOR_DATABASE_PASSWORD_FILE\", \"value\": \"/run/postgres/password\"}]"
-mutant "the web's container routed holds a store credential" "($routed | .envFrom) = [{\"secretRef\": {\"name\": \"presentator\"}}]"
-mutant "a template sets fsGroup" "($on_web | .spec.template.spec.securityContext.fsGroup) = 1001"
-mutant "a template sets fsGroup" "($on_worker | .spec.template.spec.securityContext.fsGroup) = 1001"
-mutant "a container has an exec probe or a postStart hook" \
+broken "the web has a container besides web and routed" "($on_web | .spec.template.spec.containers) += [{\"name\": \"second\"}]"
+broken "the web's container routed does not run as uid 65534" "($routed | .securityContext.runAsUser) = 1001"
+broken "the web's container routed holds a store credential" "($routed | .volumeMounts) = [{\"name\": \"secrets\", \"mountPath\": \"/run/secrets\"}]"
+broken "the web's container routed holds a store credential" "($routed | .env) = [{\"name\": \"PRESENTATOR_DATABASE_PASSWORD_FILE\", \"value\": \"/run/postgres/password\"}]"
+broken "the web's container routed holds a store credential" "($routed | .envFrom) = [{\"secretRef\": {\"name\": \"presentator\"}}]"
+broken "a template sets fsGroup" "($on_web | .spec.template.spec.securityContext.fsGroup) = 1001"
+broken "a template sets fsGroup" "($on_worker | .spec.template.spec.securityContext.fsGroup) = 1001"
+broken "a container has an exec probe or a postStart hook" \
   "($on_web | .spec.template.spec.containers[0].livenessProbe) = {\"exec\": {\"command\": [\"true\"]}}"
-mutant "a container of the worker has a probe or a postStart hook other than" \
+broken "a container of the worker has a probe or a postStart hook other than" \
   "($on_worker | $worker_container | .lifecycle.postStart) = {\"exec\": {\"command\": [\"true\"]}}"
-mutant "a container has an exec probe or a postStart hook" \
+broken "a container has an exec probe or a postStart hook" \
   "($on_web | .spec.template.spec.containers[0].startupProbe) = {\"exec\": {\"command\": [\"true\"]}}"
 # The worker has its readiness exec and no other probe or hook, and one port in every place that names it.
-mutant "a container of the worker has a probe or a postStart hook other than the worker's readiness exec" \
+broken "a container of the worker has a probe or a postStart hook other than the worker's readiness exec" \
   "($on_worker | $worker_container | .livenessProbe) = {\"exec\": {\"command\": [\"true\"]}}"
-mutant "a container of the worker has a probe or a postStart hook other than the worker's readiness exec" \
+broken "a container of the worker has a probe or a postStart hook other than the worker's readiness exec" \
   "($init | .readinessProbe) = {\"exec\": {\"command\": [\"true\"]}}"
-mutant "the worker's readiness probe is no exec" "($on_worker | $worker_container | .readinessProbe) = {\"tcpSocket\": {\"port\": \"build\"}}"
-mutant "the worker's readiness probe '" "($on_worker | $worker_container | .readinessProbe.exec.command[-1]) = \"7101\""
-mutant "the worker's command '" "($on_worker | $worker_container | .command[-1]) = \"7101\""
-mutant "the Service '" "($on_worker | $worker_container | .ports[0].containerPort) = 7101"
-mutant "the Service 'build-worker'" "($WORKER_SERVICE | .spec.ports[0].port) = 7101"
-mutant "the Service 'build-worker'" "($WORKER_SERVICE | .spec.ports[0].targetPort) = 7100"
-mutant "the Service 'build-worker'" "($on_web | .spec.template.spec.containers[0].env[] | select(.name == \"PRESENTATOR_BUILD_WORKER_ADDRESS\") | .value) = \"build-worker:7101\""
-mutant "the Service build-worker does not select the worker's pods" "($WORKER_SERVICE | .spec.selector) = {\"app.kubernetes.io/name\": \"web\"}"
+broken "the worker's readiness probe is no exec" "($on_worker | $worker_container | .readinessProbe) = {\"tcpSocket\": {\"port\": \"build\"}}"
+broken "the worker's readiness probe '" "($on_worker | $worker_container | .readinessProbe.exec.command[-1]) = \"7101\""
+broken "the worker's command '" "($on_worker | $worker_container | .command[-1]) = \"7101\""
+broken "the Service '" "($on_worker | $worker_container | .ports[0].containerPort) = 7101"
+broken "the Service 'build-worker'" "($WORKER_SERVICE | .spec.ports[0].port) = 7101"
+broken "the Service 'build-worker'" "($WORKER_SERVICE | .spec.ports[0].targetPort) = 7100"
+broken "the Service 'build-worker'" "($on_web | .spec.template.spec.containers[0].env[] | select(.name == \"PRESENTATOR_BUILD_WORKER_ADDRESS\") | .value) = \"build-worker:7101\""
+broken "the Service build-worker does not select the worker's pods" "($WORKER_SERVICE | .spec.selector) = {\"app.kubernetes.io/name\": \"web\"}"
 # The key: a Secret file of the worker alone, read-only at 0400, and the web reads the same path.
-mutant "the worker's key file is not mode 0400" "($on_worker | .spec.template.spec.volumes[] | select(.name == \"key\") | .secret.defaultMode) = 292"
-mutant "the worker's key file is not mode 0400" "del($on_worker | .spec.template.spec.volumes[] | select(.name == \"key\") | .secret.defaultMode)"
-mutant "the worker's key volume is not read-only" "($on_worker | $worker_container | .volumeMounts[] | select(.name == \"key\") | .readOnly) = false"
-mutant "the worker's key file '" "($on_worker | $worker_container | .command[2]) = \"/run/secrets/other/key\""
-mutant "a container other than the worker's mounts the worker's key" "($init | .volumeMounts) += [{\"name\": \"key\", \"mountPath\": \"/run/secrets/build-worker-key\"}]"
-mutant "the web reads its key from" "($on_web | .spec.template.spec.containers[0].env[] | select(.name == \"PRESENTATOR_BUILD_WORKER_KEY_FILE\") | .value) = \"/run/secrets/key\""
-mutant "the web reads its key from" "($on_web | .spec.template.spec.volumes[] | select(.name == \"secrets\") | .projected.sources[1].secret.items[0].path) = \"key\""
+broken "the worker's key file is not mode 0400" "($on_worker | .spec.template.spec.volumes[] | select(.name == \"key\") | .secret.defaultMode) = 292"
+broken "the worker's key file is not mode 0400" "del($on_worker | .spec.template.spec.volumes[] | select(.name == \"key\") | .secret.defaultMode)"
+broken "the worker's key volume is not read-only" "($on_worker | $worker_container | .volumeMounts[] | select(.name == \"key\") | .readOnly) = false"
+broken "the worker's key file '" "($on_worker | $worker_container | .command[2]) = \"/run/secrets/other/key\""
+broken "a container other than the worker's mounts the worker's key" "($init | .volumeMounts) += [{\"name\": \"key\", \"mountPath\": \"/run/secrets/build-worker-key\"}]"
+broken "the web reads its key from" "($on_web | .spec.template.spec.containers[0].env[] | select(.name == \"PRESENTATOR_BUILD_WORKER_KEY_FILE\") | .value) = \"/run/secrets/key\""
+broken "the web reads its key from" "($on_web | .spec.template.spec.volumes[] | select(.name == \"secrets\") | .projected.sources[1].secret.items[0].path) = \"key\""
 # The NetworkPolicy: Ingress and Egress listed with no egress rule, the web's pods to the one port, the worker's pods selected.
-mutant "the NetworkPolicy build-worker does not list exactly Ingress and Egress" "($WORKER_POLICY | .spec.policyTypes) = [\"Ingress\"]"
-mutant "the NetworkPolicy build-worker has an egress rule" "($WORKER_POLICY | .spec.egress) = [{}]"
-mutant "the NetworkPolicy build-worker does not admit exactly one peer" "($WORKER_POLICY | .spec.ingress[0].from) += [{\"namespaceSelector\": {}}]"
-mutant "the NetworkPolicy build-worker does not admit exactly one peer" "($WORKER_POLICY | .spec.ingress[0].from[0]) = {\"namespaceSelector\": {}}"
-mutant "the NetworkPolicy build-worker does not admit exactly one peer" "del($WORKER_POLICY | .spec.ingress[0].ports)"
-mutant "the NetworkPolicy build-worker does not admit the web's pods" "($WORKER_POLICY | .spec.ingress[0].from[0].podSelector.matchLabels) = {\"app.kubernetes.io/name\": \"build-worker\"}"
-mutant "the NetworkPolicy build-worker does not select the worker's pods" "($WORKER_POLICY | .spec.podSelector) = {}"
+broken "the NetworkPolicy build-worker does not list exactly Ingress and Egress" "($WORKER_POLICY | .spec.policyTypes) = [\"Ingress\"]"
+broken "the NetworkPolicy build-worker has an egress rule" "($WORKER_POLICY | .spec.egress) = [{}]"
+broken "the NetworkPolicy build-worker does not admit exactly one peer" "($WORKER_POLICY | .spec.ingress[0].from) += [{\"namespaceSelector\": {}}]"
+broken "the NetworkPolicy build-worker does not admit exactly one peer" "($WORKER_POLICY | .spec.ingress[0].from[0]) = {\"namespaceSelector\": {}}"
+broken "the NetworkPolicy build-worker does not admit exactly one peer" "del($WORKER_POLICY | .spec.ingress[0].ports)"
+broken "the NetworkPolicy build-worker does not admit the web's pods" "($WORKER_POLICY | .spec.ingress[0].from[0].podSelector.matchLabels) = {\"app.kubernetes.io/name\": \"build-worker\"}"
+broken "the NetworkPolicy build-worker does not select the worker's pods" "($WORKER_POLICY | .spec.podSelector) = {}"
 # Redis's ingress and the worker's environment.
-mutant "the NetworkPolicy redis does not admit exactly one peer" "($REDIS_POLICY | .spec.ingress[0].from) = [{\"podSelector\": {}}, {\"namespaceSelector\": {}}]"
-mutant "the NetworkPolicy redis does not admit the web's pods" "($REDIS_POLICY | .spec.ingress[0].from[0].podSelector) = {}"
-mutant "the worker names a Redis variable" "($on_worker | $worker_container | .env) += [{\"name\": \"PRESENTATOR_REDIS_URL\", \"value\": \"redis://redis:6379/0\"}]"
+broken "the NetworkPolicy redis does not admit exactly one peer" "($REDIS_POLICY | .spec.ingress[0].from) = [{\"podSelector\": {}}, {\"namespaceSelector\": {}}]"
+broken "the NetworkPolicy redis does not admit the web's pods" "($REDIS_POLICY | .spec.ingress[0].from[0].podSelector) = {}"
+broken "the worker names a Redis variable" "($on_worker | $worker_container | .env) += [{\"name\": \"PRESENTATOR_REDIS_URL\", \"value\": \"redis://redis:6379/0\"}]"
 # Command and memory bound.
-mutant "the worker has no command" "del($on_worker | $worker_container | .command)"
-mutant "the worker has no memory limit" "del($on_worker | $worker_container | .resources)"
+broken "the worker has no command" "del($on_worker | $worker_container | .command)"
+broken "the worker has no memory limit" "del($on_worker | $worker_container | .resources)"
 # The pull layer's Job at uid 0 is refused at restricted.
 if [ -n "$pull_rendered" ]; then
   yq '(select(.kind == "Job") | .spec.template.spec.securityContext) |= (.runAsUser = 0 | .runAsNonRoot = false)' "$pull_rendered" >"$work/mutant.yaml"
