@@ -247,7 +247,8 @@ nothing yet.
 
 A namespace with a database includes `infrastructure/postgres`: its own Postgres on the Retain class, its claim
 carrying the prune annotation. k8up backs each up weekly into the namespace's repository on the rest-server, with a
-monthly check; `backup:now` takes one backup and proves it with the restore test.
+monthly check; `backup:now` takes one backup and proves it with the restore test. songmaker's ACE-Step checkpoints are
+in no backup and come back through its download script (`docs/runbooks/install-the-pc.md`).
 
 ## 6. Constraints and reasons
 
@@ -308,8 +309,8 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
   Flux can. While ghcr.io or Sigstore's mirror is unreachable, a new or image-changed app Pod is refused until
   `admission:pause`; a forgotten pause raises no alert.
 - Alertmanager's failed sends show only in its counters; a rotated password is read after the next restart.
-- A volume outlives its claim, but k3s's uninstall script deletes the volume objects: restic is the only restore path, and
-  its repository is a claim on the same disk.
+- A volume outlives its claim, but k3s's uninstall script deletes the volume objects: restic is the only restore path of
+  what it backs up, and its repository is a claim on the same disk.
 - OpenTofu provider 6.13.0 cannot carry `require_extra_approval_for_unattributed_changes` and returns no default for a
   `true_false` property; a test holds the count at 0.
 - `fresh-machine.yml` proves no card (the GPU driver and runtime handler, named above), no
