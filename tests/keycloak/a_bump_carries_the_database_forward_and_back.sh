@@ -163,6 +163,10 @@ environment_of Job config-cli config-cli.yaml "$work/hold/config-cli.env" >"$wor
 
 keycloak_port="$(keycloak_value "$repository_root" '.ports[] | select(.name == "http") | .containerPort')"
 mapfile -t keycloak_arguments < <(keycloak_value "$repository_root" '.args[]')
+# mount_path <name of a volume>: where the checkout's Keycloak mounts it.
+mount_path() { keycloak_value "$repository_root" ".volumeMounts[] | select(.name == \"$1\") | .mountPath"; }
+theme_directory="$(mount_path theme)"
+temporary_directory="$(mount_path tmp)"
 config_cli_value() {
   yq "select(.kind == \"Job\") | .spec.template.spec.containers[] | select(.name == \"config-cli\") | $1" \
     "$repository_root/infrastructure/keycloak/config-cli.yaml"
@@ -184,11 +188,13 @@ keycloak_ready() {
 }
 # prove_release <image> <what starts>: the image starts on the restored copy, on the hold's network and admin port and
 # with the theme the hold mounted, config-cli applies the realm, the release serves what the old one held, and stops.
+# The mounts are named here, since Docker refuses --volumes-from a container that holds a tmpfs, as the hold's does.
 prove_release() {
   local image="$1" release="$2" started state
   docker run --detach --name "$own_keycloak" --network "$network" --network-alias keycloak \
     --env-file "$work/keycloak.env" --env KC_DB_URL_DATABASE=carried \
-    --publish "127.0.0.1:${local_url##*:}:$keycloak_port" --volumes-from "$hold_keycloak" \
+    --publish "127.0.0.1:${local_url##*:}:$keycloak_port" \
+    --volume "$work/hold/theme:$theme_directory:ro" --tmpfs "$temporary_directory" \
     "$image" "${keycloak_arguments[@]}" >/dev/null
   started=$SECONDS
   until_true 420 "$release is ready" keycloak_ready "$release"
