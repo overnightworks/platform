@@ -34,7 +34,7 @@ script_directory="$(dirname "${BASH_SOURCE[0]}")"
 source "$script_directory/board_item.sh"
 
 table="$script_directory/keys_check.yaml"
-board_repository=overnightworks/platform
+board_repository="$platform_board_repository"
 read_timeout_seconds="${KEYS_CHECK_READ_TIMEOUT_SECONDS:-20}"
 warning_days=30
 # The issuers' hosts: a row picks a verify kind and never a host, so no row sends a value anywhere else.

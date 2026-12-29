@@ -700,6 +700,9 @@ jobs:
       - name: Check that the daily key check's timer is persistent and starts the one oneshot service that runs keys:check, which no apply starts, so a run that ends 1 is a failed unit, and that the fresh machine's guard reads the timer
         run: tests/keys/daily_timer_starts_the_one_service_that_runs_keys_check_and_a_failed_run_is_a_failed_unit.sh
 
+      - name: Check that the daily GitHub settings check's timer is persistent and starts the one oneshot service that runs github:check, which no apply starts, so a run that ends 1 is a failed unit, and that the fresh machine's guard reads the timer
+        run: tests/opentofu/daily_timer_starts_the_one_service_that_runs_github_check_and_a_failed_run_is_a_failed_unit.sh
+
       - name: Check that the dotfiles step writes both commit hooks as mode 755 and leaves core.hooksPath unset
         run: tests/bootstrap/dotfiles_write_both_hooks_with_mode_755.sh
 
@@ -762,6 +765,9 @@ jobs:
 
       - name: Check that the OpenTofu command refuses a plan with a delete and applies only from a clean origin/main
         run: tests/opentofu/plan_with_a_delete_is_refused.sh
+
+      - name: Check that the daily GitHub settings check never applies, opens one item on platform's board only when a second plan after a pause does not end 0 either, puts nothing of the plan into it, plans only a commit of origin/main with src/opentofu unchanged, and ends 1 without an item when the board cannot be reached
+        run: tests/opentofu/daily_github_check_never_applies_and_opens_one_item_only_after_two_plans_that_do_not_end_0.sh
 
       - name: Check the Cloudflare root against its lock and mocked tests and that its token reaches no argument, environment or trace
         run: mise run cloudflare:test

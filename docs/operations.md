@@ -212,6 +212,11 @@ answers `/readyz`: after a reboot inside a window the voice comes back without a
 nothing; a killed user manager loses the timer and leaves the voice small until `gpu:use return`, or `gpu:use speech` while `speech-gpu` stands at 1. The timer runs the
 script at the path it was armed from, so run `free` from the main checkout.
 
+## The GitHub settings check (`scripts/github_check.sh`)
+
+[The GitHub settings reference](github-settings.md), GH-10 to GH-16, owns the PC's daily check: when it opens an item, its
+units and what it does not see.
+
 ## The PC's disk and its bounds (`host/disk/` and the user units of `mise.toml`)
 
 Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12, OPS-61 to OPS-63, OPS-112 and OPS-113.
