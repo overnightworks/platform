@@ -3,5 +3,6 @@ agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
 role = "builder"
 base = "dfb0d94de02e323588cf61292d1dc91fe3c73619"
 branch = "claude/issue-1626-keycloak-runs-26-8-4"
-scope = ["infrastructure/keycloak/keycloak.yaml"]
+scope = [".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "infrastructure/keycloak/keycloak.yaml", "quality/config.toml", "tests/keycloak"]
 opened_commit = "a43aab87016eb3d6a7dc2d9fec6f8c1e7bf80f3d"
+whole_reason = "The release, the cell that proves its database and the helper that reads its pages only pass together."
