@@ -69,11 +69,26 @@ create_person() {
   # A create adds the realm's default actions whatever it names, so only an update clears the terms.
   admin PUT "$realm/users/$(person_id "$1")" '{"requiredActions": []}' >/dev/null
 }
-# create_password_client <clientId>: a throwaway public client a person signs in to with the password grant.
+# create_password_client <clientId> [<JSON of the fields that differ>]: a throwaway client a person signs in to with
+# the password grant, public unless a field says otherwise.
 create_password_client() {
-  admin POST "$realm/clients" "$(jq --null-input --arg id "$1" '{clientId: $id, publicClient: true,
-    directAccessGrantsEnabled: true, standardFlowEnabled: false,
-    defaultClientScopes: ["basic", "profile", "email", "roles", "groups"], optionalClientScopes: []}')" >/dev/null
+  local differing="${2:-}"
+  admin POST "$realm/clients" "$(jq --null-input --arg id "$1" --argjson differing "${differing:-null}" '{clientId: $id,
+    publicClient: true, directAccessGrantsEnabled: true, standardFlowEnabled: false,
+    defaultClientScopes: ["basic", "profile", "email", "roles", "groups"], optionalClientScopes: []} + $differing')" >/dev/null
+}
+# delete_person <username>: for an exit trap: deletes the throwaway person, if one stands. A failure is a warning, so the
+# trap goes on.
+delete_person() {
+  local id
+  id="$(admin GET "$realm/users?exact=true&username=$1" | jq --raw-output '.[0].id // empty')" &&
+    { [ -z "$id" ] || admin DELETE "$realm/users/$id"; } || echo "::warning::the throwaway user $1 was not deleted"
+}
+# delete_client <clientId>: delete_person for a throwaway client.
+delete_client() {
+  local id
+  id="$(admin GET "$realm/clients?clientId=$1" | jq --raw-output '.[0].id // empty')" &&
+    { [ -z "$id" ] || admin DELETE "$realm/clients/$id"; } || echo "::warning::the throwaway client $1 was not deleted"
 }
 # person_token <clientId> <username>: a person's password grant through the client; prints the access token.
 person_token() {
@@ -81,6 +96,16 @@ person_token() {
     --data-urlencode "username=$2" --data-urlencode "password@$password_file" \
     "$local_url/realms/$realm/protocol/openid-connect/token" | jq --raw-output .access_token
 }
+# exchange <client> <secret file> <subject token file> [<curl argument>...]: the client's standard token exchange; sets
+# exchange_status and leaves the answer in exchange-answer under scratch, neither ever printed.
+exchange() {
+  exchange_status="$(curl --silent --show-error --output "$scratch/exchange-answer" --write-out '%{http_code}' \
+    --data grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+    --data subject_token_type=urn:ietf:params:oauth:token-type:access_token \
+    --data-urlencode "client_id=$1" --data-urlencode "client_secret@$2" --data-urlencode "subject_token@$3" \
+    "${@:4}" "$local_url/realms/$realm/protocol/openid-connect/token")"
+}
+exchange_error() { jq --raw-output '.error // ""' "$scratch/exchange-answer"; }
 # account_write <token> <username> <first name> <attributes as JSON> <answer file>: the person's write of the own account
 # through the account API, with the fields create_person set but for the first name; prints the status.
 account_write() {
@@ -121,6 +146,14 @@ client_secret_to_file() {
   kubectl -n "$namespace" get secret keycloak -o go-template="{{index .data \"$key\" | base64decode}}" >"$2"
   mask_secret "$(<"$2")"
 }
+# live_client_secret_to_file <clientId> <file>: the secret the live client holds, straight into the file; masked in
+# Actions' logs.
+live_client_secret_to_file() {
+  local uuid
+  uuid="$(admin GET "$realm/clients?clientId=$1" | jq --raw-output '.[0].id')"
+  admin GET "$realm/clients/$uuid/client-secret" | jq --join-output .value >"$2"
+  mask_secret "$(<"$2")"
+}
 # put_changed <admin path of a client or user> <jq filter> [<jq argument>...]: writes back the representation the filter
 # changes; it goes through a file, since a confidential client's holds its secret. An attribute the filter leaves out
 # stays, so one is removed by setting it to null.
@@ -139,9 +172,17 @@ set_enabled() { put_changed "$1" '.enabled = $enabled' --argjson enabled "$2"; }
 sorted_list() { tr ' ' '\n' | grep . | LC_ALL=C sort; }
 # file_groups_of <username>: the groups REALM_FILE gives the user, sorted, one per line.
 file_groups_of() { USER="$1" yq '.users[] | select(.username == strenv(USER)) | .groups[]' "$REALM_FILE" | sorted_list; }
-# file_scope_audiences <scope>: the audiences REALM_FILE's mappers of the client scope add, sorted, one per line.
+# file_scope_audiences <scope>: the audiences REALM_FILE's mappers of the client scope add, sorted, one per line; a
+# scope without such a mapper has none.
 file_scope_audiences() {
   SCOPE="$1" yq '.clientScopes[] | select(.name == strenv(SCOPE)) | .protocolMappers[]
     | select(.protocolMapper == "oidc-audience-mapper") | .config."included.custom.audience" // .config."included.client.audience"' \
-    "$REALM_FILE" | sorted_list
+    "$REALM_FILE" | { sorted_list || true; }
 }
+# file_app_clients: the clients of the apps in REALM_FILE, sorted, one per line: a person signs in to them with the
+# standard flow and they hold a secret.
+file_app_clients() {
+  yq '.clients[] | select(.standardFlowEnabled != false and .publicClient != true) | .clientId' "$REALM_FILE" | LC_ALL=C sort
+}
+# file_account_scopes: the client scopes to which REALM_FILE maps a role of the client account, one per line.
+file_account_scopes() { yq '.clientScopeMappings.account[].clientScope' "$REALM_FILE"; }
