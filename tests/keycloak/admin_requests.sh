@@ -29,6 +29,10 @@ admin() {
   bearer_curl "$(admin_token)" --silent --show-error --fail --request "$1" \
     --header 'Content-Type: application/json' "${body[@]}" "$local_url/admin/realms/$2"
 }
+# jwt_part <1|2> <token>: the decoded JSON of the token's header (1) or claims (2).
+jwt_part() {
+  cut -d . -f "$1" <<<"$2" | tr '_-' '/+' | awk '{ while (length($0) % 4) $0 = $0 "="; print }' | base64 --decode
+}
 # person_id <username>: the id of the person of the username.
 person_id() { admin GET "$realm/users?exact=true&username=$1" | jq --raw-output '.[0].id'; }
 # create_person <username> <attributes as JSON>: a person with the password of the file password_file names, no required

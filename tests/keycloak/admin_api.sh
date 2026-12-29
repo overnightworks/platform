@@ -30,10 +30,6 @@ start_forward "$namespace" keycloak 8080 "$forward_log" ||
   fail "the port-forward to Keycloak did not start: $(<"$forward_log")"
 local_url="http://127.0.0.1:$forward_port"
 
-# jwt_part <1|2> <token>: the decoded JSON of the token's header (1) or claims (2).
-jwt_part() {
-  cut -d . -f "$1" <<<"$2" | tr '_-' '/+' | awk '{ while (length($0) % 4) $0 = $0 "="; print }' | base64 --decode
-}
 # rerun_config_cli: deletes the finished Job and lets Flux run it again; returns once it completed.
 rerun_config_cli() {
   kubectl -n "$namespace" delete job config-cli --wait --timeout=2m

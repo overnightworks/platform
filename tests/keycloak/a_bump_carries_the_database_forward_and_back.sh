@@ -136,6 +136,10 @@ state_before="$(carried_state)"
   fail "the old release holds no key, theme or group to carry: $state_before"
 push_authorization
 echo "the old tree's release answers the pushed authorization request with $par_status"
+# A refusal proves something only of a request that the release takes with the feature on.
+switched_off="$(keycloak_value "$old_tree" '.env[] | select(.name == "KC_FEATURES_DISABLED") | .value')"
+[[ ",$switched_off," == *,par,* ]] || [ "$par_status" = 201 ] ||
+  fail "the old release, its pushed authorization requests on, answered one with $par_status, not 201"
 
 # environment_of <kind> <container> <manifest's file name> <hold's env file>: the env file of the container in the
 # checkout's manifest: each literal as it stands, but for a name the hold set to another value than the old tree states,
@@ -216,7 +220,8 @@ prove_release() {
     fail "$release holds other keys, person or groups than the old release held"
   }
   push_authorization
-  [[ $par_status == 4?? ]] || fail "$release answered the pushed authorization request with $par_status, not a refusal"
+  [ "$par_status" = 404 ] ||
+    fail "$release answered the pushed authorization request with $par_status, not 404, as with the feature off"
   echo "$release takes config-cli, the refresh token from before and the password, holds the same keys, person and" \
     "groups and refuses the pushed authorization request with $par_status"
   docker stop -t 60 "$own_keycloak" >/dev/null
