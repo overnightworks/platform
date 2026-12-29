@@ -9,6 +9,8 @@ kind: Deployment
 metadata:
   name: web
   namespace: presentator
+  labels:
+    hallucinai.de/unrouted-before-stop: "true"
   annotations:
     # SQLAlchemy's default QueuePool (5 + 10 overflow), which presentator's one engine sets nothing over.
     hallucinai.de/postgres-connections-per-pod: "15"
@@ -30,6 +32,9 @@ spec:
       serviceAccountName: web
       automountServiceAccountToken: false
       shareProcessNamespace: true
+      # The pause of the Component unrouted-before-stop, 10 s, then presentator's own drain of a running talk, up to
+      # 20 s (TALK_DRAIN_SECONDS), then the close.
+      terminationGracePeriodSeconds: 40
       enableServiceLinks: false
       imagePullSecrets:
         - name: ghcr-pull
