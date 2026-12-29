@@ -12,8 +12,8 @@ fi
 source_file=host/apparmor/cri-containerd.apparmor.d
 mise_file="${MISE_FILE:-mise.toml}"
 profile_file="${PROFILE_FILE:-$source_file}"
-declared_notifying_target_of "$source_file" "$mise_file"
-target="$declared_target"
+target=/etc/apparmor.d/cri-containerd.apparmor.d
+require_notifying_entry "$target" "$mise_file"
 
 # --skip-kernel-load parses against /etc/apparmor.d's abi, tunables and abstractions and loads nothing.
 parse_output="$(apparmor_parser --skip-kernel-load --skip-cache --skip-read-cache "$profile_file" 2>&1)" ||

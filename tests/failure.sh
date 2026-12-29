@@ -35,14 +35,21 @@ mutant() {
   ! cmp -s "$1" "$2" || fail "the mutant $2 equals $1"
 }
 
+# require_notifying_entry <target> <mise file>: fails when the file has no [bootstrap.files] entry of that path or the
+# entry notifies no service, since the bootstrap then changes the file and never applies it.
+require_notifying_entry() {
+  [ "$(mise exec -- yq -p toml -oy ".bootstrap.files | has(\"$1\")" "$2")" = true ] || fail "$2 declares no file at $1"
+  [ "$(mise exec -- yq -p toml -oy ".bootstrap.files[\"$1\"].notify | length" "$2")" -gt 0 ] ||
+    fail "the entry for $1 notifies no service"
+}
+
 # declared_notifying_target_of <source> <mise file>: sets declared_target to the path the file's [bootstrap.files] entry
-# with that source installs, else fails; it fails too when the entry notifies no service, since the bootstrap then
-# installs the file and never applies it. It sets a variable and prints nothing, so that the failure is not captured.
+# with that source installs, else fails, and requires that the entry notifies a service. It sets a variable and prints
+# nothing, so that the failure is not captured.
 declared_notifying_target_of() {
   declared_target="$(mise exec -- yq -p toml -oy ".bootstrap.files | to_entries | .[] | select(.value.source == \"$1\") | .key" "$2")"
   [ -n "$declared_target" ] || fail "$2 declares no file with the source $1"
-  [ "$(mise exec -- yq -p toml -oy ".bootstrap.files[\"$declared_target\"].notify | length" "$2")" -gt 0 ] ||
-    fail "the entry for $declared_target notifies no service"
+  require_notifying_entry "$declared_target" "$2"
 }
 
 # keep_mise_directories: mise keeps its tools, trust, state and cache where they are, whichever HOME or XDG directory the

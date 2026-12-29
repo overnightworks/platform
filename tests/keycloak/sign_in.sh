@@ -1,7 +1,9 @@
 # shellcheck shell=bash
-# Sourced after admin_api.sh by the scripts under tests/keycloak/ that sign a person in to a client of REALM_FILE with the
-# standard flow: the authorization code with PKCE, then the refresh grant. It needs scratch, password_file and person.
-# use_client names the client the other functions work on, and the token answers go to response_file.
+# Sourced after admin_api.sh or admin_requests.sh by the scripts under tests/keycloak/ that request a client's tokens:
+# the authorization code with PKCE and the refresh grant of the standard flow for a client of REALM_FILE, and the grants
+# of a client the caller made. It needs scratch, and password_file and person to sign in. use_client, which needs
+# admin_api.sh, or client and use_client_secret name the client the other functions work on, and the token answers go to
+# response_file.
 # shellcheck source=../../scripts/keycloak_login_form.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/keycloak_login_form.sh"
 
@@ -30,10 +32,13 @@ use_client() {
     '["openid"] + (.defaultClientScopes // []) + (.optionalClientScopes // []) - $account | join(" ")' <<<"$entry")"
   redirect_uri="$(jq --raw-output '.redirectUris[0]' <<<"$entry")"
   client_auth=()
-  if [ "$(jq --raw-output '.publicClient // false' <<<"$entry")" = false ]; then
-    live_client_secret_to_file "$client" "$secret_file"
-    client_auth=(--data-urlencode "client_secret@$secret_file")
-  fi
+  [ "$(jq --raw-output '.publicClient // false' <<<"$entry")" != false ] || use_client_secret
+}
+
+# use_client_secret: sets client_auth to the live secret of the confidential client, which stays in its file.
+use_client_secret() {
+  live_client_secret_to_file "$client" "$secret_file"
+  client_auth=(--data-urlencode "client_secret@$secret_file")
 }
 
 # request_token <curl argument>...: a token request of the client answered into the response file; fails naming the
@@ -48,7 +53,7 @@ request_token() {
 # sign_in: the authorization code flow with PKCE as a browser drives it, with the consent a client asks for; leaves the
 # code in its file.
 sign_in() {
-  local challenge state page="$scratch/page.html" status location consent_code
+  local challenge state page="$scratch/page.html" status location consent_input consent_field consent_code
   openssl rand -hex 32 | tr -d '\n' >"$verifier_file"
   challenge="$(openssl dgst -sha256 -binary <"$verifier_file" | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
   state="$(openssl rand -hex 8)"
@@ -66,9 +71,12 @@ sign_in() {
     status="$(curl --silent --show-error --output "$page" --write-out '%{http_code}' --cookie-jar "$cookie_jar" --cookie "$cookie_jar" \
       --config <(curl_url "$local_url$(sed -E 's#^https?://[^/]+##' <<<"$location")"))"
     [ "$status" = 200 ] || fail "the page after the sign-in of $client answered $status, not 200"
-    consent_code="$(grep -o '<input[^>]*name="code"[^>]*' "$page" | sed -n 's/.*value="\([^"]*\)".*/\1/p' | head -n 1)"
+    # Keycloak's releases name the consent page's code field code or session_code, and it is posted under its name.
+    consent_input="$(grep -oE '<input[^>]*name="(session_)?code"[^>]*' "$page" | head -n 1 || true)"
+    consent_field="$(sed -n 's/.*name="\([^"]*\)".*/\1/p' <<<"$consent_input")"
+    consent_code="$(sed -n 's/.*value="\([^"]*\)".*/\1/p' <<<"$consent_input")"
     [ -n "$consent_code" ] || fail "the sign-in of $client redirects to ${location%%\?*}, not $redirect_uri, and asks no consent"
-    status="$(post_form "$page" "$local_url" --config <(printf 'data-urlencode = "code=%s"\n' "$consent_code") --data accept=Yes)"
+    status="$(post_form "$page" "$local_url" --config <(printf 'data-urlencode = "%s=%s"\n' "$consent_field" "$consent_code") --data accept=Yes)"
     [ "${status%% *}" = 302 ] || fail "the consent of $client answered ${status%% *}, not a redirect"
     location="${status#* }"
   fi
