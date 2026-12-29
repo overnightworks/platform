@@ -119,8 +119,8 @@ expect_refusal() {
   echo "$1 is refused with $2 $3"
 }
 
-# service_cells <scope>: the scope's exchange, the refusal of the client that may not exchange, a person's token and the
-# membership of the service's group.
+# service_cells <scope>: the scope's exchange, the refusal of an app client the token does not name, a person's token
+# and the membership of the service's group.
 service_cells() {
   local scope="$1" other_scope service_audience service_group other_audiences=""
   service_audience="$(audience_of "$scope")"
@@ -191,8 +191,9 @@ service_cells() {
   echo "the exchanged token names $service_group only while $agent is in it"
 }
 
-# A person's token issued to another client holds no hopin audience, so hopin cannot exchange it either. Keycloak grants no role or scope for a
-# service's group, so a person's token is the same in and out of it at every client: the service decides by the group.
+# A person's token issued to another client holds no hopin audience, so hopin cannot exchange it either. Keycloak grants
+# no role or scope for a service's group, so a person's token is the same in and out of it at every client: the service
+# decides by the group.
 create_person_body() {
   jq --null-input --arg username "$person" --rawfile password "$password_file" \
     '{username: $username, enabled: true, email: ($username + "@example.invalid"), emailVerified: true,
@@ -216,9 +217,8 @@ join_group() {
 create_member "$realm"
 # The throwaway client has the scopes presentator signs a person in with that matter here: the roles scope, and the service
 # audiences as optional ones.
-admin POST "$realm/clients" "$(jq --null-input --arg id "$password_client" --arg scopes "$exchange_scopes" '{clientId: $id,
-  publicClient: true, directAccessGrantsEnabled: true, standardFlowEnabled: false,
-  defaultClientScopes: ["basic", "profile", "email", "roles", "groups"], optionalClientScopes: ($scopes | split(" "))}')" >/dev/null
+create_password_client "$password_client" "$(jq --null-input --arg scopes "$exchange_scopes" \
+  '{optionalClientScopes: ($scopes | split(" "))}')"
 # person_claims_at <token endpoint> <client> <curl argument>...: a person's password grant at the client; the access token
 # goes to person-token, the claims to stdout.
 person_claims_at() {
