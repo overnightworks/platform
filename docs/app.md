@@ -206,6 +206,7 @@ Provided for an app's database: the app's role, named like its namespace, which 
 | A Pod with board's labels, settings and key puts and gets an object in board's bucket under board's NetworkPolicy, and the key reaches no other bucket | the `cluster` job's part `board-2` |
 | songmaker's music worker writes, lists and deletes in its bucket, its scoring worker only reads it, and its GPU worker gets no connection to the store | the `cluster` job's part `apps` |
 | A Pod with skat's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `load-2` |
+| A Pod with personas' labels reaches its Postgres, public port 443 and the tunnel's public names and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `backup-1` |
 | board's Pod holds no service-account token and no Secret but its Postgres' password, its own sign-in secrets and its bucket's key | the `cluster` job's part `board` |
 | An app that reads discovery at start turns Ready on the realm inside the cluster, and not without it | the `cluster` job's part `board` |
 | board's pod, in an outage of its Postgres, turns unready and is not restarted, and turns Ready again once it is back | the `cluster` job's part `board` |

@@ -13,6 +13,10 @@
 #                      ./apps/) in the part's closure that hold an env value which is a URL on a public name, one
 #                      `<layer> <namespace> <Deployment> <container>` line each. An infrastructure layer is an origin
 #                      behind the tunnel and never its client, so none is listed.
+#   --public-https-namespaces <part>
+#                      the namespaces of the app layers in the part's closure that hold the NetworkPolicy public-https, one
+#                      per line: their Pods that take it send only to the public internet, so the stand-in's port is opened
+#                      to them there.
 #   --serves <part>    `yes` when --containers lists something and the part's layers hold the Service the tunnel
 #                      forwards to, else `no`: the cluster job's stand-in runs, and its trust patch applies, only then.
 # The callers read stdout, so a refusal goes to stderr.
@@ -58,24 +62,39 @@ render_closure() {
   done < <("$here/part_closure.sh" "$1")
 }
 
-# containers_of: the lines of --containers for the layers render_closure rendered.
-containers_of() {
-  local pattern file layer
-  # https://<host> followed by the end, a slash or a port.
-  pattern="^https://($(hostnames | sed 's/[.]/\\./g' | paste -sd '|'))([/:]|\$)"
+# app_layers: the app layers among those render_closure rendered, one name per line.
+app_layers() {
+  local file layer
   for file in "$rendered"/*.yaml; do
     layer="$(basename "$file" .yaml)"
-    [[ "$(cat "$rendered/$layer.path")" == ./apps/* ]] || continue
+    [[ "$(cat "$rendered/$layer.path")" != ./apps/* ]] || echo "$layer"
+  done
+}
+
+# containers_of: the lines of --containers for the layers render_closure rendered.
+containers_of() {
+  local pattern layer
+  # https://<host> followed by the end, a slash or a port.
+  pattern="^https://($(hostnames | sed 's/[.]/\\./g' | paste -sd '|'))([/:]|\$)"
+  while read -r layer; do
     PATTERN="$pattern" LAYER="$layer" yq --no-doc '
       select(.kind == "Deployment") | . as $workload | .spec.template.spec.containers[]
       | select([(.env // [])[] | (.value // "") | test(strenv(PATTERN))] | any)
-      | strenv(LAYER) + " " + $workload.metadata.namespace + " " + $workload.metadata.name + " " + .name' "$file"
-  done
+      | strenv(LAYER) + " " + $workload.metadata.namespace + " " + $workload.metadata.name + " " + .name' "$rendered/$layer.yaml"
+  done < <(app_layers)
 }
 
 containers() {
   render_closure "$1"
   containers_of
+}
+
+public_https_namespaces() {
+  local layer
+  render_closure "$1"
+  while read -r layer; do
+    yq --no-doc 'select(.kind == "NetworkPolicy" and .metadata.name == "public-https") | .metadata.namespace' "$rendered/$layer.yaml"
+  done < <(app_layers)
 }
 
 serves() {
@@ -101,6 +120,7 @@ case "${1:-}" in
   --stand-in-port) stand_in_deployment '.spec.template.spec.containers[0].ports[0].containerPort' ;;
   --stand-in-secret) stand_in_deployment '.spec.template.spec.volumes[] | select(.secret) | .secret.secretName' ;;
   --containers) containers "${2:?the part}" ;;
+  --public-https-namespaces) public_https_namespaces "${2:?the part}" ;;
   --serves) serves "${2:?the part}" ;;
-  *) fail "usage: public_names.sh --hostnames | --service | --stand-in | --stand-in-deployment | --stand-in-label | --stand-in-port | --stand-in-secret | --containers <part> | --serves <part>" ;;
+  *) fail "usage: public_names.sh --hostnames | --service | --stand-in | --stand-in-deployment | --stand-in-label | --stand-in-port | --stand-in-secret | --containers <part> | --public-https-namespaces <part> | --serves <part>" ;;
 esac
