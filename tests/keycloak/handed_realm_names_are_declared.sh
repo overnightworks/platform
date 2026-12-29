@@ -136,9 +136,9 @@ kubectl kustomize "$repository_root/apps/skat" >"$skat"
 on_hopin='select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "hopin")'
 env_of() { echo "$on_hopin | .env[] | select(.name == \"$1\")"; }
 
-# mutant <expected text> <yq expression> [<app> <render>]: a copy of the render changed by the expression must make the
+# broken <expected text> <yq expression> [<app> <render>]: a copy of the render changed by the expression must make the
 # judgement name the text.
-mutant() {
+broken() {
   local app="${3:-hopin}" render="${4:-$hopin}"
   yq "$2" "$render" >"$work/mutant.yaml"
   expect_problem "$1" "$2" judge_render "$app" "./apps/$app" "$work/mutant.yaml" "$facts"
@@ -146,27 +146,27 @@ mutant() {
 by_no() { echo "$1=$2 is declared in the realm file by no $3"; }
 value_of() { echo "($(env_of "$1") | .value) = \"$2\""; }
 
-mutant "$(by_no REALM_MCP_SCOPE mcp-nothing scope)" "$(value_of REALM_MCP_SCOPE mcp-nothing)"
-mutant "$(by_no REALM_MCP_SCOPE /apps/hopin/mcp scope)" "$(value_of REALM_MCP_SCOPE /apps/hopin/mcp)"
-mutant "$(by_no REALM_MCP_GROUP mcp-hopin group)" "$(value_of REALM_MCP_GROUP mcp-hopin)"
-mutant "$(by_no REALM_CLIENT_ID nothing client)" "$(value_of REALM_CLIENT_ID nothing)"
-mutant "$(by_no REALM_MCP_CLIENT_ID nothing client)" "$(value_of REALM_MCP_CLIENT_ID nothing)"
+broken "$(by_no REALM_MCP_SCOPE mcp-nothing scope)" "$(value_of REALM_MCP_SCOPE mcp-nothing)"
+broken "$(by_no REALM_MCP_SCOPE /apps/hopin/mcp scope)" "$(value_of REALM_MCP_SCOPE /apps/hopin/mcp)"
+broken "$(by_no REALM_MCP_GROUP mcp-hopin group)" "$(value_of REALM_MCP_GROUP mcp-hopin)"
+broken "$(by_no REALM_CLIENT_ID nothing client)" "$(value_of REALM_CLIENT_ID nothing)"
+broken "$(by_no REALM_MCP_CLIENT_ID nothing client)" "$(value_of REALM_MCP_CLIENT_ID nothing)"
 for group in /hopin/mcp mcp /apps/hopin/mc /apps/hopin/mcp/x; do
-  mutant "$(by_no REALM_MCP_GROUP "$group" group)" "$(value_of REALM_MCP_GROUP "$group")"
+  broken "$(by_no REALM_MCP_GROUP "$group" group)" "$(value_of REALM_MCP_GROUP "$group")"
 done
-mutant "$(by_no REALM_AI_GROUP /services/nothing group)" "$(value_of REALM_AI_GROUP /services/nothing)"
-mutant "REALM_AI_GROUP=/apps/hopin/mcp is not the app's own" "$(value_of REALM_AI_GROUP /apps/hopin/mcp)"
-mutant "REALM_SPEECH_SCOPE=mcp-hopin is not the app's own" "$(value_of REALM_SPEECH_SCOPE mcp-hopin)"
-mutant "container hopin does not hand REALM_MCP_GROUP, which the realm file declares for hopin" \
+broken "$(by_no REALM_AI_GROUP /services/nothing group)" "$(value_of REALM_AI_GROUP /services/nothing)"
+broken "REALM_AI_GROUP=/apps/hopin/mcp is not the app's own" "$(value_of REALM_AI_GROUP /apps/hopin/mcp)"
+broken "REALM_SPEECH_SCOPE=mcp-hopin is not the app's own" "$(value_of REALM_SPEECH_SCOPE mcp-hopin)"
+broken "container hopin does not hand REALM_MCP_GROUP, which the realm file declares for hopin" \
   "del($(env_of REALM_MCP_GROUP))"
-mutant "REALM_AGENT_GRUP=/agents is no key of the set" "($(env_of REALM_AGENT_GROUP) | .name) = \"REALM_AGENT_GRUP\""
-mutant "REALM_MCP_SCOPE= comes from valueFrom" \
+broken "REALM_AGENT_GRUP=/agents is no key of the set" "($(env_of REALM_AGENT_GROUP) | .name) = \"REALM_AGENT_GRUP\""
+broken "REALM_MCP_SCOPE= comes from valueFrom" \
   "($(env_of REALM_MCP_SCOPE)) = {\"name\": \"REALM_MCP_SCOPE\", \"valueFrom\": {\"secretKeyRef\": {\"name\": \"hopin\", \"key\": \"scope\"}}}"
-mutant "REALM_MCP_SCOPE= has no value" "$(value_of REALM_MCP_SCOPE "")"
-mutant "container hopin takes envFrom" "($on_hopin | .envFrom) = [{\"configMapRef\": {\"name\": \"hopin\"}}]"
-mutant "container setup: REALM_MCP_SCOPE=mcp-nothing" \
+broken "REALM_MCP_SCOPE= has no value" "$(value_of REALM_MCP_SCOPE "")"
+broken "container hopin takes envFrom" "($on_hopin | .envFrom) = [{\"configMapRef\": {\"name\": \"hopin\"}}]"
+broken "container setup: REALM_MCP_SCOPE=mcp-nothing" \
   "(select(.kind == \"Deployment\") | .spec.template.spec.initContainers) = [{\"name\": \"setup\", \"image\": \"x\", \"env\": [{\"name\": \"REALM_MCP_SCOPE\", \"value\": \"mcp-nothing\"}]}]"
-mutant "REALM_MCP_SCOPE=mcp-hopin is not the app's own" \
+broken "REALM_MCP_SCOPE=mcp-hopin is not the app's own" \
   "(select(.kind == \"Deployment\") | .spec.template.spec.containers[] | select(.name == \"skat\") | .env[] | select(.name == \"REALM_MCP_SCOPE\") | .value) = \"mcp-hopin\"" \
   skat "$skat"
 

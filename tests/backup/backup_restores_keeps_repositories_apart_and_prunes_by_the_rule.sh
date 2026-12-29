@@ -10,12 +10,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/restic_pod.sh"
 # shellcheck source=../litellm/port_forward_admin.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../litellm/port_forward_admin.sh"
 
-forward=
 cleanup() {
   local cell_status=$?
   # A question that still runs ends before what it asks from is deleted.
   end_questions || cell_status=1
-  [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
+  stop_forward
   delete_restic_objects
   end_deletions "$cell_status"
 }
@@ -122,7 +121,7 @@ if [[ " $BACKUP_NAMESPACES " == *" $LITELLM_NAMESPACE "* ]]; then
   open_port_forward litellm-port-forward.log "$LITELLM_NAMESPACE"
   key_made="$(admin /key/generate '{}')"
   [ "$(yq --input-format json '.key | length > 0' <<<"$key_made")" = true ] || fail "the master key made no key in LiteLLM"
-  kill "$forward"
+  stop_forward
   echo "the master key made the key that LiteLLM's first key table holds for its restore test"
 fi
 

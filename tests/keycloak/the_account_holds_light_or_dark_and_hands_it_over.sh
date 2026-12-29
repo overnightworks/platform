@@ -27,7 +27,7 @@ remove_throwaways() {
   delete_person "$person"
   delete_client "$password_client"
   rm -rf -- "$scratch" "$admin_secret_file"
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
 }
 trap remove_throwaways EXIT
 trap 'exit 143' TERM INT
