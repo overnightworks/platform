@@ -1,7 +1,0 @@
-claim_id = "a946aaa6ced74bc180d25cc82883c18b"
-agent = "Claude f4b7e7ed-84f9-4a72-9180-337581825105"
-role = "builder"
-base = "464782250b54ad2d3d5954c7a5d6038cbd8d5df3"
-branch = "fix/keycloak-way-back-26-8-2"
-scope = ["infrastructure/keycloak/keycloak.yaml"]
-opened_commit = "ebe892a03ab6cabe14e15295e685218d26bd80e8"
