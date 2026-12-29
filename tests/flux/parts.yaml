@@ -19,13 +19,15 @@
 # (tests/flux/public_names.sh).
 core:
   layers: all
-  paths: [tests/generated/*, docs/*, "*.md", host/apparmor/*, tests/apparmor/*, tests/bootstrap/*, tests/docker/*,
-    tests/journald/*, tests/nvidia-toolkit/*, tests/live-check/*, tests/gpu/*, tests/keys/*, tests/renovate/*,
+  paths: [tests/generated/*, docs/*, "*.md", host/apparmor/*, tests/apparmor/*, tests/bootstrap/*, host/docker/*,
+    tests/docker/*, tests/journald/*, tests/nvidia-toolkit/*, tests/live-check/*, tests/gpu/*, tests/keys/*, tests/renovate/*,
     tests/opentofu/*, tests/cloudflare/*, tests/release_bump/*, tests/fresh-machine/*,
     scripts/release_bump*, .github/workflows/release-bump.yml, .github/workflows/fresh-machine.yml, src/opentofu/*,
     src/legal/*]
   cells:
     - run: tests/generated/generated_files_match_regeneration.sh
+      after: before-cluster
+    - run: tests/docker/daemon_json_keeps_a_port_without_an_address_on_loopback.sh
       after: before-cluster
     - run: tests/flux/no_binding_names_helm_controller.sh
       after: before-reconcile
