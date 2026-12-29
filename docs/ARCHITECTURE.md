@@ -242,7 +242,7 @@ in logins of the guest, the throwaway age key and the candidate overlay in place
 then reach the guest's API server through a tunnel over `lxc exec` and judge every layer Ready; the candidate server and
 the stand-in values of `tests/flux/stand_in.vars` are the `cluster-part` job's own. The job also starts a container of
 the pinned Postgres image in the guest's Docker and fails when its first process, a child of it or a process of
-`docker exec` carries a stacked AppArmor label, which is why Docker's profile has no host copy as containerd's has.
+`docker exec` carries a stacked AppArmor label, which is why Docker's profile needs no host copy.
 `release-bump.yml` computes each app's bump on its schedule or on dispatch, without a write credential, and publishes
 nothing yet.
 

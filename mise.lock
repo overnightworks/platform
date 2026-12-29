@@ -99,13 +99,13 @@ url = "https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64"
 url_api = "https://api.github.com/repos/k3d-io/k3d/releases/assets/436305793"
 
 [[tools.kubectl]]
-version = "1.37.2"
+version = "1.37.4"
 backend = "aqua:kubernetes/kubernetes/kubectl"
-specifiers = ["1.37.2"]
+specifiers = ["1.37.4"]
 
 [tools.kubectl."platforms.linux-x64"]
-checksum = "sha256:c04487523e7aa7d1493f7808174c899db93d7a9cf57531420cd76b9bd415f8f4"
-url = "https://dl.k8s.io/v1.37.2/bin/linux/amd64/kubectl"
+checksum = "sha256:dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8"
+url = "https://dl.k8s.io/v1.37.4/bin/linux/amd64/kubectl"
 
 [[tools.opentofu]]
 version = "1.13.8"
