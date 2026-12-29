@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Spec: PD-17: people-sharing serves the ids of the people at yes and of the members of /agents to board's pods, at the
-# address board's Deployment names, and to no other; its client holds view-users as its one admin role, and its token
-# reads users and groups and is refused a write, the clients and the events; the list rests in memory; its pod sends only
-# to cluster DNS and Keycloak; its log holds no id, username or e-mail; a person's own account neither lists nor writes
-# the choice; before its first read the route answers 503; a switch to no leaves the served list within two lists.
+# Spec: PD-17: people-sharing serves the ids of the people at yes and of the service accounts in /agents to board's
+# pods, at the address board's Deployment names, and to no other; its client holds view-users as its one admin role, and
+# its token reads users and groups and is refused a write, the clients and the events; the list rests in memory; its pod
+# sends only to cluster DNS and Keycloak; its log holds no id, username or e-mail; a person's own account neither lists
+# nor writes the choice; before its first read the route answers 503; a switch to no leaves the served list within two
+# lists.
 # keycloak:share-with-agents sets one person's choice to yes and to no, changes nothing else of the account, also of one
 # that is switched off, and prints no id.
 set -euo pipefail
@@ -94,8 +95,8 @@ list="$(served)"
 jq --exit-status --arg issuer "$public_url/realms/$realm" --arg at_no "$at_no_id" --argjson agent_accounts "$agent_accounts" '
   .version == 1 and .issuer == $issuer and (.agent_accounts | sort) == $agent_accounts and .public == []
   and (.agents | index($at_no) == null) and (.valid_until | fromdate) > now and (.valid_until | fromdate) <= now + 60' \
-  >/dev/null <<<"$list" || fail "the served list is not version 1 of the issuer with the members of /agents, an empty public, no person at no and a valid_until within 60 seconds"
-echo "the served list names the realm's issuer, the $(jq length <<<"$agent_accounts") members of /agents, an empty public and both people at yes"
+  >/dev/null <<<"$list" || fail "the served list is not version 1 of the issuer with the service accounts in /agents, an empty public, no person at no and a valid_until within 60 seconds"
+echo "the served list names the realm's issuer, the $(jq length <<<"$agent_accounts") service accounts in /agents, an empty public and both people at yes"
 
 # Before the first read: nginx alone, as the Deployment runs it, over a volume no poll writes.
 kubectl --namespace "$namespace" get deployment people-sharing -o json | jq --arg name "$before_first_read" '
