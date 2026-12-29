@@ -9,7 +9,7 @@ metadata:
     helm.sh/chart: grafana-14.4.0
     app.kubernetes.io/name: grafana
     app.kubernetes.io/instance: grafana
-    app.kubernetes.io/version: "13.3.0"
+    app.kubernetes.io/version: "13.3.4"
   name: grafana
   namespace: grafana
 
@@ -24,7 +24,7 @@ metadata:
     helm.sh/chart: grafana-14.4.0
     app.kubernetes.io/name: grafana
     app.kubernetes.io/instance: grafana
-    app.kubernetes.io/version: "13.3.0"
+    app.kubernetes.io/version: "13.3.4"
 data:
   
   grafana.ini: |
@@ -79,7 +79,7 @@ metadata:
     helm.sh/chart: grafana-14.4.0
     app.kubernetes.io/name: grafana
     app.kubernetes.io/instance: grafana
-    app.kubernetes.io/version: "13.3.0"
+    app.kubernetes.io/version: "13.3.4"
 spec:
   type: ClusterIP
   ports:
@@ -102,7 +102,7 @@ metadata:
     helm.sh/chart: grafana-14.4.0
     app.kubernetes.io/name: grafana
     app.kubernetes.io/instance: grafana
-    app.kubernetes.io/version: "13.3.0"
+    app.kubernetes.io/version: "13.3.4"
 spec:
   replicas: 1
   revisionHistoryLimit: 10
@@ -117,7 +117,7 @@ spec:
       labels:
         app.kubernetes.io/name: grafana
         app.kubernetes.io/instance: grafana
-        app.kubernetes.io/version: "13.3.0"
+        app.kubernetes.io/version: "13.3.4"
       annotations:
         checksum/config: 15ccd6ab2ade0979d174922937ca57d447c7291c1a49b51a17b9d5268e8f98f9
         checksum/sc-dashboard-provider-config: e70bf6a851099d385178a76de9757bb0bef8299da6d8443602590e44f05fdf24
@@ -135,7 +135,7 @@ spec:
       enableServiceLinks: true
       containers:
         - name: grafana
-          image: "docker.io/grafana/grafana:13.3.0-distroless@sha256:540b8afb775bf34aefce417e4329039daa5d44b6f2fbda6881397b1b247ca7df"
+          image: "docker.io/grafana/grafana:13.3.4-distroless@sha256:6d57c7f9d57c9aebedb297d65c51ed27c1bcfd31038dfc650900f2a71979b9f4"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

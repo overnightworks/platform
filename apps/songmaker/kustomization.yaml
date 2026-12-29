@@ -27,6 +27,17 @@ configMapGenerator:
       # The claim the backup copies beside the dump, through ../../infrastructure/postgres/backup/files.
       - backup-claim=audiofiles
 replacements:
+  # One image pin for both Jobs that bind a claim: the backup's, in infrastructure/, which Renovate watches, unlike apps/.
+  - source:
+      kind: Job
+      name: backup-staging-binder
+      fieldPath: spec.template.spec.containers.[name=bind].image
+    targets:
+      - select:
+          kind: Job
+          name: acestep-checkpoints-binder
+        fieldPaths:
+          - spec.template.spec.containers.[name=bind].image
   - source:
       kind: ConfigMap
       name: postgres

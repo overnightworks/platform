@@ -139,9 +139,10 @@ Facts of today's boundaries, each held by a manifest or a cell:
   holds `NET_ADMIN` to load a packet filter that leaves the worker no connection but replies to its web.
   `nvidia` and `local-path-storage` carry no label, as both mount a hostPath.
 - Postgres and Redis admit only their own namespace, and Garage admits only the web pods of presentator and songmaker,
-  board's pods and songmaker's backup pod, restore test and the loader of `db:load-dump`; Keycloak admits Traefik and
-  its own namespace; backup repositories admit only a namespace's own user. The build worker's NetworkPolicy lets it
-  send nothing.
+  songmaker's music worker and scoring worker, board's pods and songmaker's backup pod, restore test and the loader of
+  `db:load-dump`; songmaker's scoring worker holds the bucket's read-only key and its GPU worker none. Keycloak admits
+  Traefik and its own namespace; backup repositories admit only a namespace's own user. The build worker's
+  NetworkPolicy lets it send nothing.
 - The NetworkPolicy `public-https` (`infrastructure/network/public-https`, a component board, skat and songmaker
   include) lets a Pod that carries the label `hallucinai.de/public-https-egress` send to TCP 443 outside the private,
   shared-address, loopback and link-local ranges, so no pod, node service or address of the PC's network is a target; it
@@ -227,7 +228,8 @@ image reference in the env of ci.yml and of the cells in `tests/flux/parts.yaml`
 policies cannot make: each app ref's tag, attestation and signer commit. `cluster` is the one job the gate reads under
 that name, red unless every leg the scope started succeeded; `bootstrap` runs the host step on a bare Ubuntu image;
 `opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls;
-`release-bump-scope` judges every `release/*` pull request of this repository with the base's
+`litellm-bump` carries the database of a pull request that moves LiteLLM to a newer release forward on a restored copy
+and back; `release-bump-scope` judges every `release/*` pull request of this repository with the base's
 `scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's release
 Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is a script
 under `tests/<area>/` named for what it proves.
@@ -245,7 +247,8 @@ nothing yet.
 
 A namespace with a database includes `infrastructure/postgres`: its own Postgres on the Retain class, its claim
 carrying the prune annotation. k8up backs each up weekly into the namespace's repository on the rest-server, with a
-monthly check; `backup:now` takes one backup and proves it with the restore test.
+monthly check; `backup:now` takes one backup and proves it with the restore test. songmaker's ACE-Step checkpoints are
+in no backup and come back through its download script (`docs/runbooks/install-the-pc.md`).
 
 ## 6. Constraints and reasons
 
@@ -306,8 +309,8 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
   Flux can. While ghcr.io or Sigstore's mirror is unreachable, a new or image-changed app Pod is refused until
   `admission:pause`; a forgotten pause raises no alert.
 - Alertmanager's failed sends show only in its counters; a rotated password is read after the next restart.
-- A volume outlives its claim, but k3s's uninstall script deletes the volume objects: restic is the only restore path, and
-  its repository is a claim on the same disk.
+- A volume outlives its claim, but k3s's uninstall script deletes the volume objects: restic is the only restore path of
+  what it backs up, and its repository is a claim on the same disk.
 - OpenTofu provider 6.13.0 cannot carry `require_extra_approval_for_unattributed_changes` and returns no default for a
   `true_false` property; a test holds the count at 0.
 - `fresh-machine.yml` proves no card (the GPU driver and runtime handler, named above), no
