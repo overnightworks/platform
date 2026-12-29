@@ -1,0 +1,6 @@
+#!/bin/sh
+# The PC's uv and uvx: one file, deployed under both names, which starts the program of that name that mise installed from
+# mise.lock. mise writes dotfiles before it installs tools, so a link would have no source on a fresh machine.
+# A caller may reach this file through a link, on a PATH that holds no readlink.
+launcher="$(/usr/bin/readlink -f -- "$0")"
+exec "${launcher%/*}/../share/mise/installs/aqua-astral-sh-uv/latest/.mise-bins/${launcher##*/}" "$@"
