@@ -1,0 +1,8 @@
+claim_id = "10a5fb8142564c6ba84df127f340d545"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "8b08addf405bff170ade279f5553e0aee8733b7d"
+branch = "claude/issue-1644-only-service-accounts-are-agents"
+scope = ["docs/people-sharing.md", "infrastructure/people-sharing", "tests/people-sharing"]
+opened_commit = "d9545cfc1157359f060287a39bb041cd312e0837"
+whole_reason = "The script, its one document and its cells state one rule."
