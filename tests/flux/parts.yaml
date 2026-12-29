@@ -563,6 +563,8 @@ board:
         REALM_FILE: infrastructure/keycloak/realm.yaml
         BOARD_NAMESPACE: board
         OUTSIDE_TARGET: github.com:443
+    - run: tests/workloads/a_database_outage_turns_the_pods_unready_and_restarts_none.sh
+      args: [board, board, board, postgres]
 # board's bucket in the object store, from client Pods that carry board's labels, so board's NetworkPolicy holds them where
 # its layer is applied. The cell rotates the key in the Secret and starts Pods with the labels of board's other workloads.
 # It reads litellm's manifest for the client image and the loader's label of db:load-dump.
