@@ -137,19 +137,18 @@ no_result_text() {
 }
 # item_body <app>: the date, the result line, the step, whose side the cause is on and the command to reproduce. A name
 # that may remain makes the cause platform's, except the person's session at the app itself, which a failed start or
-# sign-out leaves by its own nature. A step at the app's second host sits on the app's side like the same step at the first,
-# once its label is taken off.
+# sign-out leaves by its own nature. A step at the app's second host, which carries that host's label before it, sits on
+# the app's side like the same step at the first; a step of the second sign-in, again-<step>, does not.
 item_body() {
-  local app="$1" step="before the sign-in started" cause="the cause sits at platform; the app's head forwards it with one hop" others side_step second_label
+  local app="$1" step="before the sign-in started" cause="the cause sits at platform; the app's head forwards it with one hop" others
   others="${may_remain#may remain: }"
   others="${others%run again to clean up}"
   others="${others//the person\'s $app session; /}"
-  if [[ "$result_line" =~ \ step=([a-z-]+)$ ]]; then
+  if [[ "$result_line" =~ \ step=([a-z0-9-]+)$ ]]; then
     step="${BASH_REMATCH[1]}"
-    side_step="$step"
-    for second_label in $(second_host_labels "$app"); do side_step="${side_step#"$second_label-"}"; done
-    case "$side_step" in
-      start | callback | account | sign-out) [ -n "$others" ] || cause="the step is the app's own" ;;
+    case "$step" in
+      again-*) ;;
+      *start | *callback | *account | *sign-out) [ -n "$others" ] || cause="the step is the app's own" ;;
     esac
   fi
   echo "Date: $(date -u +%F)"

@@ -20,44 +20,42 @@ realm="$(yq '.realm' "$realm_file")"
 person="$(yq '.users[] | select(.serviceAccountClientId == null) | .username' "$realm_file")"
 keycloak_origin=https://auth.example.invalid
 
-# The apps' routes as each app's own code answers them at the release platform runs: start 303, callback 303, sign-out
-# POST checked by Origin, the account route 200 signed in and 401 otherwise. Per row: the app, which is its client in
-# realm.yaml; where a sign-in starts; the account route; the sign-out; its Deployment; and a page that answers 200 signed
-# in or not and so cannot be the account route (-: none).
+# The fleet's standard routes of a web app's sign-in, which the fake apps serve at every host of their clients: the start,
+# which answers 303; the callback of the client's redirect URI, which answers 303; the session route, which answers 204
+# to a session that admits, 401 otherwise and never a redirect; and the sign-out, a POST checked by Origin, which only
+# the host of the client's baseUrl serves. Any other request of an app's host is unexpected.
+start_route=/auth/start
+session_route=/auth/session
+sign_out_route=/logout
+# The apps the fakes hold, each the client of its name in realm.yaml, with its Deployment.
 contracts=(
-  # hopin 2026.11.23.2 on webauth v0.45.0: its own routes
-  "hopin /auth/start /api/account /logout hopin/hopin -"
-  # skat 2026.11.20.1 on webauth v0.42.0: src/skat/web/constants.py:15-55
-  "skat /auth/start /api/account /logout skat/skat -"
-  # board 2026.12.05.1: its sign-in start, account and sign-out are skat's
-  "board /auth/start /api/account /logout board/board -"
-  # presentator 2026.12.07.1 on webauth v0.57.0: src/presentator/api/auth.py:111-116 serves the start at /auth/start (LOBBY_SIGN_IN), preference_api.py:27; /api/session answers 200 signed out
-  "presentator /auth/start /api/account /logout presentator/web /api/session"
-  # songmaker v2026.12.06.3: sign-in at /auth/start and sign-out at /logout, no redirects; its head (songmaker#3447): the account route is GET /api/auth/me, any non-API path answers the page shell 200
-  "songmaker /auth/start /api/auth/me /logout songmaker/web /auth/me"
+  "hopin hopin/hopin"
+  "skat skat/skat"
+  "board board/board"
+  "presentator presentator/web"
+  "songmaker songmaker/web"
 )
-# A second host of an app's client, which has the app's start route and its callback but no sign-out. Per row: the app, the
-# host's first DNS label, the session check, the Accept header it needs and the code it answers a signed-in session.
-second_host_contracts=(
-  # presentator 04d58a8 on webauth v0.46.0: api/auth.py TALK_SIGN_IN and api/talk.py serve the start and the callback of the talk host; docs/co-presenter.md CP2 gives /copresenter/who
-  "presentator presentator-talk /copresenter/who application/json 404"
-)
-# One line per host for the fake curl: the host's name (an app, or a second host's label), its client in realm.yaml, its
-# origin and callback, the app's start route, the session check, the sign-out (-: none), the Deployment, a decoy page, the
-# code a signed-in session gets and the Accept header the check needs (-: none).
+# list_hosts <realm file>: one line per host for the fake curl, from each app's client in the file: the host's name (the
+# app at the origin of its baseUrl, a second host's first DNS label), the app, the origin, the callback and the app's
+# Deployment (-: a second host, which has no sign-out either).
+list_hosts() {
+  local contract app deployment base_origin callback origin label
+  for contract in "${contracts[@]}"; do
+    read -r app deployment <<<"$contract"
+    base_origin="$(APP="$app" yq '.clients[] | select(.clientId == strenv(APP)) | .baseUrl' "$1")"
+    while read -r callback; do
+      origin="${callback%/auth/callback}"
+      if [ "$origin" = "${base_origin%/}" ]; then
+        echo "$app $app $origin $callback $deployment"
+      else
+        label="${origin#https://}"
+        echo "${label%%.*} $app $origin $callback -"
+      fi
+    done < <(APP="$app" yq '.clients[] | select(.clientId == strenv(APP)) | .redirectUris[]' "$1")
+  done
+}
 apps_file="$work_directory/apps"
-for contract in "${contracts[@]}"; do
-  read -r contract_app contract_routes <<<"$contract"
-  origin="$(APP="$contract_app" yq '.clients[] | select(.clientId == strenv(APP)) | .baseUrl' "$realm_file")"
-  callback="$(APP="$contract_app" yq '.clients[] | select(.clientId == strenv(APP)) | .redirectUris[0]' "$realm_file")"
-  echo "$contract_app $contract_app ${origin%/} $callback $contract_routes 200 -" >>"$apps_file"
-done
-for contract in "${second_host_contracts[@]}"; do
-  read -r contract_app contract_label contract_check contract_accept contract_code <<<"$contract"
-  callback="$(APP="$contract_app" LABEL="$contract_label" yq '.clients[] | select(.clientId == strenv(APP)) | .redirectUris[] | select(test("^https://" + strenv(LABEL) + "[.]"))' "$realm_file")"
-  start="$(awk -v wanted="$contract_app" '$1 == wanted { print $5 }' "$apps_file")"
-  echo "$contract_label $contract_app ${callback%/auth/callback} $callback $start $contract_check - - - $contract_code $contract_accept" >>"$apps_file"
-done
+list_hosts "$realm_file" >"$apps_file"
 
 # What both fakes share: the event log, the violation file and the scan of their own arguments and environment, which
 # holds no 48-digit hex string (the password's shape) and not the password once the realm model has recorded it.
@@ -236,8 +234,9 @@ FAKE
 # second host's only; FAKE_TRANSPORT_FAILS=start makes the request to an app's start fail the way curl's
 # timeout does (exit 28); FAKE_EDGE_STATUS sets the answer of the public back-channel route (403, Cloudflare's block) and FAKE_EDGE_RAY=none leaves its cf-ray header out; FAKE_SECOND_HOST sets what a second host does wrong: start-502 and transport-fails at its start,
 # login-page (Keycloak asks for the form again), foreign-callback (Keycloak returns to another address) and refused-session
-# (its callback answers 303 and starts no session); FAKE_SECOND_HOST_CODE sets the code its session check answers a signed-in
-# session.
+# (its callback answers 303 and starts no session). FAKE_SESSION_SIGNED_IN and FAKE_SESSION_SIGNED_OUT set the code the
+# session route of an app's own host answers with a session and without one, FAKE_SECOND_HOST_CODE the code a second
+# host's answers a signed-in session and FAKE_SECOND_HOST_SIGNED_OUT the one it answers without.
 cat >"$fake_bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -269,14 +268,14 @@ jar_has_session() {
 }
 sent_header() { local header; for header in "${headers[@]}"; do [ "$header" != "$1" ] || return 0; done; return 1; }
 app_matched=false
-while read -r app_name app_client app_origin app_callback app_start app_account app_logout _ app_decoy app_code app_accept; do
+while read -r app_name app_client app_origin app_callback app_deployment; do
   case "$url" in "$app_origin"/*) app_matched=true; break ;; esac
 done <"$FAKE_APPS"
 second_host=false
-[ "$app_logout" != - ] || second_host=true
+[ "${app_deployment:-}" != - ] || second_host=true
 if [ "$app_matched" = true ]; then
   case "$url" in
-    "$app_origin$app_start")
+    "$app_origin$FAKE_START_ROUTE")
       log_event "curl: start"
       if [ "$second_host" = true ]; then
         log_event "curl: second-host start"
@@ -296,18 +295,20 @@ if [ "$app_matched" = true ]; then
         esac
       fi
       code=303 redirect="$app_origin/" ;;
-    "$app_origin$app_account")
+    "$app_origin$FAKE_SESSION_ROUTE")
+      signed_in="${FAKE_SESSION_SIGNED_IN:-204}" signed_out="${FAKE_SESSION_SIGNED_OUT:-401}"
       if [ "$second_host" = true ]; then
         [ -e "$FAKE_STATE/keycloak-session" ] && realm_session=live || realm_session=ended
         compgen -G "${XDG_RUNTIME_DIR:?}/live-check/storage-state-*" >/dev/null && storage_state=present || storage_state=absent
         log_event "curl: second-host account keycloak=$realm_session file=$storage_state"
-        sent_header "Accept: $app_accept" || violate "curl: $app_name's session check without Accept: $app_accept"
-        app_code="${FAKE_SECOND_HOST_CODE:-$app_code}"
+        signed_in="${FAKE_SECOND_HOST_CODE:-204}" signed_out="${FAKE_SECOND_HOST_SIGNED_OUT:-401}"
       else
         log_event "curl: account"
       fi
-      if [ -e "$FAKE_STATE/session-$app_name" ] && jar_has_session; then code="$app_code"; else code=401; fi ;;
-    "$app_origin$app_logout")
+      [ "$data_given" = false ] || violate "curl: a write to $app_name's session route"
+      if [ -e "$FAKE_STATE/session-$app_name" ] && jar_has_session; then code="$signed_in"; else code="$signed_out"; fi ;;
+    "$app_origin$FAKE_SIGN_OUT_ROUTE")
+      [ "$second_host" != true ] || violate "curl: a sign-out at the second host $app_name"
       at_event logout
       if [ -n "$jar" ]; then log_event "curl: logout writable"; else log_event "curl: logout read-only"; fi
       log_event "curl: logout"
@@ -325,7 +326,6 @@ if [ "$app_matched" = true ]; then
       log_event "curl: public back-channel"
       [ -z "$cookie_file" ] || violate "curl: the public back-channel request carried a cookie jar"
       code="${FAKE_EDGE_STATUS:-403}" ray="${FAKE_EDGE_RAY:-fake-ray}" ;;
-    "$app_origin$app_decoy") code=200 ;;
     *) echo "fake curl: unexpected request" >&2; exit 1 ;;
   esac
 else
@@ -557,11 +557,12 @@ live_check_arguments=()
 set_run_environment() {
   local deployment
   # An app the table does not hold (no argument, an unknown one) has no Deployment.
-  read -r deployment < <(awk -v wanted="$checked_app" '$1 == wanted { print $8 }' "$apps_file") || true
+  read -r deployment < <(awk -v wanted="$checked_app" '$1 == wanted { print $5 }' "$apps_file") || true
   run_environment=(XDG_RUNTIME_DIR="$runtime" TMPDIR="$work_directory/tmp-$1" FAKE_STATE="$state"
     FAKE_LIB="$work_directory/fake_lib.sh" FAKE_PERSON="$person" FAKE_REALM="$realm" FAKE_APPS="$apps_file"
     FAKE_DEPLOYMENT_REF="$deployment" FAKE_KEYCLOAK_ORIGIN="$keycloak_origin" FAKE_COOKIE_VALUE="$cookie_value"
-    FAKE_KEYCLOAK_COOKIE_VALUE="$keycloak_cookie_value" FAKE_CELL_SESSION="$(ps -o sid= -p "$$" | tr -d ' ')")
+    FAKE_KEYCLOAK_COOKIE_VALUE="$keycloak_cookie_value" FAKE_CELL_SESSION="$(ps -o sid= -p "$$" | tr -d ' ')"
+    FAKE_START_ROUTE="$start_route" FAKE_SESSION_ROUTE="$session_route" FAKE_SIGN_OUT_ROUTE="$sign_out_route")
 }
 # run_command <name> <environment assignment>...: runs the command for checked_app; sets status.
 run_command() {

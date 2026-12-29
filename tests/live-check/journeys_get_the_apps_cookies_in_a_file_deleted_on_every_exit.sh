@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-25, OPS-105, OPS-110, OPS-111.
+# Spec: OPS-25, OPS-105, OPS-110, OPS-111, OPS-121, OPS-122.
 # Drive `mise run live:check <app> --tier journeys --checkout <dir>` against the fakes of tests/keycloak/live_check_fakes.sh
 # (kubectl, curl, probe-run, ps and the app's own mise) and a real temporary git repository as the
 # checkout, for what the live stack cannot arrange: that the app's command gets the origin and a 0600 storage state of
@@ -104,7 +104,7 @@ host="$(app_host "$checked_app")"
 ! grep -qxF "holds $(readlink -f "$output_file")" "$state/drive-record" ||
   refuse "green: the drive holds a descriptor of the command's output"
 ! grep -q 'the drive printed this' "$output_file" || refuse "green: the drive's output reached the command's"
-grep -q 'account=200 journeys=0 sign-out=200 account-after=401' "$output_file" || refuse "green: the result line holds not the codes"
+grep -q 'account=204 journeys=0 sign-out=200 account-after=401' "$output_file" || refuse "green: the result line holds not the codes"
 in_order green 'write enabled=true' 'drive: started' 'drive: stopped' 'curl: logout' 'keycloak-logout' \
   'write enabled=false'
 stopped_before_deleting green
@@ -144,7 +144,7 @@ journeys_run keeps-session exit:0 FAKE_LOGOUT_KEEPS_SESSION=true
 [ "$status" = 1 ] || refuse "keeps-session: exit $status, not 1"
 grep -qE '^live:check: hopin red .*step=sign-out$' "$output_file" || refuse "keeps-session: the result line names not the step sign-out"
 grep -q "may remain: .*the person's hopin session" "$output_file" || refuse "keeps-session: the output names no hopin session"
-grep -q 'account-after=200' "$output_file" || refuse "keeps-session: the account was not read back with the handed-over cookies"
+grep -q 'account-after=204' "$output_file" || refuse "keeps-session: the account was not read back with the handed-over cookies"
 kept_secret keeps-session
 [ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "keeps-session: the person is enabled or holds a credential"
 ! compgen -G "$runtime/live-check/[chs]*" >/dev/null || refuse "keeps-session: a file of the run remains"
@@ -159,7 +159,7 @@ left_clean unreadable-jar
 echo "a jar line the conversion cannot read is red before the drive, with no cookie in the output"
 
 # ------------------------------------------------------------------------------------------- an app with a second host
-# presentator's client redirects to a second host, whose session check is read back after Keycloak's back-channel ends it.
+# presentator's client redirects to a second host, whose session route is read back after Keycloak's back-channel ends it.
 checked_app=presentator
 second_label=presentator-talk
 lobby_host="$(app_host presentator)"
@@ -177,7 +177,7 @@ checkout_unchanged two-hosts
 [ "$(record_line cookies)" = "$(cookies_of "$lobby_host") $(cookies_of "$talk_host")" ] || refuse "two-hosts: the storage state holds '$(record_line cookies)'"
 [ "$(record_line jar)" = "#HttpOnly_$lobby_host $lobby_host #HttpOnly_$talk_host $talk_host" ] || refuse "two-hosts: the jar holds '$(record_line jar)' during the drive"
 [ "$(grep -c 'curl: sign-in form' "$state/log")" = 1 ] || refuse "two-hosts: the form was not posted exactly once"
-grep -q "account=200 $second_label-start=303 $second_label-sso=302 $second_label-callback=303 $second_label-account=404 journeys=0 $both_read_backs" "$output_file" ||
+grep -q "account=204 $second_label-start=303 $second_label-sso=302 $second_label-callback=303 $second_label-account=204 journeys=0 $both_read_backs" "$output_file" ||
   refuse "two-hosts: the result line holds not both hosts' codes"
 in_order two-hosts 'drive: started' 'drive: stopped file=present' 'curl: logout' 'keycloak-logout' "$talk_read_back"
 echo "two hosts: the drive gets the lobby's origin and one file of both hosts' cookies and no Keycloak cookie after one password post, and the talk session is read back after Keycloak's logout and before the file is deleted"
@@ -206,15 +206,21 @@ no_event 'second-host start' || refuse "lobby-form-refused: the second host was 
 red_at_second_host talk-unreadable-jar storage-state FAKE_JAR_GARBAGE=second-host
 echo "a second host that fails to start, asks for a form, returns to another callback, refuses its session or answers another code is red at its own step before the drive, with no second form post and the person disabled; a refused first host never reaches it"
 
-journeys_run backchannel-fails exit:0 FAKE_BACKCHANNEL=fails
-[ "$status" = 1 ] || refuse "backchannel-fails: exit $status, not 1"
-grep -qE "^live:check: presentator red .*$second_label-account-after=404.* step=$second_label-sign-out\$" "$output_file" ||
-  refuse "backchannel-fails: the result line holds not the talk read-back and its step"
-grep -q "may remain: .*the person's $second_label session" "$output_file" || refuse "backchannel-fails: the output names no talk session"
-kept_secret backchannel-fails
-[ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "backchannel-fails: the person is enabled or holds a credential"
-! compgen -G "$runtime/live-check/[chs]*" >/dev/null || refuse "backchannel-fails: a file of the run remains"
-echo "a back-channel that leaves the talk session standing is red with the talk read-back's code and step, names the talk session and still deletes the files and disables the person"
+# talk_not_signed_out <case> <code> <environment assignment>: red at the talk read-back after the sign-out, naming the code.
+talk_not_signed_out() {
+  local name="$1" code="$2"
+  journeys_run "$name" exit:0 "$3"
+  [ "$status" = 1 ] || refuse "$name: exit $status, not 1"
+  grep -qE "^live:check: presentator red .*$second_label-account-after=$code.* step=$second_label-sign-out\$" "$output_file" ||
+    refuse "$name: the result line holds not the talk read-back and its step"
+  grep -q "may remain: .*the person's $second_label session" "$output_file" || refuse "$name: the output names no talk session"
+  kept_secret "$name"
+  [ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "$name: the person is enabled or holds a credential"
+  ! compgen -G "$runtime/live-check/[chs]*" >/dev/null || refuse "$name: a file of the run remains"
+}
+talk_not_signed_out backchannel-fails 204 FAKE_BACKCHANNEL=fails
+talk_not_signed_out talk-signed-out-answers-503 503 FAKE_SECOND_HOST_SIGNED_OUT=503
+echo "a talk session left standing by the back-channel, or a talk session route answering 503 after the sign-out, is red with the read-back's code and step, names the talk session and still deletes the files and disables the person"
 
 journeys_run lobby-keeps-session exit:0 FAKE_LOGOUT_KEEPS_SESSION=true
 grep -qE "^live:check: presentator red .* step=sign-out\$" "$output_file" || refuse "lobby-keeps-session: the result line names not the step sign-out"

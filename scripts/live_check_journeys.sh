@@ -14,7 +14,7 @@ journey_environment=(HOME="${HOME:?}" PATH=/usr/bin:/bin LANG="${LANG:-C.UTF-8}"
 drive_stop_seconds=30
 drive_kill_seconds=10
 # What one pass of the cleanup spends: its calls of call_seconds (18 at most: the app's sign-out and its read-back, the
-# realm-logout pass (its five calls of the sign-in, the logout, the read of the sessions and the account route), the
+# realm-logout pass (its five calls of the sign-in, the logout, the read of the sessions and the session route), the
 # logout and the read of the sessions again, the read-back of a second host, one credential (two reads and its deletion)
 # and the disabling (a write and a read)), the last listing of each of the two waits of the drive's stop, which
 # starts when the wait's seconds have passed, and those seconds. Every tier runs it, so the nightly unit's stop delay
