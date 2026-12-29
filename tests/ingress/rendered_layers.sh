@@ -25,9 +25,9 @@ walk_layers() {
       2)
         jq --null-input --compact-output --arg layer "$layer" --arg nested "$nested" '"problem: \($layer) has no kustomization, and Flux renders its subdirectory \($nested) as a resource of its own"'
         continue ;;
-      *) fail "$layer ($path) does not render" ;;
+      *) fail "$layer ($path) does not render" >&2 ;;
     esac
-    "$judgement" "$layer" "$rendered" || fail "$layer could not be judged"
+    "$judgement" "$layer" "$rendered" || fail "$layer could not be judged" >&2
   done < <(yq --no-doc 'select(.kind == "Kustomization") | .metadata.name + " " + .spec.path' "$root"/clusters/pc/*.yaml)
 }
 
