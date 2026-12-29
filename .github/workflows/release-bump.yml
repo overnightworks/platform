@@ -1,8 +1,10 @@
 name: release-bump
 
-# The dry run of the bump: every five minutes, and on dispatch, one job computes for each app with a release Component
-# what scripts/release_bump_compute.sh computes for the hand command, and publishes nothing. The job holds no write
-# credential, no secret and no environment; a bump leaves only its output, as the artifact release-bump.
+# The bump: every five minutes, and on dispatch, the job compute computes for each app with a release Component what
+# scripts/release_bump_compute.sh computes for the hand command; on main, the job publish then opens or updates the
+# bump's pull request with scripts/release_bump_publish.sh under the release App's token. The job compute holds no write
+# credential, no secret and no environment and hands a bump on only as the artifact release-bump; the job publish alone
+# holds the App's key, runs no action but the pinned token action and reads that artifact as data.
 on:
   schedule:
     - cron: "*/5 * * * *"
@@ -22,6 +24,8 @@ jobs:
     permissions:
       contents: read
       packages: read
+    outputs:
+      bumps: ${{ steps.compute.outputs.bumps }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -88,3 +92,56 @@ jobs:
       - name: Fail the run for an app whose compute step failed
         if: steps.compute.outputs.failed == 'true'
         run: exit 1
+
+  publish:
+    needs: compute
+    # One app's failed compute step makes compute red, and the other apps' bumps are still published.
+    if: ${{ !cancelled() && needs.compute.outputs.bumps == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Its deployment branch policy admits main alone, which keeps the App's key from every other ref.
+    environment: release-bump
+    permissions:
+      actions: read
+    steps:
+      # The publish script compares against merge bases, so the history is whole; the repository is public, so the fetch
+      # needs no credential.
+      - name: Check out without an action
+        run: |
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --quiet --no-tags origin "$GITHUB_SHA"
+          git checkout --quiet --detach "$GITHUB_SHA"
+
+      - name: Fetch the output of every bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --name release-bump --dir "$RUNNER_TEMP/release-bump"
+
+      - name: Mint the release App's token for platform alone
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: Iv23liY8G0BmBPIS5UOC
+          private-key: ${{ secrets.RELEASE_BUMP_APP_PRIVATE_KEY }}
+          owner: overnightworks
+          repositories: platform
+          permission-contents: write
+          permission-pull-requests: write
+
+      # One app never stops the others; a failed one makes the run red at the end.
+      - name: Publish every bump
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          gh auth setup-git
+          failed=false
+          for output in "$RUNNER_TEMP"/release-bump/*/; do
+            output="${output%/}"
+            app="${output##*/}"
+            if ! scripts/release_bump_publish.sh "$app" "$output"; then
+              echo "::error title=release-bump $app not published::the publish step of $app failed"
+              failed=true
+            fi
+          done
+          [ "$failed" = false ]

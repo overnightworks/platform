@@ -26,7 +26,8 @@ Impact: the release bump's publishing job mints its token from the App's key, wh
    overwrites the secret, so no key ever lands on disk.
 2. The operator, once the new installation is read back: delete the old App on
    `https://github.com/organizations/overnightworks/settings/apps/<old name>`, which voids its key.
-3. An agent: the values the record of Create names change to the new App's wherever a workflow holds them.
+3. An agent: one pull request changes the App's client ID in `.github/workflows/release-bump.yml` and its login
+   `<name>[bot]` in `.github/workflows/ci.yml` to the new App's.
 
 ## Revoke
 

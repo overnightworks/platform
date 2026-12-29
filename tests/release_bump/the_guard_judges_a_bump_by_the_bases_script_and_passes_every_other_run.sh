@@ -5,7 +5,8 @@
 # protected path are red, as are a Component whose images sit at two versions, a variant that moves between base and
 # bump and a suffix that is no variant; a head that edits the guard stays red, since the base's script judges; a bump
 # whose base lacks the script is red; a push, a schedule, a dispatch, a pull request from another branch and one from a
-# fork pass with one line. The cell runs only the checkout action, by a plain git fetch of the ref the step names, and
+# fork pass with one line, as do another bot's and a person's from another branch, while the release App's pull request is
+# judged from any branch. The cell runs only the checkout action, by a plain git fetch of the ref the step names, and
 # refuses any other action, expression or condition the job comes to use.
 # Usage: mise exec -- tests/release_bump/the_guard_judges_a_bump_by_the_bases_script_and_passes_every_other_run.sh
 set -euo pipefail
@@ -37,9 +38,12 @@ open_pull_request() {
   git -C "${directory}" push --quiet origin "HEAD:refs/pull/${runs}/merge"
 }
 
-# run_job <event name> <head ref> <head repository>: the job's steps for that event (job.sh runs them).
+release_app="$(yq "${job_path}.steps[0].run" "${ci}" | grep -oE '[a-z0-9-]+\[bot\]' || true)"
+[ -n "${release_app}" ] && [ "$(wc -l <<<"${release_app}")" -eq 1 ] || fail "the guard does not name one App login: '${release_app}'"
+# run_job <event name> <head ref> <head repository> [author]: the job's steps for that event (job.sh runs them).
 run_job() {
   context=(["github.event_name"]="$1" ["github.event.pull_request.head.ref"]="$2" ["github.event.pull_request.head.repo.full_name"]="$3"
+    ["github.event.pull_request.user.login"]="${4:-fixture-person}"
     ["github.event.pull_request.base.sha"]="${base_sha:-}" ["github.sha"]="${merge_sha:-}" ["github.repository"]="${repository}")
   run_job_steps "${ci}" "${job_path}" "${work}/job-$((++runs))"
 }
@@ -58,7 +62,13 @@ expect_red() {
   local description="$1" expected="$2"
   shift 2
   open_pull_request "$@"
-  run_job pull_request release/hopin "${repository}"
+  expect_red_run "${description}" "${expected}" pull_request release/hopin "${repository}"
+}
+# expect_red_run <description> <expected text> <run_job arguments>
+expect_red_run() {
+  local description="$1" expected="$2"
+  shift 2
+  run_job "$@"
   [ "${job_status}" -ne 0 ] || fail "the mutant '${description}' passed the guard: $(cat "${job_log}")"
   grep -qF -- "${expected}" "${job_log}" || fail "the mutant '${description}' is red for another reason than '${expected}': $(cat "${job_log}")"
   echo "the mutant '${description}' is red: $(grep -F -- "${expected}" "${job_log}" | head -n 1)"
@@ -149,6 +159,12 @@ base_branch=no-guard
 expect_red "a bump whose base lacks the script" "holds no scripts/release_bump_scope.sh" bump
 base_branch=main
 
+open_pull_request bump
+expect_green "the release App's bump from another branch" "the bump of hopin is in scope" pull_request feature/hopin "${repository}" "${release_app}"
+open_pull_request edit_a_script
+expect_red_run "the release App's pull request from another branch that edits a script" "scripts/release_bump_compute.sh is outside what a bump changes" \
+  pull_request feature/hopin "${repository}" "${release_app}"
+
 open_pull_request add_a_script
 for event in push schedule workflow_dispatch; do
   expect_green "a ${event} run" "no release bump" "${event}" "" ""
@@ -158,3 +174,5 @@ expect_green "a pull request from another branch" "no release bump" pull_request
 [ "$(grep -c . "${job_log}")" -eq 1 ] || fail "a pull request from another branch prints more than one line: $(cat "${job_log}")"
 expect_green "a pull request from a fork's release branch" "no release bump" pull_request release/hopin someone/platform
 [ "$(grep -c . "${job_log}")" -eq 1 ] || fail "a pull request from a fork prints more than one line: $(cat "${job_log}")"
+expect_green "another bot's pull request from another branch" "no release bump" pull_request renovate/hopin "${repository}" 'renovate[bot]'
+[ "$(grep -c . "${job_log}")" -eq 1 ] || fail "another bot's pull request prints more than one line: $(cat "${job_log}")"

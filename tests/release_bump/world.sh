@@ -50,29 +50,58 @@ case "$1 $2 $3" in
   *) echo "the fake docker has no answer for: $*" >&2; exit 97 ;;
 esac
 FAKE
-# gh answers the pull request calls of the publish step from one file naming the open pull request and one file holding
-# its body, which pr create and pr edit take from --body-file and pr view --json body answers, and the two calls the hand
-# command makes for its login.
+# gh answers the pull request calls of the publish step from $gh_state/pulls.json, one record per pull request with its
+# number, head branch, state, title and whether it comes from a fork. pr list applies the call's own --head, --state
+# (closed includes merged), --limit, --json and --jq. The one body file is that of platform's own pull request, which
+# pr create and pr edit take from --body-file and pr view --json body answers. run download copies what a job kept under
+# $FAKE_ARTIFACTS/<run>/<name>, auth setup-git does nothing and every call records the token it carried. The hand
+# command makes two more calls for its login.
 cat >"${work}/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
+set -euo pipefail
 echo "gh $*" >>"${FAKE_GH_CALLS}"
-body_file=""
+echo "$1 $2 ${GH_TOKEN-}" >>"${FAKE_GH_STATE}/tokens"
+pulls="${FAKE_GH_STATE}/pulls.json"
+declare -A option=()
 previous=""
 for argument in "$@"; do
-  [ "${previous}" != --body-file ] || body_file="${argument}"
+  case "${previous}" in
+    --head | --state | --limit | --json | --jq | --title | --body-file | --name | --dir) option["${previous#--}"]="${argument}" ;;
+  esac
   previous="${argument}"
 done
+# change <jq arguments>: rewrite the records.
+change() { jq "$@" "${pulls}" >"${pulls}.new" && mv "${pulls}.new" "${pulls}"; }
 case "$1 $2" in
-  "pr list") [ ! -f "${FAKE_GH_STATE}/open" ] || cat "${FAKE_GH_STATE}/open" ;;
-  "pr create") echo 1 >"${FAKE_GH_STATE}/open"; cat "${body_file}" >"${FAKE_GH_STATE}/body"; echo https://github.com/overnightworks/platform/pull/1 ;;
-  "pr edit") cat "${body_file}" >"${FAKE_GH_STATE}/body" ;;
+  "pr list")
+    state="${option[state]:-open}"
+    jq --arg head "${option[head]}" --arg state "${state^^}" --argjson limit "${option[limit]:-30}" --arg fields "${option[json]}" '
+      map(select(.headRefName == $head and (.state == $state or ($state == "CLOSED" and .state == "MERGED"))))
+      | sort_by(-.number) | .[:$limit]
+      | map(. as $pull | reduce ($fields / ",")[] as $field ({}; .[$field] = $pull[$field]))' "${pulls}" | jq -r "${option[jq]}"
+    ;;
+  "pr create")
+    change --arg head "${option[head]}" --arg title "${option[title]}" '
+      if any(.[]; .headRefName == $head and .state == "OPEN" and (.isCrossRepository | not)) then
+        error("a pull request for branch \($head) already exists") else
+        . + [{number: ((map(.number) | max // 0) + 1), headRefName: $head, state: "OPEN", title: $title, isCrossRepository: false}] end'
+    cat "${option[body-file]}" >"${FAKE_GH_STATE}/body"
+    echo https://github.com/overnightworks/platform/pull/1
+    ;;
+  "pr edit")
+    change --argjson number "$3" --arg title "${option[title]}" 'map(if .number == $number then .title = $title else . end)'
+    cat "${option[body-file]}" >"${FAKE_GH_STATE}/body"
+    ;;
   "pr view") cat "${FAKE_GH_STATE}/body"; echo ;; # --jq .body prints a newline after the body
-  "pr close") rm -f "${FAKE_GH_STATE}/open" ;;
+  "pr close") change --argjson number "$3" 'map(if .number == $number then .state = "CLOSED" else . end)' ;;
+  "run download") mkdir -p "${option[dir]}" && cp -r "${FAKE_ARTIFACTS}/$3/${option[name]}/." "${option[dir]}" ;;
+  "auth setup-git") ;;
   "auth token") echo fixture-token ;;
   "api user") echo fixture-user ;;
   *) echo "the fake gh has no answer for: $*" >&2; exit 97 ;;
 esac
 FAKE
+echo '[]' >"${gh_state}/pulls.json"
 chmod +x "${work}/bin/docker" "${work}/bin/gh"
 
 # digest_of <image name> <version>: the digest the fixture registry holds, once the image is added.
@@ -81,6 +110,17 @@ digest_of() { printf 'sha256:%s\n' "$(printf '%s:%s' "$1" "$2" | sha256sum | cut
 registry_add() { digest_of "$1" "$2" >"${registry}/${1//\//_}:$2"; }
 # calls <file> <pattern>: how many recorded calls hold the pattern.
 calls() { grep -c -- "$2" "$1" || true; }
+# seed_pull_request <number> <app> <state> <title> <from a fork: true|false>: a pull request from release/<app>.
+seed_pull_request() {
+  jq --argjson number "$1" --arg head "release/$2" --arg state "$3" --arg title "$4" --argjson fork "$5" \
+    '. + [{number: $number, headRefName: $head, state: $state, title: $title, isCrossRepository: $fork}]' \
+    "${gh_state}/pulls.json" >"${gh_state}/pulls.seeded"
+  mv "${gh_state}/pulls.seeded" "${gh_state}/pulls.json"
+}
+# own_open_pulls <app>: the titles of the open pull requests platform's own release/<app> has, one per line.
+own_open_pulls() {
+  jq -r --arg head "release/$1" '.[] | select(.headRefName == $head and .state == "OPEN" and (.isCrossRepository | not)) | .title' "${gh_state}/pulls.json"
+}
 
 # release_commit <repository directory> <remote repository name> <version>: commits what is staged in the repository on
 # the version's day, tags v<version> and pushes both to the remote.
@@ -114,6 +154,12 @@ speech_repository="${work}/app-speech"
 git init --quiet --bare "${work}/remote/overnightworks/speech"
 git init --quiet --initial-branch=main "${speech_repository}"
 speech_release() { release_commit "${speech_repository}" speech "$1"; }
+# unreadable_release <version>: hopin's tag v<version> names no commit, so a compute step that takes it fails.
+unreadable_release() {
+  git -C "${app_repository}" -c user.name=fixture -c user.email=fixture@example.org tag -a "v$1" -m unreadable \
+    "$(git -C "${app_repository}" hash-object -w --stdin <<<unreadable)"
+  git -C "${app_repository}" push --quiet "file://${work}/remote/overnightworks/hopin" --tags
+}
 
 # Platform's main holds the real tree of what a bump reads and writes: the legal layer and its builder, hopin's
 # Component, whose shape the fixture keeps and whose release it replaces, the Component of speech (two images of

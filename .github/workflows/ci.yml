@@ -199,17 +199,23 @@ jobs:
       - name: Check that release:bump turns the newest app release into its Component, legal copies and rebuilt pages, treats the release main runs as a no-op, refuses an older version, an unknown name and a changed page set, fails without a patch when a legal step fails, and waits for an unfinished release
         run: mise exec -- tests/release_bump/compute_writes_the_release_tree_and_stops_where_it_cannot_settle.sh
 
-      - name: Check that release:bump pushes release/<app> only when its patch differs or conflicts with main, keeps one pull request, closes it once main runs the release and calls nothing for an unfinished one
+      - name: Check that release:bump pushes release/<app> only when its patch differs or conflicts with main, keeps one pull request, closes it once main runs the release, calls nothing for an unfinished one, leaves a release held whose pull request was closed and touches no fork's pull request
         run: mise exec -- tests/release_bump/publish_pushes_only_a_changed_patch_and_keeps_one_pull_request.sh
 
       - name: Check that mise run release:bump logs in to the registry under a temporary configuration, hands the token only through stdin and pushes nothing when repeated
         run: mise exec -- tests/release_bump/the_command_logs_in_under_a_temporary_config_and_leaves_no_token.sh
 
-      - name: Check that release-bump-scope passes an allowed bump and every run that is no bump with one line, and is red for a script, another app's table or file, a name change, an older version, a deletion, a mode or type change, a rename out of a protected path, a head that replaces the guard and a base without the script
+      - name: Check that release-bump-scope judges the release App's pull request from any branch, passes an allowed bump and every run that is no bump with one line, and is red for a script, another app's table or file, a name change, an older version, a deletion, a mode or type change, a rename out of a protected path, a head that replaces the guard and a base without the script
         run: mise exec -- tests/release_bump/the_guard_judges_a_bump_by_the_bases_script_and_passes_every_other_run.sh
 
       - name: Check that release-bump.yml's compute job gives each app's outcome, keeps the output of a bump, keeps a refusal a warning with the run green, lets one app's failure leave the others reporting before it makes the run red, and holds no more than contents and packages read, no environment, no secret and no cancelling group
         run: mise exec -- tests/release_bump/the_dry_run_computes_every_component_and_holds_no_write_credential.sh
+
+      - name: Check that release-bump.yml's publishing job opens or updates one pull request per app, starts only for a bump on main, goes on after one app's failure and then ends red, and alone holds the environment and the App's key, with a token for platform alone holding contents and pull-requests write
+        run: mise exec -- tests/release_bump/the_publishing_job_opens_one_pull_request_with_the_apps_token_on_main_alone.sh
+
+      - name: Check that every path a bump changes is one that .aco/board.toml lets land without a work item
+        run: mise exec -- tests/release_bump/a_bump_changes_only_paths_the_board_lands_without_an_item.sh
 
       - name: Check that mise run release:create-app refuses a missing or unrestricted environment and a name that is no slug before it serves a page, stores only the key on release-bump of platform through gh's stdin, takes only the redirect with its state, names the App to delete after a mismatch or a failure, and leaves the code, the key, client_secret and webhook_secret in no argument, output, environment or file
         run: mise exec -- tests/release_bump/the_create_app_command_stores_only_the_key_through_gh_and_prints_none.sh
@@ -820,7 +826,8 @@ jobs:
           git archive HEAD^1 infrastructure scripts | tar --extract --directory "$RUNNER_TEMP/base"
           mise exec -- tests/keycloak/a_bump_carries_the_database_forward_and_back.sh "$RUNNER_TEMP/base"
 
-  # The guard of every release/* pull request: the YAML below decides from the event alone whether the run is a bump, and
+  # The guard of every release/* pull request and of every pull request the release App authors, from any branch: the
+  # YAML below decides from the event alone whether the run is a bump, and
   # a bump is judged by the base's own script, read from a checkout of the base alone, on the merge commit as data. Every
   # other run passes with one line, so the job is green before and after the script lands on the base.
   release-bump-scope:
@@ -836,8 +843,10 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           REPOSITORY: ${{ github.repository }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          if [ "$EVENT_NAME" = pull_request ] && [[ "$HEAD_REF" == release/* ]] && [ "$HEAD_REPOSITORY" = "$REPOSITORY" ]; then
+          if [ "$EVENT_NAME" = pull_request ] && { [ "$AUTHOR" = 'overnightworks-release[bot]' ] ||
+            { [[ "$HEAD_REF" == release/* ]] && [ "$HEAD_REPOSITORY" = "$REPOSITORY" ]; }; }; then
             echo "bump=true" >> "$GITHUB_OUTPUT"
             echo "the pull request from $HEAD_REF is a bump: the base judges its merge commit"
           else

@@ -88,12 +88,14 @@ The core flow is a release reaching the cluster. Nothing changes the cluster but
 ```mermaid
 sequenceDiagram
   participant App as App repository
+  participant Bump as release-bump workflow
   participant Git as platform on GitHub
   participant CI as CI jobs
   participant Flux as Flux on the PC
   participant API as API server
   participant Node as k3s node
-  App->>Git: pull request that moves the app ref
+  Bump->>App: reads the newest release
+  Bump->>Git: pull request that moves the app ref, as the release App
   Git->>CI: checks, cluster, quality gate
   CI-->>Git: green
   Git->>Flux: merge to main, fetched by the GitRepository
@@ -104,7 +106,8 @@ sequenceDiagram
   API->>Node: Deployment rolls to the new ref
 ```
 
-Flow: a new app release. Sources: `.github/workflows/ci.yml`, `infrastructure/pull/pull.yaml`, `clusters/pc/apps.yaml`.
+Flow: a new app release. Sources: `.github/workflows/release-bump.yml`, `.github/workflows/ci.yml`,
+`infrastructure/pull/pull.yaml`, `clusters/pc/apps.yaml`.
 
 ## 4. Deployment View
 
@@ -174,7 +177,8 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - The ServiceAccount `bridge` of `speech-bridge` reads the two speech Deployments and scales only the CPU
   one; no right reaches the GPU Deployment's scale, so no Job can start or stop the card's user.
 - The release App's private key lives only in the environment `release-bump` of platform, which only a job on main
-  reads (`docs/github-settings.md`, GH-8).
+  reads (`docs/github-settings.md`, GH-8). The App is installed on platform alone with `contents` and `pull_requests`
+  write, and main refuses its updates.
 - `mise run keys:check` sends a key only to its own issuer: each verify kind that sends one fixes one API host in the script, no table row
   names a host, and the value reaches curl on its standard input alone (`docs/operations.md`, OPS-27 to OPS-39 and OPS-56 to OPS-60).
 - LiteLLM's provider keys reach no host but those `infrastructure/litellm/egress-allowed.yml` lists: only `agent-egress`
@@ -232,10 +236,10 @@ that name, red unless every leg the scope started succeeded; `bootstrap` runs th
 `opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls, and on a
 pull request that brings a newer Keycloak `keycloak-hold` also carries the old release's database forward on a restored
 copy and back; `litellm-bump` carries the database of a pull request that moves LiteLLM to a newer release forward on a
-restored copy and back; `release-bump-scope` judges every `release/*` pull request of this repository with the base's
-`scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's release
-Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is a script
-under `tests/<area>/` named for what it proves.
+restored copy and back; `release-bump-scope` judges every `release/*` pull request of this repository and every pull
+request the release App authors with the base's `scripts/release_bump_scope.sh`, run on the merge commit read as data,
+so that a bump changes only one app's release Component, legal copies and their entries, and passes every other run;
+`quality` is the shared gate. A cell is a script under `tests/<area>/` named for what it proves.
 `fresh-machine.yml`, dispatched on demand and never by a pull request, boots a fresh Ubuntu VM in LXD on a hosted runner
 and plays the operator's moves from the runner (`tests/fresh-machine/`): a clone, two runs of `scripts/bootstrap_pc.sh`
 in logins of the guest, the throwaway age key and the candidate overlay in place of the deploy key. The runner's cells
@@ -243,8 +247,8 @@ then reach the guest's API server through a tunnel over `lxc exec` and judge eve
 the stand-in values of `tests/flux/stand_in.vars` are the `cluster-part` job's own. The job also starts a container of
 the pinned Postgres image in the guest's Docker and fails when its first process, a child of it or a process of
 `docker exec` carries a stacked AppArmor label, which is why Docker's profile needs no host copy.
-`release-bump.yml` computes each app's bump on its schedule or on dispatch, without a write credential, and publishes
-nothing yet.
+`release-bump.yml` computes each app's bump on its schedule or on dispatch, without a write credential, and on main its
+job `publish` opens or updates the bump's pull request as the release App.
 
 ### Persistence and backup
 

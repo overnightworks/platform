@@ -152,11 +152,17 @@ Provided for an app's database: the app's role, named like its namespace, which 
 - **Release.** Its images come from quality's release path; their number, names and tags are that path's and the app's.
 - **Description.** Its manifests live only in platform, under `apps/<app>/`. Its image ref changes only in a pull
   request; a value the image validates, such as a caller table, changes in the same pull
-  request as the ref. For an app with a Component `apps/<app>/release`, `mise run release:bump <app> [version]` makes
-  that pull request from the app's newest release: it sets the tag and digest, refreshes the legal copies of an app
-  that has legal pages and rebuilds the legal pages, and pushes `release/<app>` only when its patch differs from the
-  open branch's or the branch conflicts with main. A release that needs other settings (a changed legal page set, a
-  new variable) stays an ordinary lane. The command bumps a Component whose images come from one repository of the
+  request as the ref. For an app with a Component `apps/<app>/release`, platform's `release-bump` workflow opens that
+  pull request from the app's newest release, as the release App, and updates it with each later one;
+  `mise run release:bump <app> [version]` makes the same pull request by hand. A bump sets the tag and digest, refreshes
+  the legal copies of an app that has legal pages and rebuilds the legal pages, and pushes `release/<app>` only when its
+  patch differs from the open branch's or the branch conflicts with main. That branch belongs to the bump, which
+  overwrites any other commit on it, so another change goes into an ordinary lane. A release that must not land is held
+  by closing its pull request without deleting the branch: no run opens that version again, reopening the pull request
+  lifts the hold and the next release opens a new one. A release whose merged bump was reverted is proposed again by the
+  next run; close that pull request to hold it. A red run is repeated by a new dispatch (`mise run release:fetch`), never
+  by a rerun, which would publish the old run's output. A release that needs other settings (a changed legal page set, a
+  new variable) stays an ordinary lane. A bump covers a Component whose images come from one repository of the
   owner, named by `newName` or `name`, and moves each image to the new version with the variant suffix its tag
   carries (speech's two images of one repository, the second tagged `<version>-gpu`); a Component of images
   from two repositories stays an ordinary lane.

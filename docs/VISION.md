@@ -5,7 +5,7 @@
 - Runs every app of the operator on his one PC from one description kept in Git, on standard tools others maintain.
 - A fresh PC reaches that whole state with one command and his one secret key.
 - Every change, an app's new version included, is a pull request; undoing a change is reverting its pull request.
-- A new app release can be live within minutes: the release opens that pull request, and its merge deploys it.
+- A new app release can be live within minutes: platform opens that pull request, and its merge deploys it.
 - Only versions the operator released start, and the server itself proves that each one is his.
 - Every app runs live only by the one standard the platform owns; none keeps a deploy path of its own.
 - Every app and service is built so that several pods of it can serve at once and any pod can be replaced at any moment;

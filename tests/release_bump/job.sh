@@ -66,3 +66,21 @@ run_job_steps() {
     }
   done
 }
+
+# fake_compute_step <workflow file> <step path> <uses>: the two steps of release-bump.yml's job compute that no cell
+# runs: the artifact upload keeps what its path holds as $job_artifacts/<name>, and the tool installer does nothing,
+# since the world holds the tools.
+fake_compute_step() {
+  local file="$1" step="$2" uses="$3" path artifact
+  case "${uses}" in
+    actions/upload-artifact@*)
+      path="$(evaluate "$(yq "${step}.with.path" "${file}")")"
+      [ -n "$(ls -A "${path}" 2>/dev/null)" ] || fail "the job uploads an artifact with no file"
+      artifact="${job_artifacts}/$(yq "${step}.with.name" "${file}")"
+      mkdir -p "${artifact}"
+      cp -r "${path}/." "${artifact}"
+      return 0
+      ;;
+  esac
+  [[ ${uses} == '$/.github/actions/install-tools' ]]
+}

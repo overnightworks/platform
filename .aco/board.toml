@@ -1,4 +1,4 @@
-dependency_paths = [".github/workflows/", "src/opentofu/github/main.tf", "src/opentofu/github/.terraform.lock.hcl", "src/opentofu/cloudflare/main.tf", "src/opentofu/cloudflare/.terraform.lock.hcl", "src/legal/pyproject.toml", "src/legal/uv.lock"]
+dependency_paths = [".github/workflows/", "src/opentofu/github/main.tf", "src/opentofu/github/.terraform.lock.hcl", "src/opentofu/cloudflare/main.tf", "src/opentofu/cloudflare/.terraform.lock.hcl", "src/legal/pyproject.toml", "src/legal/uv.lock", "apps/board/release/kustomization.yaml", "apps/hopin/release/kustomization.yaml", "apps/presentator/release/kustomization.yaml", "apps/skat/release/kustomization.yaml", "apps/songmaker/release/kustomization.yaml", "apps/speech/release/kustomization.yaml", "infrastructure/legal/app-texts.toml", "infrastructure/legal/app-texts/", "infrastructure/legal/built/"]
 
 [[audit]]
 name = "tests-and-ownership"

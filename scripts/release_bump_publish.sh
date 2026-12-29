@@ -2,8 +2,10 @@
 # Publish what scripts/release_bump_compute.sh wrote for one app, with git, gh and yq only: for a bump, push
 # release/<app> only when its patch differs from the open branch's or that branch conflicts with main, then open or edit
 # the branch's one pull request; for an outcome current, close the open pull request when main runs the release the
-# branch proposes or a newer one, and leave one that proposes a newer release open; for waiting, change nothing. Run it
-# in a checkout of platform whose origin is platform on GitHub, with the credential of the caller.
+# branch proposes or a newer one, and leave one that proposes a newer release open; for waiting, change nothing. A
+# closed, unmerged pull request of the branch whose title holds the bump's version holds that version: while none is
+# open, nothing is pushed or opened until it is reopened or a newer release comes. Run it in a checkout of platform
+# whose origin is platform on GitHub, with the credential of the caller.
 # Usage: scripts/release_bump_publish.sh <app> <output directory of the compute step>
 set -Eeuo pipefail
 trap 'echo "release_bump_publish: line ${LINENO} failed: ${BASH_COMMAND}" >&2; exit 2' ERR
@@ -42,7 +44,13 @@ case "${listing}" in
   *) echo "release_bump_publish: listing ${branch} of origin failed" >&2; exit 2 ;;
 esac
 
-number="$(gh pr list --head "${branch}" --state open --json number --jq '.[0].number // empty')"
+# own_pull_requests <state> <jq filter>: the filter over the branch's pull requests of this repository alone, since
+# --head also matches a fork's branch of the same name. The limit keeps a fork's many from pushing this repository's out.
+own_pull_requests() {
+  gh pr list --head "${branch}" --state "$1" --limit 1000 --json number,state,title,isCrossRepository \
+    --jq "[.[] | select(.isCrossRepository | not)] | $2"
+}
+number="$(own_pull_requests open '.[0].number // empty')"
 
 if [ "${outcome}" = current ]; then
   main_version="$(cat "${output}/version")"
@@ -61,6 +69,17 @@ if [ "${outcome}" = current ]; then
   gh pr close "${number}" --delete-branch --comment "main runs release ${main_version}, so this pull request is overtaken."
   echo "release_bump: ${app}: closed pull request ${number}, since main runs the release"
   exit 0
+fi
+
+if [ -z "${number}" ]; then
+  # --state closed lists the merged ones too, which hold nothing.
+  closed="$(own_pull_requests closed '.[] | select(.state == "CLOSED") | "pull request \(.number) is closed: \(.title)"')"
+  version="$(cat "${output}/version")"
+  held="$(grep -m 1 -wF -- "${version}" <<<"${closed}" || true)"
+  if [ -n "${held}" ]; then
+    echo "release_bump: ${app}: ${held%%:*} and holds release ${version}, so nothing is published"
+    exit 0
+  fi
 fi
 
 git worktree add --quiet --detach "${candidate_tree}" origin/main
