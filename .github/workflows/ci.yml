@@ -651,6 +651,9 @@ jobs:
       - name: Assert that every locked tool is installed and runs
         run: tests/bootstrap/every_locked_tool_runs.sh
 
+      - name: Check that uv and uvx in ~/.local/bin report mise.lock's version of uv, also with an empty environment and another HOME
+        run: tests/bootstrap/uv_on_the_path_is_the_locked_uv.sh
+
       - name: Run the script again and assert that it changes nothing
         run: tests/bootstrap/second_run_changes_nothing.sh
 

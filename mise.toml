@@ -16,7 +16,8 @@ opentofu = "1.13.8"
 yq = "4.54.1"
 docuum = "0.27.3"
 "aqua:umlx5h/gtrash" = "0.0.6"
-"aqua:astral-sh/uv" = "0.13.7"
+# The PC's one uv: ~/.local/bin/uv and uvx start this install.
+"aqua:astral-sh/uv" = "0.14.0"
 # aco's seat holds its sessions in shpool.
 "github:shell-pool/shpool" = "0.11.7"
 
@@ -198,6 +199,17 @@ on_change = "restart"
 [dotfiles."~/.config/user-tmpfiles.d/disk.conf"]
 source = "host/disk/user-tmpfiles.conf"
 mode = "copy"
+
+# The uv and uvx in ~/.local/bin, for the unit uv-cache-clean and every repository's lanes: one launcher under both names.
+[dotfiles."~/.local/bin/uv"]
+source = "host/uv/scripts/uv_from_mise"
+mode = "copy"
+permissions = "0755"
+
+[dotfiles."~/.local/bin/uvx"]
+source = "host/uv/scripts/uv_from_mise"
+mode = "copy"
+permissions = "0755"
 
 # The global commit hook: one template under both names git calls, in a directory of platform's own, so a quality bump
 # needs no change of the files. bootstrap:hook installs quality and sets core.hooksPath once these exist.
