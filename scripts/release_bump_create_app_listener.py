@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the listener prints its page address on stdout and its refusal on stderr
 """Serve GitHub's App manifest flow on 127.0.0.1 and hand the new App's key to `gh secret set`, which alone holds it.
 
 Usage: python3 -I release_bump_create_app_listener.py <name> <deadline seconds> <owner/repository> <environment> <secret>
@@ -50,7 +49,7 @@ class Refusal(Exception):
 
 
 def run_child(command: list[str], standard_input: bytes) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(  # noqa: S603 - the command is built from fixed names and the arguments of the script
+    return subprocess.run(
         command, input=standard_input, capture_output=True, check=False
     )
 
