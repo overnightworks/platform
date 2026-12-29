@@ -27,7 +27,10 @@ the realm.
 - `agents`: the accounts whose choice is `yes`. A disabled account stays in it, so switching an account off, which can
   be undone, never reads as that person's `no`.
 - `public`: the accounts whose switch for being public is on. It is empty, since no account has that switch.
-- `agent_accounts`: the members of `/agents`, the realm's agents.
+- `agent_accounts`: the service accounts in `/agents`, the realm's agents. Keycloak names a service account
+  `service-account-<client id>`, and that name tells it apart. A person who stands in `/agents` is not in it, so their
+  own choice still counts. A read writes no list when a member of `/agents` has no name, or when `/agents` has members
+  and none of them is a service account.
 
 A reader ignores a key it does not know and refuses a version it does not know, loud.
 

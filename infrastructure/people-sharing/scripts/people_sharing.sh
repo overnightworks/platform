@@ -53,7 +53,8 @@ listing() {
 }
 
 # read_realm: one read of the realm, written to LIST_FILE only when the profile holds the served attribute, the listing
-# holds as many distinct accounts as the count, each with exactly yes, and /agents' members were listed.
+# holds as many distinct accounts as the count, each with exactly yes, and /agents' members were listed, each with a
+# name and, when there are any, at least one a service account.
 read_realm() {
   started=$(date +%s)
   sign_in || { say "$failed_step"; return 1; }
@@ -68,18 +69,25 @@ read_realm() {
     { say "the accounts at yes were not counted"; return 1; }
   listed=$(listing "users?$search&briefRepresentation=false" '.[] | {id, choice: .attributes[env.AGENTS_ATTRIBUTE]}') ||
     { say "the accounts at yes were not listed"; return 1; }
-  members=$(listing "groups/$agents_group/members?briefRepresentation=true" '.[] | .id') ||
+  # Only a service account of /agents is an agent account, and Keycloak's member listing tells one by its name alone,
+  # service-account-<client id>. Each member is [id, whether it is one], null without a name; no name is kept.
+  members=$(listing "groups/$agents_group/members?briefRepresentation=true" \
+    '.[] | [.id, (.username | if type == "string" then test("^service-account-[A-Za-z0-9_-]+$") else null end)]') ||
     { say "the members of /agents were not listed"; return 1; }
   # A text in place of the list names what is wrong with the read.
   list=$(printf '%s\n%s\n' "$listed" "$members" | jq --null-input --compact-output --arg issuer "$issuer" \
     --argjson started "$started" --argjson count "$count" '
     [inputs] as $read
     | [$read[] | objects] as $listed
+    | [$read[] | arrays] as $members
     | ($listed | map(.id) | unique) as $agents
+    | ([$members[] | select(.[1] == true) | .[0]] | unique) as $service_accounts
     | if any($listed[]; .choice != ["yes"]) then "a listed account does not hold exactly yes"
       elif ($agents | length) != $count then "the listing holds \($agents | length) accounts and its count \($count)"
+      elif any($members[]; .[1] == null) then "a member of /agents has no name"
+      elif $members != [] and $service_accounts == [] then "no member of /agents is a service account"
       else {version: 1, issuer: $issuer, valid_until: ($started + 60 | todate), agents: $agents, public: [],
-        agent_accounts: ([$read[] | strings] | unique)}
+        agent_accounts: $service_accounts}
       end' 2>/dev/null) || { say "the list could not be built"; return 1; }
   if problem=$(field 'strings' "$list"); then
     say "$problem"
@@ -89,6 +97,8 @@ read_realm() {
     { say "the list was not written"; return 1; }
   # Only a changed count is printed, so that a read every five seconds does not fill the log.
   counts=$(field '"\(.agents | length) accounts at yes, \(.agent_accounts | length) agent accounts"' "$list")
+  others=$(printf '%s\n' "$members" | jq --slurp 'map(select(.[1] == false) | .[0]) | unique | length')
+  counts="$counts, $others other members of /agents"
   [ "$counts" = "$printed" ] || say "listed $counts"
   printed=$counts
 }
