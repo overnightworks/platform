@@ -61,21 +61,8 @@ echo "$problems"
 # A throwaway root with two layers, each routing one Service that carries the annotations the real layers hold.
 throwaway="$work/root"
 mkdir -p "$throwaway/clusters/pc" "$throwaway/apps/first" "$throwaway/apps/second"
-cat >"$throwaway/clusters/pc/apps.yaml" <<'YAML'
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: first
-spec:
-  path: ./apps/first
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: second
-spec:
-  path: ./apps/second
-YAML
+add_layer "$throwaway" first
+add_layer "$throwaway" second
 # one_routed_service <layer>: the Service of the layer and the Ingress that routes to it.
 one_routed_service() {
   yq --no-doc 'select(.kind == "Service") | .metadata.name = "web"' "$repository_root/apps/hopin/hopin.yaml" |
@@ -118,15 +105,7 @@ expect_problem "$samesite_key differs" "a routed Service with another samesite" 
 one_routed_service second
 mkdir -p "$throwaway/apps/third"
 yq 'select(.kind == "Ingress") | .metadata.name = "third"' "$throwaway/apps/first/web.yaml" >"$throwaway/apps/third/ingress.yaml"
-cat >>"$throwaway/clusters/pc/apps.yaml" <<'YAML'
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: third
-spec:
-  path: ./apps/third
-YAML
+add_layer "$throwaway" third
 expect_problem "third: an Ingress routes to the Service /web, which the layer does not hold" "an Ingress in a new layer without its Service" judge_layers "$throwaway"
 yq 'select(.kind == "Service") | .metadata.annotations = {}' "$throwaway/apps/first/web.yaml" >"$throwaway/apps/third/service.yaml"
 expect_problem "third: the Service /web lacks $samesite_key" "an Ingress in a new layer whose Service has no annotations" judge_layers "$throwaway"

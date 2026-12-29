@@ -27,6 +27,19 @@ walk_layers() {
         continue ;;
       *) fail "$layer ($path) does not render" ;;
     esac
-    "$judgement" "$layer" "$rendered"
+    "$judgement" "$layer" "$rendered" || fail "$layer could not be judged"
   done < <(yq --no-doc 'select(.kind == "Kustomization") | .metadata.name + " " + .spec.path' "$root"/clusters/pc/*.yaml)
+}
+
+# add_layer <repository root> <layer>: the Kustomization in <root>/clusters/pc that walk_layers reads for <root>/apps/<layer>.
+add_layer() {
+  cat >>"$1/clusters/pc/apps.yaml" <<YAML
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: $2
+spec:
+  path: ./apps/$2
+YAML
 }

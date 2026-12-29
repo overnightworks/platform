@@ -2,8 +2,9 @@
 # every_routed_deployment_that_rolls_leaves_traefik_before_it_stops.sh: holds docs/app.md's stop that Traefik sees
 # first. In every layer of clusters/pc, every Deployment behind an Ingress that rolls has the container routed, a preStop
 # pause on its first container and a grace period above that pause, and one that is Recreate has neither the container
-# nor a pause, which would only lengthen its outage. The pause and the grace period are read, never restated. Exits 1 on
-# a breach, naming layer and Deployment, which are public.
+# nor a pause, which would only lengthen its outage. A pause is the preStop sleep action on the first container alone: an
+# exec sleep or another container's pause is not seen. The pause and the grace period are read, never restated. Exits 1
+# on a breach, naming layer and Deployment, which are public.
 set -euo pipefail
 # shellcheck source=rendered_layers.sh
 source "$(dirname "${BASH_SOURCE[0]}")/rendered_layers.sh"
@@ -69,17 +70,8 @@ echo "$problems"
 # A throwaway root with a layer that rolls as skat does and the same layer as a Recreate without its Component's parts.
 throwaway="$work/root"
 mkdir -p "$throwaway/clusters/pc" "$throwaway/apps/rolling" "$throwaway/apps/recreating"
-for layer in rolling recreating; do
-  cat >>"$throwaway/clusters/pc/apps.yaml" <<YAML
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: $layer
-spec:
-  path: ./apps/$layer
-YAML
-done
+add_layer "$throwaway" rolling
+add_layer "$throwaway" recreating
 kubectl kustomize "$repository_root/apps/skat" >"$work/skat.yaml"
 on_deployment='select(.kind == "Deployment")'
 spec="$on_deployment | .spec.template.spec"
