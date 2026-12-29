@@ -143,14 +143,16 @@ Facts of today's boundaries, each held by a manifest or a cell:
   `db:load-dump`; songmaker's scoring worker holds the bucket's read-only key and its GPU worker none. Keycloak admits
   Traefik and its own namespace; backup repositories admit only a namespace's own user. The build worker's
   NetworkPolicy lets it send nothing.
-- The NetworkPolicy `public-https` (`infrastructure/network/public-https`, a component board, skat and songmaker
-  include) lets a Pod that carries the label `hallucinai.de/public-https-egress` send to TCP 443 outside the private,
-  shared-address, loopback and link-local ranges, so no pod, node service or address of the PC's network is a target; it
-  is the one definition of those ranges, and a Pod's other policies add to it.
+- The NetworkPolicy `public-https` (`infrastructure/network/public-https`, a component board, skat, songmaker,
+  personas and litellm include) lets a Pod that carries the label `hallucinai.de/public-https-egress` send to TCP 443
+  outside the private, shared-address, loopback and link-local ranges, so no pod, node service or address of the PC's
+  network is a target; it is the one definition of those ranges, and a Pod's other policies add to it.
 - The NetworkPolicies of board and skat each let Traefik's pods reach their app, and Keycloak's pods too for the
   back-channel logout of its client, and each app's pod sends only to cluster DNS, its Postgres, its Redis and, through
   `public-https`, that port; board's also to `people-sharing` and Garage's S3 port. Board's Pod mounts no
   service-account token and no Secret but its own, its Postgres' password and its bucket's key.
+- Nobody reaches the personas runner, whose agents act on text from outside. Its pods send only to cluster DNS, their
+  Postgres, the LiteLLM front's port and, through `public-https`, the public internet on port 443.
 - `people-sharing` reads the realm through a client of its own, which holds realm-management's `view-users` and no other
   admin role; that opens every account's profile, groups, roles, sessions with IP address, linked logins, consents and
   credential metadata, never a password. Its key is mounted in the poll container alone, its pod sends only to cluster
@@ -176,7 +178,7 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - `mise run keys:check` sends a key only to its own issuer: each verify kind that sends one fixes one API host in the script, no table row
   names a host, and the value reaches curl on its standard input alone (`docs/operations.md`, OPS-27 to OPS-39 and OPS-56 to OPS-60).
 - LiteLLM's provider keys reach no host but those `infrastructure/litellm/egress-allowed.yml` lists: only `agent-egress`
-  dials out, and it dials only those upstreams.
+  dials out, through `public-https`, and it dials only those upstreams. LiteLLM's own pod does not take that rule.
 - Keycloak's admin console, LiteLLM's admin page, Grafana and Gatus are reached through a port-forward from the PC; the
   tunnel routes none of them. Only the realm `hallucinai`, its localization and its static resources are routed.
 - No access token carries a person's name or e-mail address; the ID token and userinfo do.

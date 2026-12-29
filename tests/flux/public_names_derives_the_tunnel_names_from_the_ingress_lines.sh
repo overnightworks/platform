@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # public_names.sh on a fixture tree: --containers lists only the containers of app layers (spec.path under ./apps/) whose
 # env holds a URL on a public name, ending at the end, a slash or a port, and leaves an infrastructure layer alone;
+# --public-https-namespaces lists the namespaces of the app layers that hold the NetworkPolicy public-https;
 # --serves is yes only where the part holds the Service the tunnel forwards to; --service refuses lines that name two. A part whose layer
 # does not render is refused and leaves no rendered directory behind.
 set -euo pipefail
@@ -34,9 +35,10 @@ YAML
 deployment() {
   printf 'apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: %s, namespace: %s}\nspec: {template: {spec: {containers: [{name: main, env: [{name: URL, value: "%s"}]}]}}}\n' "$2" "$1" "$3"
 }
-deployment web-ns web "https://auth.example.org:8443/realm" >apps/web/web.yaml
+policy() { printf -- '---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: public-https, namespace: %s}\n' "$1"; }
+{ deployment web-ns web "https://auth.example.org:8443/realm"; policy web-ns; } >apps/web/web.yaml
 deployment other-ns other "https://auth.example.org.evil.test/" >apps/other/other.yaml
-deployment idp-ns idp "https://auth.example.org" >infrastructure/idp/idp.yaml
+{ deployment idp-ns idp "https://auth.example.org"; policy idp-ns; } >infrastructure/idp/idp.yaml
 printf 'apiVersion: v1\nkind: Service\nmetadata: {name: proxy, namespace: edge}\n' >infrastructure/proxy/proxy.yaml
 
 run() { env CLOUDFLARED_CONFIG=config.yaml LAYERS_DIRECTORY=clusters PARTS_FILE=parts.yaml "$public_names" "$@"; }
@@ -48,6 +50,8 @@ expect() { # <label> <expected> <command>...
   echo "$label: ${actual:-nothing}"
 }
 expect "the containers of core" "web web-ns web main" run --containers core
+expect "the namespaces of core's apps that take public-https" "web-ns" run --public-https-namespaces core
+expect "the namespaces of the part whose app takes no public-https" "" run --public-https-namespaces idp
 expect "the containers of the apps' part" "web web-ns web main" run --containers apps
 expect "the containers of the part with the infrastructure layer alone" "" run --containers idp
 expect "the part with the app and the Service serves" yes run --serves proxy-and-web
