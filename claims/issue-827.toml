@@ -1,5 +1,5 @@
 claim_id = "cf67533abd3843fcaea121c8c3c6a891"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+agent = "Claude f4b7e7ed-84f9-4a72-9180-337581825105"
 role = "builder"
 base = "8b08addf405bff170ade279f5553e0aee8733b7d"
 branch = "claude/issue-827-the-gateway-probe-finds-each-calls-row"
