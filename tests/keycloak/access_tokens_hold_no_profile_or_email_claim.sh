@@ -76,10 +76,15 @@ for group in $service_groups $(yq '.groups[] | select(.name == "apps") | .subGro
 done
 person_groups="$(admin GET "$realm/users/$person_id/groups" | jq --compact-output '[.[].path] | sort')"
 
+# held_identity_claims: of the claims a profile or email mapper names, those the JSON on stdin holds, comma-separated.
+held_identity_claims() {
+  jq --raw-output --argjson names "$claim_names" 'keys as $keys | $names[] | select(. as $name | $keys | index($name))' |
+    paste -sd, -
+}
 # check_access <label> <access token>: it holds no claim a profile or email mapper names.
 check_access() {
   local held
-  held="$(claims_of "$2" | jq --raw-output --argjson names "$claim_names" 'keys as $keys | $names[] | select(. as $name | $keys | index($name))' | paste -sd, -)"
+  held="$(claims_of "$2" | held_identity_claims)"
   [ -z "$held" ] || fail "the access token of $client ($1) holds the claims: $held"
   echo "the access token of $client ($1) holds no claim of profile or email"
 }
@@ -166,8 +171,7 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
 username="$(admin GET "$realm/users/$person_id" | jq --raw-output .username)"
 jq --exit-status --arg service "$SERVICE_CLIENT" '.active == true and ([.aud // empty] | flatten | index($service)) != null' \
   >/dev/null <"$response_file" || fail "A7: $SERVICE_CLIENT reads the token of $LOGIN_CLIENT as inactive or as not naming it"
-held="$(jq --raw-output --argjson names "$claim_names" 'keys as $keys | $names[] | select(. as $name | $keys | index($name))' \
-  "$response_file" | paste -sd, -)"
+held="$(held_identity_claims <"$response_file")"
 [ -z "$held" ] || fail "A7: the introspection by $SERVICE_CLIENT hands out the claims: $held"
 jq --exit-status --arg username "$username" '([.aud] | flatten | index("account")) == null and .username == $username' \
   >/dev/null <"$response_file" ||
