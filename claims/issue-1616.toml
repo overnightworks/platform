@@ -1,8 +1,0 @@
-claim_id = "907812106f5345fcb25cc3a0e44b2f7c"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "e78564e3d98f7108bc3540dcd205cfe70460a61a"
-branch = "claude/issue-1616-exact-tool-versions"
-scope = ["docs/ARCHITECTURE.md", "mise.lock", "mise.toml", "scripts/check_renovate_report.sh", "tests/renovate/report_check_names_each_missing_pin.sh"]
-opened_commit = "7c3a54f54d511fe0a4d97b4ab38dca0af60091c7"
-whole_reason = "The exact versions and the check that keeps them exact are one change: either alone leaves the gap open."
