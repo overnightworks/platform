@@ -1,0 +1,7 @@
+claim_id = "3a8ada26c5df4893a39b073e0c037544"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "082134d60b7aef865dc439ea8690a05cf102d176"
+branch = "claude/issue-1602-a-claim-for-the-ace-step-checkpoints"
+scope = ["apps/songmaker/acestep-worker.yaml"]
+opened_commit = "b62ea29e83715e9139ecdde5cee8c79d9537d5db"
