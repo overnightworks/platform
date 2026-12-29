@@ -737,6 +737,12 @@ if grep -E '^(src/legal|tests/objectstore/app_client)/(.*/)?(\.|__editable__\.|n
   echo "legal:typecheck: pyright skips the files above, so no table checks them" >&2
   exit 1
 fi
+# It also skips, at any depth, every venv or conda folder, which it knows by one of these four markers.
+markers='(^|/)(pyvenv\.cfg|conda-meta|bin/activate|Scripts/activate)(/|$)'
+if git -c core.quotePath=false ls-files | grep -E "$markers" >&2; then
+  echo "legal:typecheck: pyright skips the folders the files above mark as environments" >&2
+  exit 1
+fi
 # pyright takes its settings from the directory it starts in.
 uv run --directory src/legal --locked pyright
 '''
