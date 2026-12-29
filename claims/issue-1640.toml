@@ -1,0 +1,7 @@
+claim_id = "458143e537bc47f7b723428ac698b7d7"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "8e8f625fdf1f7c591042a94ae7acaef851edea36"
+branch = "claude/issue-1640-the-worker-reads-the-platform-claim"
+scope = ["apps/songmaker/acestep-worker.yaml", "docs/ARCHITECTURE.md", "docs/runbooks/install-the-pc.md"]
+opened_commit = "97e1d8c0355e92ace1025b5a7adf63c52bc00bc0"
