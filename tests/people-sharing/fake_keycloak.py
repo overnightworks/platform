@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the program's one output owner
 """A stand-in for the parts of Keycloak's API that people-sharing reads, for
 tests/people-sharing/the_list_holds_only_a_whole_read_of_the_realm.sh.
 
@@ -134,6 +133,7 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(200, listed, cut_short=state["fault"] == "member_listing_is_cut_short")
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-print(server.server_address[1], flush=True)
-server.serve_forever()
+if __name__ == "__main__":
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    print(server.server_address[1], flush=True)
+    server.serve_forever()
