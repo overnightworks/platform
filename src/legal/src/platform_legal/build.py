@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the program's one output owner
 """`legal:build`: the legal pages built from the frame, the sections and the app texts in the working directory, all three written."""
 
 import hashlib

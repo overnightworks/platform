@@ -5,6 +5,11 @@ description = "The validator of an app's legal files"
 requires-python = ">=3.14"
 dependencies = []
 
+# The two programs quality's [[program.owner]] names; unpackaged, the mise tasks run each as its module.
+[project.scripts]
+platform-legal-build = "platform_legal.build:main"
+platform-legal-check = "platform_legal.check:main"
+
 [dependency-groups]
 dev = ["coverage>=7", "pytest>=8", "pytest-randomly>=3"]
 

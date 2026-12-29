@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the program's one output owner
 """`legal:check <key> <dir> <zone>`: the legal files of one app, judged by the section validator."""
 
 import stat
