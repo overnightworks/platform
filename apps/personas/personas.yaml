@@ -15,15 +15,16 @@ metadata:
   name: personas
   namespace: personas
   annotations:
-    # A pod holds at most 31 connections with [memory]: one for its locks, the history store's pool of 5 and overflow of
-    # 10, and as many again for the line store (personas' README, The connection budget). The runner fixes them, so they
-    # are stated here, and tests/postgres/connections_stay_within_max_connections.sh reads them.
-    hallucinai.de/postgres-connections-per-pod: '31'
+    # A pod holds at most 16 connections, with and without [memory]: one for its locks and one pool of 5 with an
+    # overflow of 10 (personas' CONFIG-38). The runner fixes them, so they are stated here, and
+    # tests/postgres/connections_stay_within_max_connections.sh reads them.
+    hallucinai.de/postgres-connections-per-pod: '16'
 spec:
   # Two pods, so a kill or a rollout leaves one that can take the agents over. A surge pod turns Ready while it contends
   # and holds no agent, and no pod stops before its replacement is Ready, so one Ready pod stays throughout. The
-  # surge of one lets a third pod start while both old pods may still be stopping, so five pods hold 155 connections
-  # at once; with the surge pod's migrate and the backup's dump that is 157, within the 197 the Postgres has room for.
+  # surge of one lets a third pod start while both old pods may still be stopping, so five pods hold 80 connections
+  # at once; with the surge pod's migrate, the backup's dump and the role reader that is 84, within the 197 the
+  # Postgres has room for.
   replicas: 2
   strategy:
     type: RollingUpdate
@@ -53,7 +54,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: migrate
-          image: ghcr.io/overnightworks/personas:2026.12.28.1@sha256:75462c98c9b6b734d0ff4300b42d9021270fa25687f0120aeecca0da8d9d9894
+          image: ghcr.io/overnightworks/personas:2026.12.29.1@sha256:0ac4fe5e4b1f8e5e811d67d2f547446254a8a11d5f2b778988a6a7053f11dab6
           args: [personas, migrate]
           # The command reads the whole configuration, so it mounts what the runner does.
           env:
@@ -78,7 +79,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: personas
-          image: ghcr.io/overnightworks/personas:2026.12.28.1@sha256:75462c98c9b6b734d0ff4300b42d9021270fa25687f0120aeecca0da8d9d9894
+          image: ghcr.io/overnightworks/personas:2026.12.29.1@sha256:0ac4fe5e4b1f8e5e811d67d2f547446254a8a11d5f2b778988a6a7053f11dab6
           env:
             - name: PERSONAS_CONFIG
               value: /etc/personas/personas.toml

@@ -15,7 +15,7 @@
 # overflow its container sets (the process holds at most pool + overflow + 1, its init-time engines being the 1), or, where the app fixes them, the annotation
 # below. The restore test restores into a throwaway server of its own and holds none. It then renders apps/songmaker
 # and apps/personas with one value each changed to break exactly one rule, and fails unless the judgement names that
-# rule.
+# rule; personas' mutants first set a per-pod count of their own.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -146,20 +146,24 @@ broken() {
 personas='select(.kind == "Deployment" and .metadata.name == "personas")'
 web='select(.kind == "Deployment" and .metadata.name == "web")'
 postgres='select(.kind == "StatefulSet" and .metadata.name == "postgres") | .spec.template.spec.containers[0]'
-broken apps/personas "exceed max_connections" "($personas | .spec.replicas) = 3"
-broken apps/personas "exceed max_connections" "($personas | .spec.strategy.rollingUpdate.maxSurge) = 4"
-broken apps/personas "exceed max_connections" "($personas | .spec.strategy.rollingUpdate.maxSurge) = \"300%\""
-broken apps/personas "declares no connections per pod" "del($personas | .metadata.annotations)"
-broken apps/personas "exceed max_connections" "($postgres | .args[] | select(test(\"^max_connections=\"))) = \"max_connections=96\""
-# The next two are max_connections values against personas' 159 connections: 100 leaves 97 slots, 62 short, and 161
+# personas' mutants judge it at a per-pod count of their own, so their limits hold whatever its release declares.
+broken_personas() {
+  broken apps/personas "$1" "($personas | .metadata.annotations.\"$declared_annotation\") = \"31\" | $2"
+}
+broken_personas "exceed max_connections" "($personas | .spec.replicas) = 3"
+broken_personas "exceed max_connections" "($personas | .spec.strategy.rollingUpdate.maxSurge) = 4"
+broken_personas "exceed max_connections" "($personas | .spec.strategy.rollingUpdate.maxSurge) = \"300%\""
+broken_personas "declares no connections per pod" "del($personas | .metadata.annotations)"
+broken_personas "exceed max_connections" "($postgres | .args[] | select(test(\"^max_connections=\"))) = \"max_connections=96\""
+# The next two are max_connections values against the mutants' 159 connections: 100 leaves 97 slots, 62 short, and 161
 # leaves 158, one connection short, so only the 161 mutant sits one connection beyond the budget.
-broken apps/personas "exceed max_connections" "($postgres | .args[] | select(test(\"^max_connections=\"))) = \"max_connections=100\""
-broken apps/personas "exceed max_connections" "($postgres | .args[] | select(test(\"^max_connections=\"))) = \"max_connections=161\""
-broken apps/personas "exceed max_connections" "($postgres | .args[] | select(test(\"^superuser_reserved_connections=\"))) = \"superuser_reserved_connections=50\""
-broken apps/personas "gives no max_connections" "del($postgres | .args)"
-broken apps/personas "exceed max_connections" "($reader_connections_selector) = \"60\""
-broken apps/personas "not a non-negative integer" "($reader_connections_selector) = \"2x\""
-broken apps/personas "not a non-negative integer" "del($reader_connections_selector)"
+broken_personas "exceed max_connections" "($postgres | .args[] | select(test(\"^max_connections=\"))) = \"max_connections=100\""
+broken_personas "exceed max_connections" "($postgres | .args[] | select(test(\"^max_connections=\"))) = \"max_connections=161\""
+broken_personas "exceed max_connections" "($postgres | .args[] | select(test(\"^superuser_reserved_connections=\"))) = \"superuser_reserved_connections=50\""
+broken_personas "gives no max_connections" "del($postgres | .args)"
+broken_personas "exceed max_connections" "($reader_connections_selector) = \"60\""
+broken_personas "not a non-negative integer" "($reader_connections_selector) = \"2x\""
+broken_personas "not a non-negative integer" "del($reader_connections_selector)"
 broken apps/songmaker "exceed max_connections" "($web | .spec.template.spec.containers[0].env[] | select(.name == \"DATABASE_POOL_SIZE\") | .value) = \"250\""
 broken apps/songmaker "declares no connections per pod" "del($web | .spec.template.spec.containers[0].env[] | select(.name == \"DATABASE_MAX_OVERFLOW\"))"
 broken apps/songmaker "not a non-negative integer" "($web | .spec.template.spec.containers[0].env[] | select(.name == \"DATABASE_POOL_SIZE\") | .value) = \"5x\""
@@ -169,7 +173,7 @@ broken apps/songmaker "declares no connections per pod" "del($anchor | .spec.job
 broken apps/songmaker "concurrencyPolicy Allow" "del($anchor | .spec.concurrencyPolicy)"
 broken apps/songmaker "without podReplacementPolicy Failed" "del($anchor | .spec.jobTemplate.spec.podReplacementPolicy)"
 broken apps/songmaker "exceed max_connections" "($anchor | .spec.jobTemplate.spec.parallelism) = 10"
-broken apps/personas "not a non-negative integer" "($personas | .metadata.annotations.\"$declared_annotation\") = \"31x\""
+broken_personas "not a non-negative integer" "($personas | .metadata.annotations.\"$declared_annotation\") = \"31x\""
 broken infrastructure/keycloak "declares no connections per pod" "del(select(.kind == \"Deployment\" and .metadata.name == \"keycloak\") | .metadata.annotations)"
 broken apps/songmaker "declares its connections twice" "($web | .metadata.annotations.\"$declared_annotation\") = \"16\""
 echo "every mutant of the connection budget is red"
