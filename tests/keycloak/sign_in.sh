@@ -1,7 +1,9 @@
 # shellcheck shell=bash
-# Sourced after admin_api.sh by the scripts under tests/keycloak/ that sign a person in to a client of REALM_FILE with the
-# standard flow: the authorization code with PKCE, then the refresh grant. It needs scratch, password_file and person.
-# use_client names the client the other functions work on, and the token answers go to response_file.
+# Sourced after admin_api.sh or admin_requests.sh by the scripts under tests/keycloak/ that request a client's tokens:
+# the authorization code with PKCE and the refresh grant of the standard flow for a client of REALM_FILE, and the grants
+# of a client the caller made. It needs scratch, and password_file and person to sign in. use_client, which needs
+# admin_api.sh, or client and use_client_secret name the client the other functions work on, and the token answers go to
+# response_file.
 # shellcheck source=../../scripts/keycloak_login_form.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/keycloak_login_form.sh"
 
@@ -30,10 +32,13 @@ use_client() {
     '["openid"] + (.defaultClientScopes // []) + (.optionalClientScopes // []) - $account | join(" ")' <<<"$entry")"
   redirect_uri="$(jq --raw-output '.redirectUris[0]' <<<"$entry")"
   client_auth=()
-  if [ "$(jq --raw-output '.publicClient // false' <<<"$entry")" = false ]; then
-    live_client_secret_to_file "$client" "$secret_file"
-    client_auth=(--data-urlencode "client_secret@$secret_file")
-  fi
+  [ "$(jq --raw-output '.publicClient // false' <<<"$entry")" != false ] || use_client_secret
+}
+
+# use_client_secret: sets client_auth to the live secret of the confidential client, which stays in its file.
+use_client_secret() {
+  live_client_secret_to_file "$client" "$secret_file"
+  client_auth=(--data-urlencode "client_secret@$secret_file")
 }
 
 # request_token <curl argument>...: a token request of the client answered into the response file; fails naming the
