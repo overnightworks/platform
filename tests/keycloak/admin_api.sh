@@ -17,12 +17,12 @@ read -r secret_name secret_key < <(keycloak_env KC_BOOTSTRAP_ADMIN_CLIENT_SECRET
 read -r admin_client < <(keycloak_env KC_BOOTSTRAP_ADMIN_CLIENT_ID | yq '.value')
 # The secret lives in a file so curl posts it from there, never from its command line.
 admin_secret_file="$RUNNER_TEMP/keycloak-admin-secret"
+trap 'stop_forward; rm -f -- "$admin_secret_file"' EXIT
 (umask 077 && kubectl -n "$namespace" get secret "$secret_name" \
   -o go-template="{{index .data \"$secret_key\" | base64decode}}" >"$admin_secret_file")
 mask_secret "$(<"$admin_secret_file")"
 
 forward_log="$RUNNER_TEMP/keycloak-forward.log"
-trap 'stop_forward; rm -f -- "$admin_secret_file"' EXIT
 # Longer than any cell that uses it, so a run that no trap could end leaves no forward behind.
 forward_limit=20m
 start_forward "$namespace" keycloak 8080 "$forward_log" ||
