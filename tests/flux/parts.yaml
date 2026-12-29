@@ -545,8 +545,9 @@ backup-7:
       env:
         SONGMAKER_NAMESPACE: songmaker
         APP_MANIFEST: apps/songmaker/web.yaml
-# board's cells probe the egress its NetworkPolicy leaves it, from Pods of its own namespace, what its pod holds, and
-# its start on the realm that the tunnel stand-in forwards to.
+# board's cells probe the egress its NetworkPolicy leaves it, from Pods of its own namespace, what its pod holds, its
+# start on the realm that the tunnel stand-in forwards to, the people-sharing list that reaches board alone, and that
+# board's pod outlives an outage of its Postgres unrestarted.
 board:
   layers: [board, keycloak, traefik, people-sharing, objectstore]
   paths: [tests/people-sharing/*]
