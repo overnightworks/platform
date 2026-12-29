@@ -1,0 +1,8 @@
+claim_id = "f5adef9f9d36492381ff03db5abebe05"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "82520225f9869bd900f432369cc60c5ad4ca0242"
+branch = "claude/issue-1611-pyright-strict-tests-and-fakes"
+scope = [".github/dependabot.yml", "src/legal", "tests/cloudflare/fake_edge.py", "tests/litellm/fake_gateway.py", "tests/objectstore", "tests/people-sharing/fake_keycloak.py"]
+opened_commit = "fb7977bc96a456da2bc2cb14afd452104fb26ad7"
+whole_reason = "The rest of the tracked Python under the two tables that exist, repaired by shared types."
