@@ -1,14 +1,21 @@
 # Runbook: apply the GitHub settings
 
-Symptom: a change to `src/opentofu/github` landed on `main`, or a fleet repository's settings drifted from it.
+Symptom: a change to `src/opentofu/github` landed on `main`, a fleet repository's settings drifted from it, or the daily
+check opened its item.
 Impact: the security and merge settings of the managed repositories and the organisation's rulesets.
 
 ## Check
 
 1. An agent, with the operator's own gh login: `scripts/apply_opentofu.sh github`, on any commit. Exit 0: no change;
    2: the changes it lists; 1: a failure, a plan that deletes or replaces an object included.
+2. The PC runs that plan daily through the timer `dev.mise.github-check-daily` and opens an item on platform's board when
+   it and its repeat end other than 0; [the reference](../github-settings.md), GH-10 to GH-16, says when, and what it does
+   not see.
 
 ## Fix
+
+A plan that fails a condition of the root is fixed at its cause first (switch CodeQL default setup off, or declare or
+list the repository), then planned again.
 
 1. An agent, in a clean checkout at `origin/main`: `scripts/apply_opentofu.sh github --apply`. It applies the plan
    of that same run.

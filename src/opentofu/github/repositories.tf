@@ -136,6 +136,23 @@ locals {
   unmanageable_names      = sort(setsubtract(local.managed, local.listed_manageable))
 }
 
+# CodeQL default setup stays off and no resource of the root holds it, so it is read and judged here. A private repository
+# has none without paid GitHub Advanced Security.
+data "github_rest_api" "code_scanning_default_setup" {
+  for_each = setsubtract(local.managed, local.listed_private)
+
+  endpoint = "repos/overnightworks/${each.key}/code-scanning/default-setup"
+}
+
+locals {
+  # As for the listing, nothing is decoded unless the read returned 200.
+  default_setup_unread = sort([for name, read in data.github_rest_api.code_scanning_default_setup : name if read.code != 200])
+  default_setup_on = sort([
+    for name, read in data.github_rest_api.code_scanning_default_setup : name
+    if read.code == 200 && lookup(jsondecode(read.code == 200 ? read.body : "{}"), "state", "") != "not-configured"
+  ])
+}
+
 # The conditions reference only names and flags, because a failed condition prints every value it references.
 output "managed_repositories" {
   value = sort(tolist(local.managed))
@@ -153,5 +170,15 @@ output "managed_repositories" {
   precondition {
     condition     = !local.listing_judgeable || length(local.unmanageable_names) == 0
     error_message = "Managed repositories not listed, archived or a fork: ${join(", ", local.unmanageable_names)}."
+  }
+
+  precondition {
+    condition     = length(local.default_setup_unread) == 0
+    error_message = "CodeQL default setup was not read with status 200: ${join(", ", local.default_setup_unread)}."
+  }
+
+  precondition {
+    condition     = length(local.default_setup_on) == 0
+    error_message = "CodeQL default setup is on and stays off: ${join(", ", local.default_setup_on)}."
   }
 }

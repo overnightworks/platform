@@ -38,13 +38,14 @@ jobs:
 
       - name: Refuse a start whose timeout window crosses a timer that checks the real world
         run: |
-          # The guest installs the live-check-nightly and keys-check-daily timers, and neither live:check nor keys:check
-          # ever runs from CI. A daily timer elapses at 00:00 of the guest's clock, which is UTC.
+          # The guest installs the live-check-nightly, keys-check-daily and github-check-daily timers, and neither
+          # live:check, keys:check nor github:check ever runs from CI. A daily timer elapses at 00:00 of the guest's
+          # clock, which is UTC.
           timeout_minutes="$(sed -nE 's/^    timeout-minutes: ([0-9]+)$/\1/p' .github/workflows/fresh-machine.yml)"
           [ -n "$timeout_minutes" ] || { echo "::error::this job's timeout was not read"; exit 1; }
           minutes_of_day() { echo $((10#${1%:*} * 60 + 10#${1#*:})); }
           start="$(minutes_of_day "$(date -u +%H:%M)")"
-          for timer in live-check-nightly keys-check-daily; do
+          for timer in live-check-nightly keys-check-daily github-check-daily; do
             calendar="$(awk -v header="[bootstrap.linux.systemd.units.$timer]" '$0 == header { found = 1 } found && /^on_calendar/ { print; exit }' mise.toml)"
             case "$calendar" in
               'on_calendar = "daily"') elapse=00:00 ;;
