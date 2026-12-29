@@ -1,8 +1,0 @@
-claim_id = "2d8d6b3836a04648858d9f8c21fa812b"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "082134d60b7aef865dc439ea8690a05cf102d176"
-branch = "claude/issue-1294-live-check-reads-the-standard-paths"
-scope = [".github/workflows/ci.yml", "docs/app.md", "docs/operations.md", "scripts/live_check.sh", "scripts/live_check_apps.sh", "scripts/live_check_journeys.sh", "scripts/live_check_report.sh", "tests/keycloak", "tests/live-check"]
-opened_commit = "78191a56999ee10eba6f85d9e226abf4e3a0bf51"
-whole_reason = "One route set for the live check and its fakes, and the cell that ties the realm to the edge."
