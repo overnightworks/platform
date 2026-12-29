@@ -26,8 +26,16 @@ updates:
     cooldown:
       default-days: 7
   - package-ecosystem: uv
-    directory: /src/legal
+    directories:
+      - /src/legal
+      - /tests/objectstore/app_client
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      # Both locks pin pyright, so one pull request moves it in both.
+      pyright:
+        patterns:
+          - pyright
+        group-by: dependency-name
