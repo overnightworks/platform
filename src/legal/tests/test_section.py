@@ -263,7 +263,7 @@ def test_a_refusal_names_the_file_and_the_line_and_the_rule():
         ),
     ],
 )
-def test_a_token_or_structure_outside_the_grammar_is_refused(text, rule):
+def test_a_token_or_structure_outside_the_grammar_is_refused(text: str, rule: str):
     assert rule in refusal(text)
 
 
@@ -289,14 +289,14 @@ def test_a_section_inside_a_section_is_refused():
         ('<h2 id="hopin">HopIn</h2>\n<p>a</p >\n', 2),
     ],
 )
-def test_a_text_that_is_not_in_canonical_form_is_refused_at_the_first_differing_line(text, line):
+def test_a_text_that_is_not_in_canonical_form_is_refused_at_the_first_differing_line(text: str, line: int):
     assert refusal(text) == f"legal: {PATH}: line {line}: {CANONICAL_RULE}"
 
 
 @pytest.mark.parametrize(
     "written", ["a&nbsp;b", "&auml;", "&quot;a&quot;", "a&copy;", "a&#160;b", "a&#x41;b"]
 )
-def test_a_character_reference_is_refused_with_the_remedy(written):
+def test_a_character_reference_is_refused_with_the_remedy(written: str):
     """The line says to write the character, and never quotes the text."""
     message = refusal(in_paragraph(written))
 
@@ -305,7 +305,7 @@ def test_a_character_reference_is_refused_with_the_remedy(written):
 
 
 @pytest.mark.parametrize("ending", ["", "\n", "\n\n\n", "\n \n"])
-def test_whitespace_after_the_last_closing_tag_is_free(ending):
+def test_whitespace_after_the_last_closing_tag_is_free(ending: str):
     """D1."""
     text = f'<h2 id="hopin">HopIn</h2>\n<p>a</p>{ending}'
 
@@ -316,7 +316,7 @@ def test_whitespace_after_the_last_closing_tag_is_free(ending):
     "between",
     ["", "\n", " ", "\n  \n"],
 )
-def test_spaces_and_line_feeds_between_block_tags_are_free_and_handed_on_as_written(between):
+def test_spaces_and_line_feeds_between_block_tags_are_free_and_handed_on_as_written(between: str):
     """D1: the section keeps the bytes the app wrote."""
     text = f'<h2 id="hopin">HopIn</h2>\n<ul>{between}<li>a</li>{between}</ul>\n'
 
@@ -324,7 +324,7 @@ def test_spaces_and_line_feeds_between_block_tags_are_free_and_handed_on_as_writ
 
 
 @pytest.mark.parametrize("between", ["\t", "\u00a0", "\r"])
-def test_a_tab_a_no_break_space_or_a_cr_between_block_tags_is_refused(between):
+def test_a_tab_a_no_break_space_or_a_cr_between_block_tags_is_refused(between: str):
     """D1."""
     text = f'<h2 id="hopin">HopIn</h2>\n<ul>{between}<li>a</li></ul>\n'
 
@@ -347,7 +347,7 @@ def test_the_three_character_references_are_the_canonical_way_to_write_them():
         (b'<h2 id="hopin">H\xff</h2>\n<p>a</p>\n', "is not UTF-8"),
     ],
 )
-def test_an_encoding_or_line_end_the_contract_does_not_allow_is_refused(data, rule):
+def test_an_encoding_or_line_end_the_contract_does_not_allow_is_refused(data: bytes, rule: str):
     assert rule in refusal(data)
 
 
@@ -378,7 +378,7 @@ def test_a_section_of_exactly_64_kib_is_accepted():
         GOOD.replace('id="hopin-daten"', 'id="other-daten"'),
     ],
 )
-def test_ids_follow_the_app_key(text):
+def test_ids_follow_the_app_key(text: str):
     assert "id must be" in refusal(text) or "may not end in titel" in refusal(text)
 
 
@@ -408,7 +408,7 @@ def test_ids_follow_the_app_key(text):
         "#Big",
     ],
 )
-def test_a_link_beyond_https_mailto_and_the_three_pages_is_refused(href):
+def test_a_link_beyond_https_mailto_and_the_three_pages_is_refused(href: str):
     assert "link is not allowed" in refusal(in_paragraph(f'<a href="{href}">x</a>'))
 
 
@@ -425,7 +425,7 @@ def test_a_link_beyond_https_mailto_and_the_three_pages_is_refused(href):
         "#hopin-daten",
     ],
 )
-def test_a_link_the_contract_allows_is_accepted(href):
+def test_a_link_the_contract_allows_is_accepted(href: str):
     assert fragment(in_paragraph(f'<a href="{href}">x</a>'))
 
 
@@ -492,7 +492,7 @@ def test_the_general_part_reads_several_headings_in_the_files_order():
         ('<h2 id="a">A</h2>\n<p>a<br/></p>\n', CANONICAL_RULE),
     ],
 )
-def test_the_general_part_is_refused_by_its_own_grammar(text, rule):
+def test_the_general_part_is_refused_by_its_own_grammar(text: str, rule: str):
     """L7."""
     with pytest.raises(LegalError) as refused:
         general(text)

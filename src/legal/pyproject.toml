@@ -19,7 +19,12 @@ package = false
 
 [tool.pyright]
 typeCheckingMode = "strict"
-include = ["src", "../../scripts/release_bump_create_app_listener.py"]
+# The whole repository, so that a new file is checked without being named; tests/objectstore is in the table of
+# tests/objectstore/app_client, whose environment holds boto3.
+include = ["../.."]
+# The package the tests import, and the module the loopback fakes import beside their own folder.
+extraPaths = ["src", "../../tests/loopback"]
+exclude = ["../../tests/objectstore"]
 
 [tool.pytest.ini_options]
 addopts = ["--durations=0", "--durations-min=1"]
