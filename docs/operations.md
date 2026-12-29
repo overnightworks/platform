@@ -413,7 +413,9 @@ Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25, OPS-66 to 
 `infrastructure/keycloak/realm.yaml` declares disabled and with no credential, and that no other part of the platform
 uses. It is in `/apps/board`, `/apps/hopin`, `/apps/presentator`, `/apps/skat`, `/apps/songmaker` and one service group,
 speech's `/services/speech-service`, since a journey's hearing goes to speech under its token, and in no other group.
-The apps are hopin, skat, board, presentator and songmaker, the table in `scripts/live_check_apps.sh`. The command runs
+The apps are hopin, skat, board, presentator and songmaker, the table in `scripts/live_check_apps.sh`, and every one of
+them serves the fleet's standard routes: a sign-in starts at `/auth/start`, the session route `/auth/session` answers 204
+to a session that admits and 401 otherwise, and the sign-out is `/logout`. The command runs
 on the operator's PC, never from CI, since CI holds no route and no kubeconfig to the PC's API server; CI proves it
 against a fake `kubectl` and a fake `curl` (`tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh`,
 and for signals and a closed terminal `tests/keycloak/live_check_cleans_up_at_every_signal_and_a_closed_terminal.sh`) and
@@ -430,13 +432,13 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   failed sign-ins, enables it with no required action in one write (config-cli's first create adds the realm's default action,
   which this write clears), sets a random hex password through kcadm on stdin and signs in without a browser through the
   app's start route, Keycloak's form (the password on curl's stdin, a URL that carries a code in a curl option file), the
-  callback and the account route, which must answer 200; in the sign-in tier, an app whose client declares a `backchannel.logout.url` is then
+  callback and the session route, which must answer 204; in the sign-in tier, an app whose client declares a `backchannel.logout.url` is then
   sent one POST to `https://<its base host>/auth/backchannel-logout` from outside the cluster, with no cookie, which must
   answer Cloudflare's block at the edge (403 with a cf-ray header, as `docs/cloudflare-zone.md`'s edge probe describes);
   any other answer is red with step=`backchannel-refusal`; an app whose client redirects to a second host (the origins of its
-  `redirectUris`, at most two, each checked against the rows of `scripts/live_check_apps.sh` before the first write) is then
+  `redirectUris`, at most two, checked before the first write) is then
   signed in at that host too, through Keycloak's single sign-on with the jar's cookies and no second form: the host's start
-  route, Keycloak's 302 to the host's own callback, the callback, and the host's own session check, whose row's code proves
+  route, Keycloak's 302 to the host's own callback, the callback, and the host's own session route, whose 204 proves
   the host's gate accepted the session. The codes and the step of the second host carry its first DNS label
   (`presentator-talk-start`, `-sso`, `-callback`, `-account`). The password lives in the command's memory only: no file,
   argument, environment or output holds it, and no output holds a cookie, a code or a page.
@@ -452,18 +454,17 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
 
 - OPS-108: After a second Ctrl-C the prompt is back while the cleanup runs on, and after a Ctrl-C `mise run` answers 130.
 
-- OPS-66: The sign-out is the app's own sign-out route with its `Origin`, read back by its account route answering 401;
-  skat and board sign out through their own `POST /logout`.
+- OPS-66: The sign-out is the app's `POST /logout` with its `Origin`, read back by its session route answering 401.
 
 - OPS-67: An app that declares a `backchannel.logout.url` is signed in at its base host a second time, in a jar of its
   own (`again-start`, `again-login-page`, `again-sign-in-form`, `again-callback`, `again-account`). Only the sign-in
   tier does this.
 
-- OPS-68: The trap then ends the person's Keycloak sessions and reads the app's account route back as 401
+- OPS-68: The trap then ends the person's Keycloak sessions and reads the app's session route back as 401
   (`realm-logout=ended`, `account-after-realm-logout=401`; the step `realm-logout` or `account-after-realm-logout` when
   it fails), which only Keycloak's back-channel call into the app can cause.
 
-- OPS-69: It ends the person's Keycloak sessions again and reads the session check of a second host back as 401, as that
+- OPS-69: It ends the person's Keycloak sessions again and reads the session route of a second host back as 401, as that
   session ends through the back-channel of that call.
 
 - OPS-70: A host that does not answer 401 is `step=<label>-sign-out` when no step is set, and `may remain` names the
@@ -596,10 +597,10 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   signs out; the same boundary as the password's holds it. On every exit it can trap, the cleanup sends the drive's group
   a TERM and, after 30 seconds, a KILL, and reads back that no process of it lives (a listing it cannot read, or a process
   that outlives the KILL, is a process that may remain), signs out at the app with the jar as it is (a jar with its marker is only read, never rewritten) and
-  reads the account route with the very cookies handed over, which must answer 401, ends the person's Keycloak sessions,
-  reads a second host's session check with the same cookies, which must answer 401, and then deletes the file whatever the
+  reads the session route with the very cookies handed over, which must answer 401, ends the person's Keycloak sessions,
+  reads a second host's session route with the same cookies, which must answer 401, and then deletes the file whatever the
   sign-out answered. That read-back proves the end of the session handed over; a session the app rotated during the journey
-  ends through Keycloak's back-channel sign-out, which nothing reads back but the session check of a second host. An app that clears the cookie and keeps its
+  ends through Keycloak's back-channel sign-out, which nothing reads back but the session route of a second host. An app that clears the cookie and keeps its
   session answers 200: the run is red with `step=sign-out` and `may remain` names the person's `<app>` session. An exit it
   cannot trap leaves the file, the jar and the marker, which the next run of any app deletes and signs out; every process
   of the drive, even one that left the group, ends with the run's namespace, which probe-run ends with its command. The app's exit 0 is green, 3 is skipped (exit 3) and 1 or any other is red with `step=journeys`, the code on the

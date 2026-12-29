@@ -198,7 +198,7 @@ script() {
   printf '%s\n' "$@" >>"$state/mise-$app"
 }
 # The attempts' lines, as `live:check` prints them.
-green_attempt() { echo "0|live:check: $1 green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 sign-out=200 account-after=401)|"; }
+green_attempt() { echo "0|live:check: $1 green (start=303 login-page=200 sign-in-form=302 callback=303 account=204 sign-out=200 account-after=401)|"; }
 red_attempt() { echo "1|live:check: $1 red (start=303 login-page=500) step=${2:-login-page}|${3:-}"; }
 # The names that may remain, as `live:check` prints them: the person's session at the app itself, which a failed start or
 # sign-out leaves, and another name.
@@ -269,7 +269,7 @@ body_lines='^(Date: [0-9]{4}-[0-9]{2}-[0-9]{2}|Result: live:check: .*|Step: .*|C
 for case_step in "hopin login-page platform none" "skat start app own_session_remains" "presentator callback app none" \
   "songmaker sign-out app own_session_remains" "hopin account platform other_name_remains" "hopin sign-in-form platform none" "hopin none platform none" \
   "presentator presentator-talk-account app none" "presentator presentator-talk-sso platform none" \
-  "presentator presentator-talk-sign-out platform second_host_session_remains"; do
+  "presentator presentator-talk-sign-out platform second_host_session_remains" "hopin again-account platform none"; do
   read -r red_app red_step verdict remains <<<"$case_step"
   case_name="red-twice-$red_app-$red_step"
   prepare_case "$case_name"
@@ -301,8 +301,8 @@ for case_step in "hopin login-page platform none" "skat start app own_session_re
 done
 
 prepare_case may-remain
-script skat "1|live:check: skat red (start=303 login-page=200 sign-in-form=302 callback=303 account=200 sign-out=200 account-after=401)|live:check: may remain: the person's hopin session; run again to clean up" \
-  "1|live:check: skat red (start=303 login-page=200 sign-in-form=302 callback=303 account=200 sign-out=200 account-after=401)|live:check: may remain: the person's hopin session; run again to clean up"
+script skat "1|live:check: skat red (start=303 login-page=200 sign-in-form=302 callback=303 account=204 sign-out=200 account-after=401)|live:check: may remain: the person's hopin session; run again to clean up" \
+  "1|live:check: skat red (start=303 login-page=200 sign-in-form=302 callback=303 account=204 sign-out=200 account-after=401)|live:check: may remain: the person's hopin session; run again to clean up"
 run_report may-remain sign-in skat
 expect_status may-remain 0
 grep -q "success=false error=.*may remain: the person's hopin session" "$state/pushes" || refuse "may-remain: the push holds not the names"

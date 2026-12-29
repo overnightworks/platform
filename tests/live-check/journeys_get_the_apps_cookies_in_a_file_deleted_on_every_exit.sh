@@ -104,7 +104,7 @@ host="$(app_host "$checked_app")"
 ! grep -qxF "holds $(readlink -f "$output_file")" "$state/drive-record" ||
   refuse "green: the drive holds a descriptor of the command's output"
 ! grep -q 'the drive printed this' "$output_file" || refuse "green: the drive's output reached the command's"
-grep -q 'account=200 journeys=0 sign-out=200 account-after=401' "$output_file" || refuse "green: the result line holds not the codes"
+grep -q 'account=204 journeys=0 sign-out=200 account-after=401' "$output_file" || refuse "green: the result line holds not the codes"
 in_order green 'write enabled=true' 'drive: started' 'drive: stopped' 'curl: logout' 'keycloak-logout' \
   'write enabled=false'
 stopped_before_deleting green
@@ -144,7 +144,7 @@ journeys_run keeps-session exit:0 FAKE_LOGOUT_KEEPS_SESSION=true
 [ "$status" = 1 ] || refuse "keeps-session: exit $status, not 1"
 grep -qE '^live:check: hopin red .*step=sign-out$' "$output_file" || refuse "keeps-session: the result line names not the step sign-out"
 grep -q "may remain: .*the person's hopin session" "$output_file" || refuse "keeps-session: the output names no hopin session"
-grep -q 'account-after=200' "$output_file" || refuse "keeps-session: the account was not read back with the handed-over cookies"
+grep -q 'account-after=204' "$output_file" || refuse "keeps-session: the account was not read back with the handed-over cookies"
 kept_secret keeps-session
 [ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "keeps-session: the person is enabled or holds a credential"
 ! compgen -G "$runtime/live-check/[chs]*" >/dev/null || refuse "keeps-session: a file of the run remains"
@@ -177,7 +177,7 @@ checkout_unchanged two-hosts
 [ "$(record_line cookies)" = "$(cookies_of "$lobby_host") $(cookies_of "$talk_host")" ] || refuse "two-hosts: the storage state holds '$(record_line cookies)'"
 [ "$(record_line jar)" = "#HttpOnly_$lobby_host $lobby_host #HttpOnly_$talk_host $talk_host" ] || refuse "two-hosts: the jar holds '$(record_line jar)' during the drive"
 [ "$(grep -c 'curl: sign-in form' "$state/log")" = 1 ] || refuse "two-hosts: the form was not posted exactly once"
-grep -q "account=200 $second_label-start=303 $second_label-sso=302 $second_label-callback=303 $second_label-account=404 journeys=0 $both_read_backs" "$output_file" ||
+grep -q "account=204 $second_label-start=303 $second_label-sso=302 $second_label-callback=303 $second_label-account=204 journeys=0 $both_read_backs" "$output_file" ||
   refuse "two-hosts: the result line holds not both hosts' codes"
 in_order two-hosts 'drive: started' 'drive: stopped file=present' 'curl: logout' 'keycloak-logout' "$talk_read_back"
 echo "two hosts: the drive gets the lobby's origin and one file of both hosts' cookies and no Keycloak cookie after one password post, and the talk session is read back after Keycloak's logout and before the file is deleted"
@@ -208,7 +208,7 @@ echo "a second host that fails to start, asks for a form, returns to another cal
 
 journeys_run backchannel-fails exit:0 FAKE_BACKCHANNEL=fails
 [ "$status" = 1 ] || refuse "backchannel-fails: exit $status, not 1"
-grep -qE "^live:check: presentator red .*$second_label-account-after=404.* step=$second_label-sign-out\$" "$output_file" ||
+grep -qE "^live:check: presentator red .*$second_label-account-after=204.* step=$second_label-sign-out\$" "$output_file" ||
   refuse "backchannel-fails: the result line holds not the talk read-back and its step"
 grep -q "may remain: .*the person's $second_label session" "$output_file" || refuse "backchannel-fails: the output names no talk session"
 kept_secret backchannel-fails
