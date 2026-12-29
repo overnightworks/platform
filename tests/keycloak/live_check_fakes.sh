@@ -236,7 +236,7 @@ FAKE
 # login-page (Keycloak asks for the form again), foreign-callback (Keycloak returns to another address) and refused-session
 # (its callback answers 303 and starts no session). FAKE_SESSION_SIGNED_IN and FAKE_SESSION_SIGNED_OUT set the code the
 # session route of an app's own host answers with a session and without one, FAKE_SECOND_HOST_CODE the code a second
-# host's answers a signed-in session.
+# host's answers a signed-in session and FAKE_SECOND_HOST_SIGNED_OUT the one it answers without.
 cat >"$fake_bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -301,7 +301,7 @@ if [ "$app_matched" = true ]; then
         [ -e "$FAKE_STATE/keycloak-session" ] && realm_session=live || realm_session=ended
         compgen -G "${XDG_RUNTIME_DIR:?}/live-check/storage-state-*" >/dev/null && storage_state=present || storage_state=absent
         log_event "curl: second-host account keycloak=$realm_session file=$storage_state"
-        signed_in="${FAKE_SECOND_HOST_CODE:-204}" signed_out=401
+        signed_in="${FAKE_SECOND_HOST_CODE:-204}" signed_out="${FAKE_SECOND_HOST_SIGNED_OUT:-401}"
       else
         log_event "curl: account"
       fi

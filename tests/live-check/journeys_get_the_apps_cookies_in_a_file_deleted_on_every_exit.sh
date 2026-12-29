@@ -159,7 +159,7 @@ left_clean unreadable-jar
 echo "a jar line the conversion cannot read is red before the drive, with no cookie in the output"
 
 # ------------------------------------------------------------------------------------------- an app with a second host
-# presentator's client redirects to a second host, whose session check is read back after Keycloak's back-channel ends it.
+# presentator's client redirects to a second host, whose session route is read back after Keycloak's back-channel ends it.
 checked_app=presentator
 second_label=presentator-talk
 lobby_host="$(app_host presentator)"
@@ -206,15 +206,21 @@ no_event 'second-host start' || refuse "lobby-form-refused: the second host was 
 red_at_second_host talk-unreadable-jar storage-state FAKE_JAR_GARBAGE=second-host
 echo "a second host that fails to start, asks for a form, returns to another callback, refuses its session or answers another code is red at its own step before the drive, with no second form post and the person disabled; a refused first host never reaches it"
 
-journeys_run backchannel-fails exit:0 FAKE_BACKCHANNEL=fails
-[ "$status" = 1 ] || refuse "backchannel-fails: exit $status, not 1"
-grep -qE "^live:check: presentator red .*$second_label-account-after=204.* step=$second_label-sign-out\$" "$output_file" ||
-  refuse "backchannel-fails: the result line holds not the talk read-back and its step"
-grep -q "may remain: .*the person's $second_label session" "$output_file" || refuse "backchannel-fails: the output names no talk session"
-kept_secret backchannel-fails
-[ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "backchannel-fails: the person is enabled or holds a credential"
-! compgen -G "$runtime/live-check/[chs]*" >/dev/null || refuse "backchannel-fails: a file of the run remains"
-echo "a back-channel that leaves the talk session standing is red with the talk read-back's code and step, names the talk session and still deletes the files and disables the person"
+# talk_not_signed_out <case> <code> <environment assignment>: red at the talk read-back after the sign-out, naming the code.
+talk_not_signed_out() {
+  local name="$1" code="$2"
+  journeys_run "$name" exit:0 "$3"
+  [ "$status" = 1 ] || refuse "$name: exit $status, not 1"
+  grep -qE "^live:check: presentator red .*$second_label-account-after=$code.* step=$second_label-sign-out\$" "$output_file" ||
+    refuse "$name: the result line holds not the talk read-back and its step"
+  grep -q "may remain: .*the person's $second_label session" "$output_file" || refuse "$name: the output names no talk session"
+  kept_secret "$name"
+  [ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "$name: the person is enabled or holds a credential"
+  ! compgen -G "$runtime/live-check/[chs]*" >/dev/null || refuse "$name: a file of the run remains"
+}
+talk_not_signed_out backchannel-fails 204 FAKE_BACKCHANNEL=fails
+talk_not_signed_out talk-signed-out-answers-503 503 FAKE_SECOND_HOST_SIGNED_OUT=503
+echo "a talk session left standing by the back-channel, or a talk session route answering 503 after the sign-out, is red with the read-back's code and step, names the talk session and still deletes the files and disables the person"
 
 journeys_run lobby-keeps-session exit:0 FAKE_LOGOUT_KEEPS_SESSION=true
 grep -qE "^live:check: presentator red .* step=sign-out\$" "$output_file" || refuse "lobby-keeps-session: the result line names not the step sign-out"
