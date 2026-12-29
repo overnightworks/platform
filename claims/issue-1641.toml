@@ -1,5 +1,5 @@
 claim_id = "b46206fe1dd344d9a7a7a59e16f49eca"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+agent = "Claude f4b7e7ed-84f9-4a72-9180-337581825105"
 role = "builder"
 base = "8b08addf405bff170ade279f5553e0aee8733b7d"
 branch = "claude/issue-1641-personas-runs-2026-12-29-1"
