@@ -15,6 +15,8 @@ judge="$(dirname "${BASH_SOURCE[0]}")/a_port_without_an_address_answers_on_loopb
 namespace=second-device
 runner_end=second-device0
 device_end=second-device1
+runner_ipv4=192.0.2.1
+runner_ipv6=fd00:192:0:2::1
 scratch="$(mktemp -d)"
 [ ! -e "$target" ] || cp "$target" "$scratch/found.json"
 
@@ -48,8 +50,8 @@ trap cleanup EXIT
 sudo ip netns add "$namespace"
 sudo ip link add "$runner_end" type veth peer name "$device_end" netns "$namespace"
 # nodad: a fresh IPv6 address does not answer until its duplicate check ends.
-sudo ip address add 192.0.2.1/24 dev "$runner_end"
-sudo ip address add fd00:192:0:2::1/64 dev "$runner_end" nodad
+sudo ip address add "$runner_ipv4/24" dev "$runner_end"
+sudo ip address add "$runner_ipv6/64" dev "$runner_end" nodad
 sudo ip link set "$runner_end" up
 sudo ip -n "$namespace" address add 192.0.2.2/24 dev "$device_end"
 sudo ip -n "$namespace" address add fd00:192:0:2::2/64 dev "$device_end" nodad
@@ -57,13 +59,22 @@ sudo ip -n "$namespace" link set "$device_end" up
 sudo ip -n "$namespace" link set lo up
 ask=("$judge" "$runner_end" sudo ip netns exec "$namespace")
 
+# expect_open <change to daemon.json> <network>: the judge names the network on the runner's IPv4 and IPv6 address. Each
+# family has its own expectation, so a judge that stops asking one of them is noticed.
+expect_open() {
+  local address
+  for address in "$runner_ipv4" "$runner_ipv6"; do
+    expect_breach "daemon.json without $1" "on the $2 network answered on $address" "${ask[@]}"
+  done
+}
+
 use_daemon_json "$source_file"
 "${ask[@]}"
 
 jq 'del(.ip)' "$source_file" >"$scratch/without-ip.json"
 use_daemon_json "$scratch/without-ip.json"
-expect_breach "daemon.json without ip" "on the default network answered on" "${ask[@]}"
+expect_open ip default
 
 jq 'del(."default-network-opts")' "$source_file" >"$scratch/without-default-network-opts.json"
 use_daemon_json "$scratch/without-default-network-opts.json"
-expect_breach "daemon.json without default-network-opts" "on the new network answered on" "${ask[@]}"
+expect_open default-network-opts new
