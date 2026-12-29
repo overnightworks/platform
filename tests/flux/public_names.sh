@@ -62,19 +62,26 @@ render_closure() {
   done < <("$here/part_closure.sh" "$1")
 }
 
-# containers_of: the lines of --containers for the layers render_closure rendered.
-containers_of() {
-  local pattern file layer
-  # https://<host> followed by the end, a slash or a port.
-  pattern="^https://($(hostnames | sed 's/[.]/\\./g' | paste -sd '|'))([/:]|\$)"
+# app_layers: the app layers among those render_closure rendered, one name per line.
+app_layers() {
+  local file layer
   for file in "$rendered"/*.yaml; do
     layer="$(basename "$file" .yaml)"
-    [[ "$(cat "$rendered/$layer.path")" == ./apps/* ]] || continue
+    [[ "$(cat "$rendered/$layer.path")" != ./apps/* ]] || echo "$layer"
+  done
+}
+
+# containers_of: the lines of --containers for the layers render_closure rendered.
+containers_of() {
+  local pattern layer
+  # https://<host> followed by the end, a slash or a port.
+  pattern="^https://($(hostnames | sed 's/[.]/\\./g' | paste -sd '|'))([/:]|\$)"
+  while read -r layer; do
     PATTERN="$pattern" LAYER="$layer" yq --no-doc '
       select(.kind == "Deployment") | . as $workload | .spec.template.spec.containers[]
       | select([(.env // [])[] | (.value // "") | test(strenv(PATTERN))] | any)
-      | strenv(LAYER) + " " + $workload.metadata.namespace + " " + $workload.metadata.name + " " + .name' "$file"
-  done
+      | strenv(LAYER) + " " + $workload.metadata.namespace + " " + $workload.metadata.name + " " + .name' "$rendered/$layer.yaml"
+  done < <(app_layers)
 }
 
 containers() {
@@ -83,13 +90,11 @@ containers() {
 }
 
 public_https_namespaces() {
-  local file layer
+  local layer
   render_closure "$1"
-  for file in "$rendered"/*.yaml; do
-    layer="$(basename "$file" .yaml)"
-    [[ "$(cat "$rendered/$layer.path")" == ./apps/* ]] || continue
-    yq --no-doc 'select(.kind == "NetworkPolicy" and .metadata.name == "public-https") | .metadata.namespace' "$file"
-  done
+  while read -r layer; do
+    yq --no-doc 'select(.kind == "NetworkPolicy" and .metadata.name == "public-https") | .metadata.namespace' "$rendered/$layer.yaml"
+  done < <(app_layers)
 }
 
 serves() {
