@@ -8,9 +8,9 @@
 # the old database had, a call without a key gets 401 and leaves no spend log row, judged once the row of a later
 # answered call is there, both people are answered and add to the key's spend, and the spent one gets 422
 # budget_exceeded. The old release then starts on the database the new one migrated, which is the way back: the same
-# tables and rows, the same answers. Last the new release starts once more. It prints each start's seconds and the shape
-# of the old release's database, as schema_shape.sql reads it. Where both layers name one image there is nothing to
-# prove, which it says.
+# shape, as schema_shape.sql reads it, the same rows, the same answers. Last the new release starts once more and gives
+# the same answers. It prints each start's seconds and the shape of the old release's database. Where both layers name
+# one image there is nothing to prove, which it says.
 # Usage: tests/litellm/a_bump_carries_the_database_forward_and_back.sh <old layer directory>
 set -euo pipefail
 shopt -s inherit_errexit
@@ -202,9 +202,9 @@ expect_kept() {
   }
   echo "$2 keeps the rows of ${#kept_tables[@]} tables"
 }
-tables() {
-  query "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-    ORDER BY table_name"
+schema_shape() {
+  docker exec --interactive "$database" psql --username=litellm --dbname=litellm --no-psqlrc --set=ON_ERROR_STOP=1 \
+    <"$repository_root/tests/litellm/schema_shape.sql"
 }
 applied_migrations() { query 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL'; }
 
@@ -239,8 +239,7 @@ mapfile -t kept_tables < <(query "SELECT table_name, string_agg(quote_ident(colu
 [ "${#kept_tables[@]}" -ge 5 ] || fail "the old database holds ${#kept_tables[@]} of the tables to compare"
 seeded="$(kept_rows)"
 echo "the shape of the old release's database (tests/litellm/schema_shape.sql):"
-docker exec --interactive "$database" psql --username=litellm --dbname=litellm --no-psqlrc --set=ON_ERROR_STOP=1 \
-  <"$repository_root/tests/litellm/schema_shape.sql"
+schema_shape
 old_migrations="$(applied_migrations)"
 docker exec "$database" pg_dump --username=litellm --dbname=litellm --format=custom >"$work_directory/litellm.dump"
 docker rm --force --volumes "$database" >/dev/null
@@ -269,12 +268,13 @@ serves "the new release"
 stop_gateway
 
 migrated="$(kept_rows)"
-migrated_tables="$(tables)"
+migrated_shape="$(schema_shape)"
 start_gateway "$old_layer" "the old release on the database the new one migrated"
 expect_kept "$migrated" "the start of the old release again"
-[ "$(tables)" = "$migrated_tables" ] || fail "the start of the old release again changed the database's tables"
+[ "$(schema_shape)" = "$migrated_shape" ] || fail "the start of the old release again changed the database's shape"
 serves "the old release on the migrated database"
 stop_gateway
 
 start_gateway "$new_layer" "the new release once more"
+serves "the new release once more"
 echo "$new_image carries the database of $old_image forward, and $old_image takes it back"
