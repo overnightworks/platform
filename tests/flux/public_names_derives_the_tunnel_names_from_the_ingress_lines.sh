@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # public_names.sh on a fixture tree: --containers lists only the containers of app layers (spec.path under ./apps/) whose
 # env holds a URL on a public name, ending at the end, a slash or a port, and leaves an infrastructure layer alone;
-# --serves is yes only where the part holds the Service the tunnel forwards to; --service refuses lines that name two.
+# --serves is yes only where the part holds the Service the tunnel forwards to; --service refuses lines that name two. A part whose layer
+# does not render is refused and leaves no rendered directory behind.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -52,6 +53,14 @@ expect "the containers of the part with the infrastructure layer alone" "" run -
 expect "the part with the app and the Service serves" yes run --serves proxy-and-web
 expect "the part with the app and no Service serves" no run --serves apps
 expect "the part with no app container serves" no run --serves idp
+
+mkdir temporary
+printf 'resources: [absent.yaml]\n' >apps/web/kustomization.yaml
+if output="$(TMPDIR="$scratch/temporary" run --containers apps 2>&1)"; then fail "--containers passed a layer that does not render: $output"; fi
+[[ $output == *"the layer web does not render"* ]] || fail "--containers refused with '$output'"
+[ -z "$(ls -A temporary)" ] || fail "a failed render left $(ls -A temporary) behind"
+echo "a layer that does not render is refused and leaves nothing behind"
+rm apps/web/kustomization.yaml
 
 sed -i '0,/proxy.edge/s|proxy.edge|other.edge|' config.yaml
 if output="$(run --service 2>&1)"; then fail "--service passed with two services: $output"; fi

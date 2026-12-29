@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the program's one output owner
 """A stand-in for LiteLLM's gateway, for tests/litellm/gateway_probe_*.sh: it keeps keys, a prompt cache and a spend log in
 memory and answers the routes the gateway probe uses, as a healthy gateway should, except where the test names a fault.
 
@@ -301,6 +300,7 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-server = Server(("127.0.0.1", 0), Gateway)
-print(server.server_port, flush=True)
-server.serve_forever()
+if __name__ == "__main__":
+    server = Server(("127.0.0.1", 0), Gateway)
+    print(server.server_port, flush=True)
+    server.serve_forever()

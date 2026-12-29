@@ -43,27 +43,29 @@ stand_in_deployment() {
   yq --no-doc "select(.kind == \"Deployment\") | $1" "$here/tunnel_stand_in.yaml"
 }
 
-# render_closure <part> <directory>: each layer of the part's closure that the job's own repository holds, rendered to
-# <directory>/<layer>.yaml, with its spec.path in <directory>/<layer>.path. The layer platform-secrets reads another
-# repository.
+# render_closure <part>: each layer of the part's closure that the job's own repository holds, rendered to
+# $rendered/<layer>.yaml, with its spec.path in $rendered/<layer>.path. $rendered is a fresh directory that goes when the
+# script exits. The layer platform-secrets reads another repository.
 render_closure() {
   local layer path reason
+  rendered="$(mktemp --directory)"
+  trap 'rm -rf "$rendered"' EXIT
   while read -r layer; do
     path="$(LAYER="$layer" yq --no-doc 'select(.kind == "Kustomization" and .metadata.name == strenv(LAYER) and .spec.sourceRef.name == "flux-system") | .spec.path' "$layers_directory"/*.yaml)"
     [ -n "$path" ] || continue
-    reason="$(render_layer "$path" "$2/$layer.yaml")" || fail "the layer $layer does not render: $reason"
-    echo "$path" >"$2/$layer.path"
+    reason="$(render_layer "$path" "$rendered/$layer.yaml")" || fail "the layer $layer does not render: $reason"
+    echo "$path" >"$rendered/$layer.path"
   done < <("$here/part_closure.sh" "$1")
 }
 
-# containers_of <directory>: the lines of --containers for the layers render_closure rendered to the directory.
+# containers_of: the lines of --containers for the layers render_closure rendered.
 containers_of() {
   local pattern file layer
   # https://<host> followed by the end, a slash or a port.
   pattern="^https://($(hostnames | sed 's/[.]/\\./g' | paste -sd '|'))([/:]|\$)"
-  for file in "$1"/*.yaml; do
+  for file in "$rendered"/*.yaml; do
     layer="$(basename "$file" .yaml)"
-    [[ "$(cat "$1/$layer.path")" == ./apps/* ]] || continue
+    [[ "$(cat "$rendered/$layer.path")" == ./apps/* ]] || continue
     PATTERN="$pattern" LAYER="$layer" yq --no-doc '
       select(.kind == "Deployment") | . as $workload | .spec.template.spec.containers[]
       | select([(.env // [])[] | (.value // "") | test(strenv(PATTERN))] | any)
@@ -72,21 +74,14 @@ containers_of() {
 }
 
 containers() {
-  local rendered
-  rendered="$(mktemp --directory)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$rendered'" RETURN
-  render_closure "$1" "$rendered"
-  containers_of "$rendered"
+  render_closure "$1"
+  containers_of
 }
 
 serves() {
-  local rendered url name namespace
-  rendered="$(mktemp --directory)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$rendered'" RETURN
-  render_closure "$1" "$rendered"
-  [ -n "$(containers_of "$rendered")" ] || { echo no; return; }
+  local url name namespace
+  render_closure "$1"
+  [ -n "$(containers_of)" ] || { echo no; return; }
   url="$(service)"
   name="${url#*://}"
   name="${name%%.*}"
