@@ -3,7 +3,7 @@
 # On the pinned LiteLLM image, with no network and nothing sent upstream: the raw request LiteLLM's own transform makes for
 # a call to each Claude model of litellm-config.yaml, as the proxy makes it for a key whose enable_prompt_caching is true,
 # carries the provider's cache markers, and the same call with false carries none, so a gateway bump that stops marking
-# goes red. LiteLLM v1.106.6 marks two points (AnthropicCacheControlHook.get_default_injection_points): the last block
+# goes red. LiteLLM v1.108.35 marks two points (AnthropicCacheControlHook.get_default_injection_points): the last block
 # of the system text and the last block of the last message; each carries cache_control {"type": "ephemeral"}. The tools
 # precede the system text in the provider's prefix, so the system marker covers them and no tool is marked.
 # Usage: tests/litellm/key_caching_marks_the_provider_request.sh
