@@ -23,7 +23,8 @@ routed_deployments() {
       | "\($layer): an Ingress routes to the Service \($routed.namespace)/\($routed.name)" as $route
       | ([$objects[] | select(.kind == "Service" and (.metadata.namespace // "") == $routed.namespace and .metadata.name == $routed.name)] | first) as $service
       | [$objects[] | select(.kind == "Deployment" and (.metadata.namespace // "") == $routed.namespace
-          and (.spec.template.metadata.labels as $labels | $service.spec.selector // {} | length > 0 and ($labels | contains($service.spec.selector))))]
+          and (.spec.template.metadata.labels as $labels | ($service.spec.selector // {}) as $selector
+            | ($selector | length > 0) and all($selector | to_entries[]; $labels[.key] == .value)))]
       | if $service == null then "problem: \($route), which the layer does not hold"
         elif length == 0 then "problem: \($route), which selects no Deployment of the layer"
         else .[] | .spec.template.spec as $spec
@@ -111,6 +112,8 @@ mutant recreating "is Recreate and has a preStop pause" "a Recreate Deployment w
   "($spec | .containers[0].lifecycle.preStop.sleep.seconds) = $pause"
 mutant rolling "rolling: an Ingress routes to the Service skat/skat, which selects no Deployment of the layer" "a Service that selects no Deployment" \
   "($on_deployment | .spec.template.metadata.labels) = {}"
+mutant rolling "rolling: an Ingress routes to the Service skat/skat, which selects no Deployment of the layer" "a pod label that only contains the selector's value" \
+  "($on_deployment | .spec.template.metadata.labels.\"app.kubernetes.io/name\") = \"skat-web\""
 mutant rolling "rolling: an Ingress routes to the Service skat/skat, which the layer does not hold" "an Ingress without its Service" \
   'select(.kind != "Service" or .metadata.name != "skat")'
 rm "$throwaway/apps/recreating/render.yaml"
