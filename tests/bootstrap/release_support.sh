@@ -2,27 +2,16 @@
 # Sourced by the cells that run `mise run bootstrap:hook` against a local stand-in for quality's release: a throwaway wheel
 # set that holds a fake quality, a git repository that carries its tags, and a curl that serves the release's files from a
 # directory. Each world has its own home, so no cell touches the machine's quality, hook or git configuration.
-# shellcheck source=../failure.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
-# Found from this file, not from git: the checkout may belong to another user, whose repository git refuses to open.
-repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# mise's tools and uv's Pythons stay where they are while each world replaces the home. The cells run on a bare image with
-# no tool on its PATH but mise, so mise's tool directories join it, and uv never downloads a Python into the real home: the
-# Python the real cell leaves is the one these cells use.
-keep_mise_directories
+# shellcheck source=world_support.sh
+source "$(dirname "${BASH_SOURCE[0]}")/world_support.sh"
+# uv's Pythons stay where they are while each world replaces the home. The cells run on a bare image with no tool on its
+# PATH but mise, so mise's tool directories join it, and uv never downloads a Python into the real home: the Python the
+# real cell leaves is the one these cells use.
 PATH="$(mise bin-paths | paste -sd: -):$PATH"
 export PATH
 export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/uv/python}"
 export UV_PYTHON_DOWNLOADS=never
-scratch="$(mktemp -d)"
-trap 'rm -rf "$scratch"' EXIT
 quality_url=https://github.com/overnightworks/quality
-
-# quality_git <argument>...: git on the fake quality repository without the machine's git configuration, which would bring the
-# operator's settings and the hook that bootstrap:hook sets there into its commits; it never runs with the world's HOME.
-quality_git() {
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"
-}
 
 # new_world <name> sets `world` to a home, a ci.yml and the mise.toml of this repository, and a quality repository without tags.
 new_world() {
@@ -34,10 +23,10 @@ new_world() {
   for hook in pre-commit pre-merge-commit; do
     install -m 755 "$repository_root/host/git-hooks/scripts/git_hook" "$world/home/.local/share/platform/git-hooks/$hook"
   done
-  quality_git init --quiet -b main "$world/quality"
-  quality_git -C "$world/quality" config user.name cell
-  quality_git -C "$world/quality" config user.email cell@example.invalid
-  printf '[url "file://%s"]\n\tinsteadOf = %s\n' "$world/quality" "$quality_url" >"$world/home/.gitconfig"
+  stand_in_git init --quiet -b main "$world/quality"
+  stand_in_git -C "$world/quality" config user.name cell
+  stand_in_git -C "$world/quality" config user.email cell@example.invalid
+  redirect_git "$quality_url" "$world/quality"
   # Serves $world/releases/<tag>/<file> for the download address of quality's release, and refuses any other address.
   {
     printf '#!/usr/bin/env bash\nreleases=%q\nrelease_url=%q\n' "$world/releases" "$quality_url/releases/download/"
@@ -85,9 +74,9 @@ with zipfile.ZipFile(wheel, "w") as archive:
 PY
   printf 'overnightworks-quality @ file://%s --hash=sha256:%s\n' "$wheel" "$(sha256sum "$wheel" | cut -d' ' -f1)" \
     >"$files/requirements.txt"
-  quality_git -C "$world/quality" commit --quiet --allow-empty -m "$tag"
-  quality_git -C "$world/quality" tag "$tag"
-  release_commit="$(quality_git -C "$world/quality" rev-parse HEAD)"
+  stand_in_git -C "$world/quality" commit --quiet --allow-empty -m "$tag"
+  stand_in_git -C "$world/quality" tag "$tag"
+  release_commit="$(stand_in_git -C "$world/quality" rev-parse HEAD)"
 }
 
 # pin_gate <commit> writes the world's ci.yml with the gate pinned at the commit.
@@ -96,11 +85,9 @@ pin_gate() {
     >"$world/repository/.github/workflows/ci.yml"
 }
 
-# in_world <command>...: the command with the world's home and curl. The directories that XDG and uv derive from the home
-# are unset, so that none of them leads to the machine's own home.
+# in_world <command>...: the command with the world's home and curl.
 in_world() {
-  env -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_BIN_HOME \
-    -u UV_CACHE_DIR "HOME=$world/home" "PATH=$world/bin:$PATH" "$@"
+  in_world_home "$@"
 }
 
 # run_hook <variable=value>...: `mise run bootstrap:hook` in the world, with the variables; it prints the task's output and
