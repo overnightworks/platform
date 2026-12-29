@@ -11,10 +11,15 @@ platform-legal-build = "platform_legal.build:main"
 platform-legal-check = "platform_legal.check:main"
 
 [dependency-groups]
-dev = ["coverage>=7", "pytest>=8", "pytest-randomly>=3"]
+# Node comes from the lock too, so neither Node nor pyright is downloaded at run time.
+dev = ["coverage>=7", "pyright[nodejs]==1.1.414", "pytest>=8", "pytest-randomly>=3"]
 
 [tool.uv]
 package = false
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["src", "../../scripts/release_bump_create_app_listener.py"]
 
 [tool.pytest.ini_options]
 addopts = ["--durations=0", "--durations-min=1"]
