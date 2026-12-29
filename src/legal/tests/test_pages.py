@@ -4,6 +4,7 @@ from a small frame of the tests' own and sections they parse."""
 import itertools
 import re
 from datetime import date
+from typing import TypedDict, Unpack
 
 import pytest
 
@@ -32,13 +33,16 @@ FRAME = Frame(
 )
 
 
-def block(
-    kind: BlockKind,
-    text: str,
-    anchor: str = "",
-    page: str = "datenschutz",
-    day: date = date(2026, 10, 1),
-) -> Block:
+class Placement(TypedDict, total=False):
+    """Where a block of a test stands and from which day."""
+
+    page: str
+    day: date
+
+
+def block(kind: BlockKind, text: str, anchor: str = "", **placement: Unpack[Placement]) -> Block:
+    page = placement.get("page", "datenschutz")
+    day = placement.get("day", date(2026, 10, 1))
     path = f"legal/sections/{anchor or 'allgemein'}/{page}.html"
     if kind is BlockKind.GENERAL:
         parsed = parse_general(path, text.encode(), ZONE)
@@ -47,24 +51,18 @@ def block(
     return Block(path, page, kind, parsed, day)
 
 
-def general(text: str = '<h2 id="recht">Recht</h2>\n<p>a</p>\n', day: date = date(2026, 10, 1), page: str = "datenschutz") -> Block:
-    return block(BlockKind.GENERAL, text, page=page, day=day)
+def general(text: str = '<h2 id="recht">Recht</h2>\n<p>a</p>\n', **placement: Unpack[Placement]) -> Block:
+    return block(BlockKind.GENERAL, text, **placement)
 
 
-def app(
-    anchor: str,
-    body: str = "<p>a</p>\n",
-    sections: str = "",
-    page: str = "datenschutz",
-    day: date = date(2026, 10, 1),
-) -> Block:
+def app(anchor: str, body: str = "<p>a</p>\n", sections: str = "", **placement: Unpack[Placement]) -> Block:
     text = f'<h2 id="{anchor}">{anchor.title()}</h2>\n{body}{sections}'
-    return block(BlockKind.APP, text, anchor, page=page, day=day)
+    return block(BlockKind.APP, text, anchor, **placement)
 
 
-def service(anchor: str, page: str = "datenschutz", day: date = date(2026, 10, 1)) -> Block:
+def service(anchor: str, **placement: Unpack[Placement]) -> Block:
     text = f'<h2 id="{anchor}">{anchor.title()}</h2>\n<p>s</p>\n'
-    return block(BlockKind.SERVICE, text, anchor, page=page, day=day)
+    return block(BlockKind.SERVICE, text, anchor, **placement)
 
 
 def built(blocks: list[Block], page: str = "datenschutz") -> str:
