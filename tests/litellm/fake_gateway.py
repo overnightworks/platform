@@ -6,19 +6,15 @@ Writes the loopback port it listens on as its first line, then serves until it i
 aliases it holds, without authorization. With FAKE_HOLD naming a file, the first model call writes that file and is
 answered only once the file named with .release after it exists.
 
-Faults: delete_fails (a key deletion answers 500), messages_ignores_budget (/v1/messages passes a key past its budget),
-unnamed_budget_refusal (a refusal for the budget says nothing of a budget), short_read (a cache hit reads twenty tokens
-less than it held), refuse_zero (max_tokens 0 is refused with 400), drop_row (one answered call has no spend log row),
-chat_fails (the chat route answers 500), dear_writes (a cache write costs five times the price /model/info names),
-spendy_calls (each answered call costs 0.025 USD), no_cache (no route caches: usage reports no write and no read and the whole
-prompt as input), dear_misses (a call that reads less than 500000 tokens of a prompt of 500000 or more costs 3.3 USD),
-heavy_first_call (the first answered call costs 2.95 USD), small_model_limit (/model/info names 100000 as the most input
-tokens of a model), mixed_refused (a tool message of text and a tool reference is refused with 400), reference_ignored (a tool
-reference loads nothing: the reply calls no tool and the definition is not billed), definition_unbilled (a referenced tool
-is called but its definition is not billed), token_omitted (the call leaves out the arguments that carry no enum), lane_omitted
-(the call leaves out the arguments that carry an enum), token_extended and lane_extended (the call's value for those
-arguments has a suffix), token_newline and lane_newline (the call's value for those arguments ends in a line feed),
-defer_refused (text/haiku-low refuses a request with a defer_loading tool with 400).
+Faults: delete_fails (a key deletion answers 500), budget_ignored (a key past its budget passes), unnamed_budget_refusal (a
+refusal for the budget says nothing of a budget), short_read (a cache hit reads twenty tokens less than it held), drop_row
+(one answered call has no spend log row), chat_fails (the chat route answers 500), mixed_refused (a tool message of text
+and a tool reference is refused with 400), reference_ignored (a tool reference loads nothing: the reply calls no tool and the
+definition is not billed), definition_unbilled (a referenced tool is called but its definition is not billed), token_omitted
+(the call leaves out the arguments that carry no enum), lane_omitted (the call leaves out the arguments that carry an enum),
+token_extended and lane_extended (the call's value for those arguments has a suffix), token_newline and lane_newline (the
+call's value for those arguments ends in a line feed), defer_refused (text/haiku-low refuses a request with a defer_loading
+tool with 400).
 
 A tool with defer_loading is billed only once a tool message references it, and then the reply calls it with the text of that
 message's last word and the first value of each enum of its definition.
@@ -33,7 +29,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from typing import Literal, NotRequired, TypedDict, final
+from typing import Literal, NotRequired, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "loopback"))
 from quiet_handler import QuietHandler
@@ -41,11 +37,9 @@ from quiet_handler import QuietHandler
 MASTER_KEY, FAULTS, SEEDED = sys.argv[1], set(filter(None, sys.argv[2].split(","))), int(sys.argv[3])
 MODELS = ["text/sonnet", "text/sonnet-low", "text/haiku", "text/haiku-medium", "text/haiku-low", "text/sonnet-medium", "text/haiku-fast", "image/flare"]
 DEFER_REFUSER = "text/haiku-low"
-WRITE_PRICE = 1e-5 if "dear_writes" in FAULTS else 2e-6
-CALL_SPEND = 0.025 if "spendy_calls" in FAULTS else 0.001
-MISS_SPEND, MISS_TOKENS, HEAVY_SPEND = 3.3, 500000, 2.95
-MODEL_INFO = {"max_input_tokens": 100000 if "small_model_limit" in FAULTS else 1000000, "input_cost_per_token": 2e-6, "output_cost_per_token": 1e-5,
-              "cache_read_input_token_cost": 1e-7, "cache_creation_input_token_cost": WRITE_PRICE,
+CALL_SPEND = 0.001
+MODEL_INFO = {"max_input_tokens": 1000000, "input_cost_per_token": 2e-6, "output_cost_per_token": 1e-5,
+              "cache_read_input_token_cost": 1e-7, "cache_creation_input_token_cost": 2e-6,
               "cache_creation_input_token_cost_above_1hr": 4e-6, "unset": None}
 PAGE_LIMIT = 100
 
@@ -68,6 +62,7 @@ class Metadata(TypedDict):
 
 class LogRow(TypedDict):
     request_id: str
+    litellm_call_id: str
     api_key: str
     end_user: str
     status: str
@@ -118,37 +113,21 @@ class Function(TypedDict):
     parameters: Parameters
 
 
-@final
-class NamedTool(TypedDict):
-    """A tool as /v1/messages takes it."""
-
-    name: str
-    defer_loading: NotRequired[bool]
-
-
-@final
-class FunctionTool(TypedDict):
-    """A tool as /v1/chat/completions takes it."""
-
+class Tool(TypedDict):
     type: str
     function: Function
     defer_loading: NotRequired[bool]
 
 
-Tool = NamedTool | FunctionTool
-
-
 class Completion(TypedDict):
-    """A model call's JSON, on either route."""
+    """A chat completion's JSON."""
 
     model: str
     messages: list[Message]
-    system: NotRequired[object]
     tools: NotRequired[list[Tool] | None]
     user: NotRequired[str]
     max_tokens: NotRequired[int]
     stream: NotRequired[bool]
-    compaction: NotRequired[object]
 
 
 class NewKey(TypedDict):
@@ -200,7 +179,7 @@ if SEEDED:
 
 
 def tool_name(tool: Tool) -> str:
-    return tool["function"]["name"] if "function" in tool else tool["name"]
+    return tool["function"]["name"]
 
 
 def tool_contents(body: Completion) -> list[list[Part]]:
@@ -217,10 +196,8 @@ def mixes_text_and_reference(body: Completion) -> bool:
     return any({part["type"] for part in content} >= {"text", "tool_reference"} for content in tool_contents(body))
 
 
-def faulty_refusal(body: Completion, max_tokens: int) -> str | None:
+def faulty_refusal(body: Completion) -> str | None:
     """The message with which a fault refuses the request, or None."""
-    if max_tokens == 0 and "refuse_zero" in FAULTS:
-        return "max_tokens must be positive"
     if "mixed_refused" in FAULTS and mixes_text_and_reference(body):
         return "tool result content mixes text and tool references"
     if "defer_refused" in FAULTS and body["model"] == DEFER_REFUSER and any(tool.get("defer_loading") for tool in body.get("tools") or []):
@@ -245,8 +222,6 @@ def loaded_call(body: Completion) -> Call | None:
         words = " ".join(part["text"] for part in content if part["type"] == "text").split()
         for tool in body.get("tools") or []:
             if tool_name(tool) in referenced_names(body) and words:
-                if "function" not in tool:
-                    raise TypeError("a chat request holds a tool without a function")
                 properties = tool["function"]["parameters"]["properties"]
                 arguments = {name: call_value(spec, words[-1]) for name, spec in properties.items() if kept(spec)}
                 return {"id": "call_loaded", "type": "function", "function": {"name": tool_name(tool), "arguments": json.dumps(arguments)}}
@@ -314,22 +289,23 @@ class Gateway(QuietHandler):
             return self.send_json(200, {})
         if path == "/customer/delete":
             return self.send_json(200, {})
-        if path in ("/v1/messages", "/v1/chat/completions"):
+        if path == "/v1/chat/completions":
             if HOLD:
                 hold()
-            return self.complete(path.endswith("completions"), body)
+            return self.complete(body)
         return self.send_json(404, {})
 
     def log_call(
         self, call_id: str, token: str, person: str, status: str, spend: float, prompt: int, completion: int, write: int, read: int
     ) -> None:
         state["logs"].append({
-            "request_id": call_id, "api_key": token, "end_user": person, "status": status, "spend": spend,
+            # As LiteLLM does: the request id is the id of the provider's answer, the call id the one the reply's header names.
+            "request_id": "chatcmpl-%s" % call_id, "litellm_call_id": call_id, "api_key": token, "end_user": person, "status": status, "spend": spend,
             "prompt_tokens": prompt, "completion_tokens": completion, "startTime": "2026-01-01T00:00:00",
             "metadata": {"additional_usage_values": {"cache_creation_input_tokens": write, "cache_read_input_tokens": read}}})
 
-    def complete(self, chat: bool, body: Completion) -> None:
-        if chat and "chat_fails" in FAULTS:
+    def complete(self, body: Completion) -> None:
+        if "chat_fails" in FAULTS:
             return self.send_json(500, {})
         token = key_hash(self.bearer())
         key = state["keys"].get(token)
@@ -343,12 +319,12 @@ class Gateway(QuietHandler):
             state["calls"] += 1
             call_id = "call-%d" % state["calls"]
             header = {"x-litellm-call-id": call_id}
-            exhausted = key["spend"] >= key.get("max_budget", 1e9) and not (not chat and "messages_ignores_budget" in FAULTS)
+            exhausted = key["spend"] >= key.get("max_budget", 1e9) and "budget_ignored" not in FAULTS
             if exhausted:
                 message = "Budget has been exceeded! Current cost: 1, Max budget: 0" if "unnamed_budget_refusal" not in FAULTS else "invalid request"
                 self.log_call(call_id, token, person, "failure", 0, 0, 0, 0, 0)
                 return self.send_json(400, {"error": {"message": message}}, header)
-            refusal = faulty_refusal(body, max_tokens)
+            refusal = faulty_refusal(body)
             if refusal:
                 self.log_call(call_id, token, person, "failure", 0, 0, 0, 0, 0)
                 return self.send_json(400, {"error": {"message": refusal}}, header)
@@ -360,45 +336,32 @@ class Gateway(QuietHandler):
         try:
             if max_tokens >= 400:
                 time.sleep(0.4)
-            self.answer(chat, body, person, key, token, call_id, header)
+            self.answer(body, person, key, token, call_id, header)
         finally:
             with lock:
                 state["inflight"][token] -= 1
 
-    def bill(self, model: str, person: str, key: Key, token: str, call_id: str, system: str, total: int, completion: int) -> tuple[bool, int, int]:
+    def bill(self, model: str, person: str, key: Key, token: str, call_id: str, system: str, total: int, completion: int) -> tuple[int, int]:
         cache_key = hashlib.sha256((model + system[:400]).encode()).hexdigest()
         with lock:
-            uncached = "no_cache" in FAULTS
-            held = None if uncached else state["cache"].get(cache_key)
+            held = state["cache"].get(cache_key)
             read = 0 if held is None else max(min(held, total) - (20 if "short_read" in FAULTS else 0), 0)
-            write = 0 if uncached else total if held is None else total - read
-            if not uncached:
-                state["cache"][cache_key] = total
-            spend = MISS_SPEND if "dear_misses" in FAULTS and total >= MISS_TOKENS and total - read >= MISS_TOKENS else CALL_SPEND
-            if "heavy_first_call" in FAULTS and state["answered"] == 0:
-                spend = HEAVY_SPEND
+            write = total if held is None else total - read
+            state["cache"][cache_key] = total
+            spend = CALL_SPEND
             key["spend"] += spend
             state["answered"] += 1
             if not ("drop_row" in FAULTS and state["answered"] == 7):
                 self.log_call(call_id, token, person, "success", spend, total, completion, write, read)
-        return uncached, write, read
+        return write, read
 
-    def answer_body(self, chat: bool, compaction: bool, completion: int, usage: dict[str, object], call: Call | None = None) -> dict[str, object]:
-        if chat:
-            return {"choices": [{"message": {"role": "assistant", "content": None if call else "ok",
-                                             **({"tool_calls": [call]} if call else {}),
-                                             **({"content_blocks": [{"type": "compaction"}]} if compaction else {})}}],
-                    "usage": usage}
-        content = [{"type": "compaction", "content": "summary"}] if compaction else [{"type": "text", "text": "ok"}]
-        return {"content": [] if completion == 0 else content, "usage": usage}
+    def answer_body(self, usage: dict[str, object], call: Call | None) -> dict[str, object]:
+        message = {"role": "assistant", "content": None if call else "ok", **({"tool_calls": [call]} if call else {})}
+        return {"choices": [{"message": message}], "usage": usage}
 
-    def stream_events(self, chat: bool, compaction: bool, usage: dict[str, object]) -> list[str]:
-        if chat:
-            return ["data: " + json.dumps({"choices": [{"delta": {"content": "ok"}}]}),
-                    "data: " + json.dumps({"choices": [], "usage": usage})]
-        return ["data: " + json.dumps({"type": "message_start", "message": {"usage": usage}}),
-                *(["data: " + json.dumps({"type": "content_block_start", "content_block": {"type": "compaction"}})] if compaction else []),
-                "data: " + json.dumps({"type": "content_block_delta", "delta": {"type": "text_delta", "text": "ok"}})]
+    def stream_events(self, usage: dict[str, object]) -> list[str]:
+        return ["data: " + json.dumps({"choices": [{"delta": {"content": "ok"}}]}),
+                "data: " + json.dumps({"choices": [], "usage": usage})]
 
     def send_stream(self, lines: list[str], header: dict[str, str]) -> None:
         data = ("\n\n".join(lines) + "\n\ndata: [DONE]\n\n").encode()
@@ -410,22 +373,21 @@ class Gateway(QuietHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def answer(self, chat: bool, body: Completion, person: str, key: Key, token: str, call_id: str, header: dict[str, str]) -> None:
-        system = json.dumps(body.get("system", body.get("messages", [{}])[0]))
+    def answer(self, body: Completion, person: str, key: Key, token: str, call_id: str, header: dict[str, str]) -> None:
+        system = json.dumps(body.get("messages", [{}])[0])
         loaded = set[str]() if FAULTS & {"reference_ignored", "definition_unbilled"} else referenced_names(body)
         billed_tools = [tool for tool in body.get("tools") or [] if not tool.get("defer_loading") or tool_name(tool) in loaded]
-        total = max(len(json.dumps([body.get("system"), body.get("messages"), billed_tools])) // 4, 20)
-        completion = 0 if body.get("max_tokens") == 0 else min(body.get("max_tokens", 1), 3)
-        uncached, write, read = self.bill(body["model"], person, key, token, call_id, system, total, completion)
-        hour = '"ttl": "1h"' in system or '"ttl":"1h"' in system
-        usage: dict[str, object] = {"cache_creation_input_tokens": write, "cache_read_input_tokens": read, "cache_creation": {
-            "ephemeral_5m_input_tokens": 0 if hour else write, "ephemeral_1h_input_tokens": write if hour else 0}}
-        usage.update(prompt_tokens=total, completion_tokens=completion) if chat else usage.update(input_tokens=total if uncached else 5, output_tokens=completion)
-        compaction = "compaction" in body
+        total = max(len(json.dumps([body.get("messages"), billed_tools])) // 4, 20)
+        completion = min(body.get("max_tokens", 1), 3)
+        write, read = self.bill(body["model"], person, key, token, call_id, system, total, completion)
+        usage: dict[str, object] = {
+            "prompt_tokens": total, "completion_tokens": completion,
+            "cache_creation_input_tokens": write, "cache_read_input_tokens": read,
+            "cache_creation": {"ephemeral_5m_input_tokens": write, "ephemeral_1h_input_tokens": 0}}
         if body.get("stream"):
-            return self.send_stream(self.stream_events(chat, compaction, usage), header)
-        call = None if "reference_ignored" in FAULTS or not chat else loaded_call(body)
-        return self.send_json(200, self.answer_body(chat, compaction, completion, usage, call), header)
+            return self.send_stream(self.stream_events(usage), header)
+        call = None if "reference_ignored" in FAULTS else loaded_call(body)
+        return self.send_json(200, self.answer_body(usage, call), header)
 
 
 class Server(ThreadingHTTPServer):
