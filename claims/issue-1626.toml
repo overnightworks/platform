@@ -1,0 +1,7 @@
+claim_id = "95c399a37f0c45b8b45cf51d6128d73d"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "dfb0d94de02e323588cf61292d1dc91fe3c73619"
+branch = "claude/issue-1626-keycloak-runs-26-8-4"
+scope = ["infrastructure/keycloak/keycloak.yaml"]
+opened_commit = "a43aab87016eb3d6a7dc2d9fec6f8c1e7bf80f3d"
