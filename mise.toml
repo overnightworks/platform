@@ -174,8 +174,10 @@ on_change = "reload"
 
 # Docker's daemon.json: the journald log driver puts container logs under the journal's bound, the build cache bound
 # keeps the disk bound every docker build is held to, and the nvidia runtime serves songmaker's GPU test stack, which
-# starts the container with `runtime: nvidia`. mise compares bytes, so a changed byte restarts Docker, which stops
-# every container on the PC, and waits for the operator's word. /etc/docker comes with docker.io.
+# starts the container with `runtime: nvidia`. A port published without an address answers on 127.0.0.1 only, which
+# takes both keys, each for its own networks: `ip` for the default network, `default-network-opts` for every bridge
+# network created later. mise compares bytes, so a changed byte restarts Docker, which stops every container on the PC,
+# and waits for the operator's word. /etc/docker comes with docker.io.
 [bootstrap.files."/etc/docker/daemon.json"]
 source = "host/docker/daemon.json"
 owner = "root"

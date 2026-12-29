@@ -127,6 +127,11 @@ Facts of today's boundaries, each held by a manifest or a cell:
   Kustomization `tunnel` and ends `cloudflared`, which takes every public name off at once while the apps keep running,
   and `mise run online` brings them back (`docs/runbooks/take-the-platform-offline.md`). Gatus reaches `cloudflared`'s
   metrics port, the one NetworkPolicy opening it, to show the tunnel's state.
+- On the PC Docker publishes a port that names no address on `127.0.0.1` only, on its default network and on every
+  bridge network created under that default (`host/docker/daemon.json`), since ufw does not hold a published IPv4 port.
+  It is a default and no boundary: an address written out is published there, and k3d writes `0.0.0.0` for its API port
+  and for a registry it creates unless the command names an address. A container on the host's network opens its ports
+  like any program, and ufw holds them.
 - The tunnel's key exchange to Cloudflare is post-quantum only (`post-quantum` in `config.yaml`): on QUIC and on its
   HTTP/2 fallback alike it offers only post-quantum groups, so the tunnel goes down instead of falling back to a
   classical exchange.
