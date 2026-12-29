@@ -13,6 +13,10 @@
 #                      ./apps/) in the part's closure that hold an env value which is a URL on a public name, one
 #                      `<layer> <namespace> <Deployment> <container>` line each. An infrastructure layer is an origin
 #                      behind the tunnel and never its client, so none is listed.
+#   --public-https-namespaces <part>
+#                      the namespaces of the app layers in the part's closure that hold the NetworkPolicy public-https, one
+#                      per line: their Pods that take it send only to the public internet, so the stand-in's port is opened
+#                      to them there.
 #   --serves <part>    `yes` when --containers lists something and the part's layers hold the Service the tunnel
 #                      forwards to, else `no`: the cluster job's stand-in runs, and its trust patch applies, only then.
 # The callers read stdout, so a refusal goes to stderr.
@@ -78,6 +82,16 @@ containers() {
   containers_of
 }
 
+public_https_namespaces() {
+  local file layer
+  render_closure "$1"
+  for file in "$rendered"/*.yaml; do
+    layer="$(basename "$file" .yaml)"
+    [[ "$(cat "$rendered/$layer.path")" == ./apps/* ]] || continue
+    yq --no-doc 'select(.kind == "NetworkPolicy" and .metadata.name == "public-https") | .metadata.namespace' "$file"
+  done
+}
+
 serves() {
   local url name namespace
   render_closure "$1"
@@ -101,6 +115,7 @@ case "${1:-}" in
   --stand-in-port) stand_in_deployment '.spec.template.spec.containers[0].ports[0].containerPort' ;;
   --stand-in-secret) stand_in_deployment '.spec.template.spec.volumes[] | select(.secret) | .secret.secretName' ;;
   --containers) containers "${2:?the part}" ;;
+  --public-https-namespaces) public_https_namespaces "${2:?the part}" ;;
   --serves) serves "${2:?the part}" ;;
-  *) fail "usage: public_names.sh --hostnames | --service | --stand-in | --stand-in-deployment | --stand-in-label | --stand-in-port | --stand-in-secret | --containers <part> | --serves <part>" ;;
+  *) fail "usage: public_names.sh --hostnames | --service | --stand-in | --stand-in-deployment | --stand-in-label | --stand-in-port | --stand-in-secret | --containers <part> | --public-https-namespaces <part> | --serves <part>" ;;
 esac

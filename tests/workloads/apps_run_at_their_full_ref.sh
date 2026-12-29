@@ -66,9 +66,11 @@ for manifest in $APP_MANIFESTS; do
       songmaker/acestep-worker)
         expected_ingress="/music-worker,/web -> 8001/TCP"
         expected_egress="/redis -> 6379/TCP;/web -> 8080/TCP;kube-system/kube-dns -> 53/TCP,53/UDP" ;;
+      # Its way to the public internet is the policy public-https's, which
+      # tests/network/an_app_reaches_only_its_stores_and_public_443.sh probes.
       personas/personas)
         expected_ingress=""
-        expected_egress="/postgres -> 5432/TCP;0.0.0.0/0 except 10.42.0.0/16,10.43.0.0/16 -> 443/TCP;kube-system/kube-dns -> 53/TCP,53/UDP;litellm/litellm-front -> 4000/TCP" ;;
+        expected_egress="/postgres -> 5432/TCP;kube-system/kube-dns -> 53/TCP,53/UDP;litellm/litellm-front -> 4000/TCP" ;;
       *) fail "the Deployment $deployment runs no pod and no reach is expected of it" ;;
     esac
     sources='(.from // .to) | map(

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# an_app_reaches_only_its_stores_and_public_443.sh <app> <store>...: a Pod with the labels of the app's pod reaches each
-# store, a Service of the app's namespace, and $OUTSIDE_TARGET, and neither the node, the API server nor a Pod address
-# on 443. The app names its namespace, its Deployment and its Kustomization.
+# an_app_reaches_only_its_stores_and_public_443.sh <app> <store>...: a Pod with the labels of the app's Pod template
+# reaches each store, a Service of the app's namespace, $OUTSIDE_TARGET and every public name of the tunnel on 443, which
+# the part's stand-in answers, and neither the node, the API server nor a Pod address on 443. The app names its namespace,
+# its Deployment and its Kustomization. Run from the repository root.
 set -euo pipefail
 # shellcheck source=../client_pod.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
@@ -51,10 +52,12 @@ listener_target="$(kubectl --namespace "$app" get pod private-listener -o jsonpa
 
 # A Pod with the app's labels reaches its stores and the public internet on 443, which its label for the policy
 # public-https opens, and neither the node, the API server nor the listener; one without them reaches all of these, so
-# the probe proves the policies.
-# The ReplicaSet's hash label stays off: a Pod that carries it is adopted by the app's ReplicaSet, which then deletes a pod.
-app_labels="$(jq --compact-output '.items[0].metadata.labels | del(.["pod-template-hash"])' <<<"$pod_json")"
-open_targets=("${store_targets[@]}" "$OUTSIDE_TARGET")
+# the probe proves the policies. The labels are the template's, which a Deployment at 0 replicas holds too, and which
+# lack the hash a ReplicaSet would adopt the probe Pod by.
+app_labels="$(kubectl --namespace "$app" get deployment "$app" -o jsonpath='{.spec.template.metadata.labels}')"
+public_names="$("$(dirname "${BASH_SOURCE[0]}")/../flux/public_names.sh" --hostnames | sed 's/$/:443/')"
+mapfile -t public_targets <<<"$public_names"
+open_targets=("${store_targets[@]}" "$OUTSIDE_TARGET" "${public_targets[@]}")
 closed_targets=("$node_target" "$api_address" "$listener_target")
 targets=("${open_targets[@]}" "${closed_targets[@]}")
 egress_probe "$app" "$app-egress-probe" "$app_labels" "${open_targets[@]}" "${closed_targets[@]/#/!}"

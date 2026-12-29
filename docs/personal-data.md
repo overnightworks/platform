@@ -139,6 +139,9 @@ the `[memory]` table of `personas.toml`, in these tables:
   latest read, the agent himself apart, each by `people` id with its kind, null where unknown. They are deleted with the
   turn, and a person nothing names any more is freed by the same cut.
 
+The runner reaches the public internet on TCP 443 alone, through the NetworkPolicy `public-https`, so no address of the
+PC's network.
+
 - PD-9: The Postgres admits only the namespace's own pods, and the runner sends to it alone of the platform's stores. The weekly
   backup of the component above copies the whole database, so every table above, into the repository `personas` on the
   rest server, so a row the runner removed stays in a backup until the prune drops that snapshot: 4 weekly and 3 monthly
