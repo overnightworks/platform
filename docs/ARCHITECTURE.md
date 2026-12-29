@@ -229,8 +229,8 @@ policies cannot make: each app ref's tag, attestation and signer commit. `cluste
 that name, red unless every leg the scope started succeeded; `bootstrap` runs the host step on a bare Ubuntu image;
 `opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls, and on a
 pull request that brings a newer Keycloak `keycloak-hold` also carries the old release's database forward on a restored
-copy and back;
-`release-bump-scope` judges every `release/*` pull request of this repository with the base's
+copy and back; `litellm-bump` carries the database of a pull request that moves LiteLLM to a newer release forward on a
+restored copy and back; `release-bump-scope` judges every `release/*` pull request of this repository with the base's
 `scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's release
 Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is a script
 under `tests/<area>/` named for what it proves.

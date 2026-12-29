@@ -289,6 +289,11 @@ Besides `text/sonnet`, `text/haiku` and `text/opus`, LiteLLM names `text/sonnet-
 haiku at effort low with thinking off. A request that names `reasoning_effort` gets LiteLLM's adaptive thinking at that
 effort instead. A key lists the names it may use.
 
+A newer release of LiteLLM proves itself before it merges: `tests/litellm/a_bump_carries_the_database_forward_and_back.sh`
+starts the old release on synthetic keys, budgets and spend, the new one on a restored copy of them and then the old one
+again. It prints the shape of the old release's database, which `mise run db:read litellm <
+tests/litellm/schema_shape.sql` reads on the live one, so a difference shows before the landing.
+
 `mise run litellm:gateway-probe` is the operator's probe of what LiteLLM passes through to Anthropic, which a LiteLLM
 bump lane runs again on the new version, since a bump changes it. It makes a key of its own with the master key (every
 text name, a budget of 5 USD, prompt caching on, an alias new to each run) and sends synthetic requests under one test
@@ -357,7 +362,7 @@ LiteLLM's page is reached by that task alone: no route of the front, no tunnel l
 (PD-5), and the Pod does not start unless each of the two keys is one printable line, which an agent put into
 `platform-secrets` without seeing them. In the page the operator changes a budget row's amount and period and a key's
 amount, and resets a key's spend, without a pull request or a deploy; it resets no customer's spend, since LiteLLM has no route for it (an agent's is
-`litellm:reset-agent`). The key's form sends the key's metadata with its amount (read in the v1.106.6 dashboard source), so the
+`litellm:reset-agent`). The key's form sends the key's metadata with its amount (read in the v1.108.35 dashboard source), so the
 k3d cell drives that request and proves the key keeps `enable_prompt_caching`, its models, its routes, its period and its
 parallel limit. `litellm:keys` keeps an amount set in the page for the person budget, an app key and an agent's budget
 (OPS-43, OPS-26).
