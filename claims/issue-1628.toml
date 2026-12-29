@@ -1,0 +1,8 @@
+claim_id = "5eb16cef97f24d209d964a4b407ff589"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "dfb0d94de02e323588cf61292d1dc91fe3c73619"
+branch = "claude/issue-1628-nginx-from-its-current-repository"
+scope = ["infrastructure/admission", "infrastructure/legal/legal.yaml", "infrastructure/nginx/image/kustomization.yaml", "infrastructure/people-sharing/people-sharing.yaml"]
+opened_commit = "d8ee870f7ecf58b2054929e506bb6e053ae8d84e"
+whole_reason = "The name of the image and the vendor list that admits it move together."
