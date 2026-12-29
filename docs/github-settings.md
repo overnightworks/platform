@@ -4,7 +4,7 @@ Reader: whoever changes `src/opentofu/github`, and the fleet's heads and quality
 
 ## What `src/opentofu/github` declares
 
-Ruled by the operator: GH-1 and GH-2; decided by the head: GH-7 and GH-8.
+Ruled by the operator: GH-1, GH-2 and GH-9; decided by the head: GH-7 and GH-8.
 
 - GH-1: `src/opentofu/github/`: the security and merge settings of the managed fleet repositories and, in the child module
   `organization/`, the organisation's five rulesets (`main: PR only`, `quality / verdict required`, `release tags are
@@ -29,6 +29,9 @@ Ruled by the operator: GH-1 and GH-2; decided by the head: GH-7 and GH-8.
   key, which `mise run release:create-app` stores and no declaration names. Both objects are also `prevent_destroy` and
   `destroy = false`. ([the runbook](runbooks/create-or-replace-the-release-app.md))
 
+- GH-9: CodeQL default setup stays off. The root declares no object for it; it reads it for every public managed
+  repository and fails the plan when one is on, or when a read is not answered with 200.
+
 ## How a change reaches GitHub (`scripts/apply_opentofu.sh github`)
 
 Ruled by the operator.
@@ -49,3 +52,36 @@ Ruled by the operator.
 
 GH-3 to GH-6 hold equally for `scripts/apply_opentofu.sh cloudflare`, the same code path with its own state, cache,
 lock and kept plan; [the Cloudflare zone reference](cloudflare-zone.md) names its one difference, the credential.
+
+## The daily check on the PC (`scripts/github_check.sh`)
+
+Ruled by the operator: GH-10 to GH-15; decided by the head: GH-16.
+
+- GH-10: `mise run github:check` runs GH-3's plan with the operator's own gh login and never passes `--apply`.
+
+- GH-11: Before each plan it refuses a checkout whose `HEAD` is no commit of `origin/main`, or whose `src/opentofu` differs
+  from that commit, ignored files included, and ends 1 without an item.
+
+- GH-12: A plan that ends 0 opens nothing. Any other end is planned once more after a pause that outlasts an apply under
+  way.
+
+- GH-13: When that plan ends other than 0 too, the run opens one item on platform's board, unless one of its title is
+  open.
+
+- GH-14: The item names the exit code, the command that shows the difference and the runbook, never plan text, a setting's
+  value or a repository's name, since the board is public.
+
+- GH-15: When the board cannot be read or written, which is how GitHub or the gh login out of reach ends, no item opens
+  and the run ends 1.
+
+- GH-16: The timer `dev.mise.github-check-daily` (`persistent`) starts the oneshot `dev.mise.github-check` in
+  `~/git/platform`, which no apply starts. A run whose difference stands on an open item ends 0; one that ends 1 is a
+  failed unit.
+
+A landed change nobody applied yet is such a difference once the checkout holds it. The check never fetches, so a change
+landed and applied from another checkout shows as a difference until `~/git/platform` is pulled: pull before following
+the item. `systemctl --user --failed` lists a failed run, and `journalctl --user -u dev.mise.github-check` holds each
+run's plans.
+
+Not seen: whatever changes and changes back between two runs, a bypass used in between included, and anything while the PC
+is off or nobody has signed in since its boot, as the keyring holds the login.

@@ -329,6 +329,27 @@ on_calendar = "daily"
 persistent = true
 unit = "keys-check"
 
+# The daily GitHub settings check: `persistent` runs a day the PC missed at its next boot or resume, and 03:00 UTC lies
+# apart from the live check's and the key check's runs, outside the DST hour. It plans with the operator's gh login from
+# the keyring, so a run before his first sign-in after a boot fails. The unit sets the PATH of mise's directory and the
+# shims, as the key check's does; it reads no cluster. The start limit leaves room for both plans and the pause between
+# them; a failed run shows in `systemctl --user --failed`.
+[bootstrap.linux.systemd.units.github-check]
+description = "Compare the GitHub settings with their declaration and open one item when they differ"
+type = "oneshot"
+exec_start = "~/.local/bin/mise run github:check"
+working_directory = "~/git/platform"
+timeout_start_sec = "30min"
+environment = { PATH = "%h/.local/bin:%h/.local/share/mise/shims:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" }
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.github-check-daily]
+description = "Compare the GitHub settings with their declaration daily"
+on_calendar = "*-*-* 03:00 UTC"
+persistent = true
+unit = "github-check"
+
 # A reboot ends a gpu:use free window: `gpu_use.sh return` runs once at boot and gives the card back to speech. The reboot
 # lost the timer that marks a return halfway, so it acts only while acestep-worker and speech-gpu both stand at 0, as a
 # window leaves them, and changes nothing otherwise. ExecStartPre waits at most 15 minutes for the API server;
@@ -631,6 +652,11 @@ tofu test
 description = "Request the zone's public edge from outside, with no credential, and print one line per check of the denied paths, redirects, legal pages, health paths and HSTS; fails on any miss. Run it before and after an apply: the two outputs are equal"
 quiet = true
 run = "scripts/cloudflare_edge_probe.sh"
+
+[tasks."github:check"]
+description = "Plan the GitHub settings with the operator's gh login, never apply, and open one item on platform's board when two plans do not end 0"
+quiet = true
+run = "scripts/github_check.sh"
 
 # The one owner of where scripts/apply_opentofu.sh keeps a root's state, cache, kept plan and data directory: the command
 # and the count check name them through it.

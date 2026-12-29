@@ -172,7 +172,7 @@ open_item() {
     echo "live:report: $app item exists"
     return 0
   fi
-  url="$(item_body "$app" | timeout --foreground "$read_timeout_seconds" gh issue create --repo "$(app_repository "$app")" --title "$title" --body-file -)" || gh_status=$?
+  url="$(item_body "$app" | create_board_item "$(app_repository "$app")" "$title" "$read_timeout_seconds")" || gh_status=$?
   if [ "$gh_status" != 0 ]; then
     echo "live:report: $app item failed (gh exit $gh_status)" >&2
     return 1
