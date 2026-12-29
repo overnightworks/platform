@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The command behind `mise run litellm:gateway-probe`: asks the live gateway, on LiteLLM's chat route, the only route for a text
-# model call that litellm-front serves an app, what the apps rest on, each question on text/sonnet-medium and
-# text/haiku-fast unless it names one. A question stays while its caller below does:
+# The command behind `mise run litellm:gateway-probe`: asks the live gateway, on LiteLLM's chat route, the only route
+# for a text model call that litellm-front serves an app, what the apps rest on, each question on text/sonnet-medium
+# and text/haiku-fast unless it names one. A question stays while its caller below does:
 #   4, 5, 6, 8  deferred tools, references in a tool result and the cache around both: agents' gateway request sends
 #               defer_loading and tool_reference parts, and personas loads tools that way over a prefix it keeps cached
 #   7           a tool call and result the model never made, replayed: personas tells its skill reads and tool loads so
