@@ -20,6 +20,8 @@ accountTheme: hallucinai
 internationalizationEnabled: true
 supportedLocales: [de, en]
 defaultLocale: en
+# A refresh token stays usable after a refresh: webauth's host contract relies on overlapping refreshes of one session.
+revokeRefreshToken: false
 accessTokenLifespan: 300          # 5 minutes
 ssoSessionMaxLifespan: 2592000    # 30 days
 ssoSessionIdleTimeout: 604800     # 7 days
@@ -396,6 +398,9 @@ clientScopes:
         consentRequired: false
         config:
           claim.name: groups
+          # Stated, because the mapper writes it into Keycloak's cached copy when it builds a token, and the next apply
+          # would take it away again.
+          multivalued: "true"
           full.path: "true"
           id.token.claim: "true"
           # In access tokens too: webauth, speech and video admit by this claim.
