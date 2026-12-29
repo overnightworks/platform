@@ -458,6 +458,7 @@ mutant "the web has a container besides web and routed" "($on_web | .spec.templa
 mutant "the web's container routed does not run as uid 65534" "($routed | .securityContext.runAsUser) = 1001"
 mutant "the web's container routed holds a store credential" "($routed | .volumeMounts) = [{\"name\": \"secrets\", \"mountPath\": \"/run/secrets\"}]"
 mutant "the web's container routed holds a store credential" "($routed | .env) = [{\"name\": \"PRESENTATOR_DATABASE_PASSWORD_FILE\", \"value\": \"/run/postgres/password\"}]"
+mutant "the web's container routed holds a store credential" "($routed | .envFrom) = [{\"secretRef\": {\"name\": \"presentator\"}}]"
 mutant "a template sets fsGroup" "($on_web | .spec.template.spec.securityContext.fsGroup) = 1001"
 mutant "a template sets fsGroup" "($on_worker | .spec.template.spec.securityContext.fsGroup) = 1001"
 mutant "a container has an exec probe or a postStart hook" \
