@@ -601,7 +601,7 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   reads a second host's session route with the same cookies, which must answer 401, and then deletes the file whatever the
   sign-out answered. That read-back proves the end of the session handed over; a session the app rotated during the journey
   ends through Keycloak's back-channel sign-out, which nothing reads back but the session route of a second host. An app that clears the cookie and keeps its
-  session answers 200: the run is red with `step=sign-out` and `may remain` names the person's `<app>` session. An exit it
+  session answers 204: the run is red with `step=sign-out` and `may remain` names the person's `<app>` session. An exit it
   cannot trap leaves the file, the jar and the marker, which the next run of any app deletes and signs out; every process
   of the drive, even one that left the group, ends with the run's namespace, which probe-run ends with its command. The app's exit 0 is green, 3 is skipped (exit 3) and 1 or any other is red with `step=journeys`, the code on the
   result line as `journeys=<n>`. A journeys run holds the
