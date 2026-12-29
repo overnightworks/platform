@@ -84,8 +84,8 @@ The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html
 
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
-- PD-6: agent-egress, a Traefik on 443 that admits only LiteLLM, passes TLS only for the SNIs of `egress-allowed.yml`, so
-  nothing the copy of hal's data holds reaches other hosts; it sends only to cluster DNS and through `public-https`.
+- PD-6: agent-egress, a Traefik on 443 that admits only LiteLLM, passes TLS only for the SNIs of `egress-allowed.yml` and sends
+  only to cluster DNS and through `public-https`, so nothing the copy of hal's data holds leaves the cluster.
 
 The promise: [litellm](../infrastructure/legal/sections/litellm/datenschutz.html#agent-dienst).
 
