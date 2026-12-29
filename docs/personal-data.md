@@ -115,10 +115,12 @@ the `[memory]` table of `personas.toml`, in these tables:
 
 - `kept_entries`: every line, view revision, call with its result and spoken sentence an agent's history took, and every
   line no turn was told, verbatim with the speaker's name, its app, place and visit, the time of its first read and, for a
-  line or view, its party records by `people` id. Each entry also records, by `people` id (`derived_from`), whose words or
-  views the request that yielded it held. The runner removes an entry 30 days after its time once the agent's
-  history no longer holds it, once at its start and then every `sweep_minutes` (60 unless set); `memory erase` clears it
-  too. `keep_days = 30` is stated in `personas.toml` so that a new default of a release does not change it.
+  line or view, its party records by `people` id. It also holds every skill read and tool load the history took, only
+  while the history holds it, and every turn state, hold decision and lookup of the agent, a lookup with what it asked
+  for. Each entry also records, by `people` id (`derived_from`), whose words or views the request that yielded it held.
+  The runner removes an entry 30 days after its time once the agent's history no longer holds it, once at its start and
+  then every `sweep_minutes` (60 unless set); `memory erase` clears it too. `keep_days = 30` is stated in `personas.toml`
+  so that a new default of a release does not change it.
 - `people`: the account (issuer and subject) the party records of an agent's rows and answered turns name, one row per
   agent and account. A cut of the history, the sweep's age cut included, also deletes the accounts that only the rows
   and turns it deletes named; removing an entry of `kept_entries` after its 30 days deletes none, so an account only

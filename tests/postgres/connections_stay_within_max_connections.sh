@@ -15,7 +15,7 @@
 # overflow its container sets (the process holds at most pool + overflow + 1, its init-time engines being the 1), or, where the app fixes them, the annotation
 # below. The restore test restores into a throwaway server of its own and holds none. It then renders apps/songmaker
 # and apps/personas with one value each changed to break exactly one rule, and fails unless the judgement names that
-# rule.
+# rule; personas' mutants first set a per-pod count of their own.
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
