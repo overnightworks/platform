@@ -127,7 +127,7 @@ keycloak:
         EXCHANGING_CLIENT: hopin
         EXCHANGE_SCOPES: &exchange_scopes speech-service-audience video-service-audience
         REFUSED_CLIENT: presentator
-        BASE_REF: origin/main
+        BASE_REF: HEAD
     - run: tests/keycloak/share_with_agents_writes_only_the_choice_and_names_what_it_left.sh
     - run: tests/keycloak/agent_client_tokens_and_groups.sh
       env: *mozart
