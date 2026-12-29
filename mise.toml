@@ -10,7 +10,7 @@ flux2 = "2.10.0"
 gh = "2.103.3"
 helm = "4.3.1"
 k3d = "5.9.0"
-kubectl = "1.37.2"
+kubectl = "1.37.4"
 sops = "3.13.3"
 opentofu = "1.13.8"
 yq = "4.54.1"
@@ -23,7 +23,7 @@ docuum = "0.27.3"
 
 [env]
 # The one k3s pin: the k3d image in CI and the installer on the PC.
-K3S_VERSION = "v1.37.2+k3s1"
+K3S_VERSION = "v1.37.4+k3s1"
 # The one Flux component set: flux:export writes it and the cluster job compares flux-system's live images with it. No
 # Helm reconciler is in it, since every chart is rendered into Git.
 FLUX_COMPONENTS = "source-controller,kustomize-controller,notification-controller"
@@ -156,17 +156,17 @@ state = "running"
 enabled = false
 on_change = "restart"
 
-# A bridge: containerd's container profile with two rules that Ubuntu's kernel 7.0.0-41 and later need, which
-# k3s's containerd lacks until a k3s release carries containerd v2.3.8. The file's header says why and what ends it; the
-# exit check in tests/apparmor turns red then, and docs/runbooks/remove-a-host-part.md names the removal. The unit
-# apparmor.service loads every profile in /etc/apparmor.d at each boot before k3s starts, and containerd loads its own
-# profile only when none of that name is loaded, so this copy stays. `systemctl reload apparmor` re-parses every profile
-# there and replaces a loaded one in place, a running container included; enabled stays true as on a stock Ubuntu.
+# The copy of containerd's container profile leaves the PC, since the containerd of K3S_VERSION holds the stacked-peer
+# rules itself; docs/runbooks/remove-a-host-part.md names the order of the operator's steps. The unit apparmor.service
+# loads every profile in /etc/apparmor.d at each boot before k3s starts, and containerd loads its own profile only when
+# none of that name is loaded. `systemctl reload apparmor` never unloads a profile whose file is gone, so the copy's
+# stays loaded until the next reboot; enabled stays true as on a stock Ubuntu.
 [bootstrap.files."/etc/apparmor.d/cri-containerd.apparmor.d"]
 source = "host/apparmor/cri-containerd.apparmor.d"
 owner = "root"
 group = "root"
 mode = "0644"
+state = "absent"
 notify = ["apparmor"]
 
 [bootstrap.services.apparmor]
