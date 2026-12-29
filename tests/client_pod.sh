@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Sourced by the scripts under tests/ that send requests from client Pods, or run Pods with a shell script of their own,
 # built from CLIENT_POD with CLIENT_IMAGE, probe a NetworkPolicy's egress from Pods of PROBE_IMAGE and judge what it
-# leaves out, or ask questions side by side.
+# leaves out, read from manifests where a workload's Pod sends, or ask questions side by side.
 # shellcheck source=failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/failure.sh"
 
@@ -161,6 +161,27 @@ internet_rules_exclude_the_refused_ranges() {
       fail "a rule of a policy of $namespace for the internet does not exclude $range: $rules"
   done
   echo "the egress to the internet of the policies of $namespace excludes ${refused_ranges[*]}"
+}
+
+# egress_policies_of <Deployment>: reads manifests on stdin; the names, sorted, of the NetworkPolicies among them whose
+# egress rules hold a Pod of the Deployment's template by the labels their selectors ask. Policies add up, so these are
+# all that say where the Pod sends. A selector by expressions counts as holding it.
+egress_policies_of() {
+  local manifests labels
+  manifests="$(cat)"
+  labels="$(NAME="$1" yq --no-doc 'select(.kind == "Deployment" and .metadata.name == strenv(NAME))
+    | .spec.template.metadata.labels | to_entries | .[] | .key + "=" + .value' <<<"$manifests")"
+  LABELS="$labels" yq --no-doc 'select(.kind == "NetworkPolicy" and ((.spec.egress // []) | length) > 0)
+    | select((((.spec.podSelector.matchLabels // {}) | to_entries | map(.key + "=" + .value))
+      - (strenv(LABELS) | split("\n")) | length) == 0)
+    | .metadata.name' <<<"$manifests" | sort
+}
+
+# destinations_of <NetworkPolicy>: reads manifests on stdin; the destinations of the policy's egress rules, one list per
+# rule, each as namespace/pod label values or ipBlock-with-except; a rule without `to` shows as an empty list.
+destinations_of() {
+  local destination='if has("ipBlock") then (if (.ipBlock.except // []) | length > 0 then "ipBlock-with-except" else "ipBlock-without-except" end) else (.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] // "-") + "/" + ((.podSelector.matchLabels // {}) | to_entries | .[0].value // "-") end'
+  POLICY="$1" yq --no-doc -o=json -I=0 "select(.kind == \"NetworkPolicy\" and .metadata.name == strenv(POLICY)) | .spec.egress | map(.to | map($destination))"
 }
 
 # start_question <name> <command>...: the command runs beside the others in a shell of its own, its output in a log.

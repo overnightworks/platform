@@ -185,6 +185,16 @@ echo "LiteLLM reaches only its Postgres and agent-egress, agent-egress only the 
   "agent-egress"
 # The listener covers the private range the Pods sit in; the policies themselves hold the rest of the ranges.
 internet_rules_exclude_the_refused_ranges "$namespace"
+# PD-6: agent-egress sends only where the egress policies that hold its Pod allow: its own, to cluster DNS alone, and
+# public-https.
+live="$(kubectl --namespace "$namespace" get deployment,networkpolicy -o yaml | yq '.items[] | split_doc')"
+policies="$(egress_policies_of agent-egress <<<"$live")"
+[ "$policies" = $'agent-egress\npublic-https' ] ||
+  fail "the egress policies of agent-egress's Pod are '${policies//$'\n'/ }', not exactly its own and public-https"
+destinations="$(destinations_of agent-egress <<<"$live")"
+[ "$destinations" = '[["kube-system/kube-dns"]]' ] ||
+  fail "agent-egress's own policy reaches '$destinations', not cluster DNS alone"
+echo "agent-egress sends only to cluster DNS, by its own policy, and through public-https"
 
 # A handshake whose SNI no router allows ends in the gateway, which dials nothing. The provider's SNI passes to the
 # provider, whose certificate completes the handshake: curl verifies it against its CA bundle for that name and ends 0
