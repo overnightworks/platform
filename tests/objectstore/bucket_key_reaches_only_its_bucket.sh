@@ -173,16 +173,23 @@ expect_probe() {
 # ask_probe: expect_probe with the same arguments, beside the other questions; end_questions gives the verdicts.
 ask_probe() { start_question "$3/$4" expect_probe "$@"; }
 ask_probe closed "a Pod in $APP_NAMESPACE without the app's labels, to the S3 port" "$APP_NAMESPACE" s3-unlabelled '{"cell": "object-store"}' "$s3_host" "$service_port"
-# The app's other workloads, labelled as their templates are, which hold no key.
+# The app's other workloads, labelled as their templates are: one that mounts a key of the bucket reaches the S3 port, and
+# one that mounts none does not.
 worker_number=0
-while IFS= read -r worker_labels; do
-  [ -n "$worker_labels" ] || continue
+while IFS= read -r worker; do
+  [ -n "$worker" ] || continue
   worker_number=$((worker_number + 1))
+  worker_labels="$(jq -c .labels <<<"$worker")"
   worker_name="$(jq -r '."app.kubernetes.io/name"' <<<"$worker_labels")"
-  ask_probe closed "a Pod labelled as $worker_name in $APP_NAMESPACE, to the S3 port" \
+  if [ "$(jq -r .holds_key <<<"$worker")" = true ]; then worker_verdict=open; else worker_verdict=closed; fi
+  ask_probe "$worker_verdict" "a Pod labelled as $worker_name in $APP_NAMESPACE, to the S3 port" \
     "$APP_NAMESPACE" "s3-worker-$worker_number" "$worker_labels" "$s3_host" "$service_port"
-done < <(kubectl kustomize "$(dirname "$APP_MANIFEST")" | APP_NAME="$app_name" yq -o json -I0 'select(.kind == "Deployment" or .kind == "StatefulSet")
-  | .spec.template.metadata.labels | select(.["app.kubernetes.io/name"] != strenv(APP_NAME))')
+done < <(kubectl kustomize "$(dirname "$APP_MANIFEST")" |
+  yq -o json -I0 'select(.kind == "Deployment" or .kind == "StatefulSet") | .spec.template' |
+  jq -c --arg app "$app_name" --arg key "$credentials_secret" --arg read_only_key "$backup_secret" '
+    select(.metadata.labels["app.kubernetes.io/name"] != $app)
+    | {labels: .metadata.labels, holds_key: ([.spec.volumes[]? | .secret.secretName, .projected.sources[]?.secret.name]
+        | any(. == $key or . == $read_only_key))}')
 [ "$worker_number" -gt 0 ] || fail "the layer $(dirname "$APP_MANIFEST") renders no workload besides $app_name to probe"
 # The backup's pod: the pods of a PreBackupPod reach the S3 port where the app's layer includes the Component that gives
 # them the backup's key, and in no other namespace. k8up labels the pods of a PreBackupPod with its name.
