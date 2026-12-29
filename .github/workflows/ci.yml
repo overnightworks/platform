@@ -177,7 +177,7 @@ jobs:
           mise exec -- tests/apparmor/containerd_template_lacks_the_stacked_peer_rules_while_the_copy_is_declared.sh
           mise exec -- tests/apparmor/exit_check_names_each_breach.sh
 
-      - name: Check every Python file outside tests/objectstore with pyright in strict mode
+      - name: Check every Python file outside tests/objectstore with pyright in strict mode, and that no tracked one lies where either table skips it
         run: mise run legal:typecheck
 
       - name: Run the legal project's tests at 100 % branch coverage

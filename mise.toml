@@ -726,10 +726,20 @@ uv run --project src/legal --locked coverage xml -o src/legal/coverage.xml
 '''
 
 [tasks."legal:typecheck"]
-description = "Check every Python file outside tests/objectstore with pyright in strict mode, at the version src/legal/uv.lock pins"
+description = "Check every Python file outside tests/objectstore with pyright in strict mode, at the version src/legal/uv.lock pins, and that no tracked one lies where either table skips it"
 env = { UV_PROJECT_ENVIRONMENT = "{{ env.XDG_CACHE_HOME | default(value=env.HOME ~ '/.cache') }}/platform/legal/venv", PYTHONDONTWRITEBYTECODE = "1" }
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+# Below a table's own folder pyright skips these names even under an explicit exclude, so no table reads such a file.
+tracked="$(git -c core.quotePath=false ls-files -- '*.py' '*.pyi')"
+if grep -E '^(src/legal|tests/objectstore/app_client)/(.*/)?(\.|__editable__\.|node_modules/|__pycache__/)' <<<"$tracked" >&2; then
+  echo "legal:typecheck: pyright skips the files above, so no table checks them" >&2
+  exit 1
+fi
 # pyright takes its settings from the directory it starts in.
-run = "uv run --directory src/legal --locked pyright"
+uv run --directory src/legal --locked pyright
+'''
 
 [tasks."legal:check"]
 description = "Check an app's legal files with the section validator: legal:check <key> <dir>, whose legal/ holds datenschutz.html and optionally nutzungsbedingungen.html"
