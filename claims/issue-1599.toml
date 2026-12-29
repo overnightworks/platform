@@ -1,0 +1,7 @@
+claim_id = "8cf931e9e51c482ea7325b97c69fc685"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "951aa52db0083438a918e66038b77ed4cc83063c"
+branch = "claude/issue-1599-hopin-probe-comments-match-the-release"
+scope = ["apps/hopin/hopin.yaml"]
+opened_commit = "3f52e17c9f1c864296fcb62b3a82787a935bf365"
