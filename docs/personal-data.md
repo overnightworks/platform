@@ -125,16 +125,13 @@ the `[memory]` table of `personas.toml`, in these tables:
   such an entry still named stays until `memory erase` clears the table, or until it is named again and a later cut
   frees it.
 - `release_floor`: one row holding the oldest database revision a release may still run against, no personal data. A
-  release below it refuses to start; the oldest release it admits is v2026.12.08.1.
+  release below it refuses to start; the oldest release it admits is v2026.12.28.1.
 - `read_marks`: for each place an agent read, its visit and the highest line number kept of it. A new visit replaces the
   mark; it stays across `memory erase` and the sweep.
-- Four tables hold an agent's working state: `history_entries` (lines, table states, calls, spoken sentences, skills and
-  tools it loaded), `answered_turns`, `agent_turns` and `agent_owner`. The sweep also removes history entries first read
-  before `keep_days`, with the answered turns they ended. The cut past `history_bytes` and `memory erase` clear
-  `history_entries`; `answered_turns` goes when the entries it told leave or at `memory erase`; `agent_turns` is
-  overwritten by the next write; `agent_owner` is renewed at every takeover and every erase.
-  `history_entries` is still written and cut, but no turn loads his history from it and the age cut no longer reads it;
-  only `memory erase` deletes and counts it.
+- Three tables hold an agent's working state: `answered_turns`, `agent_turns` and `agent_owner`. The sweep also removes
+  history entries first read before `keep_days`, with the answered turns they ended. `answered_turns` goes when the
+  entries it told leave or at `memory erase`; `agent_turns` is overwritten by the next write; `agent_owner` is renewed
+  at every takeover and every erase.
   An answered turn keeps its listeners in `answered_turns.listeners`: the persons and agents present at the place at its
   latest read, the agent himself apart, each by `people` id with its kind, null where unknown. They are deleted with the
   turn, and a person nothing names any more is freed by the same cut.
