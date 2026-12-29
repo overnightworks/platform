@@ -55,6 +55,11 @@ Impact: the platform does not run on the PC before step 6.
     elapse at 01:30 UTC, at midnight and at 03:00 UTC (the `NEXT` column), and
     `systemctl --user is-enabled dev.mise.gpu-use-return-at-boot` prints `enabled`. Reading a night: `docs/operations.md`
     OPS-24; a day's key check: OPS-64; a day's settings check: `docs/github-settings.md` GH-16.
+12. The ACE-Step worker's checkpoints, on a PC that holds none, an agent, once the claim `acestep-checkpoints` of the
+    namespace `songmaker` is Bound: in songmaker's checkout, `uv sync --frozen --inexact --extra acestep-worker`, then
+    `scripts/download_models.sh /opt/local-path-provisioner/songmaker/acestep-checkpoints`. It fetches public
+    repositories at the commits it pins and exits non-zero when the Hub does not confirm a file; run again, it completes
+    an interrupted download.
 
 Rollback: [remove a host part](remove-a-host-part.md), or [uninstall k3s](uninstall-k3s.md).
 

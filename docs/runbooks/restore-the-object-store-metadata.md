@@ -19,9 +19,11 @@ back.
    kustomization board`, `flux suspend kustomization presentator`, `flux suspend kustomization songmaker` and `flux
    suspend kustomization objectstore`, scales the pods that hold a bucket's key away, `kubectl -n board scale deployment
    board --replicas 0`, `kubectl -n presentator scale deployment web --replicas 0` and
-   `kubectl -n songmaker scale deployment web --replicas 0`, which keeps S3 access closed until step 6 has reconciled
-   the restored store, then scales the store away, `kubectl -n objectstore scale statefulset garage --replicas 0`, and
-   deletes the Job, `kubectl -n objectstore delete job apply`.
+   `kubectl -n songmaker scale deployment web music-worker scoring-worker --replicas 0`, which keeps S3 access closed
+   until step 6 has reconciled the restored store, then scales the store away,
+   `kubectl -n objectstore scale statefulset garage --replicas 0`, and deletes the Job,
+   `kubectl -n objectstore delete job apply`. Step 2 starts only once songmaker's pods of those three Deployments are
+   gone, which takes up to 330 s, as a worker drains its running jobs first.
 2. An agent starts a Pod in `objectstore` that mounts the claim `data-garage-0` at `/data`, runs as user and group 1000
    with the busybox image of `PROBE_IMAGE` in `.github/workflows/ci.yml`, and meets Pod Security `restricted`
    (`automountServiceAccountToken: false`, no privilege escalation, every capability dropped, a seccomp profile of

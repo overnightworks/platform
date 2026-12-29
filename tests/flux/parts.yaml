@@ -459,6 +459,10 @@ backup-1:
     - run: tests/personas/migrate_through_the_runners_policy_fills_the_key_tables.sh
       env:
         PERSONAS_NAMESPACE: personas
+    # Before the next cell, whose Deployment's pods carry personas' labels.
+    - run: tests/network/an_app_reaches_only_its_stores_and_public_443.sh
+      args: [personas, postgres]
+      env: {OUTSIDE_TARGET: "github.com:443"}
     - run: tests/personas/two_pods_are_ready_and_a_rollout_keeps_both_available.sh
       env:
         PERSONAS_NAMESPACE: personas
