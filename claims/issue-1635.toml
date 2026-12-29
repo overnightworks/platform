@@ -1,7 +1,0 @@
-claim_id = "e9cab9c3a4e94d9b9335cd8e09c5657b"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "dfb0d94de02e323588cf61292d1dc91fe3c73619"
-branch = "claude/issue-1635-one-pod-exceptions-in-the-app-document"
-scope = ["docs/app.md"]
-opened_commit = "ab730694095a429811b902144281b85571e95520"
