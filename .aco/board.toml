@@ -13,3 +13,10 @@ label = "audit-architecture"
 landings = 200
 days = 30
 run = "Run the atelier audit skill with the architecture check goal."
+
+[[audit]]
+name = "advisories"
+label = "audit-advisories"
+landings = 5000
+days = 7
+run = "Open a distributor with `aco item new --audit advisories` that holds a line `audited through <full sha of the trunk tip read>`. For every image, chart and tool the tree pins, read its vendor's published security advisories against the pinned version and judge whether the affected part is used here. A finding that is real here becomes an item ahead of feature work; every other one is one line in the distributor. Issues are public: name the release and the fix, never the way in. Then close the distributor."
