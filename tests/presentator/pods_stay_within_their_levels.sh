@@ -183,6 +183,13 @@ judge_structure() {
   exactly "$manifest" "the web does not share its process namespace" "$WEB | .shareProcessNamespace" 'true'
   found "$manifest" "a template other than the web's shares its process namespace" \
     "select((.kind == \"Deployment\" and .metadata.name == \"web\") | not) | $SPECS | select(.shareProcessNamespace == true)"
+  # Every process of the web's pod sees the others, so the container routed runs under a uid of its own and holds no
+  # store credential, which reaches a container through its environment or a mount.
+  found "$manifest" "the web has a container besides web and routed" "$WEB | .containers[] | select(.name != \"web\" and .name != \"routed\")"
+  found "$manifest" "the web's container routed does not run as uid 65534" \
+    "$WEB | .containers[] | select(.name == \"routed\" and .securityContext.runAsUser != 65534)"
+  found "$manifest" "the web's container routed holds a store credential" \
+    "$WEB | .containers[] | select(.name == \"routed\" and (.env != null or .envFrom != null or .volumeMounts != null))"
   found "$manifest" "a template sets fsGroup" "$SPECS | select(.securityContext.fsGroup != null)"
   # The platform's Postgres and Redis bases probe through `pg_isready` and `redis-cli`, exec probes; both are held to
   # restricted above.
@@ -446,6 +453,12 @@ mutant "the worker sets podManagementPolicy without the annotation" "($on_worker
 mutant "the web takes a pod away before its replacement is Ready" "($on_web | .spec.strategy.rollingUpdate.maxUnavailable) = 1"
 mutant "the web takes a pod away before its replacement is Ready" "($on_web | .spec.strategy.type) = \"Recreate\""
 mutant "the web does not share its process namespace" "($on_web | .spec.template.spec.shareProcessNamespace) = false"
+routed="$on_web | .spec.template.spec.containers[] | select(.name == \"routed\")"
+mutant "the web has a container besides web and routed" "($on_web | .spec.template.spec.containers) += [{\"name\": \"second\"}]"
+mutant "the web's container routed does not run as uid 65534" "($routed | .securityContext.runAsUser) = 1001"
+mutant "the web's container routed holds a store credential" "($routed | .volumeMounts) = [{\"name\": \"secrets\", \"mountPath\": \"/run/secrets\"}]"
+mutant "the web's container routed holds a store credential" "($routed | .env) = [{\"name\": \"PRESENTATOR_DATABASE_PASSWORD_FILE\", \"value\": \"/run/postgres/password\"}]"
+mutant "the web's container routed holds a store credential" "($routed | .envFrom) = [{\"secretRef\": {\"name\": \"presentator\"}}]"
 mutant "a template sets fsGroup" "($on_web | .spec.template.spec.securityContext.fsGroup) = 1001"
 mutant "a template sets fsGroup" "($on_worker | .spec.template.spec.securityContext.fsGroup) = 1001"
 mutant "a container has an exec probe or a postStart hook" \

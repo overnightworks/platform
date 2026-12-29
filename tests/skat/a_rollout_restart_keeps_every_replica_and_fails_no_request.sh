@@ -14,11 +14,4 @@ cleanup() {
 }
 trap 'cleanup' EXIT
 
-replicas="$(kubectl --namespace skat get deployment skat -o jsonpath='{.spec.replicas}')"
-holders_start skat-holders skat.hallucinai.de "$replicas" /login /api/tables "" 0
-holders_ready skat-holders
-old_pods skat app.kubernetes.io/name=skat
-"$(dirname "${BASH_SOURCE[0]}")/../rollout_keeps_every_replica.sh" skat skat
-await_old_pods_gone skat
-holders_stop skat-holders
-holders_fail_no_request skat-holders "$replicas" '200|429' '403|429'
+rollout_fails_no_request skat skat skat.hallucinai.de /login /api/tables '200|429' '403|429'

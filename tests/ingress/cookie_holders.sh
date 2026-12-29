@@ -120,13 +120,14 @@ done'
 
 holders_pods=()
 
-# holders_start <pod> <host> <holders> <GET path> <POST path> <stream path or empty> <seconds between requests>
+# holders_start <pod> <Service namespace> <Service> <host> <holders> <GET path> <POST path> <stream path or empty>
+# <seconds between requests>: the client takes the cookie name from the Service's annotation.
 holders_start() {
   local cookie_name
-  cookie_name="$(kubectl --namespace skat get service skat \
+  cookie_name="$(kubectl --namespace "$2" get service "$3" \
     -o jsonpath='{.metadata.annotations.traefik\.ingress\.kubernetes\.io/service\.sticky\.cookie\.name}')"
   holders_pods+=("$1")
-  shell_pod "$TUNNEL_NAMESPACE" "$1" "$holders_script" "$(traefik_web_origin)" "${@:2}" "$cookie_name"
+  shell_pod "$TUNNEL_NAMESPACE" "$1" "$holders_script" "$(traefik_web_origin)" "${@:4}" "$cookie_name"
 }
 
 # The line stands at the log's start, and the log is read whole into a variable, since a pipe's early end would fail
@@ -199,4 +200,19 @@ old_pods() {
 await_old_pods_gone() {
   kubectl --namespace "$1" wait "${old_pod_names[@]}" --for=delete --timeout=3m
   sleep 5
+}
+
+# rollout_fails_no_request <namespace> <app> <host> <GET path> <POST path> <GET statuses> <POST statuses>: a rollout
+# restart of the Deployment and Service <app>, whose pods carry app.kubernetes.io/name=<app>, keeps every replica
+# available and fails no request of a client that holds the route cookie, sent without a pause between them.
+rollout_fails_no_request() {
+  local replicas client="$1-holders"
+  replicas="$(kubectl --namespace "$1" get deployment "$2" -o jsonpath='{.spec.replicas}')"
+  holders_start "$client" "$1" "$2" "$3" "$replicas" "$4" "$5" "" 0
+  holders_ready "$client"
+  old_pods "$1" "app.kubernetes.io/name=$2"
+  "$(dirname "${BASH_SOURCE[0]}")/../rollout_keeps_every_replica.sh" "$1" "$2"
+  await_old_pods_gone "$1"
+  holders_stop "$client"
+  holders_fail_no_request "$client" "$replicas" "$6" "$7"
 }
