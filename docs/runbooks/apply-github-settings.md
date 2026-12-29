@@ -14,6 +14,9 @@ Impact: the security and merge settings of the managed repositories and the orga
 
 ## Fix
 
+A plan that fails a condition of the root is fixed at its cause first (switch CodeQL default setup off, or declare or
+list the repository), then planned again.
+
 1. An agent, in a clean checkout at `origin/main`: `scripts/apply_opentofu.sh github --apply`. It applies the plan
    of that same run.
 2. An agent: `scripts/apply_opentofu.sh github`. It exits 0.

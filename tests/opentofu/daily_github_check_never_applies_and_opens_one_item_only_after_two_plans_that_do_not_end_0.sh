@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: GH-10, GH-11, GH-12, GH-13, GH-14, GH-15.
+# Spec: GH-10, GH-11, GH-12, GH-13, GH-14, GH-15, GH-16.
 # Drive scripts/github_check.sh in a checkout of its own against a fake scripts/apply_opentofu.sh, gh, aco and sleep: it
 # plans and never applies, opens nothing when a plan ends 0, opens one item on platform's board when a second plan after a
 # pause ends other than 0 too, names the exit code, the command and the runbook and nothing of the plan, opens none while

@@ -78,8 +78,10 @@ Ruled by the operator: GH-10 to GH-15; decided by the head: GH-16.
   `~/git/platform`, which no apply starts. A run whose difference stands on an open item ends 0; one that ends 1 is a
   failed unit.
 
-A landed change nobody applied yet is such a difference. `systemctl --user --failed` lists a failed run, and
-`journalctl --user -u dev.mise.github-check` holds each run's plans.
+A landed change nobody applied yet is such a difference once the checkout holds it. The check never fetches, so a change
+landed and applied from another checkout shows as a difference until `~/git/platform` is pulled: pull before following
+the item. `systemctl --user --failed` lists a failed run, and `journalctl --user -u dev.mise.github-check` holds each
+run's plans.
 
 Not seen: whatever changes and changes back between two runs, a bypass used in between included, and anything while the PC
 is off or nobody has signed in since its boot, as the keyring holds the login.
