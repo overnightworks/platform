@@ -1,8 +1,0 @@
-claim_id = "9526c355d5664293b412cb911ee82b75"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "dfb0d94de02e323588cf61292d1dc91fe3c73619"
-branch = "claude/issue-1627-grafana-and-gh-hold-their-fixes"
-scope = ["infrastructure/grafana", "mise.lock", "mise.toml"]
-opened_commit = "505090c560c49468ed9af06baf636b2824a38a4a"
-whole_reason = "Two pins move to their fixed releases, each with its generated file."
