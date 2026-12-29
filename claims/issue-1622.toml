@@ -1,7 +1,0 @@
-claim_id = "4e7bc5e0a36840669fe44352b0c0afbc"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "cfd0e68d0c1309019a2a15c999b2c53fa43a5b34"
-branch = "claude/issue-1622-pinned-programs-advisories-weekly"
-scope = [".aco/board.toml"]
-opened_commit = "4268469442cb16b35a8d95931e45c5dfbb36c88f"
