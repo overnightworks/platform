@@ -103,7 +103,7 @@ expect_calls() {
   [ "$actual" = "$expected" ] || fail "$case_name: the calls were '${actual//$'\n'/ | }', not '${expected//$'\n'/ | }'"
 }
 expect_output_with() { grep -qF -- "$1" <<<"$run_output" || fail "$case_name: the output lacks '$1': $run_output"; }
-items() { yq -p json -oy 'length' "$state/open_items.json"; }
+items() { "$real_yq" -p json -oy 'length' "$state/open_items.json"; }
 
 case_name="no difference"
 fresh_world 0
