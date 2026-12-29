@@ -1,0 +1,8 @@
+claim_id = "71453cd549b344c9a9d17538382fe0ef"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "cfd0e68d0c1309019a2a15c999b2c53fa43a5b34"
+branch = "claude/issue-1619-songmakers-workers-reach-the-bucket"
+scope = ["apps/songmaker/music-worker.yaml", "apps/songmaker/scoring-worker.yaml", "apps/songmaker/web.yaml", "docs/ARCHITECTURE.md", "docs/app.md", "docs/runbooks/change-an-object-store-key.md", "docs/runbooks/restore-the-object-store-metadata.md", "infrastructure/objectstore/garage.yaml", "tests/objectstore/bucket_key_reaches_only_its_bucket.sh", "tests/songmaker/workers_are_ready_at_their_full_ref_and_scoring_reaches_only_its_stores.sh"]
+opened_commit = "4280b1cd824e8a9cedcf2fb1d6f182d4e9924f03"
+whole_reason = "The key, the network path on both sides, the documents that name the holders and the two cells that judge them are one change."
