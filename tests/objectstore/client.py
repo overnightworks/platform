@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the program's one output owner
 """An app's S3 client for bucket_key_reaches_only_its_bucket.sh: botocore with only the environment the app's manifest
 holds, the bucket named in the variable that argv names, addressed by path as the apps' adapters do. Every mode first
 waits until the endpoint accepts a connection: under an egress policy a fresh Pod can be refused until the policy
@@ -260,4 +259,5 @@ def main(arguments: list[str]) -> None:
         raise SystemExit(f"FAIL: the mode {mode} is unknown")
 
 
-main(sys.argv[1:])
+if __name__ == "__main__":
+    main(sys.argv[1:])

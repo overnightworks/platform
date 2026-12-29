@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the program's one output owner
 """`legal:build`: the legal pages built from the frame, the sections and the app texts in the working directory, all three written."""
 
 import hashlib
@@ -179,7 +178,8 @@ def _read_app_text(path: Path, key: str, entries: Stand, zone: str) -> Block:
     return Block(shown, page, BlockKind.APP, parse_fragment(shown, data, key, zone), day)
 
 
-def main(arguments: list[str]) -> int:
+def main(arguments: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if arguments is None else arguments
     if len(arguments) != 1:
         print("usage: platform_legal.build <zone>", file=sys.stderr)
         return 2
@@ -195,4 +195,4 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())
