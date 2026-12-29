@@ -16,6 +16,8 @@ client.py digests <bucket variable>: prints key, size and sha256 of every object
 compared, without the zero-byte keys that end in a slash, which the copy leaves out.
 """
 
+from __future__ import annotations
+
 import hashlib
 import http.client
 import os
@@ -23,6 +25,8 @@ import socket
 import sys
 import time
 import uuid
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 from urllib.parse import quote, urlsplit
 
 import boto3
@@ -30,6 +34,11 @@ from botocore.auth import S3SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.config import Config
 from botocore.exceptions import ClientError
+
+# The stubs are installed only where the client is checked, not where it runs.
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
+    from mypy_boto3_s3.type_defs import CompletedPartTypeDef, ListObjectsV2OutputTypeDef
 
 MEBIBYTE = 1024 * 1024
 ENDPOINT_WAIT_SECONDS = 60
@@ -78,6 +87,8 @@ def wait_for_endpoint() -> None:
 
 
 def status_of(error: ClientError) -> int:
+    if "ResponseMetadata" not in error.response:
+        raise error
     return error.response["ResponseMetadata"]["HTTPStatusCode"]
 
 
@@ -96,7 +107,7 @@ def require(condition: bool, description: str) -> None:
         raise SystemExit(f"FAIL: {description}")
 
 
-def refused_with(status: int, description: str, call) -> None:
+def refused_with(status: int, description: str, call: Callable[[], object]) -> None:
     try:
         call()
     except ClientError as error:
@@ -107,16 +118,16 @@ def refused_with(status: int, description: str, call) -> None:
     raise SystemExit(f"FAIL: {description}: succeeded, not {status}")
 
 
-def refused_put(client, bucket: str, key: str, description: str) -> None:
+def refused_put(client: S3Client, bucket: str, key: str, description: str) -> None:
     refused_with(403, description, lambda: client.put_object(Bucket=bucket, Key=key, Body=b"x"))
     # The store refuses before botocore sends the body it declared (Expect: 100-continue), yet botocore keeps the
     # connection, where the store can read the next request's first byte as that body.
     client.close()
 
 
-def multipart_put(client, bucket: str, key: str) -> None:
+def multipart_put(client: S3Client, bucket: str, key: str) -> None:
     upload = client.create_multipart_upload(Bucket=bucket, Key=key)["UploadId"]
-    parts = []
+    parts: list[CompletedPartTypeDef] = []
     for number, body in enumerate([b"a" * (5 * MEBIBYTE), b"b" * MEBIBYTE], start=1):
         etag = client.upload_part(Bucket=bucket, Key=key, UploadId=upload, PartNumber=number, Body=body)["ETag"]
         parts.append({"PartNumber": number, "ETag": etag})
@@ -133,7 +144,10 @@ def exact_request(method: str, bucket: str, key: str, body: bytes = b"") -> None
         data=body,
         headers={"x-amz-content-sha256": hashlib.sha256(body).hexdigest()},
     )
-    S3SigV4Auth(boto3.session.Session().get_credentials().get_frozen_credentials(), "s3", os.environ["AWS_DEFAULT_REGION"]).add_auth(request)
+    credentials = boto3.session.Session().get_credentials()
+    if credentials is None or endpoint.hostname is None:
+        raise SystemExit("FAIL: the environment holds no credentials or no endpoint host")
+    S3SigV4Auth(credentials.get_frozen_credentials(), "s3", os.environ["AWS_DEFAULT_REGION"]).add_auth(request)
     connection = http.client.HTTPConnection(endpoint.hostname, endpoint.port)
     connection.request(method, path, body, dict(request.headers))
     status = connection.getresponse().status
@@ -141,14 +155,20 @@ def exact_request(method: str, bucket: str, key: str, body: bytes = b"") -> None
     require(status < 300, f"{method} of an object answered {status}")
 
 
-def keys_of(client, bucket: str) -> list[str]:
-    keys = []
-    for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket):
-        keys += [item["Key"] for item in page.get("Contents", [])]
+def keys_in(listing: ListObjectsV2OutputTypeDef) -> list[str]:
+    keys: list[str] = []
+    for item in listing.get("Contents", []):
+        if "Key" not in item:
+            raise SystemExit("FAIL: a listing holds an object without a key")
+        keys.append(item["Key"])
     return keys
 
 
-def plant(client, bucket: str, name: str) -> None:
+def keys_of(client: S3Client, bucket: str) -> list[str]:
+    return [key for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket) for key in keys_in(page)]
+
+
+def plant(client: S3Client, bucket: str, name: str) -> None:
     require(name in SETS, f"the set {name} is unknown")
     for key, body in SETS[name].items():
         exact_request("PUT", bucket, key, body)
@@ -162,14 +182,14 @@ def plant(client, bucket: str, name: str) -> None:
     print(f"ok: planted the set {name}: {len(SETS[name]) + (name == 'base') + (LARGE_OBJECTS if name == 'large' else 0)} objects")
 
 
-def clear(client, bucket: str) -> None:
+def clear(client: S3Client, bucket: str) -> None:
     for key in keys_of(client, bucket):
         exact_request("DELETE", bucket, key)
     require(keys_of(client, bucket) == [], "the bucket still holds objects")
     print("ok: the bucket holds no object")
 
 
-def digests(client, bucket: str) -> None:
+def digests(client: S3Client, bucket: str) -> None:
     for key in sorted(keys_of(client, bucket)):
         body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
         if key.endswith("/") and not body:
@@ -177,7 +197,7 @@ def digests(client, bucket: str) -> None:
         print(f"{len(body)}\t{hashlib.sha256(body).hexdigest()}\t{key}")
 
 
-def allowed(client, bucket: str, other_bucket: str) -> None:
+def allowed(client: S3Client, bucket: str, other_bucket: str) -> None:
     prefix = f"cell-{uuid.uuid4().hex}/"
     small, large = prefix + "small", prefix + "large"
     client.put_object(Bucket=bucket, Key=small, Body=b"0123456789")
@@ -190,7 +210,7 @@ def allowed(client, bucket: str, other_bucket: str) -> None:
     require(ranged["ResponseMetadata"]["HTTPStatusCode"] == 206, "a ranged get did not answer 206")
     require(ranged["Body"].read() == b"aabb", "a ranged get across the part boundary returned other bytes")
     print("ok: ranged get answers 206 with the bytes across the boundary of two parts")
-    listed = [item["Key"] for item in client.list_objects_v2(Bucket=bucket, Prefix=prefix).get("Contents", [])]
+    listed = keys_in(client.list_objects_v2(Bucket=bucket, Prefix=prefix))
     require(sorted(listed) == [large, small], f"a list by prefix returned {listed}")
     print("ok: list by prefix")
     for key in (small, large):
@@ -209,13 +229,13 @@ def allowed(client, bucket: str, other_bucket: str) -> None:
     )
 
 
-def denied(client, bucket: str) -> None:
+def denied(client: S3Client, bucket: str) -> None:
     refused_put(client, bucket, "x", "put to the bucket")
     refused_with(403, "list of the bucket", lambda: client.list_objects_v2(Bucket=bucket))
 
 
-def read_only(client, bucket: str, key: str, other_bucket: str) -> None:
-    listed = [item["Key"] for item in client.list_objects_v2(Bucket=bucket).get("Contents", [])]
+def read_only(client: S3Client, bucket: str, key: str, other_bucket: str) -> None:
+    listed = keys_in(client.list_objects_v2(Bucket=bucket))
     require(key in listed, "the list of the bucket lacks the object")
     print("ok: list of the bucket")
     require(client.get_object(Bucket=bucket, Key=key)["Body"].read() == SEED_BODY, "the object came back changed")
@@ -234,7 +254,7 @@ def read_only(client, bucket: str, key: str, other_bucket: str) -> None:
 
 def main(arguments: list[str]) -> None:
     mode, bucket_variable = arguments[0], arguments[1]
-    client = boto3.client("s3", config=Config(s3={"addressing_style": "path"}))
+    client: S3Client = boto3.client("s3", config=Config(s3={"addressing_style": "path"}))
     bucket = os.environ[bucket_variable]
     wait_for_endpoint()
     if mode == "allowed":
