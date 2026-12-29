@@ -811,6 +811,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Install the pinned tools
@@ -818,6 +819,15 @@ jobs:
 
       - name: Check that the Keycloak hold serves hallucinai's realm to an app's proof and leaves no container, network or volume
         run: mise exec -- tests/keycloak/hold_serves_the_realm_and_leaves_nothing.sh
+
+      - name: Carry the database of the base's Keycloak forward and back when the pull request changes its image
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          # On a pull request the checkout is the merge commit, whose first parent is main.
+          git archive HEAD^1 infrastructure scripts | tar --extract --directory "$RUNNER_TEMP/base"
+          mise exec -- tests/keycloak/a_bump_carries_the_database_forward_and_back.sh "$RUNNER_TEMP/base"
 
   # The guard of every release/* pull request: the YAML below decides from the event alone whether the run is a bump, and
   # a bump is judged by the base's own script, read from a checkout of the base alone, on the merge commit as data. Every

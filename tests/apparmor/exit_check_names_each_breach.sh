@@ -2,7 +2,8 @@
 # containerd_template_lacks_the_stacked_peer_rules_while_the_copy_is_declared.sh passes on a template without the
 # stacked-peer rules and on a removed copy, and fails, naming the breach, for a template that holds either rule while
 # the copy is declared and present, a go.mod without or with several replace lines, a page that is no template and a
-# mise.toml without K3S_VERSION. Its two reads of GitHub come from files here.
+# mise.toml without K3S_VERSION. Its two reads of GitHub come from files here, and the mise.toml that declares the copy
+# is the repository's with the entry's source in place of its state.
 set -eo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
@@ -10,7 +11,6 @@ export PATH="$HOME/.local/bin:$PATH"
 check="$(dirname "${BASH_SOURCE[0]}")/containerd_template_lacks_the_stacked_peer_rules_while_the_copy_is_declared.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-source_file=host/apparmor/cri-containerd.apparmor.d
 entry_range='/^\[bootstrap.files."\/etc\/apparmor.d\/cri-containerd.apparmor.d"\]/,/^$/'
 
 cat >"$scratch/go.mod" <<'GO'
@@ -36,10 +36,12 @@ GO
   cat "$scratch/go.mod"
   echo '	github.com/containerd/containerd/v2 => github.com/k3s-io/containerd/v2 v2.3.8-k3s1'
 } >"$scratch/go-with-two-replaces.mod"
-mutant mise.toml "$scratch/absent.toml" "${entry_range}s/^mode = .*/&\nstate = \"absent\"/"
-mutant mise.toml "$scratch/entryless.toml" "${entry_range}d"
-mutant mise.toml "$scratch/unpinned.toml" '/^K3S_VERSION = /d'
+mutant mise.toml "$scratch/declared.toml" \
+  "${entry_range}s#^state = .*#source = \"host/apparmor/cri-containerd.apparmor.d\"#"
+mutant "$scratch/declared.toml" "$scratch/entryless.toml" "${entry_range}d"
+mutant "$scratch/declared.toml" "$scratch/unpinned.toml" '/^K3S_VERSION = /d'
 export K3S_GO_MOD_FILE="$scratch/go.mod" CONTAINERD_TEMPLATE_FILE="$scratch/template-without-the-rules.go"
+export MISE_FILE="$scratch/declared.toml"
 
 # expect_pass <name> <text of the output>: the check, run on the files the caller set in the environment, passes.
 expect_pass() {
@@ -54,7 +56,7 @@ CONTAINERD_TEMPLATE_FILE="$scratch/template-with-the-signal-rule.go" expect_brea
   "holds the stacked-peer rules" "$check"
 CONTAINERD_TEMPLATE_FILE="$scratch/template-with-the-ptrace-rule.go" expect_breach "a template with the ptrace rule" \
   "holds the stacked-peer rules" "$check"
-CONTAINERD_TEMPLATE_FILE="$scratch/template-with-the-signal-rule.go" MISE_FILE="$scratch/absent.toml" \
+CONTAINERD_TEMPLATE_FILE="$scratch/template-with-the-signal-rule.go" MISE_FILE=mise.toml \
   expect_pass "a template with the rules and the entry absent" "the copy is removed (entry: absent"
 CONTAINERD_TEMPLATE_FILE="$scratch/template-with-the-signal-rule.go" MISE_FILE="$scratch/entryless.toml" \
   expect_pass "a template with the rules and no entry" "the copy is removed (entry: none"

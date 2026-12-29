@@ -49,7 +49,7 @@ The copy of containerd's AppArmor profile, once `tests/apparmor/containerd_templ
 is red, which happens in the pull request that moves `K3S_VERSION` to a k3s whose containerd holds the two rules:
 
 12. An agent, pull request: `K3S_VERSION` and `K3S_INSTALLER_SHA256` move to that k3s, and `/etc/apparmor.d/cri-containerd.apparmor.d`
-    gets `state = "absent"`.
+    gets `state = "absent"` and loses its `source`, which mise refuses on an absent file.
 13. The operator: `mise run bootstrap:k3s`, so that k3s runs the fixed containerd before the copy goes. A containerd
     without the rules on a kernel from 7.0.0-41 loads its own unfixed profile once none is loaded.
 14. The operator: `scripts/bootstrap_pc.sh --only files,services`. The file goes; its profile stays loaded until the

@@ -231,9 +231,10 @@ cluster's admission policies, the one owner of which image may run, over every P
 image reference in the env of ci.yml and of the cells in `tests/flux/parts.yaml`, and adds the release checks the
 policies cannot make: each app ref's tag, attestation and signer commit. `cluster` is the one job the gate reads under
 that name, red unless every leg the scope started succeeded; `bootstrap` runs the host step on a bare Ubuntu image;
-`opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls;
-`litellm-bump` carries the database of a pull request that moves LiteLLM to a newer release forward on a restored copy
-and back; `release-bump-scope` judges every `release/*` pull request of this repository with the base's
+`opentofu` tests both roots; `keycloak-hold` and `app-garage` prove the two entries an app's own CI calls, and on a
+pull request that brings a newer Keycloak `keycloak-hold` also carries the old release's database forward on a restored
+copy and back; `litellm-bump` carries the database of a pull request that moves LiteLLM to a newer release forward on a
+restored copy and back; `release-bump-scope` judges every `release/*` pull request of this repository with the base's
 `scripts/release_bump_scope.sh`, run on the merge commit read as data, so that a bump changes only one app's release
 Component, legal copies and their entries, and passes every other run; `quality` is the shared gate. A cell is a script
 under `tests/<area>/` named for what it proves.
@@ -243,7 +244,7 @@ in logins of the guest, the throwaway age key and the candidate overlay in place
 then reach the guest's API server through a tunnel over `lxc exec` and judge every layer Ready; the candidate server and
 the stand-in values of `tests/flux/stand_in.vars` are the `cluster-part` job's own. The job also starts a container of
 the pinned Postgres image in the guest's Docker and fails when its first process, a child of it or a process of
-`docker exec` carries a stacked AppArmor label, which is why Docker's profile has no host copy as containerd's has.
+`docker exec` carries a stacked AppArmor label, which is why Docker's profile needs no host copy.
 `release-bump.yml` computes each app's bump on its schedule or on dispatch, without a write credential, and publishes
 nothing yet.
 
