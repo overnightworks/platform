@@ -725,6 +725,12 @@ uv run --project src/legal --locked coverage report
 uv run --project src/legal --locked coverage xml -o src/legal/coverage.xml
 '''
 
+[tasks."legal:typecheck"]
+description = "Check src/legal/src and the Python under scripts/ with pyright in strict mode, at the version src/legal/uv.lock pins"
+env = { UV_PROJECT_ENVIRONMENT = "{{ env.XDG_CACHE_HOME | default(value=env.HOME ~ '/.cache') }}/platform/legal/venv", PYTHONDONTWRITEBYTECODE = "1" }
+# pyright takes its settings from the directory it starts in.
+run = "uv run --directory src/legal --locked pyright"
+
 [tasks."legal:check"]
 description = "Check an app's legal files with the section validator: legal:check <key> <dir>, whose legal/ holds datenschutz.html and optionally nutzungsbedingungen.html"
 env = { UV_PROJECT_ENVIRONMENT = "{{ env.XDG_CACHE_HOME | default(value=env.HOME ~ '/.cache') }}/platform/legal/venv", PYTHONDONTWRITEBYTECODE = "1", PYTHONPATH = "src/legal/src" }

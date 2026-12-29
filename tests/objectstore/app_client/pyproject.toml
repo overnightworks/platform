@@ -5,5 +5,14 @@ description = "An app's S3 client as the app-garage job drives it"
 requires-python = ">=3.14"
 dependencies = ["boto3==1.44.5"]
 
+# Not a default group: the program an app's CI drives runs on boto3 alone. Node comes from the lock too, so pyright
+# fetches nothing at run time.
+[dependency-groups]
+typecheck = ["boto3-stubs-lite[s3]==1.44.5", "pyright[nodejs]==1.1.414"]
+
 [tool.uv]
 package = false
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["put_get_list_delete.py"]

@@ -32,7 +32,7 @@ def check_app(key: str, directory: Path, zone: str) -> list[str]:
     """The pages that passed; the first refusal raises."""
     if not directory.is_dir():
         raise LegalError(f"{directory}: is not a directory")
-    passed = []
+    passed: list[str] = []
     for page, required in ((REQUIRED_PAGE, True), (OPTIONAL_PAGE, False)):
         if (found := read_page(directory, page, required)) is not None:
             parse_fragment(found[0], found[1], key, zone)
