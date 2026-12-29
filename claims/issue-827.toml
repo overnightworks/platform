@@ -1,8 +1,0 @@
-claim_id = "cf67533abd3843fcaea121c8c3c6a891"
-agent = "Claude f4b7e7ed-84f9-4a72-9180-337581825105"
-role = "builder"
-base = "8b08addf405bff170ade279f5553e0aee8733b7d"
-branch = "claude/issue-827-the-gateway-probe-finds-each-calls-row"
-scope = ["docs/operations.md", "scripts/litellm_gateway_probe.sh", "tests/litellm"]
-opened_commit = "521869898b572d74e50d35e00925e5eb2f057090"
-whole_reason = "The probe, its fake gateway and the document naming its questions change together, or the cell judges a lookup the probe no longer makes."
