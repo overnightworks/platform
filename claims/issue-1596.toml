@@ -1,8 +1,0 @@
-claim_id = "12891463acac4bc0a2ecf066ed27b516"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "cfbce2491abd0045dc030698105d2ddccfd38370"
-branch = "claude/issue-1596-no-comment-silences-a-tool"
-scope = ["quality/config.toml", "scripts/release_bump_create_app_listener.py", "src/legal", "tests/flux/public_names.sh", "tests/litellm/fake_gateway.py", "tests/objectstore", "tests/people-sharing/fake_keycloak.py"]
-opened_commit = "f1e210bc55d668c63f754b6095be5c21cdd75b20"
-whole_reason = "Ten comments of one kind, gone in one pass; no file's behaviour changes."
