@@ -133,8 +133,8 @@ spec:
             httpGet:
               path: /health
               port: http
-          # The port opens only after startup, which waits up to 20 s for the place subscription, then checks the
-          # database head and sets up the Keycloak sign-in; a start past its own bounds exits by itself.
+          # The port opens only after startup, which sets up the Keycloak sign-in, then checks the database head and
+          # waits up to 20 s for the place subscription; a start past its own bounds exits by itself.
           startupProbe:
             httpGet:
               path: /health/live
