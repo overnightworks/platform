@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
 # shellcheck source=gateway_session.sh
 source "$(dirname "${BASH_SOURCE[0]}")/gateway_session.sh"
 egress_address="$(kubectl --namespace "$namespace" get service agent-egress -o jsonpath='{.spec.clusterIP}')"
-egress_port="$(service_port agent-egress "$namespace")"
+egress_port="$(port_of_service agent-egress "$namespace")"
 host_aliases="$(kubectl --namespace "$namespace" get deployment litellm -o json | yq '.spec.template.spec.hostAliases')"
 [ "$(yq '.[0].ip' <<<"$host_aliases")" = "$egress_address" ] ||
   fail "LiteLLM's hostAliases do not name agent-egress's address $egress_address"
@@ -64,7 +64,7 @@ idle_pod=front-idle-probe
 start_client "$APP_NAMESPACE" "$idle_pod" '{}' sh -c \
   'cd "$(mktemp -d)"; driver="$(printf %s "$1" | base64 -d)"; shift; eval "$driver"' sh \
   "$(base64 --wrap=0 <<<"$idle_probe")" "litellm-front.$namespace.svc.cluster.local" \
-  "$(service_port litellm-front "$namespace")" "$idle_seconds"
+  "$(port_of_service litellm-front "$namespace")" "$idle_seconds"
 
 # C1: the front passes its four routes to LiteLLM, whose key check answers a call without a key, and nothing else.
 post "$front_url/v1/chat/completions" '{}'
@@ -128,7 +128,7 @@ echo "a completion with the key made by the master key gets the mock_response an
 # C2: outside the three app namespaces no pod reaches the front, and only the front reaches LiteLLM.
 # expect_denied <source namespace> <url>: a client Pod without labels in the namespace gets no answer from the URL but
 # one from the API server, so neither a broken Pod nor its DNS passes as the denial.
-control_url="http://kubernetes.default.svc.cluster.local:$(service_port kubernetes default)/"
+control_url="http://kubernetes.default.svc.cluster.local:$(port_of_service kubernetes default)/"
 expect_denied() {
   run_client "$1" litellm-client '{}' --silent --connect-timeout 5 --max-time 10 "${retry[@]}" \
     --write-out '%{http_code}\n' --output /dev/null "$2" --output /dev/null "$control_url"
@@ -152,8 +152,8 @@ echo "a completion with the dummy provider key through the front ends in the pro
 
 # A Pod with a workload's labels in LiteLLM's namespace meets that workload's policy; it also matches the workload's
 # Service while it runs, so no request to that Service runs beside it.
-targets=("postgres.$namespace.svc.cluster.local:$(service_port postgres "$namespace")" "$egress_address:$egress_port"
-  "kubernetes.default.svc.cluster.local:$(service_port kubernetes default)" "$provider_host:443")
+targets=("postgres.$namespace.svc.cluster.local:$(port_of_service postgres "$namespace")" "$egress_address:$egress_port"
+  "kubernetes.default.svc.cluster.local:$(port_of_service kubernetes default)" "$provider_host:443")
 # One line, as run_client passes each argument as a line. A target is closed only when curl tried an address and
 # connected to none, so a name DNS does not resolve under the policy is unresolved, not closed.
 reach_script='for target; do result="$(curl --verbose --silent --output /dev/null --write-out "connects=%{num_connects}" --connect-timeout 5 --max-time 8 --retry 5 --retry-connrefused --retry-delay 2 --retry-max-time 12 "http://$target/" 2>&1)"; case "$result" in *connects=1*) echo "$target open" ;; *"Trying "*) echo "$target closed" ;; *) echo "$target unresolved" ;; esac; done'

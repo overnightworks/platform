@@ -13,7 +13,7 @@ work_directory="$(mktemp -d)"
 trap 'rm -rf "$work_directory"' EXIT
 fake_bin="$work_directory/bin"
 mkdir "$fake_bin"
-fail() { echo "load_dump: $1" >&2; exit 1; }
+drive_fail() { echo "load_dump: $1" >&2; exit 1; }
 # shellcheck source=../litellm/own_session.sh
 source "$repository_root/tests/litellm/own_session.sh"
 
@@ -260,20 +260,20 @@ start_loader_in_background() {
   shift 2
   start_loader "$@"
   for _ in $(seq 150); do eval "$marker_test" && return; sleep 0.2; done
-  fail "the loader never reached $never_reached"
+  drive_fail "the loader never reached $never_reached"
 }
 # signal_at <event> <signal>...: once a fake of the started run stands at the event, sends each signal to the run's
 # process group, then lets the fake go on.
 signal_at() {
   local signal
-  wait_for_file "$FAKE_DIR/at-$1" "$loader" || fail "$cell: the run never reached $1: $(cat "$FAKE_DIR/output")"
+  wait_for_file "$FAKE_DIR/at-$1" "$loader" || drive_fail "$cell: the run never reached $1: $(cat "$FAKE_DIR/output")"
   : >"$FAKE_DIR/signalled"
   for signal in "${@:2}"; do kill "-$signal" -- "-$loader" 2>/dev/null || true; done
   : >"$FAKE_DIR/at-$1.acted"
 }
 # Waits for every process of the started run and sets status, output and flux_calls.
 finish_loader() {
-  wait_for_session "$loader" || fail "$cell: the run did not end"
+  wait_for_session "$loader" || drive_fail "$cell: the run did not end"
   status=0
   wait "$loader" || status=$?
   output="$(cat "$FAKE_DIR/output")"
@@ -287,7 +287,7 @@ close_terminal_at() {
   new_state
   status=0
   FAKE_AT="$event" in_terminal close "$FAKE_DIR/at-$event" "$FAKE_DIR/output" mise run db:load-dump "$@" || status=$?
-  [ -e "$FAKE_DIR/at-$event.acted" ] || fail "$cell: the terminal did not close at $event: $(cat "$FAKE_DIR/output")"
+  [ -e "$FAKE_DIR/at-$event.acted" ] || drive_fail "$cell: the terminal did not close at $event: $(cat "$FAKE_DIR/output")"
   read_flux_calls
 }
 sql_for() {
@@ -307,28 +307,28 @@ cell_failed_resume_exits_nonzero_and_does_not_claim_nothing_changed() {
   cell="failed-resume-exits-nonzero-and-does-not-claim-nothing-changed"
   FAKE_RESUME_FAILS=1 run_loader --resume x
   [ "$status" != 0 ] && [[ $flux_calls == *resume* ]] && [[ $output != *"nothing changed"* ]] ||
-    fail "--resume that failed at flux resume exited $status with '$output' after flux $flux_calls"
+    drive_fail "--resume that failed at flux resume exited $status with '$output' after flux $flux_calls"
 }
 
 cell_resume_of_missing_kustomization_stops_at_once() {
   cell=resume-of-missing-kustomization-stops-at-once
   FAKE_NO_KUSTOMIZATION=1 run_loader --resume x
   [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output == *"no Kustomization x in flux-system"* ]] ||
-    fail "--resume of a missing Kustomization exited $status with '$output' after flux $flux_calls"
+    drive_fail "--resume of a missing Kustomization exited $status with '$output' after flux $flux_calls"
 }
 
 cell_unreadable_suspension_stops_before_suspend() {
   cell=unreadable-suspension-stops-before-suspend
   FAKE_READ_SUSPEND_FAILS=1 run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *suspend* ]] ||
-    fail "a load whose suspension state was unreadable exited $status after flux $flux_calls"
+    drive_fail "a load whose suspension state was unreadable exited $status after flux $flux_calls"
 }
 
 cell_foreign_suspension_refused_naming_resume() {
   cell=foreign-suspension-refused-naming-resume
   FAKE_SUSPENDED=true run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *suspend* ]] && [[ $output == *"--resume x"* ]] ||
-    fail "a load on a foreign suspension exited $status after flux $flux_calls"
+    drive_fail "a load on a foreign suspension exited $status after flux $flux_calls"
 }
 
 cell_load_log_created_at_0600() {
@@ -336,21 +336,21 @@ cell_load_log_created_at_0600() {
   rm -f "$dump.load.log"
   umask 022
   FAKE_LOADED_SQL="$work_directory/same.sql" run_loader x "$dump"
-  [ "$(head -n 1 "$FAKE_DIR/created-at")" = 600 ] || fail "the load log was at $(head -n 1 "$FAKE_DIR/created-at") when chmod ran"
+  [ "$(head -n 1 "$FAKE_DIR/created-at")" = 600 ] || drive_fail "the load log was at $(head -n 1 "$FAKE_DIR/created-at") when chmod ran"
 }
 
 cell_empty_table_compared_equal() {
   cell=empty-table-compared-equal
   FAKE_LOADED_SQL="$work_directory/same.sql" run_loader --compare x "$dump"
   [ "$status" = 0 ] && [[ $output == *"public.empty: 0 rows loaded, 0 in the dump, equal"* ]] && [[ $flux_calls == *resume* ]] ||
-    fail "an equal load with an empty table exited $status with '$output'"
+    drive_fail "an equal load with an empty table exited $status with '$output'"
 }
 
 cell_table_only_in_database_differs_and_stays_suspended() {
   cell=table-only-in-database-differs-and-stays-suspended
   FAKE_LOADED_SQL="$work_directory/extra.sql" run_loader --compare x "$dump"
   [ "$status" != 0 ] && [[ $output == *"public.extra_empty: 0 rows loaded, 0 in the dump, DIFFERS"* ]] &&
-    [[ $flux_calls != *resume* ]] || fail "a table only in the database exited $status with '$output' after flux $flux_calls"
+    [[ $flux_calls != *resume* ]] || drive_fail "a table only in the database exited $status with '$output' after flux $flux_calls"
 }
 
 cell_interrupt_during_verification_stays_suspended() {
@@ -360,7 +360,7 @@ cell_interrupt_during_verification_stays_suspended() {
   status=0
   wait "$loader" || status=$?
   [ "$status" != 0 ] && ! grep -q resume "$FAKE_DIR/flux.log" && grep -q -- "--resume x" "$FAKE_DIR/output" ||
-    fail "an interrupt during verification exited $status after flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
+    drive_fail "an interrupt during verification exited $status after flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
 }
 
 cell_relative_dump_is_the_callers_and_one_inside_the_checkout_is_refused() {
@@ -368,11 +368,11 @@ cell_relative_dump_is_the_callers_and_one_inside_the_checkout_is_refused() {
   cd tests/postgres
   run_loader x "$(realpath --relative-to=. "$dump")"
   [ "$status" = 0 ] && [[ $output == *"loading $(realpath "$dump") in one transaction"* ]] ||
-    fail "a load of a relative file exited $status with '$output' after flux $flux_calls"
+    drive_fail "a load of a relative file exited $status with '$output' after flux $flux_calls"
   run_loader x inside-the-checkout.dump
   [ "$status" != 0 ] && [ -z "$flux_calls" ] &&
     [[ $output == *"$repository_root/tests/postgres/inside-the-checkout.dump lies inside the repository's checkout; nothing changed"* ]] ||
-    fail "a file inside the checkout exited $status with '$output' after flux $flux_calls"
+    drive_fail "a file inside the checkout exited $status with '$output' after flux $flux_calls"
 }
 
 # A name realpath cannot resolve is no readable file, as the task's own check says.
@@ -384,7 +384,7 @@ cell_unresolvable_dump_name_is_refused_as_unreadable() {
     run_loader x "$name"
     [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output != *realpath* ]] &&
       [[ $output == *"db:load-dump: no readable dump file given; nothing changed"* ]] ||
-      fail "a load of $name exited $status with '$output' after flux $flux_calls"
+      drive_fail "a load of $name exited $status with '$output' after flux $flux_calls"
   done
 }
 
@@ -393,7 +393,7 @@ cell_unreadable_database_before_load_loads_nothing_and_resumes() {
   FAKE_PG_DUMP_FAILS_AT=1 run_loader x "$dump"
   [ "$status" != 0 ] && [ ! -e "$FAKE_DIR/restored" ] && [[ $flux_calls == *resume* ]] &&
     [[ $output == *"nothing loaded"* ]] ||
-    fail "a load whose database was unreadable before it exited $status with '$output' after flux $flux_calls"
+    drive_fail "a load whose database was unreadable before it exited $status with '$output' after flux $flux_calls"
 }
 
 cell_unreadable_database_after_failed_load_is_unknown_and_stays_suspended() {
@@ -401,7 +401,7 @@ cell_unreadable_database_after_failed_load_is_unknown_and_stays_suspended() {
   FAKE_RESTORE_FAILS=1 FAKE_PG_DUMP_FAILS_AT=2 run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"is unknown"* ]] &&
     [[ $output == *"--resume x"* ]] && [[ $output != *unchanged* ]] ||
-    fail "a failed load on a database unreadable after it exited $status with '$output' after flux $flux_calls"
+    drive_fail "a failed load on a database unreadable after it exited $status with '$output' after flux $flux_calls"
 }
 
 cell_materialized_view_after_failed_load_is_unknown_and_stays_suspended() {
@@ -409,7 +409,7 @@ cell_materialized_view_after_failed_load_is_unknown_and_stays_suspended() {
   FAKE_RESTORE_FAILS=1 FAKE_UNFINGERPRINTED=1 run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"is unknown"* ]] &&
     [[ $output != *unchanged* ]] ||
-    fail "a failed load on a database with a relation pg_dump does not cover exited $status with '$output'"
+    drive_fail "a failed load on a database with a relation pg_dump does not cover exited $status with '$output'"
 }
 
 # Writes the namespace's Pod list: one Pod per "name:phase[:detail]" argument, each owned by a ReplicaSet; a phase of "-"
@@ -442,7 +442,7 @@ cell_evicted_pod_beside_running_one_waits_only_for_the_running_one() {
   FAKE_PODS="$work_directory/pods-$cell" run_loader x "$dump"
   [ "$status" = 0 ] && [ -e "$FAKE_DIR/restored" ] &&
     [ "$(sed 's/.*wait //; s/ --for.*//' "$FAKE_DIR/waited")" = "pod/running pod/pending pod/unknown" ] ||
-    fail "a load beside an evicted Pod exited $status after waiting '$(cat "$FAKE_DIR/waited" 2>/dev/null)'"
+    drive_fail "a load beside an evicted Pod exited $status after waiting '$(cat "$FAKE_DIR/waited" 2>/dev/null)'"
 }
 
 cell_evicted_pod_alone_costs_no_wait() {
@@ -450,7 +450,7 @@ cell_evicted_pod_alone_costs_no_wait() {
   pods_file evicted:Failed:terminated done:Succeeded bare:Failed >"$work_directory/pods-$cell"
   FAKE_PODS="$work_directory/pods-$cell" run_loader x "$dump"
   [ "$status" = 0 ] && [ -e "$FAKE_DIR/restored" ] && [ ! -e "$FAKE_DIR/waited" ] ||
-    fail "a load with only an evicted Pod exited $status after waiting '$(cat "$FAKE_DIR/waited" 2>/dev/null)'"
+    drive_fail "a load with only an evicted Pod exited $status after waiting '$(cat "$FAKE_DIR/waited" 2>/dev/null)'"
 }
 
 cell_failed_pod_with_a_running_container_is_waited_for() {
@@ -459,7 +459,7 @@ cell_failed_pod_with_a_running_container_is_waited_for() {
   FAKE_PODS="$work_directory/pods-$cell" run_loader x "$dump"
   [ "$status" = 0 ] && [ -e "$FAKE_DIR/restored" ] &&
     [ "$(sed 's/.*wait //; s/ --for.*//' "$FAKE_DIR/waited")" = "pod/lost pod/lost-init" ] ||
-    fail "a load beside a Failed Pod with a running container exited $status after waiting '$(cat "$FAKE_DIR/waited" 2>/dev/null)'"
+    drive_fail "a load beside a Failed Pod with a running container exited $status after waiting '$(cat "$FAKE_DIR/waited" 2>/dev/null)'"
 }
 
 cell_restore_that_outlives_its_status_is_awaited_through_its_commit() {
@@ -467,7 +467,7 @@ cell_restore_that_outlives_its_status_is_awaited_through_its_commit() {
   FAKE_RESTORE_FAILS=1 FAKE_RESTORE_LINGERS=1 run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"is unknown"* ]] &&
     [[ $output != *unchanged* ]] ||
-    fail "a failed load whose restore committed after its status exited $status with '$output'"
+    drive_fail "a failed load whose restore committed after its status exited $status with '$output'"
 }
 
 cell_interrupt_after_commit_reports_unknown_to_the_operator_not_the_log() {
@@ -475,7 +475,7 @@ cell_interrupt_after_commit_reports_unknown_to_the_operator_not_the_log() {
   FAKE_RESTORE_INTERRUPTED=1 run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"is unknown"* ]] &&
     [[ $output == *"--resume x"* ]] && ! grep -q -e unknown -e --resume "$dump.load.log" ||
-    fail "an INT after the commit exited $status with '$output' after flux $flux_calls"
+    drive_fail "an INT after the commit exited $status with '$output' after flux $flux_calls"
 }
 
 cell_term_during_recovery_is_unknown_and_stays_suspended() {
@@ -489,7 +489,7 @@ cell_term_during_recovery_is_unknown_and_stays_suspended() {
   wait "$loader" || status=$?
   [ "$status" != 0 ] && ! grep -q resume "$FAKE_DIR/flux.log" && grep -q "is unknown" "$FAKE_DIR/output" &&
     grep -q -- "--resume x" "$FAKE_DIR/output" ||
-    fail "a TERM during the recovery exited $status after flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
+    drive_fail "a TERM during the recovery exited $status after flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
 }
 
 cell_interrupt_script_reaps() {
@@ -502,10 +502,10 @@ cell_interrupt_script_reaps() {
   head -c 10000000 /dev/zero >"$big_dump"
   reaper_status=0
   PATH="$work_directory:$PATH" tests/postgres/interrupt_load.sh x "$big_dump" INT >/dev/null 2>&1 || reaper_status=$?
-  [ "$reaper_status" != 0 ] || fail "interrupt_load.sh passed with a loader that refused at once"
+  [ "$reaper_status" != 0 ] || drive_fail "interrupt_load.sh passed with a loader that refused at once"
   if pgrep -f "^head -c [0-9]+ $big_dump" >/dev/null; then
     pkill -KILL -f "^head -c [0-9]+ $big_dump"
-    fail "interrupt_load.sh left its writer running after the loader refused"
+    drive_fail "interrupt_load.sh left its writer running after the loader refused"
   fi
 }
 
@@ -524,7 +524,7 @@ FAKE
   chmod +x "$work_directory/running/mise"
   checked_output="$(PATH="$work_directory/running:$PATH" tests/postgres/interrupt_load.sh x "$dump" INT 2>&1)" && checked_status=0 || checked_status=$?
   [ "$checked_status" != 0 ] && [[ $checked_output == *"a Deployment runs or a Flux Job exists"* ]] ||
-    fail "interrupt_load.sh exited $checked_status with '$checked_output' for a writer that still ran"
+    drive_fail "interrupt_load.sh exited $checked_status with '$checked_output' for a writer that still ran"
 }
 
 cell_interrupt_script_fails_on_unreadable_writer_state() {
@@ -547,7 +547,7 @@ FAKE
     tests/postgres/interrupt_load.sh x "$dump" INT 2>&1)" && unreadable_status=0 || unreadable_status=$?
   [ "$unreadable_status" != 0 ] && [[ $unreadable_output == *"cannot read the Deployments of x"* ]] &&
     [[ $unreadable_output != *"sending INT"* ]] ||
-    fail "interrupt_load.sh exited $unreadable_status with '$unreadable_output' for Deployments it could not read"
+    drive_fail "interrupt_load.sh exited $unreadable_status with '$unreadable_output' for Deployments it could not read"
 }
 
 cell_interrupt_script_names_unreadable_suspension_after_kill() {
@@ -567,7 +567,7 @@ FAKE
   killed_output="$(PATH="$work_directory/killed:$PATH" tests/postgres/interrupt_load.sh x "$dump" KILL 2>&1)" &&
     killed_status=0 || killed_status=$?
   [ "$killed_status" != 0 ] && [[ $killed_output == *"cannot read whether the Kustomization x is suspended"* ]] ||
-    fail "interrupt_load.sh exited $killed_status with '$killed_output' for a suspension it could not read after KILL"
+    drive_fail "interrupt_load.sh exited $killed_status with '$killed_output' for a suspension it could not read after KILL"
 }
 
 # A sleep of one second, the script's polling interval, shortened so a 300-probe timeout takes seconds.
@@ -599,7 +599,7 @@ FAKE
   alternating_output="$(FAKE_PROBES="$work_directory/probes" PATH="$work_directory/alternating:$PATH" \
     tests/postgres/interrupt_load.sh x "$dump" KILL 2>&1)" && alternating_status=0 || alternating_status=$?
   [ "$alternating_status" != 0 ] && [[ $alternating_output == *"the restore blocks inside its transaction; sending KILL"* ]] ||
-    fail "interrupt_load.sh exited $alternating_status with '$alternating_output' for probes that disagree"
+    drive_fail "interrupt_load.sh exited $alternating_status with '$alternating_output' for probes that disagree"
 }
 
 cell_interrupt_script_prints_what_the_restore_did_on_timeout() {
@@ -621,20 +621,20 @@ FAKE
   [ "$never_status" != 0 ] && [[ $never_output == *"within 300 seconds"* ]] && [[ $never_output == *"writer finished:"* ]] &&
     [[ $never_output == *"database sessions"* ]] && [[ $never_output == *"container processes"* ]] &&
     [[ $never_output == *"loader processes"* ]] && [[ $never_output != *ROW-MARKER* ]] ||
-    fail "interrupt_load.sh exited $never_status with '$never_output' for a restore that never blocked"
+    drive_fail "interrupt_load.sh exited $never_status with '$never_output' for a restore that never blocked"
 }
 
 cell_claim_layer_refuses_a_resume_naming_the_rerun() {
   cell=claim-layer-refuses-a-resume-naming-the-rerun
   FAKE_CLAIM=audiofiles run_loader --resume x
   [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output == *"same command again"* ]] ||
-    fail "--resume of a claim layer exited $status with '$output' after flux $flux_calls"
+    drive_fail "--resume of a claim layer exited $status with '$output' after flux $flux_calls"
 }
 
 cell_unreadable_claim_declaration_is_refused_and_flux_untouched() {
   cell=unreadable-claim-declaration-is-refused-and-flux-untouched
   FAKE_CLAIM_READ_FAILS=1 run_loader x "$dump"
-  [ "$status" != 0 ] && [ -z "$flux_calls" ] || fail "a load with an unreadable claim key exited $status after flux $flux_calls"
+  [ "$status" != 0 ] && [ -z "$flux_calls" ] || drive_fail "a load with an unreadable claim key exited $status after flux $flux_calls"
 }
 
 cell_empty_bucket_on_a_layer_without_a_bucket_is_refused_before_any_change() {
@@ -643,7 +643,7 @@ cell_empty_bucket_on_a_layer_without_a_bucket_is_refused_before_any_change() {
   for layer in "" audiofiles; do
     FAKE_CLAIM="$layer" run_loader --empty-bucket x "$dump"
     [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output == *"declares no bucket"* ]] && [ ! -e "$FAKE_DIR/steps" ] ||
-      fail "--empty-bucket on a layer with claim '$layer' and no bucket exited $status with '$output' after flux $flux_calls"
+      drive_fail "--empty-bucket on a layer with claim '$layer' and no bucket exited $status with '$output' after flux $flux_calls"
   done
 }
 
@@ -652,7 +652,7 @@ cell_dump_of_no_staging_snapshot_is_refused_before_the_suspension() {
   FAKE_CLAIM=audiofiles FAKE_NO_SNAPSHOT=1 run_loader x "$dump"
   [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output == *"no staging snapshot"* ]] && [[ $output == *"nothing changed"* ]] &&
     grep -q db-load-source "$FAKE_DIR/deleted" && [ ! -e "$FAKE_DIR/restored" ] ||
-    fail "a dump of no staging snapshot exited $status with '$output' after flux $flux_calls"
+    drive_fail "a dump of no staging snapshot exited $status with '$output' after flux $flux_calls"
 }
 
 cell_unreadable_repository_is_refused_before_the_suspension() {
@@ -660,7 +660,7 @@ cell_unreadable_repository_is_refused_before_the_suspension() {
   FAKE_CLAIM=audiofiles FAKE_SOURCE_UNREADABLE=1 run_loader x "$dump"
   [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output == *"cannot read the staging snapshots"* ]] &&
     [[ $output == *"nothing changed"* ]] && grep -q db-load-source "$FAKE_DIR/deleted" ||
-    fail "a repository that cannot be read exited $status with '$output' after flux $flux_calls"
+    drive_fail "a repository that cannot be read exited $status with '$output' after flux $flux_calls"
 }
 
 # The node's free bytes against the load's need and kubelet's margin, which the cluster cannot arrange. A first refusal
@@ -672,8 +672,8 @@ cell_node_without_room_for_the_load_is_refused_before_the_suspension() {
     FAKE_CLAIM=audiofiles FAKE_BUCKET=1 FAKE_FREE_BYTES="$free" run_loader x "$dump"
     [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output == *"bytes free"* ]] && [[ $output == *"nothing changed"* ]] &&
       [[ $output != *fake-node* ]] && [ ! -e "$FAKE_DIR/restored" ] ||
-      fail "a node with $free free bytes exited $status with '$output' after flux $flux_calls"
-    [[ $output =~ needs\ ([0-9]+)\ bytes.*margin\ of\ ([0-9]+), ]] || fail "the refusal names no need and margin: '$output'"
+      drive_fail "a node with $free free bytes exited $status with '$output' after flux $flux_calls"
+    [[ $output =~ needs\ ([0-9]+)\ bytes.*margin\ of\ ([0-9]+), ]] || drive_fail "the refusal names no need and margin: '$output'"
     need=${BASH_REMATCH[1]} margin=${BASH_REMATCH[2]}
     free=$((need + margin))
   done
@@ -684,11 +684,11 @@ cell_eviction_margin_that_cannot_be_read_is_refused_before_the_suspension() {
   local allocatable
   FAKE_CLAIM=audiofiles FAKE_NODE_FAILS=1 run_loader x "$dump"
   [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output == *"nothing changed"* ]] && [[ $output != *fake-node* ]] ||
-    fail "a kubelet configuration that cannot be read exited $status with '$output' after flux $flux_calls"
+    drive_fail "a kubelet configuration that cannot be read exited $status with '$output' after flux $flux_calls"
   for allocatable in ten ''; do
     FAKE_CLAIM=audiofiles FAKE_ALLOCATABLE="$allocatable" run_loader x "$dump"
     [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output == *"nothing changed"* ]] && [[ $output != *fake-node* ]] ||
-      fail "an allocatable of '$allocatable' exited $status with '$output' after flux $flux_calls"
+      drive_fail "an allocatable of '$allocatable' exited $status with '$output' after flux $flux_calls"
   done
 }
 
@@ -697,7 +697,7 @@ cell_non_empty_bucket_without_the_flag_is_refused_and_flux_resumes() {
   FAKE_CLAIM=audiofiles FAKE_BUCKET=1 FAKE_BUCKET_OBJECTS=3 run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls == "suspend resume " ]] && [[ $output == *"holds 3 objects"* ]] &&
     [[ $output == *"nothing loaded"* ]] && [ ! -e "$FAKE_DIR/restored" ] && ! grep -qE '^(empty|copy|restore-claim)$' "$FAKE_DIR/steps" ||
-    fail "a non-empty bucket without the flag exited $status with '$output' after flux $flux_calls"
+    drive_fail "a non-empty bucket without the flag exited $status with '$output' after flux $flux_calls"
 }
 
 cell_non_empty_bucket_on_an_earlier_suspension_is_refused_naming_the_flag_and_stays_suspended() {
@@ -705,7 +705,7 @@ cell_non_empty_bucket_on_an_earlier_suspension_is_refused_naming_the_flag_and_st
   FAKE_CLAIM=audiofiles FAKE_BUCKET=1 FAKE_BUCKET_OBJECTS=3 FAKE_SUSPENDED=true run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"was suspended before this run"* ]] &&
     [[ $output == *"with --empty-bucket"* ]] && [ ! -e "$FAKE_DIR/restored" ] && grep -q db-load-snapshot "$FAKE_DIR/deleted" ||
-    fail "a non-empty bucket on an earlier suspension exited $status with '$output' after flux $flux_calls"
+    drive_fail "a non-empty bucket on an earlier suspension exited $status with '$output' after flux $flux_calls"
 }
 
 # The loader's steps in the order the plan owes: the bucket is restored and counted before the database, the claim after.
@@ -715,28 +715,28 @@ cell_bucket_load_runs_its_steps_in_order_deletes_the_loader_and_names_the_backup
   [ "$status" = 0 ] && [[ $flux_calls == "suspend resume " ]] && [ -e "$FAKE_DIR/restored" ] &&
     [ "$(tr '\n' ' ' <"$FAKE_DIR/steps")" = "source restore-bucket count restore-claim empty copy check " ] &&
     [[ $output == *"0 differing"* ]] && [[ $output == *"mise run backup:now x"* ]] && [[ $output != *fake-node* ]] &&
-    [ "$(grep -c 'delete pod' "$FAKE_DIR/deleted")" -ge 3 ] || fail "a bucket load with the flag exited $status with '$output' after flux $flux_calls"
+    [ "$(grep -c 'delete pod' "$FAKE_DIR/deleted")" -ge 3 ] || drive_fail "a bucket load with the flag exited $status with '$output' after flux $flux_calls"
 }
 
 cell_load_into_an_empty_bucket_needs_no_flag_and_never_empties() {
   cell=load-into-an-empty-bucket-needs-no-flag-and-never-empties
   FAKE_CLAIM=audiofiles FAKE_BUCKET=1 run_loader x "$dump"
   [ "$status" = 0 ] && [ "$(tr '\n' ' ' <"$FAKE_DIR/steps")" = "source restore-bucket count restore-claim copy check " ] ||
-    fail "a load into an empty bucket exited $status with '$output'"
+    drive_fail "a load into an empty bucket exited $status with '$output'"
 }
 
 cell_claim_only_layer_restores_its_claim_and_touches_no_bucket() {
   cell=claim-only-layer-restores-its-claim-and-touches-no-bucket
   FAKE_CLAIM=audiofiles run_loader x "$dump"
   [ "$status" = 0 ] && [ "$(tr '\n' ' ' <"$FAKE_DIR/steps")" = "source restore-claim " ] && [[ $output != *backup:now* ]] ||
-    fail "a claim layer without a bucket exited $status with '$output'"
+    drive_fail "a claim layer without a bucket exited $status with '$output'"
 }
 
 cell_restored_bucket_that_differs_refuses_with_nothing_loaded() {
   cell=restored-bucket-that-differs-refuses-with-nothing-loaded
   FAKE_CLAIM=audiofiles FAKE_BUCKET=1 FAKE_DIFFERS=restore-bucket run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls == "suspend resume " ]] && [[ $output == *"nothing loaded"* ]] && [ ! -e "$FAKE_DIR/restored" ] ||
-    fail "a restored bucket copy that differs exited $status with '$output' after flux $flux_calls"
+    drive_fail "a restored bucket copy that differs exited $status with '$output' after flux $flux_calls"
 }
 
 cell_restored_claim_that_differs_stays_suspended_naming_the_rerun() {
@@ -744,7 +744,7 @@ cell_restored_claim_that_differs_stays_suspended_naming_the_rerun() {
   FAKE_CLAIM=audiofiles FAKE_BUCKET=1 FAKE_DIFFERS=restore-claim run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"same command again"* ]] &&
     [[ $output != *"with --empty-bucket"* ]] && ! grep -qE '^(empty|copy)$' "$FAKE_DIR/steps" && grep -q db-load-snapshot "$FAKE_DIR/deleted" ||
-    fail "a restored claim that differs exited $status with '$output' after flux $flux_calls"
+    drive_fail "a restored claim that differs exited $status with '$output' after flux $flux_calls"
 }
 
 cell_checked_bucket_that_differs_stays_suspended_naming_the_flag() {
@@ -752,28 +752,28 @@ cell_checked_bucket_that_differs_stays_suspended_naming_the_flag() {
   FAKE_CLAIM=audiofiles FAKE_BUCKET=1 FAKE_DIFFERS=check run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"differs from the snapshot fake-snapshot in 5 entries"* ]] &&
     [[ $output == *"same command again with --empty-bucket"* ]] && grep -q db-load-snapshot "$FAKE_DIR/deleted-after-load" ||
-    fail "a bucket that differs after the copy exited $status with '$output' after flux $flux_calls"
+    drive_fail "a bucket that differs after the copy exited $status with '$output' after flux $flux_calls"
 }
 
 cell_failed_copy_stays_suspended_naming_the_flag() {
   cell=failed-copy-stays-suspended-naming-the-flag
   FAKE_CLAIM=audiofiles FAKE_BUCKET=1 FAKE_STEP_FAILS=copy run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"same command again with --empty-bucket"* ]] &&
-    grep -q db-load-snapshot "$FAKE_DIR/deleted" || fail "a failed copy exited $status with '$output' after flux $flux_calls"
+    grep -q db-load-snapshot "$FAKE_DIR/deleted" || drive_fail "a failed copy exited $status with '$output' after flux $flux_calls"
 }
 
 cell_loader_cut_by_its_backstop_says_so_and_stays_suspended() {
   cell=loader-cut-by-its-backstop-says-so-and-stays-suspended
   FAKE_CLAIM=audiofiles FAKE_STEP_FAILS=restore-claim FAKE_POD_REASON=DeadlineExceeded run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"backstop during restore-claim"* ]] &&
-    [[ $output == *"same command again"* ]] || fail "a loader cut by its backstop exited $status with '$output' after flux $flux_calls"
+    [[ $output == *"same command again"* ]] || drive_fail "a loader cut by its backstop exited $status with '$output' after flux $flux_calls"
 }
 
 cell_failed_loader_delete_keeps_flux_suspended_and_says_so() {
   cell=failed-loader-delete-keeps-flux-suspended-and-says-so
   FAKE_CLAIM=audiofiles FAKE_DELETE_FAILS=1 run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls == "suspend " ]] && [[ $output == *"could not be deleted"* ]] &&
-    [[ $output == *"stays suspended"* ]] || fail "a loader that could not be deleted exited $status with '$output' after flux $flux_calls"
+    [[ $output == *"stays suspended"* ]] || drive_fail "a loader that could not be deleted exited $status with '$output' after flux $flux_calls"
 }
 
 cell_database_that_stays_busy_after_the_load_deletes_the_loader_and_stays_suspended() {
@@ -781,7 +781,7 @@ cell_database_that_stays_busy_after_the_load_deletes_the_loader_and_stays_suspen
   FAKE_CLAIM=audiofiles FAKE_BUCKET=1 FAKE_SESSION_AFTER_LOAD=1 DB_LOAD_DUMP_ALONE_SECONDS=2 run_loader x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"still holds another session"* ]] &&
     grep -q db-load-snapshot "$FAKE_DIR/deleted-after-load" ||
-    fail "a claim load beside a session that joined after it exited $status with '$output' after flux $flux_calls"
+    drive_fail "a claim load beside a session that joined after it exited $status with '$output' after flux $flux_calls"
 }
 
 cell_term_while_the_resume_waits_deletes_the_loader_and_stays_suspended() {
@@ -794,7 +794,7 @@ cell_term_while_the_resume_waits_deletes_the_loader_and_stays_suspended() {
   wait "$loader" || status=$?
   [ "$status" != 0 ] && ! grep -q resume "$FAKE_DIR/flux.log" && grep -q db-load-snapshot "$FAKE_DIR/deleted-after-load" &&
     grep -q "stays suspended" "$FAKE_DIR/output" ||
-    fail "a TERM while the resume waited exited $status after flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
+    drive_fail "a TERM while the resume waited exited $status after flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
 }
 
 cell_bucket_container_that_appears_after_the_plan_refuses_with_nothing_loaded() {
@@ -802,13 +802,13 @@ cell_bucket_container_that_appears_after_the_plan_refuses_with_nothing_loaded() 
   FAKE_CLAIM=audiofiles FAKE_BUCKET_APPEARS=1 run_loader x "$dump"
   [ "$status" != 0 ] && [[ $output == *"changed its bucket container since the plan was made; nothing loaded"* ]] &&
     [ ! -e "$FAKE_DIR/started-db-load-snapshot" ] && [[ $flux_calls == *resume* ]] ||
-    fail "a bucket container that appeared after the plan exited $status with '$output' after flux $flux_calls"
+    drive_fail "a bucket container that appeared after the plan exited $status with '$output' after flux $flux_calls"
 }
 
 cell_rerun_on_a_suspended_kustomization_runs_through() {
   cell=rerun-on-a-suspended-kustomization-runs-through
   FAKE_CLAIM=audiofiles FAKE_BUCKET=1 FAKE_SUSPENDED=true run_loader x "$dump"
-  [ "$status" = 0 ] && [[ $flux_calls == *resume* ]] || fail "a re-run on a suspended Kustomization exited $status with '$output'"
+  [ "$status" = 0 ] && [[ $flux_calls == *resume* ]] || drive_fail "a re-run on a suspended Kustomization exited $status with '$output'"
 }
 
 # The key that may write reaches the loader's rclone container alone, and the Pod that finds the snapshot holds no Secret.
@@ -819,19 +819,19 @@ cell_only_the_rclone_container_mounts_the_app_s_key_and_the_source_pod_no_secret
   holders="$(jq --raw-output '[.spec.volumes[] | select(.secret) | .name] as $secrets |
     [.spec.containers[] | select(any(.volumeMounts[]?; .name | IN($secrets[]))) | .name] | join(" ")' \
     "$FAKE_DIR/pod-db-load-snapshot.json")"
-  [ "$holders" = rclone ] || fail "the containers '$holders' of the loader mount a Secret, not rclone alone"
+  [ "$holders" = rclone ] || drive_fail "the containers '$holders' of the loader mount a Secret, not rclone alone"
   [ "$(jq '[.spec.volumes[] | select(.secret)] | length' "$FAKE_DIR/pod-db-load-source.json")" = 0 ] ||
-    fail "the Pod that finds the snapshot mounts a Secret"
+    drive_fail "the Pod that finds the snapshot mounts a Secret"
 }
 
 cell_other_session_that_stays_ends_the_wait_after_the_seconds_set() {
   cell=other-session-that-stays-ends-the-wait-after-the-seconds-set
   local started=$SECONDS
   FAKE_SESSION_STAYS=1 DB_LOAD_DUMP_ALONE_SECONDS=2 run_loader x "$dump"
-  [ $((SECONDS - started)) -lt 60 ] || fail "a wait of 2 seconds took $((SECONDS - started)) seconds, not under 60"
+  [ $((SECONDS - started)) -lt 60 ] || drive_fail "a wait of 2 seconds took $((SECONDS - started)) seconds, not under 60"
   [ "$status" != 0 ] && [ ! -e "$FAKE_DIR/restored" ] && [[ $flux_calls == *resume* ]] &&
     [[ $output == *"after 2 seconds; nothing loaded"* ]] && [ "$(grep -c 'still holds another session' <<<"$output")" = 1 ] ||
-    fail "a load beside a session that stays exited $status with '$output' after flux $flux_calls"
+    drive_fail "a load beside a session that stays exited $status with '$output' after flux $flux_calls"
 }
 
 cell_malformed_wait_is_refused_before_anything_is_suspended() {
@@ -840,21 +840,21 @@ cell_malformed_wait_is_refused_before_anything_is_suspended() {
   for value in abc 0 -5 1.5 "2 3"; do
     DB_LOAD_DUMP_ALONE_SECONDS="$value" run_loader x "$dump"
     [ "$status" != 0 ] && [ -z "$flux_calls" ] && [[ $output == *DB_LOAD_DUMP_ALONE_SECONDS* ]] ||
-      fail "a wait of '$value' exited $status with '$output' after flux $flux_calls"
+      drive_fail "a wait of '$value' exited $status with '$output' after flux $flux_calls"
   done
 }
 
 cell_closed_terminal_during_the_load_resumes_on_unchanged_data() {
   cell=closed-terminal-during-the-load-resumes-on-unchanged-data
   close_terminal_at load x "$dump"
-  [[ $flux_calls == *resume* ]] || fail "a terminal closed during the load exited $status after flux $flux_calls"
+  [[ $flux_calls == *resume* ]] || drive_fail "a terminal closed during the load exited $status after flux $flux_calls"
 }
 
 cell_closed_terminal_during_the_load_stays_suspended_on_changed_data() {
   cell=closed-terminal-during-the-load-stays-suspended-on-changed-data
   FAKE_COMMITS=1 close_terminal_at load x "$dump"
   [ "$status" != 0 ] && [[ $flux_calls != *resume* ]] ||
-    fail "a terminal closed during a load that committed exited $status after flux $flux_calls"
+    drive_fail "a terminal closed during a load that committed exited $status after flux $flux_calls"
 }
 
 cell_hup_twice_during_the_load_says_what_it_decided() {
@@ -867,11 +867,11 @@ cell_hup_twice_during_the_load_says_what_it_decided() {
     finish_loader
     if [ -z "$commits" ]; then
       [ "$status" = 129 ] && [[ $flux_calls == *resume* ]] && [[ $output == *"the data is unchanged"* ]] ||
-        fail "HUP twice during a load of unchanged data exited $status with '$output' after flux $flux_calls"
+        drive_fail "HUP twice during a load of unchanged data exited $status with '$output' after flux $flux_calls"
     else
       [ "$status" = 129 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"is unknown"* ]] &&
         [[ $output == *"--resume x"* ]] ||
-        fail "HUP twice during a load that committed exited $status with '$output' after flux $flux_calls"
+        drive_fail "HUP twice during a load that committed exited $status with '$output' after flux $flux_calls"
     fi
   done
 }
@@ -883,11 +883,11 @@ cell_hup_before_the_load_resumes() {
   signal_at flux-resume HUP
   finish_loader
   [ "$status" = 129 ] && [[ $flux_calls == *resume* ]] && [ ! -e "$FAKE_DIR/restored" ] ||
-    fail "HUP twice as the writers stop exited $status with '$output' after flux $flux_calls"
+    drive_fail "HUP twice as the writers stop exited $status with '$output' after flux $flux_calls"
   cell=hup-before-the-load-resumes-closed-terminal
   close_terminal_at stop-writers x "$dump"
   [[ $flux_calls == *resume* ]] && [ ! -e "$FAKE_DIR/restored" ] ||
-    fail "a terminal closed as the writers stop exited $status after flux $flux_calls"
+    drive_fail "a terminal closed as the writers stop exited $status after flux $flux_calls"
 }
 
 cell_hup_during_the_verification_stays_suspended_and_says_so() {
@@ -897,7 +897,7 @@ cell_hup_during_the_verification_stays_suspended_and_says_so() {
   finish_loader
   [ "$status" = 129 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"is not verified"* ]] &&
     [[ $output == *"--resume x"* ]] ||
-    fail "HUP twice during the verification exited $status with '$output' after flux $flux_calls"
+    drive_fail "HUP twice during the verification exited $status with '$output' after flux $flux_calls"
 }
 
 cell_hup_during_the_resume_does_not_cut_it() {
@@ -908,11 +908,11 @@ cell_hup_during_the_resume_does_not_cut_it() {
     signal_at "$event" HUP
     finish_loader
     [ "$status" = 0 ] && [[ $flux_calls == *resume* ]] && [[ $output == *"x converged"* ]] ||
-      fail "HUP at $event of a verified load exited $status with '$output' after flux $flux_calls"
+      drive_fail "HUP at $event of a verified load exited $status with '$output' after flux $flux_calls"
   done
   cell=hup-during-the-resume-does-not-cut-it-closed-terminal
   close_terminal_at flux-resume --resume x
-  [[ $flux_calls == *resume* ]] || fail "a terminal closed at --resume exited $status after flux $flux_calls"
+  [[ $flux_calls == *resume* ]] || drive_fail "a terminal closed at --resume exited $status after flux $flux_calls"
 }
 
 cell_term_during_a_verified_resume_ends_after_flux() {
@@ -924,7 +924,7 @@ cell_term_during_a_verified_resume_ends_after_flux() {
     signal_at "$event" TERM
     finish_loader
     [ "$status" = 143 ] && [[ $flux_calls == *resume* ]] ||
-      fail "TERM at $event of a verified load exited $status with '$output' after flux $flux_calls"
+      drive_fail "TERM at $event of a verified load exited $status with '$output' after flux $flux_calls"
   done
   # A run that ends before flux does ends with 143 whatever flux says.
   cell=term-during-a-verified-resume-ends-after-flux-that-fails
@@ -932,7 +932,7 @@ cell_term_during_a_verified_resume_ends_after_flux() {
   signal_at flux-resume TERM
   finish_loader
   [ "$status" = 1 ] && [[ $flux_calls == *resume* ]] ||
-    fail "TERM as a verified load's failing flux resume starts exited $status with '$output' after flux $flux_calls"
+    drive_fail "TERM as a verified load's failing flux resume starts exited $status with '$output' after flux $flux_calls"
 }
 
 # The fake rollout dies at the group's HUP unless the task still ignores it. A TERM goes to the task's shell alone, as
@@ -943,15 +943,15 @@ cell_hup_after_the_resume_ends_the_wait() {
   signal_at rollout HUP
   finish_loader
   [ "$status" != 0 ] && [[ $flux_calls == *resume* ]] && [[ $output != *converged* ]] ||
-    fail "HUP during the rollout's wait exited $status with '$output' after flux $flux_calls"
+    drive_fail "HUP during the rollout's wait exited $status with '$output' after flux $flux_calls"
   cell=hup-after-the-resume-ends-the-wait-at-term
   FAKE_DEPLOYMENTS=1 FAKE_AT=rollout start_loader x "$dump"
-  wait_for_file "$FAKE_DIR/at-rollout" "$loader" || fail "$cell: the run never reached the rollout"
+  wait_for_file "$FAKE_DIR/at-rollout" "$loader" || drive_fail "$cell: the run never reached the rollout"
   kill -TERM "$(pgrep --parent "$loader")"
   : >"$FAKE_DIR/at-rollout.acted"
   finish_loader
   [ "$status" != 0 ] && [[ $flux_calls == *resume* ]] && [[ $output != *converged* ]] ||
-    fail "TERM during the rollout's wait exited $status with '$output' after flux $flux_calls"
+    drive_fail "TERM during the rollout's wait exited $status with '$output' after flux $flux_calls"
 }
 
 cell_closed_pipe_during_the_load_resumes_on_unchanged_data() {
@@ -962,13 +962,13 @@ cell_closed_pipe_during_the_load_resumes_on_unchanged_data() {
   cat "$work_directory/state-$cell/output" >/dev/null &
   reader=$!
   FAKE_AT=load FAKE_RESTORE_FAILS=1 start_loader x "$dump"
-  wait_for_file "$FAKE_DIR/at-load" "$loader" || fail "$cell: the run never reached the load"
+  wait_for_file "$FAKE_DIR/at-load" "$loader" || drive_fail "$cell: the run never reached the load"
   kill "$reader"
   wait "$reader" 2>/dev/null
   : >"$FAKE_DIR/at-load.acted"
-  wait_for_session "$loader" || fail "$cell: the run did not end"
+  wait_for_session "$loader" || drive_fail "$cell: the run did not end"
   grep -q resume "$FAKE_DIR/flux.log" ||
-    fail "a load whose reader left during it ran flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
+    drive_fail "a load whose reader left during it ran flux $(tr '\n' ' ' <"$FAKE_DIR/flux.log")"
 }
 
 # INT and TERM are what mise sends at a second Ctrl-C.
@@ -982,7 +982,7 @@ cell_second_signal_does_not_cut_flux() {
     signal_at flux-resume "$second"
     finish_loader
     [ "$status" = "${signal_status[$first]}" ] && [[ $flux_calls == *resume* ]] ||
-      fail "$first as the writers stop and $second as flux starts exited $status with '$output' after flux $flux_calls"
+      drive_fail "$first as the writers stop and $second as flux starts exited $status with '$output' after flux $flux_calls"
   done
 }
 
@@ -996,7 +996,7 @@ cell_second_signal_does_not_cut_the_loader_s_deletion() {
     finish_loader
     [ "$status" = "${signal_status[$signal]}" ] && grep -q db-load-snapshot "$FAKE_DIR/deleted-after-signal" &&
       [[ $flux_calls == *resume* ]] ||
-      fail "$signal as the writers stop and at the loader's deletion exited $status with '$output' after flux $flux_calls"
+      drive_fail "$signal as the writers stop and at the loader's deletion exited $status with '$output' after flux $flux_calls"
   done
 }
 
@@ -1010,11 +1010,11 @@ cell_claim_layer_ended_by_hup_stays_suspended_without_its_loader() {
     finish_loader
     [ "$status" = 129 ] && [[ $flux_calls != *resume* ]] && [[ $output == *"same command again"* ]] &&
       grep -q db-load-snapshot "$FAKE_DIR/deleted-after-load" ||
-      fail "HUP twice at $event of a claim load exited $status with '$output' after flux $flux_calls"
+      drive_fail "HUP twice at $event of a claim load exited $status with '$output' after flux $flux_calls"
     cell="$cell-closed-terminal"
     FAKE_CLAIM=audiofiles close_terminal_at "$event" x "$dump"
     [[ $flux_calls != *resume* ]] && grep -q db-load-snapshot "$FAKE_DIR/deleted-after-load" ||
-      fail "a terminal closed at $event of a claim load exited $status after flux $flux_calls"
+      drive_fail "a terminal closed at $event of a claim load exited $status after flux $flux_calls"
   done
 }
 
@@ -1023,11 +1023,11 @@ cell_commit_reaches_psql_only_after_a_restore_that_ended_with_0() {
   cell=commit-reaches-psql-only-after-a-restore-that-ended-with-0
   run_loader x "$dump"
   [ "$status" = 0 ] && [ "$(tail -n 1 "$FAKE_DIR/psql-input")" = "COMMIT;" ] ||
-    fail "a load whose restore ended with 0 exited $status and sent psql no COMMIT as its last statement"
+    drive_fail "a load whose restore ended with 0 exited $status and sent psql no COMMIT as its last statement"
   cell="$cell-and-not-after-one-that-failed"
   FAKE_RESTORE_FAILS=1 run_loader x "$dump"
   [ "$status" != 0 ] && [ -s "$FAKE_DIR/psql-input" ] && ! grep -q COMMIT "$FAKE_DIR/psql-input" ||
-    fail "a load whose restore failed exited $status after sending psql '$(cat "$FAKE_DIR/psql-input")'"
+    drive_fail "a load whose restore failed exited $status after sending psql '$(cat "$FAKE_DIR/psql-input")'"
 }
 
 # Each cell runs in its own subshell, so one failed cell does not hide the next.

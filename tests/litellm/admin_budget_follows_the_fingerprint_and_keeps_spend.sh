@@ -19,11 +19,13 @@ litellm_namespace="$LITELLM_NAMESPACE"
 source "$(dirname "${BASH_SOURCE[0]}")/port_forward_admin.sh"
 # shellcheck source=../keycloak/admin_api.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../keycloak/admin_api.sh"
+# The forward to LiteLLM is the second one, so stop_forward ends that one and the cell keeps Keycloak's.
+keycloak_forward="$forward_pid"
 # shellcheck source=end_user_call.sh
 source "$(dirname "${BASH_SOURCE[0]}")/end_user_call.sh"
 admin_group=/services/litellm/admin
 admin_budget=litellm-admin
-person_budget_id="" person_budget_made=false local_port="" forward=""
+person_budget_id="" person_budget_made=false local_port=""
 user_ids=() fingerprints=() forbidden=()
 
 # litellm <path> [<JSON body>]: the master key's call to LiteLLM.
@@ -41,8 +43,8 @@ cleanup() {
       attempt litellm /budget/delete "$(ID="$person_budget_id" yq --null-input --output-format json --indent 0 '{"id": strenv(ID)}')"
   fi
   for user_id in "${user_ids[@]}"; do attempt admin DELETE "$realm/users/$user_id"; done
-  [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
+  kill "$keycloak_forward" 2>/dev/null || true
   rm -f -- "$admin_secret_file"
   end_deletions "$cell_status"
 }

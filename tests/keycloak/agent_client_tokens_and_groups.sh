@@ -44,7 +44,7 @@ remove_throwaways() {
   [ -z "${extra_group_id:-}" ] || admin DELETE "$realm/groups/$extra_group_id" ||
     echo "::warning::the throwaway group $extra_group was not deleted"
   rm -rf -- "$scratch" "$admin_secret_file"
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
 }
 trap remove_throwaways EXIT
 trap 'exit 143' TERM INT

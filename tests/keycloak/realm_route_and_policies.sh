@@ -75,11 +75,11 @@ existing_status="$(bearer_curl "$(admin_token)" --silent --output /dev/null --wr
 # The realm goes on every exit, before the forward it is deleted through ends, and also when its creation is cut short;
 # a realm already gone is no error.
 trap 'admin DELETE "$throwaway_realm" >/dev/null 2>&1 || true
-  kill "$forward_pid" 2>/dev/null || true; rm -f -- "$admin_secret_file"' EXIT
+  stop_forward; rm -f -- "$admin_secret_file"' EXIT
 admin POST "" "{\"realm\": \"$throwaway_realm\", \"enabled\": true}"
 throwaway_profile="$(admin GET "$throwaway_realm/users/profile" | profile_form)" || throwaway_profile=""
 admin DELETE "$throwaway_realm"
-trap 'kill "$forward_pid" 2>/dev/null || true; rm -f -- "$admin_secret_file"' EXIT
+trap 'stop_forward; rm -f -- "$admin_secret_file"' EXIT
 [ "$throwaway_profile" = "$(profile_form <"$default_profile")" ] ||
   fail "a realm that stores no user profile answers '$throwaway_profile', not $default_profile, Keycloak's built-in default"
 echo "a realm that stores no user profile answers the built-in default profile that $default_profile holds"
@@ -285,7 +285,7 @@ remove_target() {
   [ -z "$left" ] || fail "$caller_namespace still holds the throwaway $left"
   echo "$caller_namespace holds none of the throwaway ${target_objects[*]}"
 }
-trap 'kill "$forward_pid" 2>/dev/null || true; rm -f -- "$admin_secret_file"; remove_target' EXIT
+trap 'stop_forward; rm -f -- "$admin_secret_file"; remove_target' EXIT
 caller_port="$(yq --output-format json 'select(.kind == "Deployment") | .spec.template.spec.containers[0].ports[0]' "$CALLER_MANIFEST")"
 jq --null-input --arg name "$target_name" --arg image "$PROBE_IMAGE" \
   --argjson port "$caller_port" '{apiVersion: "v1", kind: "Pod",
@@ -338,7 +338,7 @@ done
 echo "Keycloak's container reaches $postgres_target, neither $cluster_target nor $OUTSIDE_TARGET, nor the target" \
   "$target_address in $caller_namespace"
 remove_target
-trap 'kill "$forward_pid" 2>/dev/null || true; rm -f -- "$admin_secret_file"' EXIT
+trap 'stop_forward; rm -f -- "$admin_secret_file"' EXIT
 
 # B6: a person's password grant waits for the terms; an administrator without TOTP gets no token at all.
 probe_password="$(openssl rand -hex 24)"

@@ -2,6 +2,8 @@
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+# shellcheck source=../../scripts/loopback_forward.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/loopback_forward.sh"
 # The object store's bucket and key of one app. A client Pod built from the Deployment that serves the app, holding only
 # the environment and the key file that manifest gives it, drives botocore against Garage's Service. It needs
 # APP_NAMESPACE, APP_MANIFEST (the manifest of that Deployment), OTHER_NAMESPACE (a namespace for a Pod that is no app's),
@@ -18,6 +20,7 @@ store_pod="$(yq '.metadata.name' <<<"$store_set")-0"
 admin_secret="$(yq '.spec.template.spec.volumes[] | select(.secret) | .secret.secretName' <<<"$store_set")"
 admin_key="$(yq '.spec.template.spec.containers[0].env[] | select(.name == "GARAGE_ADMIN_TOKEN_FILE") | .value | sub(".*/", "")' <<<"$store_set")"
 s3_service="$(yq 'select(.kind == "Service" and .spec.ports[0].name == "s3") | .metadata.name + " " + (.spec.ports[0].port | tostring)' "$layer/garage.yaml")"
+admin_service="$(yq 'select(.kind == "Service" and .spec.ports[0].name == "admin") | .metadata.name + " " + (.spec.ports[0].port | tostring)' "$layer/garage.yaml")"
 apply_job="$(yq 'select(.kind == "Job") | .metadata.name' "$layer/apply.yaml")"
 # shellcheck source=../layer_includes.sh
 source "$here/../layer_includes.sh"
@@ -55,8 +58,6 @@ admin_token_file="$RUNNER_TEMP/object-store-admin-token"
   >"$admin_token_file")
 mask_secret "$(<"$admin_token_file")"
 forward_log="$RUNNER_TEMP/object-store-forward.log"
-timeout 20m kubectl -n "$store_namespace" port-forward --address 127.0.0.1 "pod/$store_pod" :3903 >"$forward_log" 2>&1 &
-forward_pid=$!
 throwaway_id="" suspended=0 original_credentials="" original_backup=""
 
 # Every deletion is attempted, whichever fails; the Secret goes back to what platform-secrets holds.
@@ -74,7 +75,7 @@ remove_objects() {
   fi
   [ "$suspended" -eq 0 ] || flux resume kustomization platform-secrets --namespace flux-system || cell_status=1
   [ -z "$throwaway_id" ] || admin POST "/v2/DeleteBucket?id=$throwaway_id" || cell_status=1
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
   rm -f -- "$admin_token_file"
   for job in apply-second apply-rotated apply-clash apply-restored apply-backup apply-backup-second apply-backup-clash \
     apply-backup-missing apply-backup-empty apply-backup-removed apply-backup-restored; do
@@ -87,9 +88,12 @@ remove_objects() {
   end_deletions "$cell_status"
 }
 trap remove_objects EXIT
-timeout 30 bash -c 'until grep -q "^Forwarding from 127.0.0.1:" "$0"; do sleep 1; done' "$forward_log" ||
-  fail "the port-forward to $store_pod did not start: $(<"$forward_log")"
-local_url="http://127.0.0.1:$(sed -n 's/^Forwarding from 127.0.0.1:\([0-9]*\) .*/\1/p' "$forward_log" | head -n 1)"
+# Longer than the cell, so a run that no trap could end leaves no forward behind.
+forward_limit=20m
+read -r admin_service_name admin_service_port <<<"$admin_service"
+start_forward "$store_namespace" "$admin_service_name" "$admin_service_port" "$forward_log" ||
+  fail "the port-forward to the Service $admin_service_name did not start: $(<"$forward_log")"
+local_url="http://127.0.0.1:$forward_port"
 # admin <GET|POST> <path> [<JSON body>]: one admin API call; prints the answer.
 admin() {
   local body=()

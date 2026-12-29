@@ -36,8 +36,7 @@ in_postgres() {
     env PGCONNECT_TIMEOUT=10 PGOPTIONS='-c statement_timeout=60s -c lock_timeout=10s' "${@:2}"
 }
 scratch="$(mktemp -d)"
-forward=""
-trap '[ -z "$forward" ] || kill "$forward" 2>/dev/null || true; rm -rf "$scratch"' EXIT
+trap 'stop_forward; rm -rf "$scratch"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
