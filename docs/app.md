@@ -48,6 +48,9 @@ Each app proves these rules in its own CI with two app processes against one Pos
 cells in the `cluster` job prove only the manifest: two pods Ready, a rollout without an unavailable moment and, where
 Where each rule is checked says so, no failed request of a client that holds the route cookie.
 
+Keycloak and LiteLLM are the exception: each keeps one pod with `Recreate`, so a change of one interrupts it.
+platform#1634 ends the exception.
+
 ## What an app may rely on
 
 An app uses only the capabilities it needs; nothing obliges it to consume one.
