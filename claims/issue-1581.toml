@@ -1,7 +1,0 @@
-claim_id = "77cfa14c9b0f4eaeac7557c23cdc5dba"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "43fc6993d755173c56a0341bbbd78f16cb0d1909"
-branch = "claude/issue-1581-a-volume-for-the-gpu-worker-s-inputs"
-scope = ["apps/songmaker/acestep-worker.yaml"]
-opened_commit = "ba4f744073dffce6092389942b2780cf3ab36b02"
