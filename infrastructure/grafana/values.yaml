@@ -11,7 +11,7 @@ image:
   registry: docker.io
   repository: grafana/grafana
   # The tag alone moves on Docker Hub after a release, so the image is pinned by its index digest.
-  tag: 13.3.0-distroless@sha256:540b8afb775bf34aefce417e4329039daa5d44b6f2fbda6881397b1b247ca7df
+  tag: 13.3.4-distroless@sha256:6d57c7f9d57c9aebedb297d65c51ed27c1bcfd31038dfc650900f2a71979b9f4
 # Grafana keeps nothing: what a person builds in the page is gone at the next restart.
 persistence:
   enabled: false
