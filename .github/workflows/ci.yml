@@ -862,10 +862,45 @@ jobs:
           fi
           bash scripts/release_bump_scope.sh "$MERGE_COMMIT"
 
+  # A newer release of LiteLLM carries its database forward and back before it merges. The gate reads a skipped job as
+  # red, so the job runs on every event: a step decides from the event, and the cell from the two images, whether there
+  # is anything to prove, and every other run ends green with one line.
+  litellm-bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Say that a run outside a pull request changes no image
+        if: github.event_name != 'pull_request'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: echo "a $EVENT_NAME run changes no image of LiteLLM, so there is nothing to prove"
+
+      - name: Check out the merge commit with its first parent
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        if: github.event_name == 'pull_request'
+        uses: $/.github/actions/install-tools
+
+      - name: Carry the database of the base's LiteLLM forward and back when the pull request brings a newer release
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          # On a pull request the checkout is the merge commit, whose first parent is main.
+          git archive HEAD^1 infrastructure/litellm | tar --extract --directory "$RUNNER_TEMP/base"
+          mise exec -- tests/litellm/a_bump_carries_the_database_forward_and_back.sh "$RUNNER_TEMP/base/infrastructure/litellm"
+
   # A failed full run has no pull request to show it, so it comments on the standing item where the platform head reads it.
   report-failed-full-run:
     if: failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    needs: [checks, scope, cluster-result, bootstrap, opentofu, app-garage, keycloak-hold, release-bump-scope, quality]
+    needs: [checks, scope, cluster-result, bootstrap, opentofu, app-garage, keycloak-hold, release-bump-scope, litellm-bump, quality]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -880,7 +915,7 @@ jobs:
 
   quality:
     if: always()
-    needs: [checks, cluster-result, bootstrap, opentofu, app-garage, keycloak-hold, release-bump-scope]
+    needs: [checks, cluster-result, bootstrap, opentofu, app-garage, keycloak-hold, release-bump-scope, litellm-bump]
     permissions:
       contents: read
       actions: read
