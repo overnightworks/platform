@@ -21,9 +21,10 @@ mutant "$source_file" "$scratch/renamed" 's/^profile cri-containerd.apparmor.d /
 PROFILE_FILE="$scratch/renamed" expect_breach "a profile of another name" \
   "holds no profile named cri-containerd.apparmor.d" "$cell"
 
-mutant mise.toml "$scratch/unsourced.toml" "s#^source = \"$source_file\"#source = \"host/apparmor/other\"#"
-MISE_FILE="$scratch/unsourced.toml" expect_breach "a mise.toml with no entry for the copy" \
-  "declares no file with the source $source_file" "$cell"
+mutant mise.toml "$scratch/retargeted.toml" \
+  's#^\[bootstrap.files."/etc/apparmor.d/cri-containerd.apparmor.d"\]#[bootstrap.files."/etc/apparmor.d/other"]#'
+MISE_FILE="$scratch/retargeted.toml" expect_breach "a mise.toml with no entry for the copy" \
+  "declares no file at /etc/apparmor.d/cri-containerd.apparmor.d" "$cell"
 
 mutant mise.toml "$scratch/unnotified.toml" \
   "/^\[bootstrap.files.\"\/etc\/apparmor.d\/cri-containerd.apparmor.d\"\]/,/^$/{/^notify = /d}"

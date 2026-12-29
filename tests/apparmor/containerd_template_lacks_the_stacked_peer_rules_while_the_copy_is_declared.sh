@@ -14,7 +14,7 @@ mise_file="${MISE_FILE:-mise.toml}"
 copy_file="${COPY_FILE:-$source_file}"
 yq() { mise exec -- yq -p toml -oy "$@"; }
 
-declared_state="$(yq ".bootstrap.files | to_entries | .[] | select(.value.source == \"$source_file\") | .value.state // \"present\"" "$mise_file")"
+declared_state="$(yq ".bootstrap.files | to_entries | .[] | select(.key == \"/etc/apparmor.d/cri-containerd.apparmor.d\") | .value.state // \"present\"" "$mise_file")"
 if [ -z "$declared_state" ] || [ "$declared_state" = absent ] || [ ! -f "$copy_file" ]; then
   echo "the copy is removed (entry: ${declared_state:-none}, file: $([ -f "$copy_file" ] && echo present || echo missing)); nothing to end"
   exit 0
