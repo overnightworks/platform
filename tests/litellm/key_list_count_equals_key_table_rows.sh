@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Through the PC's k3s and a port-forward to LiteLLM, compares the total of keys /key/list counts with the rows of the
-# layer's key table in LiteLLM's Postgres that /key/list can list: LiteLLM v1.106.6 leaves out the rows whose team_id is
+# layer's key table in LiteLLM's Postgres that /key/list can list: LiteLLM v1.108.35 leaves out the rows whose team_id is
 # the dashboard's UI session id. Prints the table's rows, the rows LiteLLM does not list, the rows it lists and the
 # total it counts, then equal or DIFFERS, never a key; exits 1 when they differ or a step fails, naming the step and,
 # when the local deadline ended it, that deadline.

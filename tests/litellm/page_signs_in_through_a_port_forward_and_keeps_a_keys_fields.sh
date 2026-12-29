@@ -184,7 +184,7 @@ edit_key() {
 }
 edit_key "the max_budget field alone" "$(KEY="$app_key" AMOUNT="$new_key_budget" yq --null-input --output-format json --indent 0 \
   '{"key": strenv(KEY), "max_budget": (strenv(AMOUNT) | to_number)}')" "$new_key_budget"
-# The key form of the page (KeyEditView's submit and handleKeyUpdate in LiteLLM v1.106.6's dashboard source) sends the key
+# The key form of the page (KeyEditView's submit and handleKeyUpdate in LiteLLM v1.108.35's dashboard source) sends the key
 # as it read it: its alias, models, amount, period, parallel limit and unset limits, enable_prompt_caching and
 # throttle_on_budget_exceeded as fields of their own, and its metadata, shown to the operator as text and sent back as an
 # object, tags aside; allowed_routes and end_user_budget_id only when changed, and so not here.

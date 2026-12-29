@@ -11,14 +11,15 @@ set -euo pipefail
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../failure.sh
 source "$repository_root/tests/failure.sh"
+# shellcheck source=litellm_image.sh
+source "$repository_root/tests/litellm/litellm_image.sh"
 layer="$repository_root/infrastructure/litellm"
 container="litellm-effort-cell-$$"
 trap 'docker rm --force "$container" >/dev/null 2>&1 || true' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-image="$(yq 'select(.kind == "Deployment" and .metadata.name == "litellm") | .spec.template.spec.containers[].image |
-  select(test("^ghcr[.]io/berriai/litellm:"))' "$layer/litellm.yaml")"
+image="$(litellm_image "$layer/litellm.yaml")"
 [ -n "$image" ] || fail "litellm.yaml holds no LiteLLM image"
 
 report="$(timeout 300 docker run --name "$container" --rm --interactive --network none \

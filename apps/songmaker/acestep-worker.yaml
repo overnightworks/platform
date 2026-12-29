@@ -126,7 +126,7 @@ spec:
             claimName: audiofiles
         - name: checkpoints
           persistentVolumeClaim:
-            claimName: checkpoints
+            claimName: acestep-checkpoints
         - name: worker-output
           emptyDir: {}
         # On disk, as memory is the loaded model's. The limit lies above the worker's own bound on its uploaded inputs
@@ -203,41 +203,9 @@ spec:
         - port: 8080
           protocol: TCP
 ---
-# The worker reads the model checkpoints from the directory where the PC holds them, owned by uid 1000, the worker's
-# user. Retain keeps the directory when the volume object goes, and the claimRef keeps any other claim from taking it.
-# The mount is writable as in the release's compose file.
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: songmaker-acestep-checkpoints
-spec:
-  capacity:
-    storage: 90Gi
-  accessModes: [ReadWriteOnce]
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: ""
-  claimRef:
-    namespace: songmaker
-    name: checkpoints
-  hostPath:
-    path: /home/felix-hummert/srv/songmaker/vendor/acestep/checkpoints
-    type: Directory
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: checkpoints
-  namespace: songmaker
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: ""
-  volumeName: songmaker-acestep-checkpoints
-  resources:
-    requests:
-      storage: 90Gi
----
-# The claim that is to hold the checkpoints; no pod of the worker mounts it. The size is nominal, as local-path enforces
-# no capacity. The class retains the volume and the annotation keeps a prune from taking the claim.
+# The worker's model checkpoints, which it mounts writable, as it writes each model's Python files from its image before a
+# load. The size is nominal, as local-path enforces no capacity. The class retains the volume and the annotation keeps a
+# prune from taking the claim.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -252,9 +220,10 @@ spec:
     requests:
       storage: 90Gi
 ---
-# Binds acestep-checkpoints: local-path binds a claim only for its first consumer, and a claim that stays Pending keeps
-# the layer from turning Ready. It mounts the claim, writes nothing and ends 0. Flux recreates the Job when its template
-# changes. The image is backup-staging-binder's, set by the replacement in kustomization.yaml.
+# Binds acestep-checkpoints: local-path binds a claim only for its first consumer, the worker stands at 0 replicas in CI
+# and while speech holds the card, and a claim that stays Pending keeps the layer from turning Ready. The Job mounts the
+# claim, writes nothing and ends 0. Flux recreates it when its template changes. The image is backup-staging-binder's,
+# set by the replacement in kustomization.yaml.
 apiVersion: batch/v1
 kind: Job
 metadata:
