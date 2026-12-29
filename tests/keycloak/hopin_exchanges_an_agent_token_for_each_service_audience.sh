@@ -190,27 +190,14 @@ service_cells() {
 # A person's token issued to another client holds no hopin audience, so hopin cannot exchange it either. Keycloak grants
 # no role or scope for a service's group, so a person's token is the same in and out of it at every client: the service
 # decides by the group.
-create_person_body() {
-  jq --null-input --arg username "$person" --rawfile password "$password_file" \
-    '{username: $username, enabled: true, email: ($username + "@example.invalid"), emailVerified: true,
-      firstName: "Probe", lastName: "Person", credentials: [{type: "password", value: $password, temporary: false}]}'
-}
-# create_member: the throwaway person in the realm; sets person_id.
-create_member() {
-  create_person_body >"$scratch/body"
-  admin POST "$realm/users" "@$scratch/body" >/dev/null
-  rm -f -- "$scratch/body"
-  # A create adds the realm's default actions whatever it names, so only an update clears the terms.
-  person_id="$(admin GET "$realm/users?exact=true&username=$person" | jq --raw-output '.[0].id')"
-  admin PUT "$realm/users/$person_id" '{"requiredActions": []}' >/dev/null
-}
 # join_group <group path>: the person into the group; sets group_id and person_membership_path.
 join_group() {
   group_id="$(admin GET "$realm/group-by-path$1" | jq --raw-output .id)"
   person_membership_path="$realm/users/$person_id/groups/$group_id"
   admin PUT "$person_membership_path" >/dev/null
 }
-create_member
+create_person "$person" '{}'
+person_id="$(person_id "$person")"
 # The throwaway client has the scopes presentator signs a person in with that matter here: the roles scope, and the service
 # audiences as optional ones.
 create_password_client "$password_client" "$(jq --null-input --arg scopes "$exchange_scopes" \
