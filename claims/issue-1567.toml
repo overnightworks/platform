@@ -1,0 +1,8 @@
+claim_id = "0d455b7d0a7d49f59360b2fa89113b4b"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "f7b9b3866246347cbcc0926132d529950aa48596"
+branch = "claude/issue-1567-an-unnamed-port-stays-on-the-pc"
+scope = ["docs/ARCHITECTURE.md", "docs/app.md", "docs/runbooks/install-the-pc.md", "host/docker/daemon.json", "mise.toml", "tests/docker", "tests/flux/parts.yaml"]
+opened_commit = "f293d9922fe6b261c1cea84848530dfb1ce296f2"
+whole_reason = "Two keys of one setting, the one proof that holds them and the sentences they make true."
