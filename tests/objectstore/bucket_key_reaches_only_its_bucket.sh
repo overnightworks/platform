@@ -173,8 +173,8 @@ expect_probe() {
 # ask_probe: expect_probe with the same arguments, beside the other questions; end_questions gives the verdicts.
 ask_probe() { start_question "$3/$4" expect_probe "$@"; }
 ask_probe closed "a Pod in $APP_NAMESPACE without the app's labels, to the S3 port" "$APP_NAMESPACE" s3-unlabelled '{"cell": "object-store"}' "$s3_host" "$service_port"
-# The app's other workloads, labelled as their templates are: one that mounts a key of the bucket reaches the S3 port, and
-# one that mounts none does not.
+# The app's other workloads, labelled as their templates are: one that mounts a key of the bucket reaches the S3 port from
+# the app's namespace and from no other, and one that mounts none does not reach it.
 worker_number=0
 while IFS= read -r worker; do
   [ -n "$worker" ] || continue
@@ -184,6 +184,10 @@ while IFS= read -r worker; do
   if [ "$(jq -r .holds_key <<<"$worker")" = true ]; then worker_verdict=open; else worker_verdict=closed; fi
   ask_probe "$worker_verdict" "a Pod labelled as $worker_name in $APP_NAMESPACE, to the S3 port" \
     "$APP_NAMESPACE" "s3-worker-$worker_number" "$worker_labels" "$s3_host" "$service_port"
+  if [ "$worker_verdict" = open ]; then
+    ask_probe closed "a Pod labelled as $worker_name in $OTHER_NAMESPACE, to the S3 port" \
+      "$OTHER_NAMESPACE" "s3-worker-$worker_number-other-namespace" "$worker_labels" "$s3_host" "$service_port"
+  fi
 done < <(kubectl kustomize "$(dirname "$APP_MANIFEST")" |
   yq -o json -I0 'select(.kind == "Deployment" or .kind == "StatefulSet") | .spec.template' |
   jq -c --arg app "$app_name" --arg key "$credentials_secret" --arg read_only_key "$backup_secret" '
