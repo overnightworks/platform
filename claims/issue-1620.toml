@@ -1,8 +1,0 @@
-claim_id = "9baa58a1b5ac4122ae40d0aea7d8a3e8"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "cfd0e68d0c1309019a2a15c999b2c53fa43a5b34"
-branch = "claude/issue-1620-litellm-holds-its-december-fixes"
-scope = [".github/workflows/ci.yml", "docs/operations.md", "docs/personal-data.md", "infrastructure/litellm/litellm-config.yaml", "infrastructure/litellm/litellm.yaml", "quality/config.toml", "tests/litellm"]
-opened_commit = "d973df2dfa488c97991686b7e3f472a050c9e20f"
-whole_reason = "The release, the cells that hold its behaviour and the sentences read in its source move together."
