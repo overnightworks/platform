@@ -177,6 +177,7 @@ ingress:
 # the other agents that hold its groups stand in the parts agents and agents-2.
 agents:
   layers: [keycloak]
+  paths: [scripts/keycloak_login_form.sh]
   cells:
     - run: tests/keycloak/agent_client_tokens_and_groups.sh
       env: &leonardo
@@ -592,6 +593,7 @@ presentator:
     - run: tests/presentator/a_rollout_restart_keeps_every_web_replica_and_fails_no_request.sh
 agents-2:
   layers: [keycloak]
+  paths: [scripts/keycloak_login_form.sh]
   cells:
     - run: tests/keycloak/agent_client_tokens_and_groups.sh
       env: &humboldt
