@@ -1,5 +1,5 @@
 claim_id = "34a6278d6ce049de9a8bdb298d88b394"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+agent = "Claude f4b7e7ed-84f9-4a72-9180-337581825105"
 role = "builder"
 base = "a4b97204d8972cca22c72c3ed6dd0f37fbe76732"
 branch = "claude/issue-1522-board-s-messenger-runs-on-the-pc"
