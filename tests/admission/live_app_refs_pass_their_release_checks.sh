@@ -127,7 +127,7 @@ check_app_release() {
       report_red "${locations}" "${image}" "a verified attestation's signer digest '${signer}' is no commit"
     elif ! status="$(gh api "repos/${signer_repository}/compare/${signer}...${SIGNER_BRANCH}" --jq .status \
       2>"${work_directory}/compare-errors")"; then
-      report_red "${locations}" "${image}" "the signer commit ${signer} is not on ${signer_repository}'s ${SIGNER_BRANCH}: $(one_line "${work_directory}/compare-errors")"
+      report_red "${locations}" "${image}" "the signer commit ${signer} could not be checked, as the lookup on ${signer_repository}'s ${SIGNER_BRANCH} failed: $(one_line "${work_directory}/compare-errors")"
     elif [ "${status}" != ahead ] && [ "${status}" != identical ]; then
       report_red "${locations}" "${image}" "the signer commit ${signer} is not on ${signer_repository}'s ${SIGNER_BRANCH}: ${status}"
     fi
@@ -264,6 +264,13 @@ tag_at_another_commit() {
 digest_of_another_app() { check_app_release "${probe_ref%@*}@${other_digest}" probe; }
 source_ref_other_than_main() { RELEASE_SOURCE_REF=refs/heads/not-main; check_app_release "$probe_ref" probe; }
 made_up_signer() { SIGNER_WORKFLOW=.github/workflows/made-up.yml; check_app_release "$probe_ref" probe; }
+# Runs the release checks with gh's lookup of the signer commit answered by the command $@.
+signer_lookup_answers() {
+  local answer=("$@")
+  gh() { if [ "$1" = api ]; then "${answer[@]}"; else command gh "$@"; fi; }
+  check_app_release "$probe_ref" probe
+}
+failing_lookup() { echo "gh: diff temporarily unavailable (HTTP 500)" >&2; return 1; }
 vendor_list_with_entry() {
   KEY="$1" VALUE="$2" yq '.data[strenv(KEY)] = strenv(VALUE)' "$VENDOR_LIST" >"$scratch/vendors-with-entry.yaml"
   judge_vendor_entries "$scratch/vendors-with-entry.yaml"
@@ -321,6 +328,10 @@ expect_red_record "an annotated tag at another commit" "no attestation verifies"
 expect_red_record "another app's digest" "no attestation verifies" digest_of_another_app
 expect_red_record "a source ref other than main" "no attestation verifies" source_ref_other_than_main
 expect_red_record "a made-up signer" "no attestation verifies" made_up_signer
+expect_red_record "a failed signer lookup" "the lookup on ${owner}/${SIGNER_REPOSITORY_NAME}'s ${SIGNER_BRANCH} failed: gh: diff temporarily unavailable (HTTP 500)" \
+  signer_lookup_answers failing_lookup
+expect_red_record "a signer commit that is not on the branch" "is not on ${owner}/${SIGNER_REPOSITORY_NAME}'s ${SIGNER_BRANCH}: diverged" \
+  signer_lookup_answers echo diverged
 expect_red_record "an unused vendor entry" "a vendor entry no Pod spec" vendor_list_with_entry unused-probe docker.io/library/unused-probe
 expect_red_record "a vendor repository under two keys" "listed under two keys" \
   vendor_list_with_entry repeat-probe "$(yq --no-doc '.data | to_entries | .[0].value' "$VENDOR_LIST")"
