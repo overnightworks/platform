@@ -158,6 +158,9 @@ jobs:
           mise exec -- tests/keycloak/realm_secrets_are_env_references.sh
           infrastructure/keycloak/realm.yaml infrastructure/keycloak/master.yaml
 
+      - name: Check that the path of every back-channel logout URL in the realm file is denied at the edge for every host of its client and matched by Traefik's rule that refuses it, and that the check names each breach
+        run: mise exec -- tests/keycloak/backchannel_paths_are_refused_at_the_edge_and_by_traefik.sh
+
       - name: Check that every Service an Ingress routes to carries the same five sticky cookie annotations in every layer, and that the check names each breach
         run: mise exec -- tests/ingress/every_routed_service_carries_the_same_sticky_cookie.sh
 
