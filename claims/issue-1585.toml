@@ -1,8 +1,0 @@
-claim_id = "ddede7d4f6a24ac392bcde1877c53d0a"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "f3e3a3f7aa6ce8bd580120f0bf73e0f36bf5c34e"
-branch = "claude/issue-1585-each-app-can-ask-for-one-write"
-scope = ["docs/app.md", "infrastructure/keycloak/realm.yaml", "tests/flux/parts.yaml", "tests/keycloak", "tests/people-sharing/the_list_reaches_board_alone_and_follows_a_switch.sh"]
-opened_commit = "be8be568beda277e87049867a74d0ea9df295487"
-whole_reason = "The scope, its role mappings and the exchange switches prove one path, and the cells that would turn red with them change in the same landing."
