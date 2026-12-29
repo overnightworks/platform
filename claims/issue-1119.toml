@@ -1,8 +1,0 @@
-claim_id = "6d594d18d6f04a81bb1a44e1d3fadbc9"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "3dcf184ed69ce43c2fda621f02426cf5a99ace24"
-branch = "claude/issue-1119-a-pod-outlives-its-database-outage"
-scope = ["docs/app.md", "tests/flux/parts.yaml", "tests/workloads"]
-opened_commit = "0dd6eaf534abd602268915a706c9f8321167d9fb"
-whole_reason = "One guide rule and the cell that proves it, joined to its part."
