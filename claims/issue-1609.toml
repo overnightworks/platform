@@ -1,0 +1,8 @@
+claim_id = "f0f84321cadb41acb45ce2c23d2c78ff"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "13fe745036d18841b1762baefb77f71a970a95ca"
+branch = "claude/issue-1609-pyright-strict-production-and-scripts"
+scope = [".github/workflows/ci.yml", "mise.toml", "scripts/release_bump_create_app_listener.py", "src/legal", "tests/objectstore/app_client"]
+opened_commit = "9a94bfc332f66710c49901f3a3f9999afac6a79c"
+whole_reason = "One checker brought to the two environments that hold the production Python, with the findings it raises."
