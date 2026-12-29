@@ -34,17 +34,12 @@ secret_file="$scratch/client-secret"
 answer="$scratch/answer"
 
 remove_throwaways() {
-  local cell_status=$? username id uuid
+  local cell_status=$? username
   delete_object --namespace "$namespace" delete pod "$before_first_read" people-sharing-egress-probe free-egress-probe \
     --ignore-not-found --wait --timeout=2m
   delete_object --namespace "$BOARD_NAMESPACE" delete pod sharing-reader sharing-no-reader --ignore-not-found --wait --timeout=2m
-  for username in "${people[@]}"; do
-    id="$(person_id "$username")" || id=""
-    [ -z "$id" ] || [ "$id" = null ] || admin DELETE "$realm/users/$id" ||
-      echo "::warning::the throwaway user $username was not deleted"
-  done
-  uuid="$(admin GET "$realm/clients?clientId=$password_client" | jq --raw-output '.[0].id // empty')" || uuid=""
-  [ -z "$uuid" ] || admin DELETE "$realm/clients/$uuid" || echo "::warning::the throwaway client was not deleted"
+  for username in "${people[@]}"; do delete_person "$username"; done
+  delete_client "$password_client"
   rm -rf -- "$scratch" "$admin_secret_file"
   kill "$forward_pid" 2>/dev/null || true
   end_deletions "$cell_status"

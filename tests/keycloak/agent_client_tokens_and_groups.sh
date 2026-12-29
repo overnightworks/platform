@@ -27,20 +27,16 @@ scratch="$(mktemp -d "$RUNNER_TEMP/p2-cells.XXXXXX")"
 password_file="$scratch/password"
 client_secret_file="$scratch/client-secret"
 remove_throwaways() {
-  local username id group throwaway_client
+  local username id group
   for username in "$stand_in" "$other_owner" "$person_control"; do
-    id="$(admin GET "$realm/users?exact=true&username=$username" | jq --raw-output '.[0].id // empty')" || id=""
-    [ -n "$id" ] || continue
     # A person without a callers group has none to delete.
-    group="$(group_id_of "/agent-callers/$id" 2>/dev/null)" || group=""
-    [ -z "$group" ] || admin DELETE "$realm/groups/$group" ||
-      echo "::warning::the callers group of the throwaway user $username was not deleted"
-    admin DELETE "$realm/users/$id" || echo "::warning::the throwaway user $username was not deleted"
+    if id="$(person_id "$username")" && group="$(group_id_of "/agent-callers/$id" 2>/dev/null)"; then
+      admin DELETE "$realm/groups/$group" || echo "::warning::the callers group of the throwaway user $username was not deleted"
+    fi
+    delete_person "$username"
   done
-  for throwaway_client in "$password_client" "$undeclared_client"; do
-    id="$(admin GET "$realm/clients?clientId=$throwaway_client" | jq --raw-output '.[0].id // empty')" || id=""
-    [ -z "$id" ] || admin DELETE "$realm/clients/$id" || echo "::warning::the throwaway client $throwaway_client was not deleted"
-  done
+  delete_client "$password_client"
+  delete_client "$undeclared_client"
   [ -z "${account_id:-}" ] || {
     admin GET "$realm/users/$account_id" | jq 'del(.attributes.agent_owner)' >"$scratch/body" &&
       admin PUT "$realm/users/$account_id" "@$scratch/body" >/dev/null
