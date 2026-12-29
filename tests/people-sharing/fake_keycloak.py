@@ -19,42 +19,66 @@ import base64
 import json
 import sys
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from typing import TypedDict
 from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "loopback"))
+from quiet_handler import QuietHandler
 
 STATE_FILE, REQUEST_LOG = Path(sys.argv[1]), Path(sys.argv[2])
 GROUP_ID = "agents-group"
 
 
-def encoded(claims):
+class User(TypedDict):
+    id: str
+    username: str
+    email: str
+    enabled: bool
+    attributes: dict[str, list[str]]
+
+
+class State(TypedDict):
+    realm: str
+    client_id: str
+    client_secret: str
+    issuer: str
+    profile_attributes: list[str]
+    users: list[User]
+    agent_members: list[str]
+    members_delay: float
+    fault: str
+
+
+Query = dict[str, list[str]]
+
+
+def encoded(claims: dict[str, str]) -> str:
     return base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
 
 
-def access_token(state):
+def access_token(state: State) -> str:
     # The name's bytes put characters of the URL alphabet into the payload, which plain base64 does not decode.
     return ".".join([encoded({"alg": "none"}), encoded({"iss": state["issuer"], "name": "~~~???>>>"}), "signature"])
 
 
-def holding(state, query):
+def holding(state: State, query: Query) -> list[User]:
     attribute, wanted = query["q"][0].split(":", 1)
     return [user for user in state["users"] if any(value.lower() == wanted.lower() for value in user["attributes"].get(attribute, []))]
 
 
-def first_of(query):
+def first_of(query: Query) -> int:
     return int(query.get("first", ["0"])[0])
 
 
-def page(entries, query):
+def page(entries: list[User], query: Query) -> list[User]:
     first, size = first_of(query), int(query.get("max", ["100"])[0])
     return entries[first:] if size < 0 else entries[first : first + size]
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *arguments):
-        pass
-
-    def answer(self, status, body, *, cut_short=False):
+class Handler(QuietHandler):
+    def answer(self, status: int, body: object, *, cut_short: bool = False) -> None:
         payload = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -62,12 +86,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload[: len(payload) // 2] if cut_short else payload)
 
-    def record(self):
+    def record(self) -> State:
         with REQUEST_LOG.open("a") as log:
             log.write(f"{self.command} {self.path}\n")
-        return json.loads(STATE_FILE.read_text())
+        state: State = json.loads(STATE_FILE.read_text())
+        return state
 
-    def do_POST(self):
+    def do_POST(self) -> None:
         state = self.record()
         form = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
         sent = (form.get("client_id"), form.get("client_secret"))
@@ -77,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.answer(200, {"access_token": access_token(state), "expires_in": 300})
 
-    def do_GET(self):
+    def do_GET(self) -> None:
         state = self.record()
         parts = urlsplit(self.path)
         query = parse_qs(parts.query)
@@ -99,25 +124,25 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.answer(404, {"error": "no such path"})
 
-    def count(self, state, query):
+    def count(self, state: State, query: Query) -> None:
         if state["fault"] == "count_is_no_number":
             self.answer(200, {})
             return
         self.answer(200, len(holding(state, query)) + (state["fault"] == "count_is_one_higher"))
 
-    def users(self, state, query):
+    def users(self, state: State, query: Query) -> None:
         if state["fault"] == "user_listing_fails":
             self.answer(500, {"error": "unknown_error"})
             return
         found = holding(state, query)
         if first_of(query) > 0 and state["fault"] == "user_switches_between_pages":
-            found = found[1:] + [dict(found[0], id="id-yes-new")]
+            found = found[1:] + [User({**found[0], "id": "id-yes-new"})]
         answered = page(found, query)
         if state["fault"] == "user_listing_repeats":
             answered = answered[:-1] + answered[:1]
         self.answer(200, answered)
 
-    def members(self, state, query):
+    def members(self, state: State, query: Query) -> None:
         time.sleep(state["members_delay"])
         if state["fault"] == "member_listing_fails":
             self.answer(500, {"error": "unknown_error"})

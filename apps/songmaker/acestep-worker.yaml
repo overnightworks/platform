@@ -108,6 +108,8 @@ spec:
               mountPath: /opt/acestep/checkpoints
             - name: worker-output
               mountPath: /app/data/worker_output
+            - name: worker-inputs
+              mountPath: /app/data/worker_inputs
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -127,6 +129,11 @@ spec:
             claimName: checkpoints
         - name: worker-output
           emptyDir: {}
+        # On disk, as memory is the loaded model's. The limit lies above the worker's own bound on its uploaded inputs
+        # (INPUT_POOL_MAX_BYTES), since reaching it evicts the pod and with it a running take.
+        - name: worker-inputs
+          emptyDir:
+            sizeLimit: 3Gi
         - name: tmp
           emptyDir: {}
 ---
@@ -196,9 +203,9 @@ spec:
         - port: 8080
           protocol: TCP
 ---
-# The model checkpoints stay where the PC holds them: a copy would take 84 GB and sudo. The directory is owned by uid
-# 1000, the worker's user. Retain keeps the directory when the volume object goes, and the claimRef keeps any other
-# claim from taking it. The mount is writable as in the release's compose file.
+# The worker reads the model checkpoints from the directory where the PC holds them, owned by uid 1000, the worker's
+# user. Retain keeps the directory when the volume object goes, and the claimRef keeps any other claim from taking it.
+# The mount is writable as in the release's compose file.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -221,8 +228,6 @@ kind: PersistentVolumeClaim
 metadata:
   name: checkpoints
   namespace: songmaker
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""
@@ -230,3 +235,60 @@ spec:
   resources:
     requests:
       storage: 90Gi
+---
+# The claim that is to hold the checkpoints; no pod of the worker mounts it. The size is nominal, as local-path enforces
+# no capacity. The class retains the volume and the annotation keeps a prune from taking the claim.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: acestep-checkpoints
+  namespace: songmaker
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 90Gi
+---
+# Binds acestep-checkpoints: local-path binds a claim only for its first consumer, and a claim that stays Pending keeps
+# the layer from turning Ready. It mounts the claim, writes nothing and ends 0. Flux recreates the Job when its template
+# changes. The image is backup-staging-binder's, set by the replacement in kustomization.yaml.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: acestep-checkpoints-binder
+  namespace: songmaker
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bind
+          image: busybox
+          command: ["true"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: checkpoints
+              mountPath: /checkpoints
+              readOnly: true
+      volumes:
+        - name: checkpoints
+          persistentVolumeClaim:
+            claimName: acestep-checkpoints

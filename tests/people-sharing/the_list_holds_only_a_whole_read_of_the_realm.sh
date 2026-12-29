@@ -68,7 +68,7 @@ while [ ! -e "$STEPS/release-$tick" ] && kill -0 "$PPID" 2>/dev/null; do /bin/sl
 SLEEP
 chmod +x "$work/bin/sleep"
 
-python3 -I "$repository_root/tests/people-sharing/fake_keycloak.py" "$state" "$requests" >"$work/port" &
+python3 -I -B "$repository_root/tests/people-sharing/fake_keycloak.py" "$state" "$requests" >"$work/port" &
 fake_pid=$!
 timeout 30 bash -c 'until [ -s "$0" ]; do sleep 0.05; done' "$work/port" || fail "the fake Keycloak did not start"
 

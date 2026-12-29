@@ -1,9 +1,9 @@
 # songmaker's scoring worker, started like the music worker from the two files of the Secret songmaker it reads and the
 # namespace's Postgres password. Whisper large-v3 and the audio model are baked into its image under /opt/songmaker/models,
 # and the image sets their paths (SCORING_WHISPER_MODEL_DIR, SCORING_AUDIOBOX_CHECKPOINT); the scorers refuse a missing
-# path before a library could fetch from the Hub, so no offline switch is set. It reads the audio claim of the music worker.
-# It has no port; it is ready while the file it writes under /tmp holds this start's owner id and PID 1's current start
-# ticks and that owner's lease is live.
+# path before a library could fetch from the Hub, so no offline switch is set. It reads the audio claim of the music worker
+# and, with the bucket's read-only key, the app's bucket. It has no port; it is ready while the file it writes under /tmp
+# holds this start's owner id and PID 1's current start ticks and that owner's lease is live.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -58,6 +58,15 @@ spec:
             # or under HOME, and the root is read-only.
             - name: NUMBA_CACHE_DIR
               value: /tmp
+            # The app's bucket, by the names docs/app.md gives; songmaker reads the bucket's name, the SDK the other three.
+            - name: AWS_ENDPOINT_URL_S3
+              value: http://s3.objectstore.svc.cluster.local:3900
+            - name: AWS_DEFAULT_REGION
+              value: garage
+            - name: AWS_SHARED_CREDENTIALS_FILE
+              value: /run/secrets/object-store-credentials
+            - name: SONGMAKER_S3_BUCKET
+              value: songmaker
           startupProbe:
             exec:
               command: &health [/app/.venv/bin/python, /app/scripts/worker_readiness.py]
@@ -99,14 +108,20 @@ spec:
                   items:
                     - key: password
                       path: postgres_password
+              # The bucket's read-only key, which the backup reads with too: this worker reads takes and writes none.
+              - secret:
+                  name: object-store-backup
+                  items:
+                    - key: credentials
+                      path: object-store-credentials
         - name: audio
           persistentVolumeClaim:
             claimName: audiofiles
         - name: tmp
           emptyDir: {}
 ---
-# Nothing reaches the scoring worker, and it sends only to cluster DNS and the namespace's Postgres and Redis, so
-# neither the API server nor any host outside the cluster is reachable from it.
+# Nothing reaches the scoring worker, and it sends only to cluster DNS, the namespace's Postgres and Redis and the object
+# store, so neither the API server nor any host outside the cluster is reachable from it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -145,4 +160,15 @@ spec:
               app.kubernetes.io/name: redis
       ports:
         - port: 6379
+          protocol: TCP
+    # The object store (infrastructure/objectstore), whose NetworkPolicy admits this worker in turn.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: objectstore
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: garage
+      ports:
+        - port: 3900
           protocol: TCP

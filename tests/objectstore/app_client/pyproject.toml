@@ -15,4 +15,5 @@ package = false
 
 [tool.pyright]
 typeCheckingMode = "strict"
-include = ["put_get_list_delete.py"]
+# tests/objectstore, whose clients import boto3.
+include = [".."]

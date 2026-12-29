@@ -48,6 +48,9 @@ Each app proves these rules in its own CI with two app processes against one Pos
 cells in the `cluster` job prove only the manifest: two pods Ready, a rollout without an unavailable moment and, where
 Where each rule is checked says so, no failed request of a client that holds the route cookie.
 
+Keycloak and LiteLLM are the exception: each keeps one pod with `Recreate`, so a change of one interrupts it.
+platform#1634 ends the exception.
+
 ## What an app may rely on
 
 An app uses only the capabilities it needs; nothing obliges it to consume one.
@@ -102,14 +105,16 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
   Garage behind it, one bucket and one key per app (`infrastructure/objectstore`). The bucket is named like the app's
   Namespace and holds read and write rights for its key alone; the key neither owns the bucket nor makes another. Where
   the Namespace's Secret `object-store-backup` holds a key, the bucket holds read rights for that key too, and for it
-  alone beside the app's: it is the backup's reader and can write nothing. An app
+  alone beside the app's: it is the bucket's read-only key, for the backup and for a process of the app that only reads,
+  and can write nothing. An app
   gets a bucket in a pull request that adds its Namespace to `infrastructure/objectstore/namespaces.txt`, and the Secret
   `object-store` in `platform-secrets`, which the Job `apply` reads through its ClusterRole. The contract, in the
-  environment of the Deployment that serves the app:
+  environment of each Deployment that uses the bucket:
   - `AWS_ENDPOINT_URL_S3`, the Service's address, and `AWS_DEFAULT_REGION`, the store's region, which the SDK reads by
     these names;
-  - `AWS_SHARED_CREDENTIALS_FILE`, a file of the Secret `object-store`, key `credentials`, in the INI form the SDKs
-    read (`[default]`, `aws_access_key_id`, `aws_secret_access_key`);
+  - `AWS_SHARED_CREDENTIALS_FILE`, a file of the Secret `object-store`, or of `object-store-backup` where the process
+    only reads, key `credentials`, in the INI form the SDKs read (`[default]`, `aws_access_key_id`,
+    `aws_secret_access_key`);
   - `<APP>_S3_BUCKET`, the bucket's name.
 
   A Python app's adapter uses boto3 from 1.36 on, made with no endpoint, region or key argument, since botocore reads the
@@ -199,6 +204,7 @@ Provided for an app's database: the app's role, named like its namespace, which 
 | Every `RollingUpdate` Deployment behind an Ingress has the container `routed`, a preStop pause and a grace period above it, and no `Recreate` one has either | the `checks` job, by rendering every layer of `clusters/pc` |
 | A Pod with board's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `board` |
 | A Pod with board's labels, settings and key puts and gets an object in board's bucket under board's NetworkPolicy, and the key reaches no other bucket | the `cluster` job's part `board-2` |
+| songmaker's music worker writes, lists and deletes in its bucket, its scoring worker only reads it, and its GPU worker gets no connection to the store | the `cluster` job's part `apps` |
 | A Pod with skat's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `load-2` |
 | A Pod with personas' labels reaches its Postgres, public port 443 and the tunnel's public names and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `backup-1` |
 | board's Pod holds no service-account token and no Secret but its Postgres' password, its own sign-in secrets and its bucket's key | the `cluster` job's part `board` |

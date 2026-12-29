@@ -13,6 +13,8 @@ from platform_legal.build import (
     BUILT_DIRECTORY,
     SECTIONS_DIRECTORY,
     STAND_FILE,
+    AppStand,
+    Stand,
     main,
     read_app_texts,
     read_frame,
@@ -32,14 +34,14 @@ def app_text(key: str) -> str:
 
 
 @pytest.fixture
-def repository(tmp_path: Path, monkeypatch) -> Path:
+def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     shutil.copytree(SHIPPED_FRAME, tmp_path / Path(frame_page_path("impressum")).parent)
     (tmp_path / BUILT_DIRECTORY).mkdir(parents=True)
     return tmp_path
 
 
-def declare(repository: Path, entries: dict[str, tuple[date, str]]) -> None:
+def declare(repository: Path, entries: Stand) -> None:
     text = "".join(
         f'["{key}"]\ndate = {day.isoformat()}\nsha256 = "{sha256}"\n' for key, (day, sha256) in entries.items()
     )
@@ -54,7 +56,7 @@ def section(repository: Path, key: str, text: str, day: date) -> tuple[str, tupl
 
 
 @pytest.fixture
-def sections(repository: Path) -> dict[str, tuple[date, str]]:
+def sections(repository: Path) -> Stand:
     entries = dict(
         [
             section(repository, "allgemein/datenschutz.html", GENERAL_TEXT, date(2026, 3, 9)),
@@ -67,10 +69,7 @@ def sections(repository: Path) -> dict[str, tuple[date, str]]:
     return entries
 
 
-AppEntries = dict[str, dict[str, tuple[date, str]]]  # the declared date and sha256 by app key and page
-
-
-def declare_apps(repository: Path, entries: AppEntries, tags: dict[str, str] | None = None) -> None:
+def declare_apps(repository: Path, entries: AppStand, tags: dict[str, str] | None = None) -> None:
     text = ""
     for key, pages in entries.items():
         text += f'[{key}]\n' + (f'tag = "{tags[key]}"\n' if tags and key in tags else "")
@@ -87,8 +86,8 @@ def app_file(repository: Path, key: str, page: str, text: str, day: date) -> tup
 
 
 @pytest.fixture
-def apps(repository: Path, sections) -> AppEntries:
-    entries: AppEntries = {
+def apps(repository: Path, sections: Stand) -> AppStand:
+    entries: AppStand = {
         "songmaker": {
             "datenschutz": app_file(repository, "songmaker", "datenschutz", app_text("songmaker"), date(2026, 11, 5)),
         },
@@ -108,13 +107,13 @@ def written_files(repository: Path) -> list[str]:
     return sorted(path.name for path in built.iterdir())
 
 
-def refusal_of(repository: Path, capsys) -> str:
+def refusal_of(repository: Path, capsys: pytest.CaptureFixture[str]) -> str:
     assert main([ZONE]) == 1
     assert written_files(repository) == []
     return capsys.readouterr().err
 
 
-def test_all_three_pages_are_written_and_the_impressum_is_the_frames_page(repository, sections, apps, capsys):
+def test_all_three_pages_are_written_and_the_impressum_is_the_frames_page(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str]):
     assert main([ZONE]) == 0
 
     assert written_files(repository) == ["datenschutz.html", "impressum.html", "nutzungsbedingungen.html"]
@@ -125,7 +124,7 @@ def test_all_three_pages_are_written_and_the_impressum_is_the_frames_page(reposi
 
 
 def test_a_page_prints_the_newest_declared_date_of_its_sections_and_app_texts_in_german(
-    repository, sections, apps
+    repository: Path, sections: Stand, apps: AppStand
 ):
     pages = build_pages(read_frame(), read_sections(ZONE) + read_app_texts(ZONE))
 
@@ -134,7 +133,7 @@ def test_a_page_prints_the_newest_declared_date_of_its_sections_and_app_texts_in
     assert "Stand" not in pages["impressum"]
 
 
-def test_an_app_block_stands_after_the_services_in_the_order_of_its_anchor(repository, sections, apps):
+def test_an_app_block_stands_after_the_services_in_the_order_of_its_anchor(repository: Path, sections: Stand, apps: AppStand):
     page = build_pages(read_frame(), read_sections(ZONE) + read_app_texts(ZONE))["datenschutz"]
 
     anchors = [page.index(f'id="{anchor}"') for anchor in ("anmeldung", "hopin", "songmaker")]
@@ -142,7 +141,7 @@ def test_an_app_block_stands_after_the_services_in_the_order_of_its_anchor(repos
     assert "text of hopin" in page
 
 
-def test_a_build_without_any_app_text_still_writes_the_pages(repository, sections, capsys):
+def test_a_build_without_any_app_text_still_writes_the_pages(repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]):
     assert main([ZONE]) == 0
 
 
@@ -151,7 +150,7 @@ def test_a_build_without_any_app_text_still_writes_the_pages(repository, section
     [frame_page_path(page) for page in PAGES] + [frame_template_path(name) for name in TEMPLATES],
 )
 def test_a_missing_frame_file_is_refused_by_name_and_nothing_is_written(
-    repository, sections, capsys, relative
+    repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str], relative: str
 ):
     (repository / relative).unlink()
 
@@ -159,7 +158,7 @@ def test_a_missing_frame_file_is_refused_by_name_and_nothing_is_written(
 
 
 def test_an_unreadable_frame_file_is_refused_by_name_and_nothing_is_written(
-    repository, sections, capsys
+    repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]
 ):
     relative = frame_page_path("impressum")
     (repository / relative).unlink()
@@ -169,7 +168,7 @@ def test_an_unreadable_frame_file_is_refused_by_name_and_nothing_is_written(
 
 
 def test_a_frame_that_fails_its_check_is_refused_and_nothing_is_written(
-    repository, sections, capsys
+    repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]
 ):
     page = repository / frame_page_path("datenschutz")
     page.write_text(page.read_text() + "$unknown")
@@ -177,7 +176,7 @@ def test_a_frame_that_fails_its_check_is_refused_and_nothing_is_written(
     assert "unknown field $unknown" in refusal_of(repository, capsys)
 
 
-def test_a_directory_that_is_no_unit_is_refused_by_name(repository, sections, capsys):
+def test_a_directory_that_is_no_unit_is_refused_by_name(repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]):
     section(repository, "hopin/datenschutz.html", GENERAL_TEXT, date(2026, 1, 1))
 
     message = refusal_of(repository, capsys)
@@ -186,7 +185,7 @@ def test_a_directory_that_is_no_unit_is_refused_by_name(repository, sections, ca
 
 
 @pytest.mark.parametrize("name", ["datenschutz.txt", "impressum.html", "notes"])
-def test_a_file_that_is_no_section_page_is_refused_by_name(repository, sections, capsys, name):
+def test_a_file_that_is_no_section_page_is_refused_by_name(repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str], name: str):
     (repository / SECTIONS_DIRECTORY / "keycloak" / name).write_text(SERVICE_TEXT)
 
     message = refusal_of(repository, capsys)
@@ -194,7 +193,7 @@ def test_a_file_that_is_no_section_page_is_refused_by_name(repository, sections,
     assert message.startswith(f"legal: {SECTIONS_DIRECTORY}/keycloak/{name}: is no section page")
 
 
-def test_a_section_without_a_stand_entry_is_refused_by_name(repository, sections, capsys):
+def test_a_section_without_a_stand_entry_is_refused_by_name(repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]):
     del sections["keycloak/datenschutz.html"]
     declare(repository, sections)
 
@@ -205,7 +204,7 @@ def test_a_section_without_a_stand_entry_is_refused_by_name(repository, sections
     )
 
 
-def test_a_stand_entry_without_a_file_is_refused_by_name(repository, sections, capsys):
+def test_a_stand_entry_without_a_file_is_refused_by_name(repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]):
     declare(repository, {**sections, "litellm/datenschutz.html": (date(2026, 1, 1), "0" * 64)})
 
     message = refusal_of(repository, capsys)
@@ -214,7 +213,7 @@ def test_a_stand_entry_without_a_file_is_refused_by_name(repository, sections, c
 
 
 def test_an_edited_section_is_refused_and_the_message_prints_the_new_sha256(
-    repository, sections, capsys
+    repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]
 ):
     edited = SERVICE_TEXT + "<p>geändert</p>\n"
     (repository / SECTIONS_DIRECTORY / "keycloak" / "datenschutz.html").write_text(edited)
@@ -236,32 +235,32 @@ def test_an_edited_section_is_refused_and_the_message_prints_the_new_sha256(
     ],
 )
 def test_a_stand_file_that_is_no_table_of_date_and_sha256_is_refused(
-    repository, sections, capsys, text
+    repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str], text: str
 ):
     (repository / STAND_FILE).write_text(text)
 
     assert refusal_of(repository, capsys).startswith(f"legal: {STAND_FILE}: ")
 
 
-def test_a_stand_file_that_is_no_utf8_is_refused(repository, sections, capsys):
+def test_a_stand_file_that_is_no_utf8_is_refused(repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]):
     (repository / STAND_FILE).write_bytes(b"\xff")
 
     assert refusal_of(repository, capsys).startswith(f"legal: {STAND_FILE}: ")
 
 
-def test_a_missing_stand_file_is_refused_by_name(repository, sections, capsys):
+def test_a_missing_stand_file_is_refused_by_name(repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]):
     (repository / STAND_FILE).unlink()
 
     assert refusal_of(repository, capsys) == f"legal: {STAND_FILE} is missing; the Stand is required\n"
 
 
-def test_a_missing_sections_directory_is_refused_by_name(repository, capsys):
+def test_a_missing_sections_directory_is_refused_by_name(repository: Path, capsys: pytest.CaptureFixture[str]):
     declare(repository, {})
 
     assert refusal_of(repository, capsys).startswith(f"legal: {SECTIONS_DIRECTORY}: cannot read it")
 
 
-def test_an_unreadable_section_is_refused_by_name(repository, sections, capsys):
+def test_an_unreadable_section_is_refused_by_name(repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]):
     path = repository / SECTIONS_DIRECTORY / "keycloak" / "datenschutz.html"
     path.unlink()
     path.mkdir()
@@ -269,12 +268,12 @@ def test_an_unreadable_section_is_refused_by_name(repository, sections, capsys):
     assert refusal_of(repository, capsys).startswith(f"legal: {path.relative_to(repository)}: cannot read it")
 
 
-def app_refusal(repository: Path, capsys) -> str:
+def app_refusal(repository: Path, capsys: pytest.CaptureFixture[str]) -> str:
     return refusal_of(repository, capsys).removeprefix("legal: ")
 
 
 @pytest.mark.parametrize("key", ["allgemein", "keycloak", "litellm", "speech"])
-def test_an_app_key_that_a_section_unit_owns_is_refused_by_name(repository, sections, apps, capsys, key):
+def test_an_app_key_that_a_section_unit_owns_is_refused_by_name(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str], key: str):
     entries = {**apps, key: {"datenschutz": app_file(repository, key, "datenschutz", app_text(key), date(2026, 1, 1))}}
     declare_apps(repository, entries)
 
@@ -284,7 +283,7 @@ def test_an_app_key_that_a_section_unit_owns_is_refused_by_name(repository, sect
     assert "one owner" in message
 
 
-def test_an_app_text_without_an_entry_is_refused_by_name(repository, sections, apps, capsys):
+def test_an_app_text_without_an_entry_is_refused_by_name(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str]):
     del apps["hopin"]["nutzungsbedingungen"]
     declare_apps(repository, apps)
 
@@ -295,7 +294,7 @@ def test_an_app_text_without_an_entry_is_refused_by_name(repository, sections, a
     )
 
 
-def test_an_app_text_of_an_app_the_list_omits_is_refused_by_name(repository, sections, apps, capsys):
+def test_an_app_text_of_an_app_the_list_omits_is_refused_by_name(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str]):
     app_file(repository, "presentator", "datenschutz", app_text("presentator"), date(2026, 1, 1))
 
     assert app_refusal(repository, capsys) == (
@@ -303,7 +302,7 @@ def test_an_app_text_of_an_app_the_list_omits_is_refused_by_name(repository, sec
     )
 
 
-def test_an_entry_without_a_file_is_refused_by_name(repository, sections, apps, capsys):
+def test_an_entry_without_a_file_is_refused_by_name(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str]):
     (repository / APP_TEXTS_DIRECTORY / "hopin" / "nutzungsbedingungen.html").unlink()
 
     assert app_refusal(repository, capsys) == (
@@ -311,7 +310,7 @@ def test_an_entry_without_a_file_is_refused_by_name(repository, sections, apps, 
     )
 
 
-def test_an_app_without_a_datenschutz_is_refused_by_name(repository, sections, apps, capsys):
+def test_an_app_without_a_datenschutz_is_refused_by_name(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str]):
     del apps["songmaker"]["datenschutz"]
     (repository / APP_TEXTS_DIRECTORY / "songmaker" / "datenschutz.html").unlink()
     declare_apps(repository, apps)
@@ -319,7 +318,7 @@ def test_an_app_without_a_datenschutz_is_refused_by_name(repository, sections, a
     assert app_refusal(repository, capsys) == f"{APP_TEXTS_FILE}: [songmaker] has no datenschutz\n"
 
 
-def test_a_stale_app_text_is_refused_and_the_message_prints_the_new_sha256(repository, sections, apps, capsys):
+def test_a_stale_app_text_is_refused_and_the_message_prints_the_new_sha256(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str]):
     edited = app_text("hopin") + "<p>neu</p>\n"
     (repository / APP_TEXTS_DIRECTORY / "hopin" / "datenschutz.html").write_text(edited)
 
@@ -329,7 +328,7 @@ def test_a_stale_app_text_is_refused_and_the_message_prints_the_new_sha256(repos
     assert message.endswith(f"the file's is {hashlib.sha256(edited.encode()).hexdigest()}\n")
 
 
-def test_an_app_text_that_is_no_page_of_its_app_is_refused_by_name(repository, sections, apps, capsys):
+def test_an_app_text_that_is_no_page_of_its_app_is_refused_by_name(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str]):
     (repository / APP_TEXTS_DIRECTORY / "hopin" / "impressum.html").write_text(app_text("hopin"))
 
     assert app_refusal(repository, capsys).startswith(f"{APP_TEXTS_DIRECTORY}/hopin/impressum.html: is no")
@@ -339,19 +338,19 @@ def test_an_app_text_that_is_no_page_of_its_app_is_refused_by_name(repository, s
     "text",
     ["not toml", "hopin = 1\n", '[hopin]\ntag = 1\n', '[hopin]\nother = "x"\n', '[hopin.datenschutz]\ndate = 2026-01-01\n'],
 )
-def test_an_app_list_that_is_no_table_of_apps_is_refused(repository, sections, apps, capsys, text):
+def test_an_app_list_that_is_no_table_of_apps_is_refused(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str], text: str):
     (repository / APP_TEXTS_FILE).write_text(text)
 
     assert app_refusal(repository, capsys).startswith(f"{APP_TEXTS_FILE}: ")
 
 
-def test_a_missing_app_list_is_refused_by_name(repository, sections, capsys):
+def test_a_missing_app_list_is_refused_by_name(repository: Path, sections: Stand, capsys: pytest.CaptureFixture[str]):
     (repository / APP_TEXTS_FILE).unlink()
 
     assert app_refusal(repository, capsys) == f"{APP_TEXTS_FILE} is missing; the app list is required\n"
 
 
-def test_an_app_page_that_is_unreadable_is_refused_by_name(repository, sections, apps, capsys):
+def test_an_app_page_that_is_unreadable_is_refused_by_name(repository: Path, sections: Stand, apps: AppStand, capsys: pytest.CaptureFixture[str]):
     path = repository / APP_TEXTS_DIRECTORY / "hopin" / "datenschutz.html"
     path.unlink()
     path.mkdir()
@@ -359,7 +358,7 @@ def test_an_app_page_that_is_unreadable_is_refused_by_name(repository, sections,
     assert app_refusal(repository, capsys).startswith(f"{APP_TEXTS_DIRECTORY}/hopin/datenschutz.html: cannot read it")
 
 
-def test_a_call_without_exactly_a_zone_prints_the_usage(capsys):
+def test_a_call_without_exactly_a_zone_prints_the_usage(capsys: pytest.CaptureFixture[str]):
     assert main([]) == 2
     assert main(["a", "b"]) == 2
 
