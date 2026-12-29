@@ -102,6 +102,8 @@ unchanged="$(judge_layers "$throwaway")"
 
 mutant rolling "rolling: the Deployment skat/skat is RollingUpdate and lacks the container routed" "a rolling Deployment without routed" \
   "del($spec | .containers[] | select(.name == \"routed\"))"
+mutant rolling "rolling: the Deployment skat/skat is RollingUpdate and lacks the container routed" "a Deployment that names no strategy, which rolls, without routed" \
+  "del($on_deployment | .spec.strategy) | del($spec | .containers[] | select(.name == \"routed\"))"
 mutant rolling "is RollingUpdate and has no preStop pause on its first container" "a rolling Deployment without the pause" \
   "del($spec | .containers[0].lifecycle)"
 mutant rolling "is RollingUpdate and has a grace period of $pause s, not above its pause of $pause s" "a grace period no longer than the pause" \
