@@ -1,0 +1,8 @@
+claim_id = "5ffe8b547c594576a5f2acf606b0d266"
+agent = "Claude f4b7e7ed-84f9-4a72-9180-337581825105"
+role = "builder"
+base = "d8f265c3169508698a950fe8ada53b1eb551be89"
+branch = "claude/issue-998-the-release-app-opens-the-bump-pull-requ"
+scope = [".aco/board.toml", ".github/workflows/ci.yml", ".github/workflows/release-bump.yml", "docs/ARCHITECTURE.md", "docs/VISION.md", "docs/app.md", "docs/runbooks/create-or-replace-the-release-app.md", "scripts/release_bump_publish.sh", "tests/release_bump"]
+opened_commit = "f0a19e256445a89f15ce124c453197ff0fab14db"
+whole_reason = "One write path from a published release to a pull request only the admin can land: the publishing job, the hold, the guard's author arm and the landing paths must arrive together, or the App's key writes unjudged or reopens held releases."
