@@ -167,7 +167,7 @@ if [ "$after" != "$before" ]; then
   report_difference "$state_root/before" "$state_root/after" || true
   fail "config-cli's second run changed the realms master or $realm"
 fi
-echo "config-cli's second run completed at its first attempt and changed neither master nor $realm"
+echo "A10: config-cli's second run completed at its first attempt and changed neither master nor $realm"
 while IFS=$'\t' read -r client_id url; do
   [ "$(client_attribute "$client_id" "$backchannel_attribute")" = "$url" ] ||
     fail "the client $client_id holds a back-channel URL other than the one $REALM_FILE states"

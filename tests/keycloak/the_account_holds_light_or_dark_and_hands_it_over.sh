@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Spec: PD-19.
 # the_account_holds_light_or_dark_and_hands_it_over.sh: a person's choice of light or dark in the realm of REALM_FILE, as
-# config-cli applied it. The account holds at most light or dark; an app's ID token carries what is stored; every app
-# client's ordinary token carries the right for a write, the audience account with its role manage-account, and not the
-# scope WRITE_SCOPE, which no client and not the realm has by default; each app client writes the choice and nothing
-# else with a token its exchange of the ordinary one for WRITE_SCOPE yields, which holds that right where the client has
-# full scope off; a token of AGENTS_CLIENT neither reads nor writes it; and the account page offers it with its words.
-# Each line of output names its rows. Prints names and outcomes, never a token, a secret or a password; the throwaway
-# person and clients are deleted on every exit.
+# config-cli applied it. The account holds at most light or dark; an app's ID token carries what is stored; no app
+# client's ordinary token carries a right at the account, neither the audience account nor a role of it, and the account
+# API refuses it reading and writing: not the token of the code exchange, of a refresh before or after a write, of a
+# refresh that asks WRITE_SCOPE or of an exchange without a scope. No client and not the realm has WRITE_SCOPE by
+# default; each app client writes the choice and nothing else with the token its exchange of the ordinary one for
+# WRITE_SCOPE yields, which holds that right; a token of AGENTS_CLIENT neither reads nor writes it; and the account page
+# offers it with its words. Each line of output names its rows. Prints names and outcomes, never a token, a secret or a
+# password; the throwaway person and client are deleted on every exit.
 set -euo pipefail
 umask 077
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -17,7 +18,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/admin_api.sh"
 
 person=theme-person
 password_client=theme-password-grant
-limited_client=theme-limited-scope
 scratch="$(mktemp -d "$RUNNER_TEMP/theme-cells.XXXXXX")"
 password_file="$scratch/password"
 subject_file="$scratch/subject-token"
@@ -26,7 +26,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/sign_in.sh"
 remove_throwaways() {
   delete_person "$person"
   delete_client "$password_client"
-  delete_client "$limited_client"
   rm -rf -- "$scratch" "$admin_secret_file"
   kill "$forward_pid" 2>/dev/null || true
 }
@@ -88,23 +87,27 @@ for actor in "the person" "an administrator"; do
   echo "M1: $actor removes the choice and the account holds none"
 done
 
-wrong_rights=()
-# check_right <grant>: the access token of the last answer names account as an audience and holds its role manage-account,
-# and was not given the write's scope.
-check_right() {
-  local faults
-  faults="$(claims_of "$(jq --raw-output .access_token "$response_file")" | jq --raw-output --arg scope "$WRITE_SCOPE" '[
-      (select([.aud] | flatten | index("account") == null) | "lacks the audience account"),
-      (select(.resource_access.account.roles // [] | index("manage-account") == null) | "lacks the role manage-account"),
-      (select(.scope | split(" ") | index($scope) != null) | "holds the scope " + $scope)]
-    | join(" and ")')"
-  if [ -n "$faults" ]; then
-    wrong_rights+=("$client ($1) $faults")
-    echo "M5, R6: the access token of $client ($1) $faults"
-  else
-    echo "M5, R6: the access token of $client ($1) holds the audience account and the role manage-account, not the scope $WRITE_SCOPE"
-  fi
+# expect_no_right <rows> <what the token is from> <token>: the token names neither the audience account nor a role of it,
+# and the account API answers it 401 reading and writing, which leaves the person as they were. The write sends the choice
+# the account does not hold, in the body a token with the right reads.
+expect_no_right() {
+  local rows="$1" from="$2" token="$3" held status stored attempt='["dark"]' reading_token
+  held="$(claims_of "$token" | jq --compact-output '{aud: ([.aud // empty] | flatten), account: .resource_access.account}')"
+  jq --exit-status '(.aud | index("account")) == null and .account == null' >/dev/null <<<"$held" ||
+    fail "$rows: the access token of $client ($from) holds $held"
+  stored="$(admin GET "$realm/users/$person_id" | jq --compact-output '.attributes.theme // []')"
+  [ "$stored" != "$attempt" ] || attempt='["light"]'
+  status="$(http_status "$token" "$account_url")"
+  [ "$status" = 401 ] || fail "$rows: reading the account with the access token of $client ($from) got $status, not 401"
+  reading_token="$(person_token "$password_client" "$person")"
+  status="$(write_theme "$token" "$attempt" "$reading_token")"
+  [ "$status" = 401 ] || fail "$rows: writing the account with the access token of $client ($from) got $status, not 401"
+  expect_stored "$stored" "$rows: the write with the access token of $client ($from)"
+  [ "$(others_of)" = "$before" ] || fail "$rows: the write with the access token of $client ($from) changed the person"
+  echo "$rows: the access token of $client ($from) has neither the audience account nor a role of it, gets 401 reading and writing the account, and the account is unchanged"
 }
+# access_token_of_answer: the access token of the last answer.
+access_token_of_answer() { jq --exit-status --raw-output .access_token "$response_file"; }
 # exchange_for_write: the access token of the last answer, exchanged by its client for the write's scope; sets exchanged
 # to the token of the answer.
 exchange_for_write() {
@@ -135,62 +138,49 @@ expect_id_claim() {
   held="$(claims_of "$(jq --raw-output .id_token "$response_file")" |
     jq --compact-output 'if has("theme") then .theme else "no claim" end')"
   [ "$held" = "$1" ] || fail "M2: $2: the ID token of $client holds $held as theme, not $1"
-  echo "M2, R4: $2, the ID token of $client holds $1"
+  echo "A6, M2, R4: $2, the ID token of $client holds $1"
 }
 before="$(others_of)"
 jq --exit-status '.firstName == "Probe" and .lastName == "Person" and .attributes.locale == ["de"]
   and .attributes.agent_owner == ["admin-set"] and .attributes.share_with_agents == ["yes"]' >/dev/null <<<"$before" ||
   fail "M6: the person lacks the names, language, agent_owner or share_with_agents, so keeping them would prove nothing"
 
-# M2, M4, M5 and M6: each app's ordinary token carries the right, its exchanged token writes, and each next refresh
+# M2, M4, M6 and A1 to A6: no ordinary token of an app holds a right, its exchanged token writes, and each next refresh
 # carries the new state.
 for client_id in "${app_clients[@]}"; do
   use_client "$client_id"
   sign_in
   exchange_code
-  check_right "code exchange"
+  expect_no_right "A1, A2" "code exchange" "$(access_token_of_answer)"
   expect_id_claim '"no claim"' "with no choice stored"
   refresh_grant
-  check_right "refresh grant"
+  expect_no_right "A1, A2" "refresh grant" "$(access_token_of_answer)"
   while IFS='|' read -r change stored claim; do
     exchange_for_write
     check_exchanged
-    echo "R2: the exchange of $client for $WRITE_SCOPE answers 200 with its token for the account alone, the role manage-account and the scope, no refresh token and no later expiry than the subject token's by more than 1 s"
+    echo "A6, R2: the exchange of $client for $WRITE_SCOPE answers 200 with its token for the account alone, the role manage-account and the scope, no refresh token and no later expiry than the subject token's by more than 1 s"
     status="$(write_theme "$exchanged" "$stored")"
     [ "$status" = 204 ] || fail "M4: the $change with the exchanged token of $client got $status, not 204"
     expect_stored "$stored" "M4: the $change with the exchanged token of $client"
-    echo "M4, R3: the $change with the exchanged token of $client answers 204 and the account holds $stored"
+    echo "A6, M4, R3: the $change with the exchanged token of $client answers 204 and the account holds $stored"
     [ "$(others_of)" = "$before" ] || fail "M6: the $change of $client changed more than the choice"
-    echo "M6, R3: after the $change every other field of the person reads back equal through the admin API"
+    echo "A6, M6, R3: after the $change every other field of the person reads back equal through the admin API"
     refresh_grant
     expect_id_claim "$claim" "after the $change the next refresh"
+    expect_no_right A3 "the refresh after the $change" "$(access_token_of_answer)"
   done <<'CHANGES'
 write of light|["light"]|"light"
 write of dark|["dark"]|"dark"
 removal|[]|"no claim"
 CHANGES
+  # A4: the two other ways to a new token from what the app holds.
+  access_token_of_answer >"$subject_file"
+  exchange "$client" "$secret_file" "$subject_file"
+  [ "$exchange_status" = 200 ] || fail "A4: the exchange of $client without a scope got $exchange_status '$(exchange_error)', not 200"
+  expect_no_right A4 "an exchange without a scope" "$(jq --exit-status --raw-output .access_token "$scratch/exchange-answer")"
+  refresh_grant --data-urlencode "scope=openid $WRITE_SCOPE"
+  expect_no_right A4 "a refresh that asks openid $WRITE_SCOPE" "$(access_token_of_answer)"
 done
-[ "${#wrong_rights[@]}" = 0 ] || fail "M5: an app's ordinary token does not carry the right alone: ${wrong_rights[*]}"
-
-# R5: with full scope on, the ordinary token could write as well. A client with full scope off holds no right until it
-# asks for the scope, so its write shows the scope's own role mapping.
-create_password_client "$limited_client" "$(jq --null-input --arg scope "$WRITE_SCOPE" '{publicClient: false,
-  fullScopeAllowed: false, optionalClientScopes: [$scope], attributes: {"standard.token.exchange.enabled": "true"}}')"
-client="$limited_client"
-live_client_secret_to_file "$client" "$secret_file"
-client_auth=(--data-urlencode "client_secret@$secret_file")
-request_token --data grant_type=password --data-urlencode "username=$person" --data-urlencode "password@$password_file"
-own_token="$(person_token "$password_client" "$person")"
-status="$(write_theme "$(jq --raw-output .access_token "$response_file")" '["light"]' "$own_token")"
-[ "$status" = 401 ] || fail "R5: the write with the ordinary token of $client got $status, not 401"
-expect_stored '[]' "R5: the write with the ordinary token of $client"
-echo "R5: with full scope off the ordinary token of $client gets 401 writing the account, which holds no choice"
-exchange_for_write
-check_exchanged
-status="$(write_theme "$exchanged" '["light"]')"
-[ "$status" = 204 ] || fail "R5: the write with the exchanged token of $client got $status, not 204"
-expect_stored '["light"]' "R5: the write with the exchanged token of $client"
-echo "R5: with full scope off the exchanged token of $client writes: 204 and the account holds light"
 
 # R7: the scope is asked for, never given: it is a default scope of no client and not of the realm.
 client_holders="$(admin GET "$realm/clients" |

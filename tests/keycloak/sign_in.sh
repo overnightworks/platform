@@ -84,9 +84,9 @@ exchange_code() {
     --data-urlencode "redirect_uri=$redirect_uri" --data-urlencode "code_verifier@$verifier_file"
 }
 
-# refresh_grant: new tokens for the refresh token of the last answer.
+# refresh_grant [<curl argument>...]: new tokens for the refresh token of the last answer.
 refresh_grant() {
   jq --exit-status --join-output .refresh_token "$response_file" >"$refresh_file" ||
     fail "the token answer for $client holds no refresh token"
-  request_token --data grant_type=refresh_token --data-urlencode "refresh_token@$refresh_file"
+  request_token --data grant_type=refresh_token --data-urlencode "refresh_token@$refresh_file" "$@"
 }
