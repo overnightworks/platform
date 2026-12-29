@@ -152,8 +152,6 @@ request() {
 }
 # ask <request argument>...: request, ending the command on a failure.
 ask() { request "$@" || fail "$failure"; }
-# microseconds <EPOCHREALTIME value>: the instant as whole microseconds.
-microseconds() { echo "${1/./}"; }
 
 # spend_rows: a line per spend log row of a person, as read_spend_log sets it: call id (the reply's x-litellm-call-id,
 # which the row's request id is not: that is the id of the provider's answer), key hash, start time, status,

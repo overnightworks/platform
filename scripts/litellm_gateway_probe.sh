@@ -69,7 +69,7 @@ probe_aliases=()
 model=$sonnet_model system_text="" tools_json="" messages_json="" streamed=false cache_mark=$mark_5m
 # What the last request answered: its status, call id and the usage fields.
 call_status="" call_id="" usage="{}"
-u_prompt="" u_completion="" u_write="" u_read="" u_5m="" u_1h=""
+u_prompt="" u_write="" u_read="" u_5m="" u_1h=""
 n_prompt=0 n_write=0 n_read=0
 ok_calls=0
 declare -A rule_tokens=() probe_key_hashes=()
@@ -152,19 +152,19 @@ read_usage() {
     if [ "$streamed" = true ]; then
       sed -n 's/^data: {/{/p' "$scratch/reply" >"$scratch/chunks"
       usage="$(yq ea --input-format json --output-format json --indent 0 \
-        '[.] | map((.message.usage // .usage) | select(. != null)) | .[] as $each ireduce ({}; . * $each)' "$scratch/chunks")" || usage="{}"
+        '[.] | map(.usage | select(. != null)) | .[] as $each ireduce ({}; . * $each)' "$scratch/chunks")" || usage="{}"
     else
       usage="$(yq --input-format json --output-format json --indent 0 '.usage // {}' "$scratch/reply")" || usage="{}"
     fi
     [ -n "$usage" ] || usage="{}"
   fi
   # A field is found wherever the reply nests it.
-  for field in prompt_tokens completion_tokens cache_creation_input_tokens cache_read_input_tokens \
+  for field in prompt_tokens cache_creation_input_tokens cache_read_input_tokens \
     ephemeral_5m_input_tokens ephemeral_1h_input_tokens; do
     picks+="${picks:+,}(([.. | select(tag == \"!!map\") | select(has(\"$field\")) | .[\"$field\"]] | .[0]) // \"absent\")"
   done
-  u_prompt=absent u_completion=absent u_write=absent u_read=absent u_5m=absent u_1h=absent
-  read -r u_prompt u_completion u_write u_read u_5m u_1h < <(yq --input-format json "[$picks] | join(\" \")" <<<"$usage") || true
+  u_prompt=absent u_write=absent u_read=absent u_5m=absent u_1h=absent
+  read -r u_prompt u_write u_read u_5m u_1h < <(yq --input-format json "[$picks] | join(\" \")" <<<"$usage") || true
   n_prompt="${u_prompt/absent/0}" n_write="${u_write/absent/0}" n_read="${u_read/absent/0}"
 }
 # send: sends the body file with the probe key; sets the status, call id, the reply file and the usage. The status is the
