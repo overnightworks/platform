@@ -41,7 +41,7 @@ if [ "$old_image" = "$new_image" ]; then
 fi
 old_version="$(version_of "$old_image")" new_version="$(version_of "$new_image")"
 if [ "$new_version" != "$old_version" ] &&
-  [ "$(printf '%s\n' "$old_version" "$new_version" | sort --version-sort | head -n 1)" = "$new_version" ]; then
+  [ "$(printf '%s\n' "$old_version" "$new_version" | "$repository_root/scripts/release_bump_newest.sh")" != "$new_version" ]; then
   echo "$new_image is older than the old tree's $old_image: the bump that brought the newer one has proven this way"
   exit 0
 fi
