@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# A change of LiteLLM's image carries its database forward and back. On an internal Docker network without a way out,
-# with synthetic keys and values: the release of the old layer directory, started as its Deployment starts it (command,
-# environment, user, read-only root, litellm-config.yaml), gets a person budget, an agent budget, an app key, a person on
-# each budget and one over the person budget, and mocked calls until their spend is written. Its database is dumped and
-# restored into an empty Postgres of the layer's image, whose app role app_role.sh declares. The checkout's release
-# starts on that restored copy: the key, budget, customer, spend log and daily tables hold the same rows in every column
-# the old database had, a call without a key gets 401 and leaves no spend log row, judged once the row of a later
-# answered call is there, both people are answered and add to the key's spend, and the spent one gets 422
+# A change of LiteLLM's image to a newer release carries its database forward and back. On an internal Docker network
+# without a way out, with synthetic keys and values: the release of the old layer directory, started as its Deployment
+# starts it (command, environment, user, read-only root, litellm-config.yaml), gets a person budget, an agent budget, an
+# app key, a person on each budget and one over the person budget, and mocked calls until their spend is written. Its
+# database is dumped and restored into an empty Postgres of the layer's image, whose app role app_role.sh declares. The
+# checkout's release starts on that restored copy: the key, budget, customer, spend log and daily tables hold the same
+# rows in every column the old database had, a call without a key gets 401 and leaves no spend log row, judged once the
+# row of a later answered call is there, both people are answered and add to the key's spend, and the spent one gets 422
 # budget_exceeded. The old release then starts on the database the new one migrated, which is the way back: the same
 # shape, as schema_shape.sql reads it, the same rows, the same answers. Last the new release starts once more and gives
 # the same answers. It prints each start's seconds and the shape of the old release's database. Where both layers name
-# one image there is nothing to prove, which it says.
+# one image there is nothing to prove, which it says, as it does where the checkout's release is older than the old
+# layer's: that is the way back, which the bump that brought the newer release has proven. An image whose tag is no
+# version vX.Y.Z fails.
 # Usage: tests/litellm/a_bump_carries_the_database_forward_and_back.sh <old layer directory>
 set -euo pipefail
 shopt -s inherit_errexit
@@ -31,6 +33,16 @@ new_image="$(litellm_image "$new_layer/litellm.yaml")"
 [ -n "$old_image" ] && [ -n "$new_image" ] || fail "a litellm.yaml holds no LiteLLM image"
 if [ "$old_image" = "$new_image" ]; then
   echo "both layers name $new_image: no change of LiteLLM's image to prove"
+  exit 0
+fi
+old_release="${old_image#*:}" new_release="${new_image#*:}"
+old_release="${old_release%%@*}" new_release="${new_release%%@*}"
+for release in "$old_release" "$new_release"; do
+  [[ $release =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the tag '$release' of LiteLLM's image is no version vX.Y.Z"
+done
+newest="$(printf '%s\n' "$old_release" "$new_release" | "$repository_root/scripts/release_bump_newest.sh")"
+if [ "$newest" != "$new_release" ]; then
+  echo "$new_release is older than $old_release: the bump that brought the newer release has proven this way back"
   exit 0
 fi
 postgres_image="$(yq 'select(.kind == "StatefulSet") | .spec.template.spec.containers[] | select(.name == "postgres") |

@@ -289,7 +289,7 @@ Besides `text/sonnet`, `text/haiku` and `text/opus`, LiteLLM names `text/sonnet-
 haiku at effort low with thinking off. A request that names `reasoning_effort` gets LiteLLM's adaptive thinking at that
 effort instead. A key lists the names it may use.
 
-A change of LiteLLM's image proves itself before it merges: `tests/litellm/a_bump_carries_the_database_forward_and_back.sh`
+A newer release of LiteLLM proves itself before it merges: `tests/litellm/a_bump_carries_the_database_forward_and_back.sh`
 starts the old release on synthetic keys, budgets and spend, the new one on a restored copy of them and then the old one
 again. It prints the shape of the old release's database, which `mise run db:read litellm <
 tests/litellm/schema_shape.sql` reads on the live one, so a difference shows before the landing.
