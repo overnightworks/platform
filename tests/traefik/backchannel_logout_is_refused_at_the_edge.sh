@@ -8,16 +8,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
 # The label every client Pod of the cell carries, by which the exit trap removes those a failed question left.
 pod_label_key=platform/client-of pod_label_value=backchannel-cell
 client_labels="{\"$pod_label_key\": \"$pod_label_value\"}"
-logs="$(mktemp -d)"
 remove_client_pods() {
   local cell_status=$? namespace
   # A question still asking would create its Pod after the deletion.
-  wait || true
+  end_questions || cell_status=1
   for namespace in "$TUNNEL_NAMESPACE" "$SONGMAKER_NAMESPACE"; do
     delete_object --namespace "$namespace" delete pod --selector "$pod_label_key=$pod_label_value" \
       --ignore-not-found --wait --timeout=2m
   done
-  rm -rf "$logs"
   end_deletions "$cell_status"
 }
 trap remove_client_pods EXIT
@@ -111,27 +109,6 @@ refused_on() {
     echo "GET $control_path with the host $host got '${kept_answers[0]}', which is not an app's answer"
     return 1
   }
-}
-
-# start_question <name> <command>...: the command runs beside the others in a shell of its own, its output in a log.
-# end_questions: waits for every started question, prints the logs in the order of the starts and fails, naming them,
-# when one did not end with status 0.
-question_names=() question_processes=()
-start_question() {
-  local name="$1"
-  shift
-  "$@" >"$logs/${#question_names[@]}" 2>&1 &
-  question_processes+=("$!")
-  question_names+=("$name")
-}
-end_questions() {
-  local index unanswered=()
-  for index in "${!question_names[@]}"; do
-    wait "${question_processes[index]}" || unanswered+=("${question_names[index]}")
-    cat "$logs/$index"
-  done
-  question_names=() question_processes=()
-  [ "${#unanswered[@]}" -eq 0 ] || fail "the questions that failed: ${unanswered[*]}"
 }
 
 prove_hosts() {

@@ -102,7 +102,7 @@ new_gateway() {
   directory="$work_directory/$1"
   mkdir -p "$directory/tmp"
   mkfifo "$directory/port"
-  FAKE_HOLD="${4:+$directory/$4}" python3 -I "$repository_root/tests/litellm/fake_gateway.py" "$master_key" "$2" "$3" \
+  FAKE_HOLD="${4:+$directory/$4}" python3 -I -B "$repository_root/tests/litellm/fake_gateway.py" "$master_key" "$2" "$3" \
     >"$directory/port" &
   echo $! >"$directory/server-pid"
   read -r port <"$directory/port" || fail "$1: the fake gateway did not listen"

@@ -5,11 +5,26 @@ description = "The validator of an app's legal files"
 requires-python = ">=3.14"
 dependencies = []
 
+# The two programs quality's [[program.owner]] names; unpackaged, the mise tasks run each as its module.
+[project.scripts]
+platform-legal-build = "platform_legal.build:main"
+platform-legal-check = "platform_legal.check:main"
+
 [dependency-groups]
-dev = ["coverage>=7", "pytest>=8", "pytest-randomly>=3"]
+# Node comes from the lock too, so neither Node nor pyright is downloaded at run time.
+dev = ["coverage>=7", "pyright[nodejs]==1.1.414", "pytest>=8", "pytest-randomly>=3"]
 
 [tool.uv]
 package = false
+
+[tool.pyright]
+typeCheckingMode = "strict"
+# The whole repository, so that a new file is checked without being named; tests/objectstore is in the table of
+# tests/objectstore/app_client, whose environment holds boto3.
+include = ["../.."]
+# The package the tests import, and the module the loopback fakes import beside their own folder.
+extraPaths = ["src", "../../tests/loopback"]
+exclude = ["../../tests/objectstore"]
 
 [tool.pytest.ini_options]
 addopts = ["--durations=0", "--durations-min=1"]

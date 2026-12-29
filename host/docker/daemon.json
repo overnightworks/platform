@@ -4,6 +4,12 @@
             "defaultMaxUsedSpace": "20GB"
         }
     },
+    "default-network-opts": {
+        "bridge": {
+            "com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"
+        }
+    },
+    "ip": "127.0.0.1",
     "log-driver": "journald",
     "runtimes": {
         "nvidia": {

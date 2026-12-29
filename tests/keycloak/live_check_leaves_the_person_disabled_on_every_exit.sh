@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spec: OPS-18, OPS-19, OPS-20, OPS-21, OPS-66, OPS-67, OPS-68, OPS-69, OPS-70, OPS-71, OPS-72, OPS-73, OPS-75, OPS-76, OPS-77, OPS-78, OPS-79, OPS-80, OPS-81, OPS-82, OPS-83, OPS-84, OPS-85, OPS-86.
+# Spec: OPS-18, OPS-19, OPS-20, OPS-21, OPS-66, OPS-67, OPS-68, OPS-69, OPS-70, OPS-71, OPS-72, OPS-73, OPS-75, OPS-76, OPS-77, OPS-78, OPS-79, OPS-80, OPS-81, OPS-82, OPS-83, OPS-84, OPS-85, OPS-86, OPS-114, OPS-115, OPS-116, OPS-117, OPS-118, OPS-119, OPS-120.
 # Drive `mise run live:check <app>` against a fake kubectl, whose kcadm answers from a small model of the realm's test
 # person, and a fake curl, which models each app's sign-in routes and Keycloak's login form, for what the live stack
 # cannot arrange: that the per-run password stands in no argument, no output, no child's environment and no file of the
@@ -10,8 +10,9 @@
 # nothing, and a read-back after the disable that fails is named with the person disabled all the same;
 # that a failing sign-out or credential delete does not stop the steps after it and is named; that an undeclared
 # person, live groups that differ from the file, a missing or unknown app, a held lock and a Deployment that is not
-# Available are refused or skipped with no write; that a client whose hosts and rows in scripts/live_check_apps.sh disagree is
-# refused before any call; that an app with a second host signs in at both; that the public back-channel route must be
+# Available are refused or skipped with no write; that a client whose redirect URIs are unusable is refused before any
+# call; that every other answer of the session route than 204 signed in and 401 signed out is red at its step; that an app
+# with a second host signs in at both, by its redirect URI alone; that the public back-channel route must be
 # refused by Cloudflare's block and a realm logout must end a second sign-in's session, each red naming its step otherwise;
 # and that what an untrapped earlier run left, a jar of any app included, is cleaned up first.
 # Usage: mise exec -- tests/keycloak/live_check_leaves_the_person_disabled_on_every_exit.sh
@@ -39,7 +40,7 @@ for contract in "${contracts[@]}"; do
   in_order "success-$checked_app" 'brute-force-cleared' 'write enabled=true' 'password-set' 'curl: start' 'curl: login page' \
     'curl: sign-in form' 'curl: callback' 'curl: account'
   cleanup_order "success-$checked_app"
-  grep -q 'account=200 .*sign-out=200 account-after=401' "$output_file" ||
+  grep -q 'account=204 .*sign-out=200 account-after=401' "$output_file" ||
     refuse "success-$checked_app: the output holds not the codes of the sign-in and sign-out"
   echo "$checked_app: a success signs in on stdin credentials only, clears the required actions, and leaves the person signed out, disabled, with no credential and no file"
 
@@ -58,7 +59,7 @@ checked_app=hopin
 # after Keycloak's logout.
 prepare_case one-host-line
 run_command one-host-line
-grep -qxF 'live:check: hopin green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 backchannel-refusal=403 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=200 realm-logout=ended account-after-realm-logout=401)' "$output_file" ||
+grep -qxF 'live:check: hopin green (start=303 login-page=200 sign-in-form=302 callback=303 account=204 backchannel-refusal=403 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=204 realm-logout=ended account-after-realm-logout=401)' "$output_file" ||
   refuse "one-host-line: the result line changed"
 no_event 'second-host' || refuse "one-host-line: a second host was reached"
 echo "hopin: an app with one host prints its result line with the back-channel codes and reaches no second host"
@@ -66,7 +67,7 @@ echo "hopin: an app with one host prints its result line with the back-channel c
 checked_app=presentator
 prepare_case two-hosts-line
 run_command two-hosts-line
-grep -qxF 'live:check: presentator green (start=303 login-page=200 sign-in-form=302 callback=303 account=200 presentator-talk-start=303 presentator-talk-sso=302 presentator-talk-callback=303 presentator-talk-account=404 backchannel-refusal=403 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=200 realm-logout=ended account-after-realm-logout=401 presentator-talk-account-after=401)' "$output_file" ||
+grep -qxF 'live:check: presentator green (start=303 login-page=200 sign-in-form=302 callback=303 account=204 presentator-talk-start=303 presentator-talk-sso=302 presentator-talk-callback=303 presentator-talk-account=204 backchannel-refusal=403 sign-out=200 account-after=401 again-start=303 again-login-page=200 again-sign-in-form=302 again-callback=303 again-account=204 realm-logout=ended account-after-realm-logout=401 presentator-talk-account-after=401)' "$output_file" ||
   refuse "two-hosts-line: the result line holds not both hosts' codes"
 kept_secret two-hosts-line
 left_clean two-hosts-line
@@ -76,7 +77,7 @@ in_order two-hosts-line 'curl: second-host start' 'curl: single sign-on' 'curl: 
 prepare_case two-hosts-backchannel-fails
 run_command two-hosts-backchannel-fails FAKE_BACKCHANNEL=fails-second-host
 [ "$status" = 1 ] || refuse "two-hosts-backchannel-fails: exit $status, not 1"
-grep -qE '^live:check: presentator red .*presentator-talk-account-after=404\) step=presentator-talk-sign-out$' "$output_file" ||
+grep -qE '^live:check: presentator red .*presentator-talk-account-after=204\) step=presentator-talk-sign-out$' "$output_file" ||
   refuse "two-hosts-backchannel-fails: the result line holds not the talk read-back and its step"
 checked_app=hopin
 echo "presentator: the sign-in tier signs in at both hosts with one password post (the realm-logout pass posts a second) and reads the second back after Keycloak's logout, and a back-channel that leaves the talk session standing is red"
@@ -97,11 +98,52 @@ echo "hopin: the public back-channel route is refused, and after the app's own s
 prepare_case realm-logout-not-delivered
 run_command realm-logout-not-delivered FAKE_BACKCHANNEL=fails
 expect_result realm-logout-not-delivered 1 red
-grep -qE '^live:check: hopin red .*account-after-realm-logout=200\) step=account-after-realm-logout$' "$output_file" ||
+grep -qE '^live:check: hopin red .*account-after-realm-logout=204\) step=account-after-realm-logout$' "$output_file" ||
   refuse "realm-logout-not-delivered: the result line names not the account read-back and its step"
 kept_secret realm-logout-not-delivered
 [ "$(<"$state/enabled")" = false ] && [ ! -s "$state/credentials" ] || refuse "realm-logout-not-delivered: the person is enabled or holds a credential"
 echo "hopin: a realm logout that leaves the app's session standing is red naming account-after-realm-logout, and the person is disabled"
+
+# The session route answers 204 to a session that admits and 401 otherwise; any other code is red at the step that read
+# it, the sign-in's or the sign-out's.
+for code in 200 302 404 503; do
+  case_name="signed-in-session-answers-$code"
+  prepare_case "$case_name"
+  run_command "$case_name" FAKE_SESSION_SIGNED_IN="$code"
+  expect_result "$case_name" 1 red
+  grep -qE "^live:check: hopin red \(.* callback=303 account=$code .*\) step=account\$" "$output_file" ||
+    refuse "$case_name: the result line names not the session route's code and its step"
+  kept_secret "$case_name"
+  left_clean "$case_name"
+done
+echo "hopin: a session route that answers 200, 302, 404 or 503 to the sign-in is red naming account and the code, and the person is disabled"
+
+for code in 204 200 302 404 503; do
+  case_name="signed-out-session-answers-$code"
+  prepare_case "$case_name"
+  run_command "$case_name" FAKE_SESSION_SIGNED_OUT="$code"
+  expect_result "$case_name" 1 red
+  grep -qE "^live:check: hopin red \(.* sign-out=200 account-after=$code .*\) step=sign-out\$" "$output_file" ||
+    refuse "$case_name: the result line names not the session route's code and its step"
+  grep -q "may remain: .*the person's hopin session" "$output_file" || refuse "$case_name: the output names no hopin session"
+  kept_secret "$case_name"
+  left_clean "$case_name"
+done
+echo "hopin: a session route that answers 204, 200, 302, 404 or 503 after the sign-out is red naming sign-out and the code, and the person is disabled"
+
+# A second host needs no more than its redirect URI in the client: it is signed in to by single sign-on and read back.
+realm_with_a_second_host="$work_directory/realm-with-a-second-host.yaml"
+yq '(.clients[] | select(.clientId == "hopin") | .redirectUris) += ["https://hopin-extra.hallucinai.de/auth/callback"]' \
+  "$realm_file" >"$realm_with_a_second_host"
+list_hosts "$realm_with_a_second_host" >"$work_directory/apps-with-a-second-host"
+prepare_case added-second-host
+run_command added-second-host REALM_FILE="$realm_with_a_second_host" FAKE_APPS="$work_directory/apps-with-a-second-host"
+expect_result added-second-host 0 green
+grep -qE ' hopin-extra-start=303 hopin-extra-sso=302 hopin-extra-callback=303 hopin-extra-account=204 .* hopin-extra-account-after=401\)$' "$output_file" ||
+  refuse "added-second-host: the result line holds not the second host's sign-in and read-back"
+kept_secret added-second-host
+left_clean added-second-host
+echo "hopin: a second redirect URI in the client alone makes the command sign in at that host and read it back"
 
 # A public route that is not Cloudflare's block is red naming its step: a 2xx, a 403 the edge did not give (no ray header),
 # and Traefik's 418, which means the request passed the edge and the zone's deny rule is gone.
@@ -230,20 +272,16 @@ echo "a person the realm file does not declare is refused before any call"
 refused_before_any_call undeclared-client 'del(.clients[] | select(.clientId == "hopin"))' "declares no client"
 echo "a client the realm file does not declare is refused before any call"
 
-# The hosts come from the client's redirect URIs and each other host needs its own row in scripts/live_check_apps.sh.
+# The hosts come from the client's redirect URIs, which must be usable.
 presentator_client='.clients[] | select(.clientId == "presentator")'
-refused_before_any_call realm-host-without-row \
-  '(.clients[] | select(.clientId == "hopin") | .redirectUris) += ["https://hopin-extra.hallucinai.de/auth/callback"]' "which has no row"
 checked_app=presentator
-refused_before_any_call row-without-realm-host "del($presentator_client | .redirectUris[1])" "which the client does not redirect to"
-refused_before_any_call row-names-the-base-host "($presentator_client | .baseUrl) = \"https://presentator-talk.hallucinai.de/\"" "names the baseUrl host"
 refused_before_any_call host-with-two-redirect-uris "($presentator_client | .redirectUris) += [\"https://presentator-talk.hallucinai.de/other\"]" "more than one redirect URI"
 refused_before_any_call no-redirect-uri-at-the-base-origin "del($presentator_client | .redirectUris[0])" "no redirect URI at the baseUrl origin"
 refused_before_any_call second-host-without-back-channel "del($presentator_client | .attributes[\"backchannel.logout.url\"])" "backchannel.logout.url"
 refused_before_any_call redirect-uri-not-https "($presentator_client | .redirectUris[1]) = \"http://presentator-talk.hallucinai.de/auth/callback\"" "not an exact https"
 refused_before_any_call three-hosts "($presentator_client | .redirectUris) += [\"https://presentator-extra.hallucinai.de/auth/callback\"]" "more than two hosts"
 checked_app=hopin
-echo "a realm whose hosts and rows disagree, with a second host without a back-channel, a redirect URI that is not exact https or more than two hosts is refused before any call, and each refusal names its cause"
+echo "a client with two redirect URIs at a host or none at its baseUrl, with a second host without a back-channel, a redirect URI that is not exact https or more than two hosts is refused before any call, and each refusal names its cause"
 
 prepare_case lock-held enabled
 mkdir -m 700 "$runtime/live-check"

@@ -22,15 +22,12 @@ scratch="$(mktemp -d "$RUNNER_TEMP/kcadm-signs-in.XXXXXX")"
 remove_throwaways() {
   local status=$? id
   [ "$status" = 0 ] || [ ! -s "$scratch/diagnostics" ] || cat "$scratch/diagnostics"
-  # Looked up here, since a create_person that fails after its request leaves the person with no id read.
-  if id="$(person_id "$throwaway_person" 2>/dev/null)" && [ "$id" != null ]; then
-    admin DELETE "$realm/users/$id" || echo "::warning::the throwaway person $throwaway_person was not deleted"
-  fi
+  delete_person "$throwaway_person"
   if id="$(group_id_of "$group" 2>/dev/null)"; then
     admin DELETE "$realm/groups/$id" || echo "::warning::the throwaway group $group was not deleted"
   fi
   rm -rf -- "$scratch" "$admin_secret_file"
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
 }
 trap remove_throwaways EXIT
 trap 'exit 143' TERM INT

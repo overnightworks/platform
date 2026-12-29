@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the program's one output owner
 """`legal:build`: the legal pages built from the frame, the sections and the app texts in the working directory, all three written."""
 
 import hashlib
@@ -6,6 +5,7 @@ import sys
 import tomllib
 from datetime import date
 from pathlib import Path
+from typing import TypeIs
 
 from platform_legal.pages import (
     TEMPLATES,
@@ -85,16 +85,21 @@ def _section_files() -> list[Path]:
     return files
 
 
-def _read_toml(file: str, required: str) -> dict:
+def _read_toml(file: str, required: str) -> dict[str, object]:
     try:
         return tomllib.loads(_read(file, required).decode())
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         raise LegalError(f"{file}: {error}") from error
 
 
+def _is_table(value: object) -> TypeIs[dict[str, object]]:
+    """Whether a value parsed from TOML is a table, whose keys TOML makes strings."""
+    return isinstance(value, dict)
+
+
 def _declared(file: str, name: str, entry: object) -> tuple[date, str]:
-    day = entry.get("date") if isinstance(entry, dict) else None
-    sha256 = entry.get("sha256") if isinstance(entry, dict) else None
+    day = entry.get("date") if _is_table(entry) else None
+    sha256 = entry.get("sha256") if _is_table(entry) else None
     if type(day) is not date or not isinstance(sha256, str):
         raise LegalError(f"{file}: [{name}] needs a date and a sha256")
     return day, sha256
@@ -159,7 +164,7 @@ def _read_app_list() -> AppStand:
     listed = _read_toml(APP_TEXTS_FILE, "the app list")
     apps: AppStand = {}
     for key, table in listed.items():
-        if not isinstance(table, dict):
+        if not _is_table(table):
             raise LegalError(f"{APP_TEXTS_FILE}: [{key}] is no table of pages")
         apps[key] = {}
         for name, entry in table.items():
@@ -179,7 +184,8 @@ def _read_app_text(path: Path, key: str, entries: Stand, zone: str) -> Block:
     return Block(shown, page, BlockKind.APP, parse_fragment(shown, data, key, zone), day)
 
 
-def main(arguments: list[str]) -> int:
+def main(arguments: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if arguments is None else arguments
     if len(arguments) != 1:
         print("usage: platform_legal.build <zone>", file=sys.stderr)
         return 2
@@ -195,4 +201,4 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

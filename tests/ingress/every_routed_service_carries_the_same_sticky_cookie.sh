@@ -6,10 +6,8 @@
 # the Secrets alone and has no Ingress. The judgement, judge_layers, takes the repository root, so the mutants below can
 # judge a throwaway root. Exits 1 on a breach, naming layer, Service and annotation, which are public.
 set -euo pipefail
-# shellcheck source=../failure.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
-# shellcheck source=../flux/render_layer.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../flux/render_layer.sh"
+# shellcheck source=rendered_layers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/rendered_layers.sh"
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d)"
@@ -24,11 +22,9 @@ annotation_keys='["traefik.ingress.kubernetes.io/service.sticky.cookie", "traefi
 # its namespace, name and the value of each annotation (null where it has none), or a problem string for a missing Service.
 routed_services() {
   yq --output-format json --indent 0 '.' "$2" |
-    jq --slurp --compact-output --arg layer "$1" --argjson keys "$annotation_keys" '
+    jq --slurp --compact-output --arg layer "$1" --argjson keys "$annotation_keys" "$routed_service_names"'
       [.[] | select(.kind == "Service")] as $services
-      | [.[] | select(.kind == "Ingress") | (.metadata.namespace // "") as $namespace
-         | [.spec.rules[]?.http.paths[]?.backend.service.name, .spec.defaultBackend.service.name]
-         | map(select(. != null)) | .[] | {namespace: $namespace, name: .}] | unique | .[]
+      | routed_service_names
       | . as $routed
       | ([$services[] | select((.metadata.namespace // "") == $routed.namespace and .metadata.name == $routed.name)] | first) as $service
       | if $service == null then "problem: \($layer): an Ingress routes to the Service \($routed.namespace)/\($routed.name), which the layer does not hold"
@@ -55,22 +51,7 @@ judge_rows() {
 
 # judge_layers <repository root>: the problem lines of every layer of <root>/clusters/pc, and a line counting what it judged.
 judge_layers() {
-  local root="$1" layer path directory nested status rendered="$work/layer.yaml"
-  while read -r layer path; do
-    [ "$path" != ./ ] || continue
-    directory="$root/${path#./}"
-    status=0
-    nested="$(render_layer "$directory" "$rendered")" || status=$?
-    case "$status" in
-      0) ;;
-      2)
-        jq --null-input --compact-output --arg layer "$layer" --arg nested "$nested" '"problem: \($layer) has no kustomization, and Flux renders its subdirectory \($nested) as a resource of its own"'
-        continue ;;
-      *) fail "$layer ($path) does not render" ;;
-    esac
-    routed_services "$layer" "$rendered"
-  done < <(yq --no-doc 'select(.kind == "Kustomization") | .metadata.name + " " + .spec.path' "$root"/clusters/pc/*.yaml) |
-    judge_rows
+  walk_layers "$1" "$work/layer.yaml" routed_services | judge_rows
 }
 
 problems="$(judge_layers "$repository_root")"
@@ -80,21 +61,8 @@ echo "$problems"
 # A throwaway root with two layers, each routing one Service that carries the annotations the real layers hold.
 throwaway="$work/root"
 mkdir -p "$throwaway/clusters/pc" "$throwaway/apps/first" "$throwaway/apps/second"
-cat >"$throwaway/clusters/pc/apps.yaml" <<'YAML'
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: first
-spec:
-  path: ./apps/first
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: second
-spec:
-  path: ./apps/second
-YAML
+add_layer "$throwaway" first
+add_layer "$throwaway" second
 # one_routed_service <layer>: the Service of the layer and the Ingress that routes to it.
 one_routed_service() {
   yq --no-doc 'select(.kind == "Service") | .metadata.name = "web"' "$repository_root/apps/hopin/hopin.yaml" |
@@ -137,15 +105,7 @@ expect_problem "$samesite_key differs" "a routed Service with another samesite" 
 one_routed_service second
 mkdir -p "$throwaway/apps/third"
 yq 'select(.kind == "Ingress") | .metadata.name = "third"' "$throwaway/apps/first/web.yaml" >"$throwaway/apps/third/ingress.yaml"
-cat >>"$throwaway/clusters/pc/apps.yaml" <<'YAML'
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: third
-spec:
-  path: ./apps/third
-YAML
+add_layer "$throwaway" third
 expect_problem "third: an Ingress routes to the Service /web, which the layer does not hold" "an Ingress in a new layer without its Service" judge_layers "$throwaway"
 yq 'select(.kind == "Service") | .metadata.annotations = {}' "$throwaway/apps/first/web.yaml" >"$throwaway/apps/third/service.yaml"
 expect_problem "third: the Service /web lacks $samesite_key" "an Ingress in a new layer whose Service has no annotations" judge_layers "$throwaway"

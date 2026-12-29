@@ -10,6 +10,17 @@ source "$(dirname "${BASH_SOURCE[0]}")/staging_cell.sh"
 # the same command, with the flag, converges. No output holds the marker that every file name, file content and key of
 # the cell carries, and no loader Pod outlives a load that ended. It needs APP_MANIFEST (the web's manifest, which the
 # client Pod that reads and fills the bucket is furnished from). Prints names, counts and verdicts.
+# Usage: load_restores_dump_claim_and_bucket_of_one_snapshot.sh <group>|--groups
+# The argument names the group of cases one run proves, each with its own set-up: refusals, the loads and refusals that
+# change nothing or restore everything, and kills, the hard kills. --groups prints the groups and asks nothing of a
+# cluster.
+groups=(refusals kills)
+if [ "${1:-}" = --groups ]; then
+  printf '%s\n' "${groups[@]}"
+  exit 0
+fi
+group="${1:-}"
+[[ " ${groups[*]} " == *" $group "* && $# -eq 1 ]] || fail "the argument '$*' is none of the groups: ${groups[*]}"
 export KUBECONFIG="$HOME/.kube/config"
 namespace="$SONGMAKER_NAMESPACE"
 export APP_NAMESPACE="$namespace"
@@ -142,62 +153,70 @@ mise run backup:fetch "$namespace" "$dump"
 snapshot_state="$(state)"
 echo "the snapshot holds a claim of $(on_claim 'find /claim -type f | grep -c .') files and a bucket of $(bucket_digest | cut -d' ' -f2) objects"
 
-# Case 1: the bucket emptied, the claim and the database changed, and the schema a newer version's: a new table and an
-# old one that reference users, at a revision the running version does not know. A load without the flag restores all
-# three.
-change_claim_and_database
-user_id_type="$(sql "SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'users'::regclass AND attname = 'id'")"
-sql "CREATE TABLE newer_sessions (user_id $user_id_type REFERENCES users);
-  ALTER TABLE load_marker ADD COLUMN newer_user $user_id_type REFERENCES users;
-  UPDATE alembic_version SET version_num = 'newer_revision'" >/dev/null
-run_client empty-bucket "$credentials_secret" clear "$bucket_variable"
-load "$dump" || fail "the load into an emptied bucket exited non-zero"
-[ "$(state)" = "$snapshot_state" ] || fail "after the load into an emptied bucket the claim, the bucket or the database differs from the snapshot"
-grep -qF "the claim of $namespace equals the snapshot" "$output" && grep -qF "the bucket $namespace equals the snapshot" "$output" ||
-  fail "the load did not report the claim and the bucket equal to the snapshot"
-[ "$(suspended)" != true ] && no_loader_pods || fail "after the load Flux is suspended or a loader Pod remains"
-echo "a load without the flag into an emptied bucket made claim, bucket and database equal to the snapshot"
+# Cases 2 to 4 need the state the case before them left, so they stay together.
+refusals() {
+  # Case 1: the bucket emptied, the claim and the database changed, and the schema a newer version's: a new table and an
+  # old one that reference users, at a revision the running version does not know. A load without the flag restores all
+  # three.
+  change_claim_and_database
+  user_id_type="$(sql "SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'users'::regclass AND attname = 'id'")"
+  sql "CREATE TABLE newer_sessions (user_id $user_id_type REFERENCES users);
+    ALTER TABLE load_marker ADD COLUMN newer_user $user_id_type REFERENCES users;
+    UPDATE alembic_version SET version_num = 'newer_revision'" >/dev/null
+  run_client empty-bucket "$credentials_secret" clear "$bucket_variable"
+  load "$dump" || fail "the load into an emptied bucket exited non-zero"
+  [ "$(state)" = "$snapshot_state" ] || fail "after the load into an emptied bucket the claim, the bucket or the database differs from the snapshot"
+  grep -qF "the claim of $namespace equals the snapshot" "$output" && grep -qF "the bucket $namespace equals the snapshot" "$output" ||
+    fail "the load did not report the claim and the bucket equal to the snapshot"
+  [ "$(suspended)" != true ] && no_loader_pods || fail "after the load Flux is suspended or a loader Pod remains"
+  echo "a load without the flag into an emptied bucket made claim, bucket and database equal to the snapshot"
 
-# Case 2: all three changed; a load without the flag refuses and leaves them as they were, with Flux resumed.
-change_claim_and_database
-run_client plant-extra "$credentials_secret" put "$bucket_variable" "extra-$marker.bin"
-changed_state="$(state)"
-if load "$dump"; then fail "a load without the flag into a bucket that holds objects exited 0"; fi
-grep -qF -- '--empty-bucket' "$output" || fail "the refusal did not name --empty-bucket"
-[ "$(state)" = "$changed_state" ] || fail "the refused load changed the claim, the bucket or the database"
-[ "$(suspended)" != true ] && no_loader_pods || fail "after the refused load Flux is suspended or a loader Pod remains"
-echo "a load without the flag into a bucket that held objects refused and left all three unchanged, with Flux resumed"
-
-# Case 3: a fresh dump is of no staging snapshot; the load refuses before it suspends anything or stops a writer.
-kubectl --namespace "$namespace" exec postgres-0 --container postgres -- pg_dump --format=custom >"$fresh_dump"
-if load "$fresh_dump" --empty-bucket; then fail "a load of a dump of no staging snapshot exited 0"; fi
-grep -qF 'no staging snapshot' "$output" || fail "the refusal did not say that the dump is of no staging snapshot"
-[ "$(state)" = "$changed_state" ] || fail "the load of a dump of no snapshot changed the claim, the bucket or the database"
-[ "$(suspended)" != true ] && ! writers_at_zero && no_loader_pods || fail "the load of a dump of no snapshot suspended Flux, stopped a writer or left a Pod"
-echo "a load of a dump of no staging snapshot refused before the suspension and changed nothing"
-
-# Case 4: the flag empties the bucket first; all three equal the snapshot again and the load names the next Backup.
-load "$dump" --empty-bucket || fail "the load with --empty-bucket exited non-zero"
-[ "$(state)" = "$snapshot_state" ] || fail "after the load with --empty-bucket the claim, the bucket or the database differs from the snapshot"
-grep -qF "mise run backup:now $namespace" "$output" || fail "the load did not name the Backup that follows"
-[ "$(suspended)" != true ] && no_loader_pods || fail "after the load with --empty-bucket Flux is suspended or a loader Pod remains"
-echo "a load with --empty-bucket made claim, bucket and database equal to the snapshot and named the next Backup"
-
-# Cases 5 to 7: a hard kill at each step that changes data leaves Flux suspended and the writers at 0, --resume refuses
-# and the same command with the flag converges.
-for kill in "kubectl|rclone copy /restore/bucket|true|rclone's copy" "kubectl|restore-claim|true|the claim's restic restore" \
-  "kubectl|DROP OWNED|true|the restore"; do
-  IFS='|' read -r tool pattern background description <<<"$kill"
+  # Case 2: all three changed; a load without the flag refuses and leaves them as they were, with Flux resumed.
   change_claim_and_database
   run_client plant-extra "$credentials_secret" put "$bucket_variable" "extra-$marker.bin"
-  kill_during "$tool" "$pattern" "$background"
-  holds_no_marker
-  held_back || fail "a kill during $description left Flux resumed or a writer running"
-  if mise run db:load-dump --resume "$namespace" >"$output" 2>&1; then fail "--resume of a claim layer exited 0 after a kill during $description"; fi
-  holds_no_marker
-  grep -qF 'same command again' "$output" || fail "--resume did not name the re-run after a kill during $description"
-  load "$dump" --empty-bucket || fail "the re-run after a kill during $description exited non-zero"
-  [ "$(state)" = "$snapshot_state" ] || fail "the re-run after a kill during $description did not make all three equal to the snapshot"
-  [ "$(suspended)" != true ] && no_loader_pods || fail "after the re-run Flux is suspended or a loader Pod remains"
-  echo "a kill during $description left Flux suspended and the writers at 0, --resume refused, and the same command with the flag converged"
-done
+  changed_state="$(state)"
+  if load "$dump"; then fail "a load without the flag into a bucket that holds objects exited 0"; fi
+  grep -qF -- '--empty-bucket' "$output" || fail "the refusal did not name --empty-bucket"
+  [ "$(state)" = "$changed_state" ] || fail "the refused load changed the claim, the bucket or the database"
+  [ "$(suspended)" != true ] && no_loader_pods || fail "after the refused load Flux is suspended or a loader Pod remains"
+  echo "a load without the flag into a bucket that held objects refused and left all three unchanged, with Flux resumed"
+
+  # Case 3: a fresh dump is of no staging snapshot; the load refuses before it suspends anything or stops a writer.
+  kubectl --namespace "$namespace" exec postgres-0 --container postgres -- pg_dump --format=custom >"$fresh_dump"
+  if load "$fresh_dump" --empty-bucket; then fail "a load of a dump of no staging snapshot exited 0"; fi
+  grep -qF 'no staging snapshot' "$output" || fail "the refusal did not say that the dump is of no staging snapshot"
+  [ "$(state)" = "$changed_state" ] || fail "the load of a dump of no snapshot changed the claim, the bucket or the database"
+  [ "$(suspended)" != true ] && ! writers_at_zero && no_loader_pods || fail "the load of a dump of no snapshot suspended Flux, stopped a writer or left a Pod"
+  echo "a load of a dump of no staging snapshot refused before the suspension and changed nothing"
+
+  # Case 4: the flag empties the bucket first; all three equal the snapshot again and the load names the next Backup.
+  load "$dump" --empty-bucket || fail "the load with --empty-bucket exited non-zero"
+  [ "$(state)" = "$snapshot_state" ] || fail "after the load with --empty-bucket the claim, the bucket or the database differs from the snapshot"
+  grep -qF "mise run backup:now $namespace" "$output" || fail "the load did not name the Backup that follows"
+  [ "$(suspended)" != true ] && no_loader_pods || fail "after the load with --empty-bucket Flux is suspended or a loader Pod remains"
+  echo "a load with --empty-bucket made claim, bucket and database equal to the snapshot and named the next Backup"
+}
+
+# Each kill case makes its own change first and needs none of cases 1 to 4.
+kills() {
+  # Cases 5 to 7: a hard kill at each step that changes data leaves Flux suspended and the writers at 0, --resume refuses
+  # and the same command with the flag converges.
+  for kill in "kubectl|rclone copy /restore/bucket|true|rclone's copy" "kubectl|restore-claim|true|the claim's restic restore" \
+    "kubectl|DROP OWNED|true|the restore"; do
+    IFS='|' read -r tool pattern background description <<<"$kill"
+    change_claim_and_database
+    run_client plant-extra "$credentials_secret" put "$bucket_variable" "extra-$marker.bin"
+    kill_during "$tool" "$pattern" "$background"
+    holds_no_marker
+    held_back || fail "a kill during $description left Flux resumed or a writer running"
+    if mise run db:load-dump --resume "$namespace" >"$output" 2>&1; then fail "--resume of a claim layer exited 0 after a kill during $description"; fi
+    holds_no_marker
+    grep -qF 'same command again' "$output" || fail "--resume did not name the re-run after a kill during $description"
+    load "$dump" --empty-bucket || fail "the re-run after a kill during $description exited non-zero"
+    [ "$(state)" = "$snapshot_state" ] || fail "the re-run after a kill during $description did not make all three equal to the snapshot"
+    [ "$(suspended)" != true ] && no_loader_pods || fail "after the re-run Flux is suspended or a loader Pod remains"
+    echo "a kill during $description left Flux suspended and the writers at 0, --resume refused, and the same command with the flag converged"
+  done
+}
+
+"$group"

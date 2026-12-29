@@ -70,6 +70,9 @@ jobs:
           mise exec -- tests/flux/reconcile_trusts_the_stand_in_only_where_it_runs.sh
           mise exec -- tests/flux/public_names_derives_the_tunnel_names_from_the_ingress_lines.sh
 
+      - name: Check that the port questions of a probe Pod wait until a refused target stays closed, and that one failed question of those a cell asks side by side ends the cell red and is named
+        run: mise exec -- tests/flux/the_port_questions_wait_for_refusals_and_a_failed_question_ends_its_cell_red.sh
+
       - name: Check that the failure report names what each Pod that is not Ready waits on and the node's state, and reads no Secret
         run: mise exec -- tests/flux/print_flux_state_names_what_each_not_ready_pod_waits_on.sh
 
@@ -102,10 +105,11 @@ jobs:
       - name: Load the values the platform-secrets stand-in and its cells read
         run: grep -v '^#' tests/flux/stand_in.vars >> "$GITHUB_ENV"
 
-      - name: Check that the parts that run the backup cells apply every namespace that backs up, and that the check names one they leave out
+      - name: Check that the parts that run the backup cells apply every namespace that backs up and run every group of the load cell, and that the checks name what they leave out
         run: |
           mise exec -- tests/backup/backup_namespaces.sh --covered-by backup-1 backup-3
           mise exec -- tests/backup/backup_namespaces_are_covered_by_the_backup_parts_names_the_one_left_out.sh
+          mise exec -- tests/backup/every_group_of_the_load_cell_runs_in_a_part.sh
 
       - name: Check that backup:now ends non-zero naming a Backup that failed or did not complete without a restore test Job, the Job it could not make or that failed after a Backup that succeeded, and refuses a namespace without exactly one Schedule or without the CronJob making no object
         run: mise exec -- tests/backup/backup_now_ends_non_zero_naming_a_failed_backup_or_the_job_it_could_not_make.sh
@@ -154,8 +158,14 @@ jobs:
           mise exec -- tests/keycloak/realm_secrets_are_env_references.sh
           infrastructure/keycloak/realm.yaml infrastructure/keycloak/master.yaml
 
+      - name: Check that the path of every back-channel logout URL in the realm file is denied at the edge for every host of its client and matched by Traefik's rule that refuses it, and that the check names each breach
+        run: mise exec -- tests/keycloak/backchannel_paths_are_refused_at_the_edge_and_by_traefik.sh
+
       - name: Check that every Service an Ingress routes to carries the same five sticky cookie annotations in every layer, and that the check names each breach
         run: mise exec -- tests/ingress/every_routed_service_carries_the_same_sticky_cookie.sh
+
+      - name: Check that every Deployment behind an Ingress that rolls leaves Traefik before it stops and no Recreate one pauses, in every layer, and that the check names each breach
+        run: mise exec -- tests/ingress/every_routed_deployment_that_rolls_leaves_traefik_before_it_stops.sh
 
       - name: Check that every name a manifest under apps/ hands under a REALM_ key is a plain value that the realm file declares and that is its app's own or the fleet's, that every key the realm file demands of an app is handed, and that the check names each breach
         run: mise exec -- tests/keycloak/handed_realm_names_are_declared.sh infrastructure/keycloak/realm.yaml
@@ -166,6 +176,9 @@ jobs:
         run: |
           mise exec -- tests/apparmor/containerd_template_lacks_the_stacked_peer_rules_while_the_copy_is_declared.sh
           mise exec -- tests/apparmor/exit_check_names_each_breach.sh
+
+      - name: Check every Python file outside tests/objectstore with pyright in strict mode, and that no tracked one lies where either table skips it
+        run: mise run legal:typecheck
 
       - name: Run the legal project's tests at 100 % branch coverage
         run: mise run legal:test
@@ -207,8 +220,14 @@ jobs:
       - name: Check that the owner of the tasks' clean-up runs it exactly once with every step, whichever way a task started through mise ends short of SIGKILL, and that the check sees it lost when the owner lets PIPE or errexit cut it
         run: mise exec -- tests/litellm/every_end_runs_the_clean_up_once.sh
 
+      - name: Check that a script which sources the forward starter again while its forward runs still ends that forward
+        run: mise exec -- tests/keycloak/a_second_source_of_the_forward_starter_keeps_the_running_forward.sh
+
       - name: Check that a failed LiteLLM write stops the rest and names what was made, and that no key value reaches an argument or an output
         run: mise exec -- tests/litellm/failed_write_names_what_is_done.sh
+
+      - name: Check that the key count step of the PC reads /key/list through its forward, reports equal or DIFFERS and leaves no forward running
+        run: mise exec -- tests/litellm/key_list_count_task_compares_the_counts_and_leaves_no_forward.sh
 
       - name: Check that a failed or lost write of the admin budget, its group or its customer row names what may be written and a rerun completes it
         run: mise exec -- tests/litellm/admin_names_what_a_failed_write_may_have_left.sh
@@ -576,7 +595,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          # Spec: OPS-2, OPS-3, OPS-4, OPS-5, OPS-7, OPS-13, OPS-14, OPS-15, OPS-16, OPS-17, OPS-23, OPS-26, OPS-42, OPS-43, OPS-45, OPS-47, OPS-51, OPS-55, OPS-74, OPS-109, PD-2, PD-3, PD-4, PD-5, PD-6, PD-7, PD-8, PD-10, PD-11, PD-12, PD-13, PD-14, PD-15, PD-16, PD-17
+          # Spec: OPS-2, OPS-3, OPS-4, OPS-5, OPS-7, OPS-13, OPS-14, OPS-15, OPS-16, OPS-17, OPS-23, OPS-26, OPS-42, OPS-43, OPS-45, OPS-47, OPS-51, OPS-55, OPS-74, OPS-109, PD-2, PD-3, PD-4, PD-5, PD-6, PD-7, PD-8, PD-10, PD-11, PD-12, PD-13, PD-14, PD-15, PD-16, PD-17, PD-19
           # The specs of the cells that tests/flux/parts.yaml lists for after-reconcile, which the runner starts and quality reads only here; tests/flux/runner_steps_cite_the_specs_of_their_cells.sh holds this line to them.
           tests/flux/run_part_cells.sh after-reconcile
 
@@ -632,6 +651,9 @@ jobs:
       - name: Assert that every locked tool is installed and runs
         run: tests/bootstrap/every_locked_tool_runs.sh
 
+      - name: Check that uv and uvx in ~/.local/bin report mise.lock's version of uv, also with an empty environment and another HOME
+        run: tests/bootstrap/uv_on_the_path_is_the_locked_uv.sh
+
       - name: Run the script again and assert that it changes nothing
         run: tests/bootstrap/second_run_changes_nothing.sh
 
@@ -641,8 +663,11 @@ jobs:
       - name: Check that check-pod-logs passes fresh logs and names each breach it can see without a month's wait
         run: tests/pod-logs/check_pod_logs_names_each_breach.sh
 
-      - name: Check that the committed tmpfiles line deletes an old Codex session and keeps a Claude session
+      - name: Check that the committed tmpfiles lines delete an old Codex session and an old compile-cache file and keep a Claude session
         run: tests/disk/tmpfiles_line_deletes_old_codex_sessions_and_keeps_claude_sessions.sh
+
+      - name: Check that a failed uv clean is tried again a bounded number of times, over before the next weekly run
+        run: tests/disk/uv_cache_clean_is_tried_again_a_bounded_number_of_times.sh
 
       - name: Check that no unit cleans Docker's volumes or its build cache and the tmpfiles line names no Docker path
         run: tests/disk/disk_units_never_clean_docker_volumes_or_the_build_cache.sh
@@ -772,6 +797,10 @@ jobs:
           BUCKET: ${{ steps.garage.outputs.bucket }}
         run: |
           uv run --project tests/objectstore/app_client --locked --no-build python -I tests/objectstore/app_client/put_get_list_delete.py
+
+      - name: Check the S3 clients under tests/objectstore with pyright in strict mode
+        # pyright takes its settings from the directory it starts in.
+        run: uv run --directory tests/objectstore/app_client --locked --no-build --group typecheck pyright
 
   keycloak-hold:
     runs-on: ubuntu-latest

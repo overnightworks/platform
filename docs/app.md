@@ -45,8 +45,8 @@ so no change adds state that lives only in a pod, and a gap in what exists close
     before it holds one.
 
 Each app proves these rules in its own CI with two app processes against one Postgres and Redis. Platform's two-pod
-cell in the `cluster` job proves only the manifest: two pods Ready and a rollout without an unavailable moment; Where
-each rule is checked names what it covers today.
+cells in the `cluster` job prove only the manifest: two pods Ready, a rollout without an unavailable moment and, where
+Where each rule is checked says so, no failed request of a client that holds the route cookie.
 
 ## What an app may rely on
 
@@ -56,6 +56,12 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
   to carries Traefik's sticky-cookie annotations, the same on every app's, so that the app can run several pods
   without a change of its own: a visitor's requests then reach one pod, by a host-only cookie that lives for the session.
   The exception is the agents runner's member client, which keeps no cookie, so its `/mcp` requests reach any pod.
+- **A stop that Traefik sees first.** A `RollingUpdate` Deployment behind an Ingress includes the Component
+  `infrastructure/network/unrouted-before-stop` and carries its label. When its pod is deleted, the pod turns unready
+  within about two seconds, and the app gets SIGTERM only after a pause longer than Traefik needs to let go of the pod,
+  so a rollout sends no request, with or without the cookie, to a pod that no longer answers. The app serves as usual
+  until SIGTERM. Its grace period covers the pause and its own drain. A pod that dies without being deleted has no such
+  pause. A `Recreate` Deployment has no pause, which would only lengthen its outage.
 - Its own Namespace with Pod Security `restricted` enforced, never pruned (presentator's enforces none, since its build
   worker's init container holds `NET_ADMIN`: `apps/presentator/worker.yaml`, #589), and a NetworkPolicy naming its
   senders. The Namespace is an entry in the platform's namespaces layer (`infrastructure/namespaces/namespaces.yaml`,
@@ -132,7 +138,7 @@ An app uses only the capabilities it needs; nothing obliges it to consume one.
   - an egress rule to the pods of `people-sharing` on their port, in the app's own NetworkPolicy;
   - a place for its pods in the ingress rule of the NetworkPolicy `people-sharing`
     (`infrastructure/people-sharing`).
-- **Its names in the realm.** Keycloak's realm `hallucinai` (`infrastructure/keycloak/realm.yaml`) holds an app `<name>`'s objects under one scheme: the client `<name>`, through which it signs people in; the group `/apps/<name>` and, where the app has admins, `/apps/<name>/admin`, which mean what webauth's host contract (APP-03, APP-04) says; the group `/apps/<name>/mcp`, whose members' agents may reach its MCP endpoint; and the client scope `mcp-<name>`, which a token for that endpoint carries. Two names belong to the fleet: the group `/agents`, which holds every agent with an account of its own, and the public client `agents`, through which a person's own agent signs in. The app's Deployment hands each name the app uses to the container that checks tokens, as a plain environment value under the same key in every app: `REALM_CLIENT_ID`, `REALM_LOGIN_GROUP`, `REALM_ADMIN_GROUP`, `REALM_MCP_GROUP`, `REALM_MCP_SCOPE`, `REALM_AGENT_GROUP` and `REALM_MCP_CLIENT_ID`. Two names of services belong to the fleet too: the group `/services/litellm`, the AI gateway's right, under `REALM_AI_GROUP`, and the client scope `speech-service-audience`, the speech service's, under `REALM_SPEECH_SCOPE`; the Deployment hands them whether or not the app's code reads them yet. A service's own names (speech's client, role and group) stand in its own configuration. The app maps the keys onto its own settings and holds no literal of them. A container that hands any `REALM_` key hands every one that the realm file demands of its app, and the check judges the two service keys when handed and never demands them. No container under `apps/` takes `envFrom`. Which clients may ask for an app's scope, and which agents are members of its MCP group, is the app's choice, written in the realm file.
+- **Its names in the realm.** Keycloak's realm `hallucinai` (`infrastructure/keycloak/realm.yaml`) holds an app `<name>`'s objects under one scheme: the client `<name>`, through which it signs people in; the group `/apps/<name>` and, where the app has admins, `/apps/<name>/admin`, which mean what webauth's host contract (APP-03, APP-04) says; the group `/apps/<name>/mcp`, whose members' agents may reach its MCP endpoint; and the client scope `mcp-<name>`, which a token for that endpoint carries. Two names belong to the fleet: the group `/agents`, which holds every agent with an account of its own, and the public client `agents`, through which a person's own agent signs in. The app's Deployment hands each name the app uses to the container that checks tokens, as a plain environment value under the same key in every app: `REALM_CLIENT_ID`, `REALM_LOGIN_GROUP`, `REALM_ADMIN_GROUP`, `REALM_MCP_GROUP`, `REALM_MCP_SCOPE`, `REALM_AGENT_GROUP` and `REALM_MCP_CLIENT_ID`. Two names of services belong to the fleet too: the group `/services/litellm`, the AI gateway's right, under `REALM_AI_GROUP`, and the client scope `speech-service-audience`, the speech service's, under `REALM_SPEECH_SCOPE`; the Deployment hands them whether or not the app's code reads them yet. An app's client has full scope off, lists the fleet's client scope `account-theme` as optional and has the token exchange on, and no `REALM_` key hands that scope, because webauth owns its use. A service's own names (speech's client, role and group) stand in its own configuration. The app maps the keys onto its own settings and holds no literal of them. A container that hands any `REALM_` key hands every one that the realm file demands of its app, and the check judges the two service keys when handed and never demands them. No container under `apps/` takes `envFrom`. Which clients may ask for an app's scope, and which agents are members of its MCP group, is the app's choice, written in the realm file.
 
 Provided for an app's database: the app's role, named like its namespace, which owns the database and may create tables, views, sequences, types, plpgsql functions, triggers, temporary tables and trusted extensions in it and is no superuser, so an untrusted extension, a server file or a program is not provided; the role `reader`, which the base declares and a delegated agent reads the store through (`mise run db:read <namespace>`), so the app grants it nothing, and whose connections count against `max_connections`; a weekly k8up backup into its own repository on the platform, kept 4 weekly and 3 monthly, with a monthly `restic check` and a monthly restore test (`infrastructure/postgres/backup`, which keycloak, litellm, hopin, skat, board, songmaker, personas and presentator include). Where an app's layer also includes `infrastructure/postgres/backup/files` and names a claim, the backup copies that claim beside the dump. Where it also includes `infrastructure/postgres/backup/files/bucket`, the backup copies the Namespace's bucket beside them, read with its read-only backup key, in the same snapshot, and the monthly restore test reads one unchanged object of the latest snapshot and compares its sha256 with the live object's, read with the same key. `mise run db:load-dump` restores the database, the claim and the bucket of one snapshot together and refuses a bucket that holds objects unless `--empty-bucket` (restore-a-database.md). Not provided: a backup of a claim that no layer names, a database's backup without its layer including that component, a backup of a bucket that no layer declares, a copy of anything off the PC, and large objects, since `mise run db:load-dump`'s one transaction does not hold with them. A dead disk loses every app's data.
 
@@ -153,6 +159,10 @@ Provided for an app's database: the app's role, named like its namespace, which 
   build worker passes `baseline`, and only its init container's `NET_ADMIN` exceeds it (#589).
 - **Readiness.** Each long-running process exposes a readiness check, an HTTP route or a command, that fails while it
   cannot serve. Flux reports a layer Ready only once its pods are, so a check that passes too early hides a broken start.
+- **Liveness.** A liveness probe, where a process has one, asks a path that checks only the process itself, never a
+  dependency: the kubelet restarts a container whose probe fails, so a probe that waits on the database restarts the pods
+  over and over in its outage, and their backoff delays the recovery. What the app cannot serve without stays in the
+  readiness check.
 - **Connections.** A Deployment or CronJob that opens its Postgres declares the connections one pod may hold: the pool
   and overflow variables its container sets (`DATABASE_POOL_SIZE` and `DATABASE_MAX_OVERFLOW`, counting one more for
   init-time engines), or, where the app or its vendor fixes them, the annotation
@@ -185,17 +195,20 @@ Provided for an app's database: the app's role, named like its namespace, which 
 | A name a manifest under `apps/` hands under a `REALM_` key is a plain value, declared in `realm.yaml` as an object of that key's kind, and the layer's own app's or one of the fleet's; every key the realm file demands of the app is handed; no container there takes `envFrom` | the `checks` job, by rendering every layer under `apps/` that `clusters/pc/apps.yaml` names |
 | Every Service an Ingress routes to carries the same five sticky-cookie annotations | the `checks` job, by rendering every layer of `clusters/pc` |
 | A second request with the cookie reaches the same one of two pods, and the cookie is `Secure`, `HttpOnly` and host-only | the `cluster` job's part `ingress`, on a throwaway namespace |
+| No request of a client that holds the route cookie fails in a rollout | the `cluster` job's part `load-2`, on a stand-in and on skat, and its part `presentator`, on presentator's web |
+| Every `RollingUpdate` Deployment behind an Ingress has the container `routed`, a preStop pause and a grace period above it, and no `Recreate` one has either | the `checks` job, by rendering every layer of `clusters/pc` |
 | A Pod with board's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `board` |
-| A Pod with board's labels, settings and key puts and gets an object in board's bucket under board's NetworkPolicy, and the key reaches no other bucket | the `cluster` job's part `board` |
+| A Pod with board's labels, settings and key puts and gets an object in board's bucket under board's NetworkPolicy, and the key reaches no other bucket | the `cluster` job's part `board-2` |
 | A Pod with skat's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `load-2` |
 | board's Pod holds no service-account token and no Secret but its Postgres' password, its own sign-in secrets and its bucket's key | the `cluster` job's part `board` |
 | An app that reads discovery at start turns Ready on the realm inside the cluster, and not without it | the `cluster` job's part `board` |
-| A container that exits while its dependency is down restarts within the kubelet's cap and turns Ready within it once the dependency answers | the `cluster` job's part `objectstore` |
+| board's pod, in an outage of its Postgres, turns unready and is not restarted, and turns Ready again once it is back | the `cluster` job's part `board` |
+| A container that exits while its dependency is down restarts within the kubelet's cap and turns Ready within it once the dependency answers | the `cluster` job's part `ingress` |
 | Two pods are Ready and a rollout restart keeps both available | the `cluster` job, for personas, skat and presentator's web |
 | Manifests live under `apps/<app>/` and reconcile | the `cluster` job through the app's own Kustomization, named like its directory, which the `checks` job requires for every directory, and for a pull layer `<app>-pull` |
 | Every app ref an app renders is an image volume of its pull layer's Job, and a container mounts every volume | the `checks` job, by rendering both |
 | The pull layer's Job completes before the app's ReplicaSet is created, and the app's pods find the image on the node | the `cluster` job |
-| Env files and published compose ports pass quality's rules | quality's gate rules `env-file` and `compose-port`, in the app repository |
+| Env files pass quality's rule | quality's gate rule `env-file`, in the app repository |
 | A readiness check exists; secrets are files; no second deploy path | not machine-checked; the move checklist's answers carry them |
 
 ## The move checklist
@@ -226,8 +239,9 @@ checks the answers as owner; a line not yet held names its owning item and stays
 ## Where it ends against quality's release path
 
 [quality's release path](https://github.com/overnightworks/quality/blob/main/docs/release.md) ends at a released tag and a pushed, attested image. From the pull request that moves the
-ref on, this standard holds. A compose file used only by CI or local runs is not covered by the no-second-deploy-path rule; quality's
-gate judges it by its own rules.
+ref on, this standard holds. A compose file used only by CI or local runs is not covered by the no-second-deploy-path rule; on the
+PC, a port it publishes without an address answers on the PC itself only, on the default network and on a network created
+under that default (`docs/ARCHITECTURE.md`, Trust).
 
 Platform reports a release live when its ref's merge is on main, Flux shows the app's Kustomization (and its pull layer)
 Ready at that merge or a later one, and each of the app's Deployments runs the release's digest with every replica Ready
@@ -253,13 +267,12 @@ as `mise -C <checkout> run live:journeys --origin <origin> --storage-state <file
   slash. `<file>` is a Playwright storage state, `{"cookies": [...], "origins": []}`, holding the cookies of the run's
   sign-in only, at every host of the client's redirect URIs; session cookies have `expires: -1` and `sameSite` is `Lax`.
 - **A second host.** The hosts of a client are the origins of its `redirectUris`, each with exactly one https redirect URI
-  as its callback, and a client has at most two. Both serve the table's start route. Only the host at `baseUrl` serves the
-  account route and the sign-out. A client with a second host declares `backchannel.logout.url`, since that host has no
-  sign-out and its session ends through Keycloak's back-channel when the run ends the person's sessions. The second host
-  names a session check in `scripts/live_check_apps.sh`, `GET` with its `Accept` header: 401 signed out, and the row's code
-  once the host's session gate accepted the session, a code the gate answers before any other work (presentator's talk
-  host: `/copresenter/who`, 404). The command signs in at the second host through Keycloak's single sign-on, with no
-  second form, and reads its session check back as 401 after the back-channel.
+  as its callback, and a client has at most two. Both serve `/auth/start` and `/auth/session`, the session route, which
+  answers 204 to a session that admits and 401 otherwise; only the host at `baseUrl` serves the sign-out, `/logout`. A
+  client with a second host declares `backchannel.logout.url`, since that host has no sign-out and its session ends
+  through Keycloak's back-channel when the run ends the person's sessions. The command signs in at the second host through
+  Keycloak's single sign-on, with no second form, reads 204 from its session route and reads it back as 401 after the
+  back-channel. Its redirect URI is all a second host needs to be checked.
 - **Exit codes.** 0 means every journey passed, 1 one failed, and 3 skipped for a precondition the app names. Any other
   exit is red. Platform reads only the exit code; a report stays the app's own, in its checkout.
 - **Without the file.** The task fails loud, with a non-zero exit and no journey run, when `--storage-state` is missing or

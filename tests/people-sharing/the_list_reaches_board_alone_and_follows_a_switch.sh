@@ -34,19 +34,14 @@ secret_file="$scratch/client-secret"
 answer="$scratch/answer"
 
 remove_throwaways() {
-  local cell_status=$? username id uuid
+  local cell_status=$? username
   delete_object --namespace "$namespace" delete pod "$before_first_read" people-sharing-egress-probe free-egress-probe \
     --ignore-not-found --wait --timeout=2m
   delete_object --namespace "$BOARD_NAMESPACE" delete pod sharing-reader sharing-no-reader --ignore-not-found --wait --timeout=2m
-  for username in "${people[@]}"; do
-    id="$(person_id "$username")" || id=""
-    [ -z "$id" ] || [ "$id" = null ] || admin DELETE "$realm/users/$id" ||
-      echo "::warning::the throwaway user $username was not deleted"
-  done
-  uuid="$(admin GET "$realm/clients?clientId=$password_client" | jq --raw-output '.[0].id // empty')" || uuid=""
-  [ -z "$uuid" ] || admin DELETE "$realm/clients/$uuid" || echo "::warning::the throwaway client was not deleted"
+  for username in "${people[@]}"; do delete_person "$username"; done
+  delete_client "$password_client"
   rm -rf -- "$scratch" "$admin_secret_file"
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
   end_deletions "$cell_status"
 }
 trap remove_throwaways EXIT
@@ -135,7 +130,7 @@ echo "a Pod of board's namespace without board's labels is refused"
 job_labels="$(kubectl --namespace "$namespace" get deployment people-sharing -o json | jq --compact-output .spec.template.metadata.labels)"
 open_target="keycloak.$namespace.svc.cluster.local:8080"
 closed_targets=("postgres.$namespace.svc.cluster.local:5432" "$OUTSIDE_TARGET")
-egress_probe "$namespace" people-sharing-egress-probe "$job_labels" "$open_target" "${closed_targets[@]}"
+egress_probe "$namespace" people-sharing-egress-probe "$job_labels" "$open_target" "${closed_targets[@]/#/!}"
 [ "$probe_log" = "$(printf '%s open\n' "$open_target" && printf '%s closed\n' "${closed_targets[@]}")" ] ||
   fail "a Pod with people-sharing's labels does not reach exactly $open_target"
 egress_probe "$namespace" free-egress-probe '{}' "$open_target" "${closed_targets[@]}"

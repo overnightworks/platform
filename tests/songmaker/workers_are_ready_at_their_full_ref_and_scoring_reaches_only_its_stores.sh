@@ -42,7 +42,7 @@ targets=("$postgres_target" "$redis_target" "$service_target" "$OUTSIDE_TARGET")
 # A Pod with the scoring worker's labels reaches its Postgres and Redis and neither the API server nor the internet;
 # one without them reaches all four, so the probe proves the policy.
 scoring_labels="$(kubectl --namespace "$SONGMAKER_NAMESPACE" get networkpolicy scoring-worker -o jsonpath='{.spec.podSelector.matchLabels}')"
-egress_probe "$SONGMAKER_NAMESPACE" scoring-egress-probe "$scoring_labels" "${targets[@]}"
+egress_probe "$SONGMAKER_NAMESPACE" scoring-egress-probe "$scoring_labels" "$postgres_target" "$redis_target" "!$service_target" "!$OUTSIDE_TARGET"
 [ "$probe_log" = "$postgres_target open"$'\n'"$redis_target open"$'\n'"$service_target closed"$'\n'"$OUTSIDE_TARGET closed" ] ||
   fail "a Pod with the scoring worker's labels $scoring_labels does not reach exactly Postgres and Redis"
 egress_probe "$SONGMAKER_NAMESPACE" free-egress-probe '{}' "${targets[@]}"

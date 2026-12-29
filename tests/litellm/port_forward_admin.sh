@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 # Sourced by the cells that call LiteLLM's admin routes through `kubectl port-forward`: the caller sets namespace and
-# RUNNER_TEMP, sources tests/failure.sh and keeps forward, local_port and master_key as its variables. It defines the
+# RUNNER_TEMP, sources tests/failure.sh and keeps local_port and master_key as its variables. It defines the
 # calls with a bearer, the cleanup step that is counted, the table's ConfigMap patch and the port-forward's start.
+# shellcheck source=../../scripts/loopback_forward.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/loopback_forward.sh"
 # api <bearer> <path> [<JSON body>]: a call to LiteLLM through the port-forward, which prints the reply; the bearer goes
 # through curl's stdin.
 api() {
@@ -26,21 +28,13 @@ set_table() {
   kubectl --namespace "$namespace" patch configmap litellm-keys --type merge \
     --patch "$(TABLE="$1" yq --null-input --output-format json --indent 0 '{"data": {"keys.yaml": strenv(TABLE)}}')" >/dev/null
 }
-# start_port_forward <namespace> <log file> <service port>: starts the port-forward to the Service litellm and sets
-# forward and local_port once it listens; fails with the log when it ends or does not listen within 30 seconds. The
-# forward ends by itself after 30 minutes, longer than the longest cluster part and the key count step on the PC, so a
-# killed run that no trap could end leaves no forward on the PC's k3s.
+# start_port_forward <namespace> <log file> <service port>: forwards the Service litellm and sets local_port; fails with
+# kubectl's log. The forward ends by itself after 30 minutes, longer than the longest cluster part and the key count step
+# on the PC, so a killed run that no trap could end leaves no forward on the PC's k3s.
 start_port_forward() {
-  timeout 30m kubectl --namespace "$1" port-forward service/litellm ":$3" >"$2" 2>&1 &
-  forward=$!
-  local_port=""
-  for _ in $(seq 30); do
-    local_port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$2" | head -n 1)"
-    [ -z "$local_port" ] || break
-    kill -0 "$forward" 2>/dev/null || fail "kubectl port-forward to the Service litellm ended: $(cat "$2")"
-    sleep 1
-  done
-  [ -n "$local_port" ] || fail "kubectl port-forward to the Service litellm did not start within 30 seconds"
+  forward_limit=30m
+  start_forward "$1" litellm "$3" "$2" || fail "kubectl port-forward to the Service litellm did not start: $(<"$2")"
+  local_port="$forward_port"
 }
 # litellm_secret_value <key> [<namespace>]: prints the decoded value of a key of the Secret litellm in the namespace (the
 # caller's by default).

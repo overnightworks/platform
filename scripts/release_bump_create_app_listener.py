@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the listener prints its page address on stdout and its refusal on stderr
 """Serve GitHub's App manifest flow on 127.0.0.1 and hand the new App's key to `gh secret set`, which alone holds it.
 
 Usage: python3 -I release_bump_create_app_listener.py <name> <deadline seconds> <owner/repository> <environment> <secret>
@@ -23,6 +22,7 @@ import re
 import resource
 import secrets
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -50,9 +50,14 @@ class Refusal(Exception):
 
 
 def run_child(command: list[str], standard_input: bytes) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(  # noqa: S603 - the command is built from fixed names and the arguments of the script
+    return subprocess.run(
         command, input=standard_input, capture_output=True, check=False
     )
+
+
+def is_json_object(value: object) -> typing.TypeGuard[dict[str, object]]:
+    """Whether a value parsed from JSON is an object, whose keys JSON makes strings."""
+    return isinstance(value, dict)
 
 
 def manifest_of(target: Target, port: int) -> dict[str, object]:
@@ -90,7 +95,7 @@ def convert(code: str) -> dict[str, object]:
         parsed = json.loads(answer.stdout)
     except ValueError as error:
         raise Refusal("GitHub's conversion answered no JSON") from error
-    if not isinstance(parsed, dict):
+    if not is_json_object(parsed):
         raise Refusal("GitHub's conversion answered no object")
     return parsed
 
@@ -99,7 +104,7 @@ def key_of(answer: dict[str, object], target: Target, manifest: dict[str, object
     owner = answer.get("owner")
     if answer.get("slug") != target.name:
         raise Refusal("the created App's slug differs from the name")
-    if not isinstance(owner, dict) or owner.get("login") != target.organisation:
+    if not is_json_object(owner) or owner.get("login") != target.organisation:
         raise Refusal("the created App's owner is not the organisation")
     if answer.get("permissions") != manifest["default_permissions"]:
         raise Refusal("the created App's permissions differ from the manifest's")
@@ -129,13 +134,17 @@ class Listener(http.server.HTTPServer):
 
     def handle_error(self, request: object, client_address: object) -> None:
         self.finished = True
-        self.refusal = Refusal(f"the listener failed on a request ({sys.exc_info()[0].__name__})")
+        self.refusal = Refusal(f"the listener failed on a request ({type(sys.exception()).__name__})")
 
 
 class Request(http.server.BaseHTTPRequestHandler):
-    server: Listener
     # A client that connects and sends nothing must not hold the single-threaded listener past its deadline.
     timeout = 10
+
+    def __init__(self, request: socket.socket, client_address: object, server: Listener) -> None:
+        # Set before the base's __init__, which handles the whole request.
+        self.listener = server
+        super().__init__(request, client_address, server)
 
     @typing.override
     def log_message(self, format: str, *args: object) -> None:
@@ -152,7 +161,7 @@ class Request(http.server.BaseHTTPRequestHandler):
         address = urllib.parse.urlsplit(self.path)
         query = urllib.parse.parse_qs(address.query, keep_blank_values=True)
         if address.path == "/" and not address.query:
-            self.reply(200, page_of(self.server.target, self.server.manifest, self.server.state))
+            self.reply(200, page_of(self.listener.target, self.listener.manifest, self.listener.state))
         elif address.path == "/created" and self.carries_the_state(query):
             self.take(query.get("code", [""])[0])
         else:
@@ -160,20 +169,20 @@ class Request(http.server.BaseHTTPRequestHandler):
 
     def carries_the_state(self, query: dict[str, list[str]]) -> bool:
         returned = query.get("state", [""])[0]
-        return hmac.compare_digest(returned.encode(), self.server.state.encode())
+        return hmac.compare_digest(returned.encode(), self.listener.state.encode())
 
     def take(self, code: str) -> None:
         try:
             if not CODE_PATTERN.fullmatch(code):
                 raise Refusal("the redirect holds no code")
-            target = self.server.target
-            store(key_of(convert(code), target, self.server.manifest), target)
+            target = self.listener.target
+            store(key_of(convert(code), target, self.listener.manifest), target)
         except Refusal as refusal:
-            self.server.refusal = refusal
+            self.listener.refusal = refusal
             self.reply(500, b"The key was not stored. Return to the terminal.")
         else:
             self.reply(200, b"The key is stored. Install the App from the terminal's link.")
-        self.server.finished = True
+        self.listener.finished = True
 
 
 def prctl(option: int, name: str, argument: int) -> None:

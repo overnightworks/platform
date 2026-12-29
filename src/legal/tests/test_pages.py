@@ -4,6 +4,7 @@ from a small frame of the tests' own and sections they parse."""
 import itertools
 import re
 from datetime import date
+from typing import TypedDict, Unpack
 
 import pytest
 
@@ -32,13 +33,16 @@ FRAME = Frame(
 )
 
 
-def block(
-    kind: BlockKind,
-    text: str,
-    anchor: str = "",
-    page: str = "datenschutz",
-    day: date = date(2026, 10, 1),
-) -> Block:
+class Placement(TypedDict, total=False):
+    """Where a block of a test stands and from which day."""
+
+    page: str
+    day: date
+
+
+def block(kind: BlockKind, text: str, anchor: str = "", **placement: Unpack[Placement]) -> Block:
+    page = placement.get("page", "datenschutz")
+    day = placement.get("day", date(2026, 10, 1))
     path = f"legal/sections/{anchor or 'allgemein'}/{page}.html"
     if kind is BlockKind.GENERAL:
         parsed = parse_general(path, text.encode(), ZONE)
@@ -47,18 +51,18 @@ def block(
     return Block(path, page, kind, parsed, day)
 
 
-def general(text: str = '<h2 id="recht">Recht</h2>\n<p>a</p>\n', **kwargs) -> Block:
-    return block(BlockKind.GENERAL, text, **kwargs)
+def general(text: str = '<h2 id="recht">Recht</h2>\n<p>a</p>\n', **placement: Unpack[Placement]) -> Block:
+    return block(BlockKind.GENERAL, text, **placement)
 
 
-def app(anchor: str, body: str = "<p>a</p>\n", sections: str = "", **kwargs) -> Block:
+def app(anchor: str, body: str = "<p>a</p>\n", sections: str = "", **placement: Unpack[Placement]) -> Block:
     text = f'<h2 id="{anchor}">{anchor.title()}</h2>\n{body}{sections}'
-    return block(BlockKind.APP, text, anchor, **kwargs)
+    return block(BlockKind.APP, text, anchor, **placement)
 
 
-def service(anchor: str, **kwargs) -> Block:
+def service(anchor: str, **placement: Unpack[Placement]) -> Block:
     text = f'<h2 id="{anchor}">{anchor.title()}</h2>\n<p>s</p>\n'
-    return block(BlockKind.SERVICE, text, anchor, **kwargs)
+    return block(BlockKind.SERVICE, text, anchor, **placement)
 
 
 def built(blocks: list[Block], page: str = "datenschutz") -> str:
@@ -195,7 +199,7 @@ def test_a_subsection_id_that_is_also_a_heading_of_the_general_part_is_refused()
     "link",
     ["#alpha", "#alpha-eins", "/datenschutz#alpha", "/nutzungsbedingungen"],
 )
-def test_a_text_may_link_its_own_ids_and_the_pages(link):
+def test_a_text_may_link_its_own_ids_and_the_pages(link: str):
     sections = '<section id="alpha-eins">\n<h3>Eins</h3>\n<p>x</p>\n</section>\n'
     linking = app("alpha", body=f'<p><a href="{link}">l</a></p>\n', sections=sections)
 
@@ -236,7 +240,7 @@ def test_a_link_to_another_apps_id_is_refused_naming_its_owner():
 
 
 @pytest.mark.parametrize("link", ["/datenschutz#alpha", "/datenschutz#alpha-eins"])
-def test_an_apps_terms_may_link_the_ids_of_its_own_privacy_part(link):
+def test_an_apps_terms_may_link_the_ids_of_its_own_privacy_part(link: str):
     sections = '<section id="alpha-eins">\n<h3>Eins</h3>\n<p>x</p>\n</section>\n'
     terms = app("alpha", body=f'<p><a href="{link}">l</a></p>\n', page="nutzungsbedingungen")
     privacy = app("alpha", sections=sections)
@@ -252,7 +256,7 @@ def test_an_apps_terms_may_link_the_ids_of_its_own_privacy_part(link):
     ],
     ids=["another apps id", "a central id that is not stable"],
 )
-def test_an_apps_terms_may_not_link_the_ids_of_another_part_than_its_own(target, other_blocks):
+def test_an_apps_terms_may_not_link_the_ids_of_another_part_than_its_own(target: str, other_blocks: list[Block]):
     terms = app("alpha", body=f'<p><a href="{target}">l</a></p>\n', page="nutzungsbedingungen")
 
     assert "is not allowed" in refusal([general(), *other_blocks, app("alpha"), terms])
@@ -295,7 +299,7 @@ def test_a_link_to_the_imprints_stable_ids_resolves_through_the_frame():
 
 
 @pytest.mark.parametrize("name", TEMPLATES)
-def test_a_template_with_an_unknown_field_is_refused_naming_its_file(name):
+def test_a_template_with_an_unknown_field_is_refused_naming_its_file(name: str):
     templates = {**FRAME.templates, name: FRAME.templates[name] + "$unknown"}
     blocks = [general(), service("anmeldung"), app("zeta", sections=SECTIONS)]
 

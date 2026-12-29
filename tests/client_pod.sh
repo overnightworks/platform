@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# Sourced by the scripts under tests/ that send requests from client Pods, or run writer Pods that only print lines,
-# built from CLIENT_POD with CLIENT_IMAGE, or probe a NetworkPolicy's egress from Pods of PROBE_IMAGE.
+# Sourced by the scripts under tests/ that send requests from client Pods, or run Pods with a shell script of their own,
+# built from CLIENT_POD with CLIENT_IMAGE, probe a NetworkPolicy's egress from Pods of PROBE_IMAGE, or ask questions
+# side by side.
 # shellcheck source=failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/failure.sh"
 
@@ -38,36 +39,115 @@ request() {
 # request_body <namespace> <name> <host> <url> [<curl argument>...]: request, with status holding what the URL answered.
 request_body() { client_report=body request "$@"; }
 
-# writer_pod <namespace> <name> <lines>: creates a Pod from CLIENT_POD that prints the lines once and then sleeps, so
-# that Alloy ships them to Loki; sets writer_container to the name of its container.
-writer_pod() {
+# shell_pod <namespace> <name> <script> [<argument>...]: creates a Pod from CLIENT_POD that runs the script in sh with
+# the arguments as its positional parameters.
+shell_pod() {
   local namespace="$1" name="$2" manifest
   manifest="${CLIENT_POD//@IMAGE@/${CLIENT_IMAGE}}"
   manifest="${manifest//@NAME@/${name}}"
-  manifest="$(LINES="$3" yq '.spec.containers[0].command = ["sh", "-c"]
-    | .spec.containers[0].args = ["printf \"%s\\n\" \"$LINES\"; sleep 600"]
-    | .spec.containers[0].env = [{"name": "LINES", "value": strenv(LINES)}]' <<<"$manifest")"
-  writer_container="$(yq '.spec.containers[0].name' <<<"$manifest")"
+  manifest="$(SCRIPT="$3" yq '.spec.containers[0].command = ["sh", "-c"]
+    | .spec.containers[0].args = [strenv(SCRIPT), "sh"]' <<<"$manifest")"
+  shift 3
+  local argument
+  for argument; do
+    manifest="$(ARGUMENT="$argument" yq '.spec.containers[0].args += [strenv(ARGUMENT)]' <<<"$manifest")"
+  done
   kubectl -n "$namespace" create -f - <<<"$manifest"
 }
 
-# egress_probe <namespace> <name> <labels as JSON> <target>...: a Pod of PROBE_IMAGE in the namespace with the labels
-# tries each host:port target for up to a minute, since a fresh Pod can be refused until the NetworkPolicy controller
-# admits its address, and reports a target closed only when the last try failed too; sets probe_log to one line per
-# target, and the Pod is deleted.
+# writer_pod <namespace> <name> <lines>: creates a Pod from CLIENT_POD that prints the lines once and then sleeps, so
+# that Alloy ships them to Loki; sets writer_container to the name of its container.
+writer_pod() {
+  shell_pod "$1" "$2" 'printf "%s\n" "$1"; sleep 600' "$3"
+  writer_container="$(kubectl -n "$1" get pod "$2" -o jsonpath='{.spec.containers[0].name}')"
+}
+
+# traefik_web_origin: the URL of Traefik's web port as a Pod reaches it.
+traefik_web_origin() {
+  echo "http://traefik.traefik.svc:$(kubectl --namespace traefik get service traefik -o jsonpath='{.spec.ports[?(@.name=="web")].port}')"
+}
+
+# The shell text of a probe Pod, which asks every host:port argument at once and prints one "<target> open|closed" line
+# per argument in the order given. A target marked with a leading "!" is one the Pod must not reach, and its line carries
+# no mark. A fresh Pod can be refused, or let through where its policy refuses, until the NetworkPolicy controller has
+# set its rules, and an answer from an allowed target does not show that it has. So an allowed target is asked until it
+# answers, at most twelve times, and a marked one until it is closed, for at most 60 seconds, and must then stay closed on
+# three more tries; one that never closes, or opens again, is open.
+egress_questions='ask() { nc -z -w 5 "${1%:*}" "${1##*:}" 2>/dev/null; }
+answers() {
+  try=1
+  until ask "$1"; do
+    [ "$try" -lt 12 ] || return 1
+    try=$((try + 1))
+    sleep 3
+  done
+}
+stays_closed() {
+  deadline=$(($(date +%s) + 60))
+  while ask "$1"; do
+    [ "$(date +%s)" -lt "$deadline" ] || return 1
+    sleep 3
+  done
+  for again in 1 2 3; do
+    sleep 2
+    if ask "$1"; then return 1; fi
+  done
+}
+open() {
+  case $1 in
+    "!"*) if stays_closed "${1#?}"; then return 1; fi ;;
+    *) answers "$1" ;;
+  esac
+}
+asked=
+for target; do
+  open "$target" &
+  asked="$asked $!"
+done
+for question in $asked; do
+  if wait "$question"; then echo "${1#!} open"; else echo "${1#!} closed"; fi
+  shift
+done'
+
+# egress_probe <namespace> <name> <labels as JSON> [!]<target>...: a Pod of PROBE_IMAGE in the namespace with the labels
+# runs egress_questions on the host:port targets, those it must not reach marked with "!"; a Pod that no policy holds
+# marks none. Sets probe_log to the Pod's lines, and the Pod is deleted.
 egress_probe() {
   local namespace="$1" name="$2" labels="$3"
   shift 3
-  NAME="$name" LABELS="$labels" IMAGE="$PROBE_IMAGE" TARGETS="$*" yq --null-input '
+  NAME="$name" LABELS="$labels" IMAGE="$PROBE_IMAGE" SCRIPT="$egress_questions" TARGETS="$*" yq --null-input '
     {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": strenv(NAME), "labels": (strenv(LABELS) | from_yaml)},
      "spec": {"restartPolicy": "Never", "automountServiceAccountToken": false,
        "securityContext": {"runAsNonRoot": true, "runAsUser": 65534, "seccompProfile": {"type": "RuntimeDefault"}},
        "containers": [{"name": "probe", "image": strenv(IMAGE),
-         "command": ["sh", "-c", "for target; do state=closed; for try in 1 2 3 4 5 6 7 8 9 10 11 12; do if nc -z -w 2 \"${target%:*}\" \"${target##*:}\" 2>/dev/null; then state=open; break; fi; sleep 3; done; echo \"$target $state\"; done", "sh"] + (strenv(TARGETS) | split(" ")),
+         "command": ["sh", "-c", strenv(SCRIPT), "sh"] + (strenv(TARGETS) | split(" ")),
          "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}}}]}}' |
     kubectl --namespace "$namespace" create -f -
   kubectl --namespace "$namespace" wait "pod/$name" --for=jsonpath='{.status.phase}'=Succeeded --timeout=5m
   probe_log="$(kubectl --namespace "$namespace" logs "pod/$name")"
   printf '%s\n' "$probe_log"
   kubectl --namespace "$namespace" delete pod "$name" --wait --timeout=2m
+}
+
+# start_question <name> <command>...: the command runs beside the others in a shell of its own, its output in a log.
+# end_questions: waits for every started question, prints the logs in the order of the starts and returns 1, naming them,
+# when one did not end with status 0; it does not exit, so that a cell's exit trap goes on to its deletions.
+question_names=() question_processes=() question_logs=""
+start_question() {
+  local name="$1"
+  shift
+  [ -n "$question_logs" ] || question_logs="$(mktemp -d)"
+  "$@" >"$question_logs/${#question_names[@]}" 2>&1 &
+  question_processes+=("$!")
+  question_names+=("$name")
+}
+end_questions() {
+  local index unanswered=()
+  for index in "${!question_names[@]}"; do
+    wait "${question_processes[index]}" || unanswered+=("${question_names[index]}")
+    cat "$question_logs/$index"
+  done
+  rm -rf "$question_logs"
+  question_names=() question_processes=() question_logs=""
+  [ "${#unanswered[@]}" -eq 0 ] || (fail "the questions that failed: ${unanswered[*]}")
 }

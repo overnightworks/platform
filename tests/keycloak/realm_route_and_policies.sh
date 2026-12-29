@@ -75,11 +75,11 @@ existing_status="$(bearer_curl "$(admin_token)" --silent --output /dev/null --wr
 # The realm goes on every exit, before the forward it is deleted through ends, and also when its creation is cut short;
 # a realm already gone is no error.
 trap 'admin DELETE "$throwaway_realm" >/dev/null 2>&1 || true
-  kill "$forward_pid" 2>/dev/null || true; rm -f -- "$admin_secret_file"' EXIT
+  stop_forward; rm -f -- "$admin_secret_file"' EXIT
 admin POST "" "{\"realm\": \"$throwaway_realm\", \"enabled\": true}"
 throwaway_profile="$(admin GET "$throwaway_realm/users/profile" | profile_form)" || throwaway_profile=""
 admin DELETE "$throwaway_realm"
-trap 'kill "$forward_pid" 2>/dev/null || true; rm -f -- "$admin_secret_file"' EXIT
+trap 'stop_forward; rm -f -- "$admin_secret_file"' EXIT
 [ "$throwaway_profile" = "$(profile_form <"$default_profile")" ] ||
   fail "a realm that stores no user profile answers '$throwaway_profile', not $default_profile, Keycloak's built-in default"
 echo "a realm that stores no user profile answers the built-in default profile that $default_profile holds"
@@ -147,6 +147,20 @@ report_difference() {
     fi
   done < <(find "$1" "$2" -type f -name '*.json' -printf '%f\n' | sort -u)
 }
+# The access token Keycloak builds for the person and the login client, asked from the admin API so that the person
+# stays disabled and without a credential, carries the group speech admits by and beside it only apps' groups: no other
+# service's right, no app's admin or mcp group and no agent group. It is asked for before the two states are read: the
+# group mapper that builds a token writes multivalued into Keycloak's cached copy of its own configuration, which an
+# export shows until an apply that updates the mapper drops the cache, so a file that leaves it unstated changes here.
+speech_group="$(yq 'select(.data."speech.toml") | .data."speech.toml"' "$SPEECH_MANIFEST" | yq -p toml '.identity.service_group')"
+login_client_id="$(admin GET "$realm/clients?clientId=$LOGIN_CLIENT" | jq --raw-output '.[0].id')"
+token_groups="$(admin GET "$realm/clients/$login_client_id/evaluate-scopes/generate-example-access-token?scope=openid&userId=$test_person_id" |
+  jq --compact-output '.groups')"
+jq --exit-status --arg speech "$speech_group" 'index($speech) != null and all(. == $speech or test("^/apps/[^/]+$"))' \
+  <<<"$token_groups" >/dev/null ||
+  fail "a token of the person $test_person carries the groups $token_groups, not $speech_group beside apps' groups alone"
+echo "a token of the person $test_person carries $speech_group and beside it apps' groups alone"
+
 state_root="$(mktemp -d "$RUNNER_TEMP/keycloak-state.XXXXXX")"
 mkdir "$state_root/before" "$state_root/after"
 before="$(fingerprint "$state_root/before")" || fail "the realms master and $realm cannot be read"
@@ -167,26 +181,12 @@ if [ "$after" != "$before" ]; then
   report_difference "$state_root/before" "$state_root/after" || true
   fail "config-cli's second run changed the realms master or $realm"
 fi
-echo "config-cli's second run completed at its first attempt and changed neither master nor $realm"
+echo "A10: config-cli's second run completed at its first attempt and changed neither master nor $realm"
 while IFS=$'\t' read -r client_id url; do
   [ "$(client_attribute "$client_id" "$backchannel_attribute")" = "$url" ] ||
     fail "the client $client_id holds a back-channel URL other than the one $REALM_FILE states"
 done <<<"$stated_urls"
 echo "config-cli kept each stated back-channel URL as $REALM_FILE has it"
-# The access token Keycloak builds for the person and the login client, asked from the admin API so that the person
-# stays disabled and without a credential, carries the group speech admits by and beside it only apps' groups: no other
-# service's right, no app's admin or mcp group and no agent group. It is asked for only after the two states are
-# compared: the group mapper that builds a token writes multivalued into Keycloak's cached copy of its own
-# configuration, which an export shows until the next apply drops the cache.
-speech_group="$(yq 'select(.data."speech.toml") | .data."speech.toml"' "$SPEECH_MANIFEST" | yq -p toml '.identity.service_group')"
-login_client_id="$(admin GET "$realm/clients?clientId=$LOGIN_CLIENT" | jq --raw-output '.[0].id')"
-token_groups="$(admin GET "$realm/clients/$login_client_id/evaluate-scopes/generate-example-access-token?scope=openid&userId=$test_person_id" |
-  jq --compact-output '.groups')"
-jq --exit-status --arg speech "$speech_group" 'index($speech) != null and all(. == $speech or test("^/apps/[^/]+$"))' \
-  <<<"$token_groups" >/dev/null ||
-  fail "a token of the person $test_person carries the groups $token_groups, not $speech_group beside apps' groups alone"
-echo "a token of the person $test_person carries $speech_group and beside it apps' groups alone"
-
 # B2: through Traefik, as the tunnel asks, the public paths answer and every other path of the host is 404.
 web_port="$(kubectl -n traefik get service traefik -o jsonpath='{.spec.ports[?(@.name=="web")].port}')"
 traefik_url="http://traefik.traefik.svc:${web_port}"
@@ -285,7 +285,7 @@ remove_target() {
   [ -z "$left" ] || fail "$caller_namespace still holds the throwaway $left"
   echo "$caller_namespace holds none of the throwaway ${target_objects[*]}"
 }
-trap 'kill "$forward_pid" 2>/dev/null || true; rm -f -- "$admin_secret_file"; remove_target' EXIT
+trap 'stop_forward; rm -f -- "$admin_secret_file"; remove_target' EXIT
 caller_port="$(yq --output-format json 'select(.kind == "Deployment") | .spec.template.spec.containers[0].ports[0]' "$CALLER_MANIFEST")"
 jq --null-input --arg name "$target_name" --arg image "$PROBE_IMAGE" \
   --argjson port "$caller_port" '{apiVersion: "v1", kind: "Pod",
@@ -338,7 +338,7 @@ done
 echo "Keycloak's container reaches $postgres_target, neither $cluster_target nor $OUTSIDE_TARGET, nor the target" \
   "$target_address in $caller_namespace"
 remove_target
-trap 'kill "$forward_pid" 2>/dev/null || true; rm -f -- "$admin_secret_file"' EXIT
+trap 'stop_forward; rm -f -- "$admin_secret_file"' EXIT
 
 # B6: a person's password grant waits for the terms; an administrator without TOTP gets no token at all.
 probe_password="$(openssl rand -hex 24)"

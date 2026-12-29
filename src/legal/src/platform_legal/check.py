@@ -1,4 +1,3 @@
-# ruff: noqa: T201 - the program's one output owner
 """`legal:check <key> <dir> <zone>`: the legal files of one app, judged by the section validator."""
 
 import stat
@@ -33,7 +32,7 @@ def check_app(key: str, directory: Path, zone: str) -> list[str]:
     """The pages that passed; the first refusal raises."""
     if not directory.is_dir():
         raise LegalError(f"{directory}: is not a directory")
-    passed = []
+    passed: list[str] = []
     for page, required in ((REQUIRED_PAGE, True), (OPTIONAL_PAGE, False)):
         if (found := read_page(directory, page, required)) is not None:
             parse_fragment(found[0], found[1], key, zone)
@@ -41,7 +40,8 @@ def check_app(key: str, directory: Path, zone: str) -> list[str]:
     return passed
 
 
-def main(arguments: list[str]) -> int:
+def main(arguments: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if arguments is None else arguments
     if len(arguments) != 3:
         print("usage: platform_legal.check <key> <dir> <zone>", file=sys.stderr)
         return 2
@@ -56,4 +56,4 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

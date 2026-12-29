@@ -39,7 +39,7 @@ start_edge() {
   # The fake edge reads the declarations the probe reads, as JSON.
   yq --output-format json . "${checkout}/infrastructure/cloudflared/config.yaml" >"${work_directory}/tunnel_lines.json"
   yq --output-format json . "${checkout}/src/opentofu/cloudflare/zone.yaml" >"${work_directory}/zone.json"
-  coproc python3 -I "${tests_directory}/fake_edge.py" "${work_directory}/tunnel_lines.json" "${work_directory}/zone.json" "${work_directory}/overrides.json"
+  coproc python3 -I -B "${tests_directory}/fake_edge.py" "${work_directory}/tunnel_lines.json" "${work_directory}/zone.json" "${work_directory}/overrides.json"
   server_pid="${COPROC_PID}"
   read -r -u "${COPROC[0]}" edge_port
 }

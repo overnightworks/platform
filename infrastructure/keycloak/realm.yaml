@@ -8,6 +8,8 @@
 # declared object (a flow step, a mapper, a client's scope list, a service account's client role,
 # a flow binding override) is reset on the next apply; change a declared object here.
 # A deletion needs the operator's yes and a backup first; an agent may run it.
+# The apply never deletes a text: a key of messageBundles removed or renamed here stays in Keycloak until it is deleted
+# there.
 # The public client `agents` is the one sign-in of a person's own AI agents.
 realm: hallucinai
 enabled: true
@@ -18,6 +20,8 @@ accountTheme: hallucinai
 internationalizationEnabled: true
 supportedLocales: [de, en]
 defaultLocale: en
+# A refresh token stays usable after a refresh: webauth's host contract relies on overlapping refreshes of one session.
+revokeRefreshToken: false
 accessTokenLifespan: 300          # 5 minutes
 ssoSessionMaxLifespan: 2592000    # 30 days
 ssoSessionIdleTimeout: 604800     # 7 days
@@ -33,7 +37,9 @@ adminEventsEnabled: true
 attributes:
   adminEventsExpiration: "31536000"   # admin events: 1 year
   userProfileEnabled: "true"          # config-cli applies userProfile only with this attribute set
-# Keycloak's default profile, and agent_owner and share_with_agents, which only an administrator reads and writes.
+# Keycloak's default profile; theme, a person's light or dark, which the person and an administrator read and write and
+# which every app reads from the ID token and writes with its token for the person, exchanged for the scope
+# account-theme first; and agent_owner and share_with_agents, which only an administrator reads and writes.
 # config-cli sends this block as the realm's whole profile, so a console change to the profile is reset on the next apply.
 userProfile:
   attributes:
@@ -65,6 +71,17 @@ userProfile:
       validations:
         length: {max: 255}
         person-name-prohibited-characters: {}
+    # Unset means the pages follow the device. A select: radio buttons have no way back to none, and without an input
+    # type the account page shows a free text field.
+    - name: theme
+      displayName: ${personTheme}
+      multivalued: false
+      permissions: {view: [admin, user], edit: [admin, user]}
+      validations:
+        options: {options: [light, dark]}
+      annotations:
+        inputType: select
+        inputOptionLabels: {light: "${personThemeLight}", dark: "${personThemeDark}"}
     # The user id of the person who owns an agent, on the agent's service account; a token's claim, set only by an
     # administrator (keycloak:agent-owner).
     - name: agent_owner
@@ -83,6 +100,16 @@ userProfile:
     - name: user-metadata
       displayHeader: User metadata
       displayDescription: Attributes, which refer to user metadata
+# The words of the profile fields of ours, which the account and the sign-in pages show; a realm text wins over a theme's.
+messageBundles:
+  de:
+    personTheme: Darstellung
+    personThemeLight: Hell
+    personThemeDark: Dunkel
+  en:
+    personTheme: Theme
+    personThemeLight: Light
+    personThemeDark: Dark
 roles:
   realm:
     - name: speech-workload
@@ -140,6 +167,7 @@ clientScopes:
   # declared scope that the file leaves out. Only the access and introspection claims are off: no client or service
   # reads a name or an e-mail from an access token, which goes on to other services (speech), so it holds none of
   # them (data minimisation). ID token and userinfo carry every claim; "true" turns a claim back on.
+  # theme in profile is the one mapper of ours, which a Keycloak bump keeps.
   - name: profile
     description: "OpenID Connect built-in scope: profile"
     protocol: openid-connect
@@ -268,6 +296,18 @@ clientScopes:
           jsonType.label: String
           user.attribute: locale
           userinfo.token.claim: "true"
+      - name: theme
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-attribute-mapper
+        consentRequired: false
+        config:
+          access.token.claim: "false"
+          claim.name: theme
+          id.token.claim: "true"
+          introspection.token.claim: "false"
+          jsonType.label: String
+          user.attribute: theme
+          userinfo.token.claim: "true"
       - name: updated at
         protocol: openid-connect
         protocolMapper: oidc-usermodel-attribute-mapper
@@ -358,6 +398,9 @@ clientScopes:
         consentRequired: false
         config:
           claim.name: groups
+          # Stated, because the mapper writes it into Keycloak's cached copy when it builds a token, and the next apply
+          # would take it away again.
+          multivalued: "true"
           full.path: "true"
           id.token.claim: "true"
           # In access tokens too: webauth, speech and video admit by this claim.
@@ -454,8 +497,9 @@ clientScopes:
           access.token.claim: "true"
           userinfo.token.claim: "false"
           introspection.token.claim: "true"
-      # Keycloak's standard token exchange takes only a token that names the exchanging client in its audience, so a
-      # token asked with this scope names hopin beside the MCP URL, which lets hopin's client exchange it.
+      # Keycloak's standard token exchange takes a token issued to another client only when it names the exchanging
+      # client in its audience, so a token asked with this scope names hopin beside the MCP URL, which lets hopin's
+      # client exchange it.
       - name: mcp-hopin-exchange-audience
         protocol: openid-connect
         protocolMapper: oidc-audience-mapper
@@ -522,6 +566,12 @@ clientScopes:
           id.token.claim: "false"
           userinfo.token.claim: "false"
           introspection.token.claim: "true"
+  - name: account-theme
+    description: The write of a person's light or dark choice, asked for only by an app's exchange of its own token
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "false"
 # Every new account is asked once to accept the terms of use.
 # `priority` is stated because config-cli writes 0 for a missing one. Deleting this block does not
 # switch the action off (IMPORT_MANAGED_REQUIREDACTION is no-delete in config-cli.yaml): set `enabled: false`.
@@ -638,11 +688,24 @@ users:
     groups:
       - /agents
       - /apps/board/mcp
-# A client without fullScopeAllowed gets a role only from its scope mappings.
+# A client without fullScopeAllowed gets a role only from its scope mappings and those of the scopes it asks for.
+# account-theme carries the account's role manage-account, which reaches the whole account, so no client lists it as a
+# default scope: only an app's exchange of its own token asks for it. Every app client has full scope off, so an app's
+# ordinary token for a person holds no role.
 clientScopeMappings:
   realm-management:
     - client: people-sharing
       roles: [view-users]
+  account:
+    - clientScope: account-theme
+      roles: [manage-account]
+# The realm roles of the workload tokens, mapped to the clients and never to the audience scopes: a scope with a role
+# mapping applies only to someone who holds the role, so a person would lose the audience.
+scopeMappings:
+  - client: hopin
+    roles: [speech-workload, video-workload]
+  - client: presentator
+    roles: [speech-workload]
 clients:
   # Audience only: the speech service accepts tokens issued for it and never signs anyone in.
   - clientId: speech-service
@@ -702,6 +765,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: false
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://songmaker.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:
@@ -712,6 +776,7 @@ clients:
       backchannel.logout.url: "http://web.songmaker.svc:8080/auth/backchannel-logout"
       backchannel.logout.session.required: "false"
       oauth2.device.authorization.grant.enabled: "false"
+      standard.token.exchange.enabled: "true"
     defaultClientScopes:
       - basic
       - profile
@@ -720,13 +785,16 @@ clients:
       - web-origins
       - acr
       - groups
-    optionalClientScopes: []
+    optionalClientScopes:
+      - account-theme
   # hopin signs people in the same way as songmaker and is logged out the same way, at its own Service.
   # It holds a refresh token per session, named as on so a merge cannot keep an earlier off, and its service
   # account is a workload of the speech service and of the video service, whose audiences it asks for by the optional
   # scopes speech-service-audience and video-service-audience. It reads no email, web origin or acr, so it has none of
-  # those scopes. It is the only client that may exchange a token: standard.token.exchange.enabled lets it trade the
-  # token of an agent, which names hopin through mcp-hopin, for one with the speech or the video audience.
+  # those scopes. Like every app client it may exchange a token (standard.token.exchange.enabled), and it alone also an
+  # agent's, which names hopin through mcp-hopin, for one with the speech or the video audience. It also gets
+  # account-theme for the token of a person's own agent, which names hopin, and such a token writes that person's
+  # account; for an agent with an account of its own the account API refuses it.
   - clientId: hopin
     name: hopin
     enabled: true
@@ -737,6 +805,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: true
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://hopin.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:
@@ -757,6 +826,7 @@ clients:
     optionalClientScopes:
       - speech-service-audience
       - video-service-audience
+      - account-theme
   # One client for presentator's two hosts. A sign-out in Keycloak calls presentator's back-channel logout at
   # its web Service; the route answers under any Host but the talk host's, and the NetworkPolicies decide
   # whether the call arrives. Its service account is a workload of the speech service, whose audience it asks
@@ -772,6 +842,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: true
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://presentator.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:
@@ -782,6 +853,7 @@ clients:
       pkce.code.challenge.method: "S256"
       backchannel.logout.url: "http://web.presentator.svc:8000/auth/backchannel-logout"
       backchannel.logout.session.required: "false"
+      standard.token.exchange.enabled: "true"
     defaultClientScopes:
       - basic
       - profile
@@ -793,10 +865,11 @@ clients:
       - groups
     optionalClientScopes:
       - speech-service-audience
+      - account-theme
   # skat signs people in like hopin, holds a refresh token per session the same way and is logged out the same way,
   # at its own Service.
-  # Skat calls neither the speech service nor an AI service, so it has no service account and no
-  # optional scope.
+  # Skat calls neither the speech service nor an AI service, so it has no service account and asks for
+  # no service's audience.
   - clientId: skat
     name: skat
     enabled: true
@@ -807,6 +880,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: false
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://skat.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:
@@ -817,12 +891,14 @@ clients:
       backchannel.logout.url: "http://skat.skat.svc.cluster.local:8080/auth/backchannel-logout"
       backchannel.logout.session.required: "false"
       use.refresh.tokens: "true"
+      standard.token.exchange.enabled: "true"
     defaultClientScopes:
       - basic
       - profile
       - groups
       - roles
-    optionalClientScopes: []
+    optionalClientScopes:
+      - account-theme
   # board signs people in the way skat does and is logged out the same way, at its own Service. profile is a default
   # scope, so the locale claim reaches it. It has no service account, and only the client agent-babbage lists its scope
   # mcp-board.
@@ -836,6 +912,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: false
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://board.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:
@@ -846,12 +923,14 @@ clients:
       backchannel.logout.url: "http://board.board.svc.cluster.local:8080/auth/backchannel-logout"
       backchannel.logout.session.required: "false"
       use.refresh.tokens: "true"
+      standard.token.exchange.enabled: "true"
     defaultClientScopes:
       - basic
       - profile
       - groups
       - roles
-    optionalClientScopes: []
+    optionalClientScopes:
+      - account-theme
   # The public sign-in of a person's own AI agents: the authorization code with PKCE at one fixed
   # loopback address, no secret, no refresh token (so none is offline either), and the realm's
   # lifespan. A token carries the audience of an app's /mcp only for the optional scope mcp-<app>;

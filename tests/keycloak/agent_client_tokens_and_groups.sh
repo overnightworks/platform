@@ -27,20 +27,16 @@ scratch="$(mktemp -d "$RUNNER_TEMP/p2-cells.XXXXXX")"
 password_file="$scratch/password"
 client_secret_file="$scratch/client-secret"
 remove_throwaways() {
-  local username id group throwaway_client
+  local username id group
   for username in "$stand_in" "$other_owner" "$person_control"; do
-    id="$(admin GET "$realm/users?exact=true&username=$username" | jq --raw-output '.[0].id // empty')" || id=""
-    [ -n "$id" ] || continue
     # A person without a callers group has none to delete.
-    group="$(group_id_of "/agent-callers/$id" 2>/dev/null)" || group=""
-    [ -z "$group" ] || admin DELETE "$realm/groups/$group" ||
-      echo "::warning::the callers group of the throwaway user $username was not deleted"
-    admin DELETE "$realm/users/$id" || echo "::warning::the throwaway user $username was not deleted"
+    if id="$(person_id "$username")" && group="$(group_id_of "/agent-callers/$id" 2>/dev/null)"; then
+      admin DELETE "$realm/groups/$group" || echo "::warning::the callers group of the throwaway user $username was not deleted"
+    fi
+    delete_person "$username"
   done
-  for throwaway_client in "$password_client" "$undeclared_client"; do
-    id="$(admin GET "$realm/clients?clientId=$throwaway_client" | jq --raw-output '.[0].id // empty')" || id=""
-    [ -z "$id" ] || admin DELETE "$realm/clients/$id" || echo "::warning::the throwaway client $throwaway_client was not deleted"
-  done
+  delete_client "$password_client"
+  delete_client "$undeclared_client"
   [ -z "${account_id:-}" ] || {
     admin GET "$realm/users/$account_id" | jq 'del(.attributes.agent_owner)' >"$scratch/body" &&
       admin PUT "$realm/users/$account_id" "@$scratch/body" >/dev/null
@@ -48,7 +44,7 @@ remove_throwaways() {
   [ -z "${extra_group_id:-}" ] || admin DELETE "$realm/groups/$extra_group_id" ||
     echo "::warning::the throwaway group $extra_group was not deleted"
   rm -rf -- "$scratch" "$admin_secret_file"
-  kill "$forward_pid" 2>/dev/null || true
+  stop_forward
 }
 trap remove_throwaways EXIT
 trap 'exit 143' TERM INT
@@ -257,20 +253,19 @@ for scope in "${unlisted_scopes[@]}"; do
   echo "R3: a grant asking for the unlisted scope $scope $outcome"
 done
 
-# R2: the agent's own token is refused at both APIs; a person meets the profile's read-only rule.
-# The account path serves its web console unless a request asks for JSON.
-# http_status <token> <curl argument>...: the status of a JSON request that carries the token; the body goes to a file.
-http_status() { bearer_curl "$1" --silent --output "$scratch/answer" --write-out '%{http_code}' --header 'Accept: application/json' "${@:2}"; }
+# R2, M8: the agent's own token is refused at both APIs, reading the account and writing it; a person meets the profile's
+# read-only rule.
 attack='{"attributes": {"agent_owner": ["attacker"]}}'
+read_status="$(http_status "$agent_access_token" "$local_url/realms/$realm/account/")"
 account_status="$(http_status "$agent_access_token" --request POST \
   --header 'Content-Type: application/json' --data "$attack" "$local_url/realms/$realm/account/")"
 admin_status="$(http_status "$agent_access_token" --request PUT \
   --header 'Content-Type: application/json' --data "$attack" "$local_url/admin/realms/$realm/users/$account_id")"
-case "$account_status:$admin_status" in 401:401 | 401:403 | 403:401 | 403:403) ;;
-  *) fail "the agent's own token got $account_status at the account API and $admin_status at the admin user PUT" ;;
+case "$read_status:$account_status:$admin_status" in 40[13]:40[13]:40[13]) ;;
+  *) fail "the agent's own token got $read_status reading and $account_status writing at the account API and $admin_status at the admin user PUT" ;;
 esac
 [ "$(agent_owner)" = "$stand_in_id" ] || fail "the agent's own token changed agent_owner"
-echo "R2: the agent's own token gets $account_status at the account API and $admin_status at the admin user PUT; agent_owner stays"
+echo "R2, M8: the agent's own token gets $read_status reading and $account_status writing at the account API and $admin_status at the admin user PUT; agent_owner stays"
 
 control_token="$(person_token "$password_client" "$person_control")"
 control_id="$(person_id "$person_control")"

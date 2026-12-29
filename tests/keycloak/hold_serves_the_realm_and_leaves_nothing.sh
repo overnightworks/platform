@@ -12,6 +12,8 @@
 # scratch directory and no generated secret is in any output.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+# shellcheck source=../failure.sh
+source tests/failure.sh
 
 ready_seconds=900
 # probe-run's `timeout -k 30` kills what is still running 30 s after its TERM, so a stop must finish within it.
@@ -22,8 +24,6 @@ work="$(mktemp -d)"
 postgres_image="$(yq 'select(.kind == "StatefulSet") | .spec.template.spec.containers[0].image' infrastructure/postgres/postgres.yaml)"
 keycloak_port="$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].ports[] | select(.name == "http") | .containerPort' infrastructure/keycloak/keycloak.yaml)"
 hold_pids=()
-
-fail() { echo "::error::$1" >&2; exit 1; }
 
 # project_objects <project>: the project's containers (one-off runs included), networks and volumes, one id per line.
 project_objects() {

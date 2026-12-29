@@ -12,3 +12,13 @@ reason = "the operator ruled the in-cluster policies and the cluster job's relea
 entry = "host/"
 reason = "the files the bootstrap writes onto the host, ruled Q9 on platform#1"
 ends = "#997"
+
+[[program.owner]]
+program = "platform-legal-build"
+output = "src/legal/src/platform_legal/build.py"
+reason = "it names each page it wrote and why it wrote none"
+
+[[program.owner]]
+program = "platform-legal-check"
+output = "src/legal/src/platform_legal/check.py"
+reason = "it answers whether an app's legal files pass"

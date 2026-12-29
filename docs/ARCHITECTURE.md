@@ -132,6 +132,11 @@ Facts of today's boundaries, each held by a manifest or a cell:
   Kustomization `tunnel` and ends `cloudflared`, which takes every public name off at once while the apps keep running,
   and `mise run online` brings them back (`docs/runbooks/take-the-platform-offline.md`). Gatus reaches `cloudflared`'s
   metrics port, the one NetworkPolicy opening it, to show the tunnel's state.
+- On the PC Docker publishes a port that names no address on `127.0.0.1` only, on its default network and on every
+  bridge network created under that default (`host/docker/daemon.json`), since ufw does not hold a published IPv4 port.
+  It is a default and no boundary: an address written out is published there, and k3d writes `0.0.0.0` for its API port
+  and for a registry it creates unless the command names an address. A container on the host's network opens its ports
+  like any program, and ufw holds them.
 - The tunnel's key exchange to Cloudflare is post-quantum only (`post-quantum` in `config.yaml`): on QUIC and on its
   HTTP/2 fallback alike it offers only post-quantum groups, so the tunnel goes down instead of falling back to a
   classical exchange.
@@ -179,6 +184,10 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - Keycloak's admin console, LiteLLM's admin page, Grafana and Gatus are reached through a port-forward from the PC; the
   tunnel routes none of them. Only the realm `hallucinai`, its localization and its static resources are routed.
 - No access token carries a person's name or e-mail address; the ID token and userinfo do.
+- An app's ordinary access token for a person carries no right at the person's account, as long as the app does not ask
+  for the scope `account-theme` at sign-in. An app gets the right by exchanging its own token for that scope; it reaches
+  the whole account and lasts no longer than the ordinary token. An app that is taken over can make the exchange, and
+  hopin's client can also exchange the token of a person's own agent, which names hopin.
 - A declared test person can sign in to hopin, skat, board, presentator and songmaker only during a run of `mise run live:check`: at rest it is disabled with no
   credential, and the boundary that keeps its password from a non-cooperative agent is the operator's account on the PC;
   an app's live journeys get only that app's session cookies of the run, in a file deleted on exit and valid until the run
@@ -317,5 +326,5 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
   apply from GitHub's main until the second run prints the deploy key and the overlay switches the root to the candidate,
   and a start between 00:00 and 01:30 UTC is refused, since the guest's nightly live check runs at 01:30. It records
   `Linger`, which no bootstrap part sets.
-- Renovate misses `MISE_VERSION`, `mise.lock`'s tools, the digests in `ci.yml`'s `env` and the LXD snap track in
-  `fresh-machine.yml`, and opens no pull request of its own.
+- Renovate misses the digests in `ci.yml`'s `env` and the LXD snap track in `fresh-machine.yml`, and opens no pull
+  request of its own.

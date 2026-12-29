@@ -214,7 +214,7 @@ script at the path it was armed from, so run `free` from the main checkout.
 
 ## The PC's disk and its bounds (`host/disk/` and the user units of `mise.toml`)
 
-Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 to OPS-63.
+Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12, OPS-61 to OPS-63, OPS-112 and OPS-113.
 
 - OPS-8: `mise run disk` runs without sudo and prints what fills the disk of the home directory by size and name (named
   directories of `$HOME`, the rest of `$HOME`, and what lies outside it, which is Docker's `/var/lib/docker` and the
@@ -233,6 +233,11 @@ Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 t
   it cannot read and the Trash of other mounts; the unit creates the home Trash first, since gtrash fails on a missing
   one.
 
+- OPS-112: A second tmpfiles line deletes a file of Node's compile cache, `~/.cache/node-compile-cache`, 7 days after it
+  was written, however recently it was read.
+
+- OPS-113: uv's cache is emptied weekly without `--force`; a failed run is tried again after an hour, at most 3 times.
+
 - OPS-12: Claude's sessions, Docker's volumes and its build cache (bounded by the bootstrap's `daemon.json`) are never cleaned here.
 
 - OPS-61: `mise run host:paths` prints the host paths the platform owns, which marketplace's `/pc-tidy` never deletes
@@ -245,6 +250,8 @@ Ruled by the operator: OPS-8 to OPS-11; decided by the head: OPS-12 and OPS-61 t
   lists no PersistentVolume and no Pod, or a path is not absolute.
 
 The list is a floor: a CronJob's or Job's `hostPath` appears only while its Pod exists.
+
+OPS-8 warns at 85 % because the kubelet's image garbage collection deletes app images from there.
 
 A Backup or a seed of a claim layer's copies (`backup:now`, docs/app.md) refuses, before any sync, a copy that would leave
 the staging volume less free than the kubelet's eviction line, which is the volume's size minus the node's allocatable
@@ -440,7 +447,7 @@ LiteLLM binds spend to a key, so a replaced key's spend does not carry over and 
 
 ## The live check (`scripts/live_check.sh`)
 
-Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25, OPS-66 to OPS-86 and OPS-105 to OPS-111.
+Ruled by the operator: OPS-18; decided by the head: OPS-19 to OPS-25, OPS-66 to OPS-86, OPS-105 to OPS-111 and OPS-114 to OPS-122.
 
 `mise run live:check <app>` checks that a person can sign in to the app on the live stack, through one test person that
 `infrastructure/keycloak/realm.yaml` declares disabled and with no credential, and that no other part of the platform
@@ -463,16 +470,29 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   failed sign-ins, enables it with no required action in one write (config-cli's first create adds the realm's default action,
   which this write clears), sets a random hex password through kcadm on stdin and signs in without a browser through the
   app's start route, Keycloak's form (the password on curl's stdin, a URL that carries a code in a curl option file), the
-  callback and the account route, which must answer 200; in the sign-in tier, an app whose client declares a `backchannel.logout.url` is then
-  sent one POST to `https://<its base host>/auth/backchannel-logout` from outside the cluster, with no cookie, which must
-  answer Cloudflare's block at the edge (403 with a cf-ray header, as `docs/cloudflare-zone.md`'s edge probe describes);
-  any other answer is red with step=`backchannel-refusal`; an app whose client redirects to a second host (the origins of its
-  `redirectUris`, at most two, each checked against the rows of `scripts/live_check_apps.sh` before the first write) is then
-  signed in at that host too, through Keycloak's single sign-on with the jar's cookies and no second form: the host's start
-  route, Keycloak's 302 to the host's own callback, the callback, and the host's own session check, whose row's code proves
-  the host's gate accepted the session. The codes and the step of the second host carry its first DNS label
-  (`presentator-talk-start`, `-sso`, `-callback`, `-account`). The password lives in the command's memory only: no file,
+  callback and the session. The password lives in the command's memory only: no file,
   argument, environment or output holds it, and no output holds a cookie, a code or a page.
+
+- OPS-114: Every host of an app serves `/auth/start` and the session route `/auth/session`, which answers 204 to a session
+  that admits and 401 otherwise; the app's own host serves the sign-out, `/logout`.
+
+- OPS-115: A sign-in whose session route answers anything but 204 is red.
+
+- OPS-116: In the sign-in tier, an app whose client declares a `backchannel.logout.url` is sent one POST, with no cookie,
+  from outside the cluster to `https://<its base host>/auth/backchannel-logout`, which must answer Cloudflare's block at
+  the edge.
+
+- OPS-117: That block is a 403 with a cf-ray header, as `docs/cloudflare-zone.md`'s edge probe describes; any other answer
+  is red with step=`backchannel-refusal`.
+
+- OPS-118: An app whose client redirects to a second host (the origins of its `redirectUris`, at most two, checked before
+  the first write) is then signed in at that host too.
+
+- OPS-119: That sign-in uses Keycloak's single sign-on with the jar's cookies and no second form: the host's start route,
+  Keycloak's 302 to the host's own callback, the callback, and the host's own session route.
+
+- OPS-120: The session route's 204 proves the second host's gate accepted the session. Its codes and step carry its first
+  DNS label (`presentator-talk-start`, `-sso`, `-callback`, `-account`).
 
 - OPS-20: On every exit it can trap (success, error, HUP, INT, TERM, a closed terminal) one cleanup signs out at every app
   whose cookie jar exists.
@@ -485,18 +505,17 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
 
 - OPS-108: After a second Ctrl-C the prompt is back while the cleanup runs on, and after a Ctrl-C `mise run` answers 130.
 
-- OPS-66: The sign-out is the app's own sign-out route with its `Origin`, read back by its account route answering 401;
-  skat and board sign out through their own `POST /logout`.
+- OPS-66: The sign-out is the app's `POST /logout` with its `Origin`, read back by its session route answering 401.
 
 - OPS-67: An app that declares a `backchannel.logout.url` is signed in at its base host a second time, in a jar of its
   own (`again-start`, `again-login-page`, `again-sign-in-form`, `again-callback`, `again-account`). Only the sign-in
   tier does this.
 
-- OPS-68: The trap then ends the person's Keycloak sessions and reads the app's account route back as 401
+- OPS-68: The trap then ends the person's Keycloak sessions and reads the app's session route back as 401
   (`realm-logout=ended`, `account-after-realm-logout=401`; the step `realm-logout` or `account-after-realm-logout` when
   it fails), which only Keycloak's back-channel call into the app can cause.
 
-- OPS-69: It ends the person's Keycloak sessions again and reads the session check of a second host back as 401, as that
+- OPS-69: It ends the person's Keycloak sessions again and reads the session route of a second host back as 401, as that
   session ends through the back-channel of that call.
 
 - OPS-70: A host that does not answer 401 is `step=<label>-sign-out` when no step is set, and `may remain` names the
@@ -629,11 +648,10 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   signs out; the same boundary as the password's holds it. On every exit it can trap, the cleanup sends the drive's group
   a TERM and, after 30 seconds, a KILL, and reads back that no process of it lives (a listing it cannot read, or a process
   that outlives the KILL, is a process that may remain), signs out at the app with the jar as it is (a jar with its marker is only read, never rewritten) and
-  reads the account route with the very cookies handed over, which must answer 401, ends the person's Keycloak sessions,
-  reads a second host's session check with the same cookies, which must answer 401, and then deletes the file whatever the
+  reads the route with the very cookies handed over, which must answer 401, ends the person's Keycloak sessions,
+  reads a second host's session with the same cookies, which must answer 401, and then deletes the file whatever the
   sign-out answered. That read-back proves the end of the session handed over; a session the app rotated during the journey
-  ends through Keycloak's back-channel sign-out, which nothing reads back but the session check of a second host. An app that clears the cookie and keeps its
-  session answers 200: the run is red with `step=sign-out` and `may remain` names the person's `<app>` session. An exit it
+  ends through Keycloak's back-channel sign-out, which nothing reads back but a second host. An exit it
   cannot trap leaves the file, the jar and the marker, which the next run of any app deletes and signs out; every process
   of the drive, even one that left the group, ends with the run's namespace, which probe-run ends with its command. The app's exit 0 is green, 3 is skipped (exit 3) and 1 or any other is red with `step=journeys`, the code on the
   result line as `journeys=<n>`. A journeys run holds the
@@ -641,6 +659,12 @@ the realm entry and Keycloak's form step on k3d. Each app's own routes are prove
   and reruns after it (`docs/app.md`), and `live:report` polls for 30 minutes and then reports `skipped reason=command-busy`
   for a run that used its whole cap. Never from CI: a live proof drives it on the PC, and
   `tests/live-check/journeys_get_the_apps_cookies_in_a_file_deleted_on_every_exit.sh` proves the handoff against fakes.
+
+- OPS-121: The route that the journeys cleanup reads with the handed-over cookies is each app host's session route,
+  `/auth/session`, which must answer 401.
+
+- OPS-122: An app that clears the cookie and keeps its session answers 204 there: the run is red with `step=sign-out` and
+  `may remain` names the person's `<app>` session.
 
 - OPS-110: A HUP, INT or TERM to the journeys command is passed to probe-run once. The command returns after the inner
   run's cleanup, with that run's exit status and result line alone where it said one.

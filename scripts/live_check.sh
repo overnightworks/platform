@@ -22,6 +22,12 @@ export LC_ALL=C
 realm_file="${REALM_FILE:-infrastructure/keycloak/realm.yaml}"
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 person=live-check
+# The fleet's standard routes of a web app's sign-in, at every host of its client: where a sign-in starts, and the session
+# route, which answers 204 to a session that admits and 401 otherwise. The sign-out is served by the host at the client's
+# baseUrl only.
+start_path=/auth/start
+session_path=/auth/session
+logout_path=/logout
 # Each call of the cluster or the app ends past this bound, as a hung one would hold the cleanup, whose calls are
 # counted in cleanup_seconds (live_check_journeys.sh): 18 at most (one credential, the read-back of a second host, the
 # realm-logout pass of eight), the two listings of the journeys drive's processes and their stop, the whole budget of one
@@ -46,10 +52,10 @@ person_touched=false
 skipped=false
 refused=false
 # The step of the sign-in under way, named on a red result line when it did not finish: start, login-page,
-# sign-in-form, callback, account or sign-out; at a second host, one of start, sso, callback, account or sign-out with
-# the host's label before it; of the sign-in tier's back-channel proof, backchannel-refusal, again-<step> of the second
-# sign-in, realm-logout or account-after-realm-logout. A step of the cleanup never replaces one already named. A red
-# without one failed at Keycloak or the stack.
+# sign-in-form, callback, account (the session route) or sign-out; at a second host, one of start, sso, callback, account
+# or sign-out with the host's label before it; of the sign-in tier's back-channel proof, backchannel-refusal,
+# again-<step> of the second sign-in, realm-logout or account-after-realm-logout. A step of the cleanup never replaces
+# one already named. A red without one failed at Keycloak or the stack.
 sign_in_step=""
 leftovers=()
 codes=()
@@ -78,16 +84,15 @@ https_origin_of() {
   printf '%s' "${BASH_REMATCH[1]}"
 }
 # load_hosts <app> <client as JSON>: sets origin and callback_url of the host at the client's baseUrl, and, when the client
-# redirects to a second host, its origin, callback, label (its first DNS label) and the session check of its row in
-# live_check_apps.sh (all empty otherwise). The hosts are the origins of the client's redirect URIs, each with its own URI as
-# callback; declares_backchannel is true when the client declares a backchannel.logout.url; says why and returns 1 when they and
-# the rows disagree.
+# redirects to a second host, its origin, callback and label (its first DNS label; all empty otherwise). The hosts are the
+# origins of the client's redirect URIs, each with its own URI as callback; declares_backchannel is true when the client
+# declares a backchannel.logout.url; says why and returns 1 when the URIs are unusable.
 load_hosts() {
-  local app="$1" client="$2" uri uri_origin other_origins=() base_label row row_label refusal="live:check: $realm_file: client $1"
+  local client="$2" uri uri_origin other_origins=() refusal="live:check: $realm_file: client $1"
   local -A callback_of=()
   origin="$(yq -p json -r '.baseUrl' <<<"$client")"
   origin="${origin%/}"
-  second_origin="" second_callback_url="" second_host_label="" second_account_path="" second_accept="" second_signed_in_code=""
+  second_origin="" second_callback_url="" second_host_label=""
   declares_backchannel=false
   [ -z "$(yq -p json -r '.attributes["backchannel.logout.url"] // ""' <<<"$client")" ] || declares_backchannel=true
   while IFS= read -r uri; do
@@ -113,42 +118,22 @@ load_hosts() {
     echo "$refusal redirects to more than two hosts" >&2
     return 1
   }
-  base_label="${origin#https://}"
-  base_label="${base_label%%.*}"
-  for row_label in $(second_host_labels "$app"); do
-    [ "$row_label" != "$base_label" ] || {
-      echo "$refusal has a row in scripts/live_check_apps.sh that names the baseUrl host $origin" >&2
-      return 1
-    }
-  done
   if [ "${#other_origins[@]}" = 1 ]; then
     second_origin="${other_origins[0]}"
     second_host_label="${second_origin#https://}"
     second_host_label="${second_host_label%%.*}"
-    row="$(second_host_row "$app" "$second_host_label")"
-    [ -n "$row" ] || {
-      echo "$refusal redirects to $second_origin, which has no row in scripts/live_check_apps.sh" >&2
-      return 1
-    }
     [ "$declares_backchannel" = true ] || {
       echo "$refusal has a second host and declares no backchannel.logout.url" >&2
       return 1
     }
     second_callback_url="${callback_of[$second_origin]}"
-    read -r _ _ second_account_path second_accept second_signed_in_code <<<"$row"
   fi
-  for row_label in $(second_host_labels "$app"); do
-    [ "$row_label" = "$second_host_label" ] || {
-      echo "$refusal has a row for the host $row_label, which the client does not redirect to" >&2
-      return 1
-    }
-  done
 }
-# load_app <app>: sets the app's Deployment and routes from its row, its hosts from its client in realm.yaml (load_hosts), and
-# its cookie jar; says why and returns 1 when the client is missing or its hosts and rows disagree.
+# load_app <app>: sets the app's Deployment from its row, its hosts from its client in realm.yaml (load_hosts), and
+# its cookie jar; says why and returns 1 when the client is missing or its redirect URIs are unusable.
 load_app() {
   local client_entry
-  read -r _ deployment_namespace deployment start_path account_path logout_path < <(app_row "$1")
+  read -r _ deployment_namespace deployment < <(app_row "$1")
   client_entry="$(CLIENT="$1" yq --exit-status --output-format json '.clients[] | select(.clientId == strenv(CLIENT))' "$realm_file")" || {
     echo "live:check: $realm_file declares no client $1" >&2
     return 1
@@ -300,8 +285,8 @@ app_request() {
 # globals from leaking out of the cleanup.
 with_app_jar() {
   local step_function="$1" name="$2" code_prefix=""
-  local deployment_namespace deployment start_path account_path logout_path origin callback_url cookie_jar handed_over_marker
-  local second_origin second_callback_url second_host_label second_account_path second_accept second_signed_in_code declares_backchannel
+  local deployment_namespace deployment origin callback_url cookie_jar handed_over_marker
+  local second_origin second_callback_url second_host_label declares_backchannel
   [ -e "$(cookie_jar_of "$name")" ] || return 0
   load_app "$name" || return 1
   if [ "$name" != "$app" ] || [ "$healing" = true ]; then code_prefix="$name-"; fi
@@ -309,12 +294,12 @@ with_app_jar() {
 }
 # name_failed_step <code prefix> <step>: the step of this run's own cleanup that failed, unless the sign-in already named one.
 name_failed_step() { [ -n "$1" ] || [ -n "$sign_in_step" ] || sign_in_step="$2"; }
-# sign_out_of_app <code prefix>: with the app's jar, its own sign-out route and Origin, read back by its account route
+# sign_out_of_app <code prefix>: with the app's jar, its own sign-out route and Origin, read back by its session route
 # answering 401; for a jar whose cookies were handed over, that proves the session ended at the app, not that the jar was cleared.
 sign_out_of_app() {
   local code_prefix="$1" logout_status account_status
   logout_status="$(app_request "$logout_path" --header "Origin: $origin" --data '')" || logout_status=none
-  account_status="$(app_request "$account_path")" || account_status=none
+  account_status="$(app_request "$session_path")" || account_status=none
   codes+=("${code_prefix}sign-out=$logout_status" "${code_prefix}account-after=$account_status")
   [[ "$logout_status" == [23]?? ]] && [ "$account_status" = 401 ] && return 0
   name_failed_step "$code_prefix" sign-out
@@ -322,7 +307,7 @@ sign_out_of_app() {
 }
 # prove_realm_logout_reaches_app <code prefix>: after the app's own sign-out, for the run's own app only: a second sign-in at the
 # base host with a jar of its own (the first jar keeps the second host's cookies for its read-back), the person's Keycloak
-# sessions ended as the cleanup ends them, and the account route answering 401, which only Keycloak's back-channel call into
+# sessions ended as the cleanup ends them, and the session route answering 401, which only Keycloak's back-channel call into
 # the app can have caused. The jar's name is removed with the others in delete_cookie_jar.
 prove_realm_logout_reaches_app() {
   local code_prefix="$1" earlier_step="$sign_in_step" outcome=0
@@ -340,17 +325,21 @@ sign_in_again_and_end_the_sessions() {
     return 1
   }
   codes+=("realm-logout=ended")
-  account_status="$(app_request "$account_path")" || account_status=none
+  account_status="$(app_request "$session_path")" || account_status=none
   codes+=("account-after-realm-logout=$account_status")
   [ "$account_status" = 401 ] && return 0
   name_failed_step "$code_prefix" account-after-realm-logout
   return 1
 }
-# read_back_second_host <code prefix>: Keycloak's back-channel has ended the session of the app's second host, which has no
-# sign-out of its own; its session check, sent the jar's own cookies, answers 401. The key carries the host's label.
+# read_back_second_host <code prefix>: nothing for an app with one host. Keycloak's back-channel has ended the session of
+# an app's second host, which has no sign-out of its own: its session route, sent the jar's own cookies, answers 401.
 read_back_second_host() {
+  [ -z "$second_origin" ] || attempt "the person's $second_host_label session" second_host_is_signed_out "$1"
+}
+# second_host_is_signed_out <code prefix>: the read-back itself; the key carries the host's label.
+second_host_is_signed_out() {
   local code_prefix="$1" status
-  status="$(app_request "$second_origin$second_account_path" --header "Accept: $second_accept")" || status=none
+  status="$(app_request "$second_origin$session_path")" || status=none
   codes+=("${code_prefix}$second_host_label-account-after=$status")
   [ "$status" != 401 ] || return 0
   name_failed_step "$code_prefix" "$second_host_label-sign-out"
@@ -378,7 +367,7 @@ delete_cookie_jar() {
   [ ! -e "$(cookie_jar_of "$1")" ] && [ ! -e "$(handed_over_of "$1")" ]
 }
 clean_up_person() {
-  local name second_label
+  local name
   attempt "$journeys_drive_name" stop_the_drive
   for name in $(app_names); do
     attempt "the person's $name session" with_app_jar sign_out_of_app "$name"
@@ -386,9 +375,7 @@ clean_up_person() {
   attempt "the person's session at $app after a realm logout" with_app_jar prove_realm_logout_reaches_app "$app"
   attempt "the person's Keycloak sessions" end_keycloak_sessions
   for name in $(app_names); do
-    for second_label in $(second_host_labels "$name"); do
-      attempt "the person's $second_label session" with_app_jar read_back_second_host "$name"
-    done
+    attempt "the person's $name session" with_app_jar read_back_second_host "$name"
   done
   for name in $(app_names); do
     attempt "the storage state $(storage_state_of "$name")" delete_storage_state "$name"
@@ -463,24 +450,22 @@ visit_step() {
   visit "$target" "$@"
   expect_status "$step" "$status"
 }
-# return_through_callback <step prefix> <what returned the address> <callback url> <check target> <signed-in code>
-# <curl argument>...: the address in answer leads to the host's own callback, which answers 303 and starts the session,
-# and the host's session check, sent the curl arguments, answers the code of a signed-in session. The prefix is the host's
-# label with a dash, none for the first host.
+# return_through_callback <step prefix> <what returned the address> <callback url> <host origin>: the address in answer
+# leads to the host's own callback, which answers 303 and starts the session, and the host's session route answers 204 to
+# it. The prefix is the host's label with a dash, none for the first host.
 return_through_callback() {
-  local prefix="$1" returner="$2" host_callback_url="$3" check_target="$4" signed_in_code="$5" return_url host
-  shift 5
+  local prefix="$1" returner="$2" host_callback_url="$3" host_origin="$4" return_url host
   host="${prefix%-}"
   return_url="${answer#* }"
   [ "${return_url%%\?*}" = "$host_callback_url" ] || fail "$returner returns to ${return_url%%\?*}, not the callback of ${host:-$app}" || return 1
   visit_step "${prefix}callback" 303 "$return_url" || return 1
-  visit_step "${prefix}account" "$signed_in_code" "$check_target" "$@" || return 1
+  visit_step "${prefix}account" 204 "$host_origin$session_path" || return 1
   sign_in_step=""
 }
 
 # sign_in_through_form <step prefix>: with a fresh jar, the app's start route, Keycloak's login page and form, the callback and
-# the account route, which must answer 200. The prefix is empty for the run's own sign-in. A failure returns 1 only while the
-# cleanup runs, which has no errexit; otherwise it ends the run.
+# the session route. The prefix is empty for the run's own sign-in. A failure returns 1 only while the cleanup runs, which
+# has no errexit; otherwise it ends the run.
 sign_in_through_form() {
   local prefix="$1"
   : >"$cookie_jar"
@@ -494,18 +479,17 @@ sign_in_through_form() {
   answer="$(printf '%s' "$password" | post_form <(printf '%s' "$page") "${login_url%%/realms/*}" \
     --data-urlencode "username=$person" --data-urlencode password@- --max-time "$call_seconds")"
   expect_status "${prefix}sign-in-form" 302 || return 1
-  return_through_callback "$prefix" "the sign-in form" "$callback_url" "$account_path" 200
+  return_through_callback "$prefix" "the sign-in form" "$callback_url" "$origin"
 }
 sign_in_through_form ""
 
 # sign_in_at_second_host: with Keycloak's cookies in the jar, the host's start leads straight to its own callback with a code,
-# and its session check, which answers its row's code once the host's session gate accepted the session, proves the session.
+# and its session route answers 204 once the host's session gate accepted the session.
 sign_in_at_second_host() {
   local prefix="$second_host_label-"
   visit_step "${prefix}start" 303 "$second_origin$start_path"
   visit_step "${prefix}sso" 302 "${answer#* }"
-  return_through_callback "$prefix" "the single sign-on" "$second_callback_url" "$second_origin$second_account_path" \
-    "$second_signed_in_code" --header "Accept: $second_accept"
+  return_through_callback "$prefix" "the single sign-on" "$second_callback_url" "$second_origin"
 }
 [ -z "$second_origin" ] || sign_in_at_second_host
 
