@@ -23,4 +23,6 @@ for program in uv uvx; do
   reports_the_locked_version "this environment" "$path"
   reports_the_locked_version "an empty environment" env -i "$path"
   reports_the_locked_version "another HOME" env -i "HOME=$other_home" "$path"
+  ln -s "$path" "$other_home/$program"
+  reports_the_locked_version "a link on a narrowed PATH" env -i "PATH=$other_home" "$other_home/$program"
 done
