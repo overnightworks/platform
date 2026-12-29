@@ -1,8 +1,0 @@
-claim_id = "4e69d7566c594e898d072698de55a464"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "cfd0e68d0c1309019a2a15c999b2c53fa43a5b34"
-branch = "claude/issue-1285-the-pcs-uv-is-the-locked-one"
-scope = [".github/workflows/ci.yml", "host/uv", "mise.lock", "mise.toml", "tests/bootstrap"]
-opened_commit = "125bc26c10818e491a9ba523cf7515abcc4fecac"
-whole_reason = "The launcher, its version and the cell that proves them are one change, about ten production lines."
