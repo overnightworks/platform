@@ -315,5 +315,5 @@ monthly check; `backup:now` takes one backup and proves it with the restore test
   apply from GitHub's main until the second run prints the deploy key and the overlay switches the root to the candidate,
   and a start between 00:00 and 01:30 UTC is refused, since the guest's nightly live check runs at 01:30. It records
   `Linger`, which no bootstrap part sets.
-- Renovate misses `MISE_VERSION`, `mise.lock`'s tools, the digests in `ci.yml`'s `env` and the LXD snap track in
-  `fresh-machine.yml`, and opens no pull request of its own.
+- Renovate misses the digests in `ci.yml`'s `env` and the LXD snap track in `fresh-machine.yml`, and opens no pull
+  request of its own.
