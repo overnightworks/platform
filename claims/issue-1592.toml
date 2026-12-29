@@ -1,0 +1,8 @@
+claim_id = "e104f93a8c3445068a2943550d4dc250"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "50c235f5e66e86332f63cb0944902f2c860a369a"
+branch = "claude/issue-1592-an-everyday-token-cannot-touch-accounts"
+scope = ["docs/ARCHITECTURE.md", "docs/app.md", "infrastructure/keycloak/realm.yaml", "tests/flux/parts.yaml", "tests/keycloak"]
+opened_commit = "b159f474dc3c7ba0fc17801a7f0f2ae432c3b431"
+whole_reason = "The switch, the cells that turn round with it and the trust sentence it makes true are one change."
