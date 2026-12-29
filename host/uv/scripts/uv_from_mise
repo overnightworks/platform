@@ -1,0 +1,4 @@
+#!/bin/sh
+# The PC's uv and uvx: one file, deployed under both names, which starts the program of that name that mise installed from
+# mise.lock. mise writes dotfiles before it installs tools, so a link would have no source on a fresh machine.
+exec "${0%/*}/../share/mise/installs/aqua-astral-sh-uv/latest/.mise-bins/${0##*/}" "$@"
