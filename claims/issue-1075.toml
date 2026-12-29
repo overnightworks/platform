@@ -1,0 +1,8 @@
+claim_id = "ecd1afb61d3448e39f30afb4ca9daec4"
+agent = "Claude f4b7e7ed-84f9-4a72-9180-337581825105"
+role = "builder"
+base = "8a2a0c41f64940da174215cbc122ca4e2222e4ce"
+branch = "claude/issue-1075-litellm-keys-refusal-names-the-member"
+scope = ["scripts/litellm_keys.sh", "tests/litellm"]
+opened_commit = "eb030ab722eeb0bc41533f3120ecb681cfa07389"
+whole_reason = "The script's one sentence, its cells and their shared fake change together."
