@@ -139,9 +139,10 @@ Facts of today's boundaries, each held by a manifest or a cell:
   holds `NET_ADMIN` to load a packet filter that leaves the worker no connection but replies to its web.
   `nvidia` and `local-path-storage` carry no label, as both mount a hostPath.
 - Postgres and Redis admit only their own namespace, and Garage admits only the web pods of presentator and songmaker,
-  board's pods and songmaker's backup pod, restore test and the loader of `db:load-dump`; Keycloak admits Traefik and
-  its own namespace; backup repositories admit only a namespace's own user. The build worker's NetworkPolicy lets it
-  send nothing.
+  songmaker's music worker and scoring worker, board's pods and songmaker's backup pod, restore test and the loader of
+  `db:load-dump`; songmaker's scoring worker holds the bucket's read-only key and its GPU worker none. Keycloak admits
+  Traefik and its own namespace; backup repositories admit only a namespace's own user. The build worker's
+  NetworkPolicy lets it send nothing.
 - The NetworkPolicy `public-https` (`infrastructure/network/public-https`, a component board, skat and songmaker
   include) lets a Pod that carries the label `hallucinai.de/public-https-egress` send to TCP 443 outside the private,
   shared-address, loopback and link-local ranges, so no pod, node service or address of the PC's network is a target; it

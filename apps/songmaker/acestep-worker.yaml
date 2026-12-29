@@ -108,6 +108,8 @@ spec:
               mountPath: /opt/acestep/checkpoints
             - name: worker-output
               mountPath: /app/data/worker_output
+            - name: worker-inputs
+              mountPath: /app/data/worker_inputs
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -127,6 +129,11 @@ spec:
             claimName: checkpoints
         - name: worker-output
           emptyDir: {}
+        # On disk, as memory is the loaded model's. The limit lies above the worker's own bound on its uploaded inputs
+        # (INPUT_POOL_MAX_BYTES), since reaching it evicts the pod and with it a running take.
+        - name: worker-inputs
+          emptyDir:
+            sizeLimit: 3Gi
         - name: tmp
           emptyDir: {}
 ---
