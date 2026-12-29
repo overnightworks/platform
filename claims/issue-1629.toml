@@ -1,0 +1,7 @@
+claim_id = "3a82592384024b3988433704fabd2e58"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "dfb0d94de02e323588cf61292d1dc91fe3c73619"
+branch = "claude/issue-1629-k3s-holds-its-december-fixes"
+scope = ["mise.lock", "mise.toml"]
+opened_commit = "72a83dc9f35efa38d64faa9e23a569686b7249f7"
