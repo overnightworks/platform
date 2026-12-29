@@ -2,8 +2,10 @@
 # access_tokens_hold_no_profile_or_email_claim.sh: a person signs in to every client of REALM_FILE with the standard
 # flow (authorization code with PKCE, then a refresh grant), and no access token holds a claim that a mapper of the live
 # scopes profile and email names, while the ID tokens keep the identity the apps read, the account's language and its
-# choice of light or dark, and the tokens for a service keep their audience, subject, authorized party and groups; and
-# each client whose service account the file gives realm roles has exactly those in its live realm scope mappings. Prints
+# choice of light or dark, and the tokens for a service keep their audience, subject, authorized party and groups; each
+# client whose service account the file gives realm roles has exactly those in its live realm scope mappings; and the
+# introspection of LOGIN_CLIENT's token by SERVICE_CLIENT, which that token names, with the service's own secret, hands out
+# no claim of profile or email and no audience of the account, and as username Keycloak's own field, the account's. Prints
 # names and outcomes, never a token, a claim value, a secret or a password; the throwaway person is deleted on every exit.
 set -euo pipefail
 umask 077
@@ -97,7 +99,7 @@ check_service() {
   jq --exit-status --arg audience "$3" --arg client "$client" --arg person "$person_id" --argjson groups "$person_groups" \
     '([.aud] | flatten | index($audience)) != null and .sub == $person and .azp == $client and (.groups | sort) == $groups' \
     >/dev/null <<<"$(claims_of "$2")" || fail "the access token of $client ($1) misses $3 as audience, the person, the client as azp or the groups"
-  echo "R14: the access token of $client ($1) names $3, the person, the client as azp and the person's groups"
+  echo "A8, R14: the access token of $client ($1) names $3, the person, the client as azp and the person's groups"
 }
 
 for client_id in $(yq '.clients[] | select(.standardFlowEnabled != false) | .clientId' "$REALM_FILE"); do
@@ -146,6 +148,28 @@ for client_id in $(yq '.clients[] | select(.standardFlowEnabled != false) | .cli
       '(.realm_access.roles | index($role)) != null and .client_id == $client and ([.aud] | flatten | index($audience)) != null' \
       >/dev/null <<<"$(claims_of "$(jq --raw-output .access_token "$response_file")")" ||
       fail "the workload token of $client misses the role $workload_role, client_id or the audience $service_audience"
-    echo "R14: the workload token of $client holds the role $workload_role, its client_id and the audience $service_audience"
+    echo "A8, R14: the workload token of $client holds the role $workload_role, its client_id and the audience $service_audience"
   done
 done
+
+# A7: what a service learns of a person by introspecting the token an app sends it.
+use_client "$LOGIN_CLIENT"
+sign_in
+exchange_code
+token_file="$scratch/introspected-token"
+jq --exit-status --join-output .access_token "$response_file" >"$token_file"
+live_client_secret_to_file "$SERVICE_CLIENT" "$secret_file"
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --data-urlencode "client_id=$SERVICE_CLIENT" --data-urlencode "client_secret@$secret_file" \
+  --data-urlencode "token@$token_file" "$base_url/token/introspect")"
+[ "$status" = 200 ] || fail "A7: the introspection by $SERVICE_CLIENT answered $status, not 200"
+username="$(admin GET "$realm/users/$person_id" | jq --raw-output .username)"
+jq --exit-status --arg service "$SERVICE_CLIENT" '.active == true and ([.aud // empty] | flatten | index($service)) != null' \
+  >/dev/null <"$response_file" || fail "A7: $SERVICE_CLIENT reads the token of $LOGIN_CLIENT as inactive or as not naming it"
+held="$(jq --raw-output --argjson names "$claim_names" 'keys as $keys | $names[] | select(. as $name | $keys | index($name))' \
+  "$response_file" | paste -sd, -)"
+[ -z "$held" ] || fail "A7: the introspection by $SERVICE_CLIENT hands out the claims: $held"
+jq --exit-status --arg username "$username" '([.aud] | flatten | index("account")) == null and .username == $username' \
+  >/dev/null <"$response_file" ||
+  fail "A7: the introspection by $SERVICE_CLIENT names the audience account or a username other than the account's"
+echo "A7: $SERVICE_CLIENT introspects the token of $LOGIN_CLIENT as active, with no claim of profile or email, theme among them, no audience account, and as username, Keycloak's own field, the account's"

@@ -147,11 +147,12 @@ client_secret_to_file() {
   mask_secret "$(<"$2")"
 }
 # live_client_secret_to_file <clientId> <file>: the secret the live client holds, straight into the file; masked in
-# Actions' logs.
+# Actions' logs. Fails when the client holds none.
 live_client_secret_to_file() {
   local uuid
   uuid="$(admin GET "$realm/clients?clientId=$1" | jq --raw-output '.[0].id')"
-  admin GET "$realm/clients/$uuid/client-secret" | jq --join-output .value >"$2"
+  admin GET "$realm/clients/$uuid/client-secret" | jq --exit-status --join-output '.value // empty' >"$2" ||
+    fail "the live client $1 holds no secret"
   mask_secret "$(<"$2")"
 }
 # put_changed <admin path of a client or user> <jq filter> [<jq argument>...]: writes back the representation the filter
