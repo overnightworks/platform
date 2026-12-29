@@ -159,6 +159,10 @@ Provided for an app's database: the app's role, named like its namespace, which 
   build worker passes `baseline`, and only its init container's `NET_ADMIN` exceeds it (#589).
 - **Readiness.** Each long-running process exposes a readiness check, an HTTP route or a command, that fails while it
   cannot serve. Flux reports a layer Ready only once its pods are, so a check that passes too early hides a broken start.
+- **Liveness.** A liveness probe, where a process has one, asks a path that checks only the process itself, never a
+  dependency: the kubelet restarts a container whose probe fails, so a probe that waits on the database restarts the pods
+  over and over in its outage, and their backoff delays the recovery. What the app cannot serve without stays in the
+  readiness check.
 - **Connections.** A Deployment or CronJob that opens its Postgres declares the connections one pod may hold: the pool
   and overflow variables its container sets (`DATABASE_POOL_SIZE` and `DATABASE_MAX_OVERFLOW`, counting one more for
   init-time engines), or, where the app or its vendor fixes them, the annotation
@@ -198,6 +202,7 @@ Provided for an app's database: the app's role, named like its namespace, which 
 | A Pod with skat's labels reaches its Postgres, its Redis and public port 443 and neither the node, the API server nor an address of the private, shared-address, loopback or link-local ranges | the `cluster` job's part `load-2` |
 | board's Pod holds no service-account token and no Secret but its Postgres' password, its own sign-in secrets and its bucket's key | the `cluster` job's part `board` |
 | An app that reads discovery at start turns Ready on the realm inside the cluster, and not without it | the `cluster` job's part `board` |
+| board's pod, in an outage of its Postgres, turns unready and is not restarted, and turns Ready again once it is back | the `cluster` job's part `board` |
 | A container that exits while its dependency is down restarts within the kubelet's cap and turns Ready within it once the dependency answers | the `cluster` job's part `ingress` |
 | Two pods are Ready and a rollout restart keeps both available | the `cluster` job, for personas, skat and presentator's web |
 | Manifests live under `apps/<app>/` and reconcile | the `cluster` job through the app's own Kustomization, named like its directory, which the `checks` job requires for every directory, and for a pull layer `<app>-pull` |
