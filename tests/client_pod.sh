@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Sourced by the scripts under tests/ that send requests from client Pods, or run Pods with a shell script of their own,
-# built from CLIENT_POD with CLIENT_IMAGE, probe a NetworkPolicy's egress from Pods of PROBE_IMAGE, or ask questions
-# side by side.
+# built from CLIENT_POD with CLIENT_IMAGE, probe a NetworkPolicy's egress from Pods of PROBE_IMAGE and judge what it
+# leaves out, read from manifests where a workload's Pod sends, or ask questions side by side.
 # shellcheck source=failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/failure.sh"
 
@@ -127,6 +127,61 @@ egress_probe() {
   probe_log="$(kubectl --namespace "$namespace" logs "pod/$name")"
   printf '%s\n' "$probe_log"
   kubectl --namespace "$namespace" delete pod "$name" --wait --timeout=2m
+}
+
+# private_listener <namespace>: the Pod private-listener of PROBE_IMAGE listens on 443 at its Pod address, which the
+# cluster's range puts inside a range the NetworkPolicy public-https excepts, so only that exception can refuse a Pod
+# that takes the policy; sets listener_target. The caller deletes the Pod. Pod Security restricted admits the sysctl that
+# lets uid 65534 bind 443.
+private_listener() {
+  local namespace="$1"
+  IMAGE="$PROBE_IMAGE" yq --null-input '
+    {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "private-listener"},
+     "spec": {"automountServiceAccountToken": false,
+       "securityContext": {"runAsNonRoot": true, "runAsUser": 65534, "seccompProfile": {"type": "RuntimeDefault"},
+         "sysctls": [{"name": "net.ipv4.ip_unprivileged_port_start", "value": "0"}]},
+       "containers": [{"name": "listener", "image": strenv(IMAGE),
+         "command": ["sh", "-c", "while true; do nc -l -p 443 >/dev/null 2>&1; done"],
+         "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}}}]}}' |
+    kubectl --namespace "$namespace" create -f -
+  kubectl --namespace "$namespace" wait pod/private-listener --for=condition=Ready --timeout=2m
+  listener_target="$(kubectl --namespace "$namespace" get pod private-listener -o jsonpath='{.status.podIP}'):443"
+}
+
+# internet_rules_exclude_the_refused_ranges <namespace>: every rule of any NetworkPolicy of the namespace that opens the
+# internet excludes the private ranges, the shared (carrier-grade NAT) range, loopback and the link-local range, where
+# the node, the PC's network and the cloud's metadata service sit; the namespace holds at least one such rule.
+internet_rules_exclude_the_refused_ranges() {
+  local namespace="$1" range rules
+  local refused_ranges=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16)
+  rules="$(kubectl --namespace "$namespace" get networkpolicy -o json |
+    jq --compact-output '[.items[].spec.egress[]?.to[]?.ipBlock | select(.cidr == "0.0.0.0/0") | (.except // [])]')"
+  for range in "${refused_ranges[@]}"; do
+    jq --exit-status --arg range "$range" 'length > 0 and all(.[]; index($range))' <<<"$rules" >/dev/null ||
+      fail "a rule of a policy of $namespace for the internet does not exclude $range: $rules"
+  done
+  echo "the egress to the internet of the policies of $namespace excludes ${refused_ranges[*]}"
+}
+
+# egress_policies_of <Deployment>: reads manifests on stdin; the names, sorted, of the NetworkPolicies among them whose
+# egress rules hold a Pod of the Deployment's template by the labels their selectors ask. Policies add up, so these are
+# all that say where the Pod sends. A selector by expressions counts as holding it.
+egress_policies_of() {
+  local manifests labels
+  manifests="$(cat)"
+  labels="$(NAME="$1" yq --no-doc 'select(.kind == "Deployment" and .metadata.name == strenv(NAME))
+    | .spec.template.metadata.labels | to_entries | .[] | .key + "=" + .value' <<<"$manifests")"
+  LABELS="$labels" yq --no-doc 'select(.kind == "NetworkPolicy" and ((.spec.egress // []) | length) > 0)
+    | select((((.spec.podSelector.matchLabels // {}) | to_entries | map(.key + "=" + .value))
+      - (strenv(LABELS) | split("\n")) | length) == 0)
+    | .metadata.name' <<<"$manifests" | sort
+}
+
+# destinations_of <NetworkPolicy>: reads manifests on stdin; the destinations of the policy's egress rules, one list per
+# rule, each as namespace/pod label values or ipBlock-with-except; a rule without `to` shows as an empty list.
+destinations_of() {
+  local destination='if has("ipBlock") then (if (.ipBlock.except // []) | length > 0 then "ipBlock-with-except" else "ipBlock-without-except" end) else (.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] // "-") + "/" + ((.podSelector.matchLabels // {}) | to_entries | .[0].value // "-") end'
+  POLICY="$1" yq --no-doc -o=json -I=0 "select(.kind == \"NetworkPolicy\" and .metadata.name == strenv(POLICY)) | .spec.egress | map(.to | map($destination))"
 }
 
 # start_question <name> <command>...: the command runs beside the others in a shell of its own, its output in a log.

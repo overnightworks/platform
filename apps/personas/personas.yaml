@@ -37,6 +37,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: personas
+        hallucinai.de/public-https-egress: "true"
     spec:
       # personas finishes its calls within `[ownership] stop_seconds` (default 10) after SIGTERM; 15 leaves room
       # for its exit before the kubelet kills it.
@@ -119,9 +120,9 @@ spec:
           emptyDir:
             medium: Memory
 ---
-# Nobody reaches the runner. It sends only to cluster DNS, its Postgres, the front's port and port 443 outside the pod
-# and service networks, where the realm's token endpoint and the MCP URLs of hopin, skat and songmaker are public names
-# behind Cloudflare; a NetworkPolicy cannot name a host, so every public host on 443 is open to it.
+# Nobody reaches the runner. It sends only to cluster DNS, its Postgres, the front's port and, through the NetworkPolicy
+# public-https that its label takes, the public internet on port 443, where the realm's token endpoint and the MCP URLs
+# of hopin, skat and songmaker are public names behind Cloudflare.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -163,11 +164,4 @@ spec:
               app.kubernetes.io/name: litellm-front
       ports:
         - port: 4000
-          protocol: TCP
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except: [10.42.0.0/16, 10.43.0.0/16]
-      ports:
-        - port: 443
           protocol: TCP

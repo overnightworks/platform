@@ -48,11 +48,16 @@ printf '%s\n' "${manifest//@SERVICE@/${service}}" | kubectl apply -f -
 
 stand_in_label="$("$public_names" --stand-in-label)"
 stand_in_port="$("$public_names" --stand-in-port)"
-# Each namespace of a patched container reads the authority; the pods that take the policy public-https send only to the
-# internet's 443, so the policy beside it opens the stand-in's port, to the pods that policy selects.
-public_https_selector="$(yq 'select(.kind == "NetworkPolicy") | .spec.podSelector' infrastructure/network/public-https/public-https.yaml)"
+# Each namespace of a patched container reads the authority. The pods that take the policy public-https send only to the
+# internet's 443, so the policy beside it opens the stand-in's port, to the pods that policy selects, in each namespace of
+# an app that holds it.
 while read -r namespace; do
   kubectl --namespace "$namespace" create configmap "$TUNNEL_STAND_IN_AUTHORITY" --from-file="$authority_file=$pki/authority.pem"
+done < <("$public_names" --containers "$CLUSTER_PART" | cut -d' ' -f2 | sort -u)
+public_https_selector="$(yq 'select(.kind == "NetworkPolicy") | .spec.podSelector' infrastructure/network/public-https/public-https.yaml)"
+public_https_namespaces="$("$public_names" --public-https-namespaces "$CLUSTER_PART")"
+while read -r namespace; do
+  [ -n "$namespace" ] || continue
   SELECTOR="$public_https_selector" NAMESPACE="$namespace" STAND_IN_NAMESPACE="$stand_in_namespace" LABEL="$stand_in_label" PORT="$stand_in_port" yq --null-input '
     {"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
      "metadata": {"name": "public-https-to-the-tunnel-stand-in", "namespace": strenv(NAMESPACE)},
@@ -60,6 +65,6 @@ while read -r namespace; do
        "egress": [{"to": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": strenv(STAND_IN_NAMESPACE)}},
          "podSelector": {"matchLabels": {(strenv(LABEL) | sub("=.*"; "")): (strenv(LABEL) | sub("^[^=]*="; ""))}}}],
          "ports": [{"port": (strenv(PORT) | tonumber), "protocol": "TCP"}]}]}}' | kubectl apply -f -
-done < <("$public_names" --containers "$CLUSTER_PART" | cut -d' ' -f2 | sort -u)
+done <<<"$public_https_namespaces"
 kubectl --namespace "$stand_in_namespace" wait "deployment/$stand_in_name" --for=condition=Available --timeout=3m
 echo "the tunnel stand-in answers ${hostnames[*]} for $("$public_names" --containers "$CLUSTER_PART" | wc -l) containers"

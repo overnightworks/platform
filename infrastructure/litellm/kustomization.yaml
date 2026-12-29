@@ -44,6 +44,7 @@ configMapGenerator:
       - allowed.yml=egress-allowed.yml
 components:
   - ../postgres/backup
+  - ../network/public-https
 # LiteLLM's hostAliases send the provider names to agent-egress's one fixed address.
 replacements:
   - source:
