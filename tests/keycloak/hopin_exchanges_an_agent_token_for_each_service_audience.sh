@@ -307,5 +307,5 @@ for signing_client in $(yq '.clients[] | select(.standardFlowEnabled != false) |
       >/dev/null <<<"$claims" ||
       fail "A5: a person's sign-in at $signing_client with scope '$scope' gives $(audience_and_roles "$claims"), not no role and the audiences ${expected_audiences:-[]}"
   done
-  echo "A5: a person's sign-in at $signing_client with no scope and with '$asked_scopes' gives no role and no audience but those of the scopes asked for"
+  echo "A5: a person's sign-in at $signing_client with no scope${asked_scopes:+ and with each of $asked_scopes} gives no role and no audience but those of the scopes asked for"
 done

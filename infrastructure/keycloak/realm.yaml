@@ -685,7 +685,8 @@ users:
       - /apps/board/mcp
 # A client without fullScopeAllowed gets a role only from its scope mappings and those of the scopes it asks for.
 # account-theme carries the account's role manage-account, which reaches the whole account, so no client lists it as a
-# default scope: only an app's exchange of its own token asks for it.
+# default scope: only an app's exchange of its own token asks for it. Every app client has full scope off, so an app's
+# ordinary token for a person holds no role.
 clientScopeMappings:
   realm-management:
     - client: people-sharing
@@ -759,6 +760,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: false
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://songmaker.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:
@@ -785,7 +787,9 @@ clients:
   # account is a workload of the speech service and of the video service, whose audiences it asks for by the optional
   # scopes speech-service-audience and video-service-audience. It reads no email, web origin or acr, so it has none of
   # those scopes. Like every app client it may exchange a token (standard.token.exchange.enabled), and it alone also an
-  # agent's, which names hopin through mcp-hopin, for one with the speech or the video audience.
+  # agent's, which names hopin through mcp-hopin, for one with the speech or the video audience. It also gets
+  # account-theme for the token of a person's own agent, which names hopin, and such a token writes that person's
+  # account; for an agent with an account of its own the account API refuses it.
   - clientId: hopin
     name: hopin
     enabled: true
@@ -796,6 +800,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: true
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://hopin.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:
@@ -832,6 +837,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: true
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://presentator.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:
@@ -869,6 +875,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: false
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://skat.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:
@@ -900,6 +907,7 @@ clients:
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: false
     frontchannelLogout: false
+    fullScopeAllowed: false
     baseUrl: "https://board.hallucinai.de/"
     alwaysDisplayInConsole: false
     redirectUris:

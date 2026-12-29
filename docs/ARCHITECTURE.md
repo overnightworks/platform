@@ -174,6 +174,10 @@ Facts of today's boundaries, each held by a manifest or a cell:
 - Keycloak's admin console, LiteLLM's admin page, Grafana and Gatus are reached through a port-forward from the PC; the
   tunnel routes none of them. Only the realm `hallucinai`, its localization and its static resources are routed.
 - No access token carries a person's name or e-mail address; the ID token and userinfo do.
+- An app's ordinary access token for a person carries no right at the person's account, as long as the app does not ask
+  for the scope `account-theme` at sign-in. An app gets the right by exchanging its own token for that scope; it reaches
+  the whole account and lasts no longer than the ordinary token. An app that is taken over can make the exchange, and
+  hopin's client can also exchange the token of a person's own agent, which names hopin.
 - A declared test person can sign in to hopin, skat, board, presentator and songmaker only during a run of `mise run live:check`: at rest it is disabled with no
   credential, and the boundary that keeps its password from a non-cooperative agent is the operator's account on the PC;
   an app's live journeys get only that app's session cookies of the run, in a file deleted on exit and valid until the run
