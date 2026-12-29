@@ -48,7 +48,7 @@ request_token() {
 # sign_in: the authorization code flow with PKCE as a browser drives it, with the consent a client asks for; leaves the
 # code in its file.
 sign_in() {
-  local challenge state page="$scratch/page.html" status location consent_code
+  local challenge state page="$scratch/page.html" status location consent_input consent_field consent_code
   openssl rand -hex 32 | tr -d '\n' >"$verifier_file"
   challenge="$(openssl dgst -sha256 -binary <"$verifier_file" | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
   state="$(openssl rand -hex 8)"
@@ -66,9 +66,12 @@ sign_in() {
     status="$(curl --silent --show-error --output "$page" --write-out '%{http_code}' --cookie-jar "$cookie_jar" --cookie "$cookie_jar" \
       --config <(curl_url "$local_url$(sed -E 's#^https?://[^/]+##' <<<"$location")"))"
     [ "$status" = 200 ] || fail "the page after the sign-in of $client answered $status, not 200"
-    consent_code="$(grep -o '<input[^>]*name="code"[^>]*' "$page" | sed -n 's/.*value="\([^"]*\)".*/\1/p' | head -n 1)"
+    # Keycloak's releases name the consent page's code field code or session_code, and it is posted under its name.
+    consent_input="$(grep -oE '<input[^>]*name="(session_)?code"[^>]*' "$page" | head -n 1 || true)"
+    consent_field="$(sed -n 's/.*name="\([^"]*\)".*/\1/p' <<<"$consent_input")"
+    consent_code="$(sed -n 's/.*value="\([^"]*\)".*/\1/p' <<<"$consent_input")"
     [ -n "$consent_code" ] || fail "the sign-in of $client redirects to ${location%%\?*}, not $redirect_uri, and asks no consent"
-    status="$(post_form "$page" "$local_url" --config <(printf 'data-urlencode = "code=%s"\n' "$consent_code") --data accept=Yes)"
+    status="$(post_form "$page" "$local_url" --config <(printf 'data-urlencode = "%s=%s"\n' "$consent_field" "$consent_code") --data accept=Yes)"
     [ "${status%% *}" = 302 ] || fail "the consent of $client answered ${status%% *}, not a redirect"
     location="${status#* }"
   fi
