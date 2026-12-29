@@ -152,10 +152,9 @@ request() {
 }
 # ask <request argument>...: request, ending the command on a failure.
 ask() { request "$@" || fail "$failure"; }
-# microseconds <EPOCHREALTIME value>: the instant as whole microseconds.
-microseconds() { echo "${1/./}"; }
 
-# spend_rows: a line per spend log row of a person, as read_spend_log sets it: request id, key hash, start time, status,
+# spend_rows: a line per spend log row of a person, as read_spend_log sets it: call id (the reply's x-litellm-call-id,
+# which the row's request id is not: that is the id of the provider's answer), key hash, start time, status,
 # spend, prompt tokens, completion tokens, cache write tokens and cache read tokens. A row's key hash is the credential
 # LiteLLM takes as the key itself: a caller selects rows by it in the shell, never in an argument, and passes the rows on
 # through a pipe, since a here-string longer than a pipe holds is written to a temporary file.
@@ -165,7 +164,7 @@ spend_rows=""
 read_spend_log() {
   ask "reading the spend log" /spend/logs
   spend_rows="$(PERSON="$1" json '
-    .[] | select(.end_user == strenv(PERSON)) | ((.request_id // "none") | tostring) + " " + ((.api_key // "none") | tostring) + " " +
+    .[] | select(.end_user == strenv(PERSON)) | ((.litellm_call_id // "none") | tostring) + " " + ((.api_key // "none") | tostring) + " " +
     ((.startTime // "none") | tostring) + " " + (.status // "success") + " " + ((.spend // 0) | tostring) + " " +
     ((.prompt_tokens // 0) | tostring) + " " + ((.completion_tokens // 0) | tostring) + " " + (.metadata |
     ((select(tag == "!!str") | from_json) // .) | .additional_usage_values |

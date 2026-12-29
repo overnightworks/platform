@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Drive `scripts/litellm_gateway_probe.sh` against a fake kubectl and a fake gateway (fake_gateway.py), for the outcomes
-# the live gateway cannot arrange: a healthy run answers question 12, 13 and 14 on each route and model and question 10
-# at every size on both models with chat measured on its own cache, ends 0 with its keys deleted and the cost of the
-# successful spend log rows, and keeps its port-forward past everything it waits for; a key that cannot be deleted ends the
-# run 1 although every question was answered; the budget answer is yes only when both routes refuse for the budget; a read
-# short by the conversation after the system text is no read of what was cached, and a keep-alive is judged by the row of
-# its last request; a spend log that lacks a successful row ends the run 1 although failed rows exist; a failed run ends
-# its port-forward, deletes its keys and its scratch directory; `--remove` deletes the probe keys of every page of the key
-# list and no other; question 18 answers from the call, the arguments and the billed prompt counts the gateway showed, on each
-# model, a refusal or a reference that loads nothing is its own answer, and a run of that question alone sends only the
-# requests it needs and deletes its key on every exit, an unknown question making none; question 19 answers on each model, in
-# a full run and alone, and a next turn that read less than the marked prefix is answered no; question 4 alone asks the models
-# given as arguments and no others, answers a refusing model as no, and ends 1 before any key for a model that is not a text
-# name the gateway lists; a HUP, INT or TERM once a key exists, and a closed terminal, end `mise run litellm:gateway-probe`
-# with no probe key at the gateway and no port-forward or scratch directory left, a key that cannot be deleted then still
-# ending the run 1 and named; and no key's value or hash reaches the argument of any command.
-# Usage: mise exec -- tests/litellm/gateway_probe_answers_on_both_routes_and_removes_its_keys.sh
+# the live gateway cannot arrange: a healthy run answers, on the chat route and each model, the questions that have a
+# caller and no other, finds the spend log row of the call it asks for by the id of the reply's header while the row's
+# request id is another, ends 0 with its keys deleted and prints the cost of the successful spend log rows; a key that
+# cannot be deleted ends the run 1 although every question was answered; the budget answer is yes only when the gateway
+# refuses for the budget; a read short by the conversation after the system text is no read of what was cached; a spend log
+# that lacks a successful row ends the run 1 although failed rows exist; a failed run ends its port-forward, deletes its
+# keys and its scratch directory; `--remove` deletes the probe keys of every page of the key list and no other; question 18
+# answers from the call, the arguments and the billed prompt counts the gateway showed, on each model, a refusal or a
+# reference that loads nothing is its own answer, and a run of that question alone sends only the requests it needs and
+# deletes its key on every exit, an unknown question making none; question 19 answers on each model, in a full run and
+# alone, and a next turn that read less than the marked prefix is answered no; question 4 alone asks the models given as
+# arguments and no others, answers a refusing model as no, and ends 1 before any key for a model that is not a text name
+# the gateway lists; a HUP, INT or TERM once a key exists, and a closed terminal, end `mise run litellm:gateway-probe` with
+# no probe key at the gateway and no port-forward or scratch directory left, a key that cannot be deleted then still ending
+# the run 1 and named; and no key's value or hash reaches the argument of any command.
+# Usage: mise exec -- tests/litellm/gateway_probe_answers_on_the_chat_route_and_removes_its_keys.sh
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -51,7 +51,7 @@ trap 'exit 143' TERM
 
 # The fake tools read their directories and the fake master key from the environment, and find the real tool behind them on
 # the path without the directory of the fakes.
-export FAKE_BIN="$fake_bin" FAKE_MASTER_KEY="$master_key" FAKE_TIMEOUT="$real_timeout"
+export FAKE_BIN="$fake_bin" FAKE_MASTER_KEY="$master_key"
 # Every run puts these in front of the tools of the probe, which refuse a key's value or a sha256 in their arguments,
 # which a process list shows. Each starts one process of its own and then the tool, whose path it holds.
 for tool in curl grep awk yq sed tr cut sha256sum head seq od; do
@@ -59,19 +59,11 @@ for tool in curl grep awk yq sed tr cut sha256sum head seq od; do
     "$tool" "$(command -v "$tool")" >"$guard_bin/$tool"
   chmod +x "$guard_bin/$tool"
 done
-# The waits of the probe end at once, so that the run does not last half an hour, and each is recorded. A wait of a second
-# or less is for a process that starts, which the wait runs for real.
+# The waits of the probe for the spend log and the budget end at once. A wait of a second or less is for a process that
+# starts, which the wait runs for real.
 cat >"$fake_bin/sleep" <<'FAKE'
 #!/usr/bin/env bash
 [ "$1" -gt 1 ] 2>/dev/null || exec "$(PATH="${PATH//"$FAKE_BIN:"/}" command -v sleep)" "$1"
-echo "$1" >>"$FAKE_WORK/sleeps"
-FAKE
-# The deadline of each port-forward is recorded; the real timeout runs the command, which keeps the forward out of the
-# group a signal reaches.
-cat >"$fake_bin/timeout" <<'FAKE'
-#!/usr/bin/env bash
-case "$*" in *port-forward*) echo "$1" >>"$FAKE_WORK/forward-limits" ;; esac
-exec "$FAKE_TIMEOUT" "$@"
 FAKE
 cat >"$fake_bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
@@ -86,7 +78,7 @@ case "$*" in
   *) echo "fake kubectl: unexpected $*" >&2; exit 1 ;;
 esac
 FAKE
-chmod +x "$fake_bin/sleep" "$fake_bin/timeout" "$fake_bin/kubectl"
+chmod +x "$fake_bin/sleep" "$fake_bin/kubectl"
 # A yq in front of the real one: once the file ending exists, each call gets a TERM to the run's process group first.
 mkdir "$work_directory/go-bin"
 {
@@ -160,12 +152,8 @@ ended_cleanly() {
 }
 
 start_probe healthy "" 0
-for case in dear_writes spendy_calls heavy_first_call; do start_probe "$case" "$case" 0; done
-start_probe small_limit "small_model_limit,heavy_first_call,spendy_calls" 0
-start_probe dear_chat_write "dear_misses" 0
-start_probe no_cache_reads "no_cache,dear_misses" 0
-start_probe undeletable "delete_fails,messages_ignores_budget" 0
-start_probe doubtful "unnamed_budget_refusal,short_read,refuse_zero,drop_row" 0
+start_probe undeletable "delete_fails,budget_ignored" 0
+start_probe doubtful "unnamed_budget_refusal,short_read,drop_row" 0
 start_probe failed "chat_fails" 0
 start_probe remove "" 120 --remove
 start_probe alone "" 0 --question 18
@@ -174,13 +162,13 @@ start_probe alone_refused "mixed_refused" 0 --question 18
 start_probe alone_marked "" 0 --question 19
 # Question 18's pass rule, one run alone for each way the evidence may fall short: <id> <faults> <the verdict with its evidence>.
 alone_cases=(
-  "alone_token_without_lane_billed_yes|lane_omitted|yes; status 200; the next reply called: vq_zeta, token in its arguments: yes, definition-only parameter used: no;"
-  "alone_token_without_lane_unbilled_no|lane_omitted,definition_unbilled|no; status 200; the next reply called: vq_zeta, token in its arguments: yes, definition-only parameter used: no;"
-  "alone_no_token_no|token_omitted|no; status 200; the next reply called: vq_zeta, token in its arguments: no, definition-only parameter used: yes;"
-  "alone_extended_token_no|token_extended|no; status 200; the next reply called: vq_zeta, token in its arguments: no, definition-only parameter used: yes;"
-  "alone_extended_lane_unbilled_no|lane_extended,definition_unbilled|no; status 200; the next reply called: vq_zeta, token in its arguments: yes, definition-only parameter used: no;"
-  "alone_newline_token_no|token_newline|no; status 200; the next reply called: vq_zeta, token in its arguments: no, definition-only parameter used: yes;"
-  "alone_newline_lane_unbilled_no|lane_newline,definition_unbilled|no; status 200; the next reply called: vq_zeta, token in its arguments: yes, definition-only parameter used: no;"
+  "alone_token_without_lane_billed_yes|lane_omitted|yes; the next reply called: vq_zeta, token in its arguments: yes, definition-only parameter used: no;"
+  "alone_token_without_lane_unbilled_no|lane_omitted,definition_unbilled|no; the next reply called: vq_zeta, token in its arguments: yes, definition-only parameter used: no;"
+  "alone_no_token_no|token_omitted|no; the next reply called: vq_zeta, token in its arguments: no, definition-only parameter used: yes;"
+  "alone_extended_token_no|token_extended|no; the next reply called: vq_zeta, token in its arguments: no, definition-only parameter used: yes;"
+  "alone_extended_lane_unbilled_no|lane_extended,definition_unbilled|no; the next reply called: vq_zeta, token in its arguments: yes, definition-only parameter used: no;"
+  "alone_newline_token_no|token_newline|no; the next reply called: vq_zeta, token in its arguments: no, definition-only parameter used: yes;"
+  "alone_newline_lane_unbilled_no|lane_newline,definition_unbilled|no; the next reply called: vq_zeta, token in its arguments: yes, definition-only parameter used: no;"
 )
 for alone_case in "${alone_cases[@]}"; do
   IFS='|' read -r case_id case_faults _ <<<"$alone_case"
@@ -207,16 +195,24 @@ run_probe healthy
 [ "$status" = 0 ] || fail "healthy: the probe ended $status: $(tail -n 20 <<<"$output")"
 ended_cleanly healthy
 count_of healthy '^litellm:gateway-probe: the probe key gateway-probe-[0-9]+-[0-9]+-(main|budget) is gone$' 2
-for question in 12 13 14; do count_of healthy "Q$question \[" 4; done
+asked="$(sed -n 's/^litellm:gateway-probe: Q\([0-9]*\) .*/\1/p' <<<"$output" | sort -nu | paste -sd' ')"
+[ "$asked" = "4 5 6 7 8 9 11 13 16 18 19" ] || fail "healthy: the questions asked are $asked"
 for model in text/sonnet-medium text/haiku-fast; do
-  count_of healthy "Q10 \[O5 F6\] $model: " 3
+  for question in 4 7; do has healthy "Q$question \[[A-Z0-9 ]+\] chat $model: yes;"; done
+  # The gateway here calls a loaded tool only when the result holds a word to hand it, which references alone do not.
+  has healthy "Q5 \[F2\] chat $model: no; 37 references in the result of load_tools: status 200,"
+  has healthy "Q6 \[F3\] chat $model: before the activation read: yes; the activation read by the next request: yes;"
+  has healthy "Q8 \[F5\] chat $model: no break;"
+  has healthy "Q9 \[O4\] chat $model: last message marked: yes; end of system marked: yes"
+  has healthy "Q11 \[O6 F9\] model/info $model: yes"
+  has healthy "Q13 \[O8 F7\] chat $model: own summary call: full yes, older part yes;"
+  count_of healthy "Q16 \[O13 F10\] chat $model streamed=(true|false): yes;" 2
 done
-lacks healthy 'chat not run'
-has healthy 'Q2 \[O3\] messages text/sonnet-medium: yes read'
-has healthy 'Q9 \[O4\] messages text/haiku-fast: yes;'
-has healthy 'Q15 \[O12 F12\] messages text/sonnet-medium: yes;'
+has healthy 'Q9 \[O4\] chat text/haiku-fast: yes; the spend log holds the call under the key and the person'
+has healthy 'Q9 \[O4\] chat text/haiku-fast: yes; a key with a budget'
+has healthy 'Q9 \[O4\] chat text/haiku-fast: yes; 3 requests at once'
 for model in text/sonnet-medium text/haiku-fast; do
-  has healthy "Q18 \[agents#1104\] chat $model: yes; status 200; the next reply called: [a-z_]+, token in its arguments: yes, definition-only parameter used: yes; billed prompt tokens: [0-9]+ with the reference, [0-9]+ for the control \(status 200, called: no tool\)"
+  has healthy "Q18 \[agents#1104\] chat $model: yes; the next reply called: [a-z_]+, token in its arguments: yes, definition-only parameter used: yes; billed prompt tokens: [0-9]+ with the reference, [0-9]+ for the control \(status 200, called: no tool\)"
 done
 count_of healthy 'Q18 \[' 2
 marked_yes='first request wrote: yes; a tail was placed beyond the marked prefix: yes; the next turn read the marked prefix: yes; the tool round read all of it: yes;'
@@ -225,65 +221,23 @@ for model in text/sonnet-medium text/haiku-fast; do
 done
 count_of healthy 'Q19 \[' 2
 has healthy '^litellm:gateway-probe: total cost [0-9.]+ USD from [0-9]+ spend log rows'
-echo "a healthy run answers on both routes and models, deletes both keys and prints the cost"
-# The forward outlives every wait of the run; the limit is read in minutes.
-limit_seconds="$(awk '{ sub(/m$/, ""); print $1 * 60 }' "$work_directory/healthy/forward-limits")"
-slept_seconds="$(awk '{ sum += $1 } END { print sum }' "$work_directory/healthy/sleeps")"
-[ "$limit_seconds" -gt "$slept_seconds" ] || fail "healthy: the port-forward ends after $limit_seconds s, within the $slept_seconds s the run waits"
-echo "the port-forward lives longer than everything the run waits for"
-
-# An 800k call is sent only when the cost so far plus its worst case fits the key's budget: a write dearer than the whole
-# budget is never sent, and a spend that leaves room for the prefix of the nominal 800k tokens but not for the most input
-# tokens the model takes, which the write has no measured size to lower, is read from the spend log.
-for case in dear_writes spendy_calls heavy_first_call; do
-  run_probe "$case"
-  [ "$status" = 0 ] || fail "$case: the probe ended $status: $(tail -n 20 <<<"$output")"
-  ended_cleanly "$case"
-  for model in text/sonnet-medium text/haiku-fast; do
-    has "$case" "Q10 \[O5 F6\] $model: not run: the key's budget; the write of a 800000-token prefix: the probe keys spent [0-9.]+ USD"
-    count_of "$case" "Q10 \[O5 F6\] $model: " 3
-  done
-done
-echo "an 800k call whose worst case passes the key's budget is not run"
-
-# A model whose map names fewer input tokens than the prefix is priced at the prefix, not at the map.
-run_probe small_limit
-[ "$status" = 0 ] || fail "small_limit: the probe ended $status: $(tail -n 20 <<<"$output")"
-ended_cleanly small_limit
-has small_limit "Q10 \[O5 F6\] text/sonnet-medium: not run: the key's budget; the write of a 800000-token prefix: .*costs at worst [0-9.]+ USD \(([89][0-9]{5}|[0-9]{7,}) tokens"
-echo "an 800k call is priced at its own size when the model names fewer input tokens"
-
-# A read the budget has no room for is not sent: the chat write after a dear messages write, and a read of a cache that the
-# write did not make, which costs the full price of its prefix.
-stop_line="the next call was not run, the key's budget: the probe keys spent [0-9.]+ USD, this call costs at worst"
-run_probe dear_chat_write
-[ "$status" = 0 ] || fail "dear_chat_write: the probe ended $status: $(tail -n 20 <<<"$output")"
-ended_cleanly dear_chat_write
-has dear_chat_write "Q10 \[O5 F6\] text/sonnet-medium: messages [0-9]+ ms, chat ms; .*reads: messages [0-9]+\(status 200\), chat; $stop_line"
-run_probe no_cache_reads
-[ "$status" = 0 ] || fail "no_cache_reads: the probe ended $status: $(tail -n 20 <<<"$output")"
-ended_cleanly no_cache_reads
-has no_cache_reads "Q10 \[O5 F6\] text/sonnet-medium: messages ms, chat ms; .*reads: messages, chat; $stop_line"
-echo "an 800k read is not sent when the budget has no room for what it costs without the cache"
-
-# A key that cannot be deleted ends the run 1; a budget that /v1/messages does not enforce is no yes.
+echo "a healthy run asks only the questions with a caller, finds the call's spend log row by the header's id, deletes both keys and prints the cost"
+# A key that cannot be deleted ends the run 1; a budget the gateway does not enforce is no yes.
 run_probe undeletable
 [ "$status" = 1 ] || fail "undeletable: the probe ended $status, not 1: $(tail -n 5 <<<"$output")"
 has undeletable 'the probe key gateway-probe-[0-9]+-[0-9]+-main may remain'
-has undeletable 'Q9 \[O4\] messages text/haiku-fast: no;'
-echo "a key that stays ends the run 1, and a budget only chat enforces is answered no"
+has undeletable 'Q9 \[O4\] chat text/haiku-fast: no; a key with a budget'
+echo "a key that stays ends the run 1, and a budget the gateway does not enforce is answered no"
 
-# A refusal that names no budget, a read short by the tail of the conversation, a keep-alive refused with max_tokens 0 and
-# a spend log without a successful row.
+# A refusal that names no budget, a read short by the tail of the conversation and a spend log without a successful row.
 run_probe doubtful
 [ "$status" = 1 ] || fail "doubtful: the probe ended $status, not 1: $(tail -n 5 <<<"$output")"
-has doubtful 'Q9 \[O4\] messages text/haiku-fast: no;'
-has doubtful 'Q2 \[O3\] messages text/sonnet-medium: no read'
-has doubtful 'Q15 \[O12 F12\] messages text/sonnet-medium: no;.*max_tokens 1: status 200.*spend log row of the last keep-alive request, which the budget counts: spend 0\.001, completion 1,'
+has doubtful 'Q9 \[O4\] chat text/haiku-fast: no; a key with a budget'
+has doubtful 'Q13 \[O8 F7\] chat text/sonnet-medium: own summary call: full no,'
 count_of doubtful 'Q19 \[agents#1467\] chat text/(sonnet-medium|haiku-fast): .*the next turn read the marked prefix: no;' 2
 has doubtful 'the total cost is incomplete'
 ended_cleanly doubtful
-echo "an unnamed refusal, a short read, a refused keep-alive and a missing row are each answered as what they are"
+echo "an unnamed refusal, a short read and a missing row are each answered as what they are"
 
 # A run that fails at its first plain request leaves nothing behind.
 run_probe failed
@@ -321,11 +275,11 @@ echo "question 19 alone shows the marked prefix read by the next turn and the to
 run_probe alone_ignored
 [ "$status" = 0 ] || fail "alone_ignored: the probe ended $status: $(tail -n 20 <<<"$output")"
 ended_cleanly alone_ignored
-count_of alone_ignored 'Q18 \[agents#1104\] chat text/(sonnet-medium|haiku-fast): no; status 200; the next reply called: no tool, token in its arguments: no, definition-only parameter used: no;' 2
+count_of alone_ignored 'Q18 \[agents#1104\] chat text/(sonnet-medium|haiku-fast): no; the next reply called: no tool, token in its arguments: no, definition-only parameter used: no;' 2
 run_probe alone_refused
 [ "$status" = 0 ] || fail "alone_refused: the probe ended $status: $(tail -n 20 <<<"$output")"
 ended_cleanly alone_refused
-count_of alone_refused 'Q18 \[agents#1104\] chat text/(sonnet-medium|haiku-fast): no, status 400; status 400; the next reply called: no tool' 2
+count_of alone_refused 'Q18 \[agents#1104\] chat text/(sonnet-medium|haiku-fast): no, status 400; the next reply called: no tool' 2
 for alone_case in "${alone_cases[@]}"; do
   IFS='|' read -r case_id _ case_verdict <<<"$alone_case"
   run_probe "$case_id"

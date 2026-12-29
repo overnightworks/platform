@@ -294,35 +294,29 @@ starts the old release on synthetic keys, budgets and spend, the new one on a re
 again. It prints the shape of the old release's database, which `mise run db:read litellm <
 tests/litellm/schema_shape.sql` reads on the live one, so a difference shows before the landing.
 
-`mise run litellm:gateway-probe` is the operator's probe of what LiteLLM passes through to Anthropic, which a LiteLLM
-bump lane runs again on the new version, since a bump changes it. It makes a key of its own with the master key (every
-text name, a budget of 5 USD, prompt caching on, an alias new to each run) and sends synthetic requests under one test
-person on the chat route and on `/v1/messages`, on `text/sonnet-medium` and `text/haiku-fast`: mid-conversation tool
-changes, deferred tools and tool references, a tool result that mixes a text part with a tool reference (question 18, for
-agents#1104 and agents#1089, on the chat route: the next reply must call the loaded tool with the run's token and use the
-parameter only its definition names, or the billed prompt tokens must rise against the same result without the
-reference), compaction and its replay, the `max_tokens: 0` keep-alive, the write split
-by cache lifetime and a 1-hour mark, the time to the first token at 50k, 200k and 800k cached tokens, and the prices of
-`/model/info`. It prints one line per question, route and model with the answer and the usage fields and statuses that
-show it, never a reply body, and ends with the run's cost from the spend log. A second key with a budget of a millionth
-of a dollar shows the budget on both routes. Both keys are deleted on every exit, a failure included. The run takes about
-half an hour and spends at most the key's 5 USD, mostly on the 800k-token points, which come last since the budget can end
-them: LiteLLM lets the call that crosses a budget run in full, so each 800k call is sent only when the spend log's cost so
-far plus the call's worst case fits: the prefix counts as the size the point's last call showed plus 1000 tokens, and a
-call without one as the most input tokens `/model/info` names for the model; the tokens the route's last call showed
-cached count at the cache read price only when that call started less than 240 seconds before (the cache lives 5 minutes
-from its last use), all others at the dearer of the input and cache write price, and the output at its 16 tokens. Else the
-point answers "not run: the key's budget"; its cost is the sum of the spend log's successful rows, and the run ends 1 when the log lacks one. It writes the keys
-until they are deleted, the test person's row and one spend log row per call; `mise run litellm:gateway-probe --remove`
-deletes the row and any key a killed run left, on every page of the key list. `mise run litellm:gateway-probe --question 18`
-runs that question alone, for a bump or a change of the agents' loading shape: the key and a plain request on its route,
-then its four requests (a result with the reference and a control, on each model), a few cents; the key is deleted on
-every exit as in a full run, and a number that does not run alone ends 1 before any key is made.
+`mise run litellm:gateway-probe` is the operator's probe of what the apps rest on at LiteLLM's chat route, which a
+LiteLLM bump lane runs again on the new version, since a bump changes it; the script's header names each question's
+caller. It makes a key of its own with the master key (every text name, a budget of 5 USD, prompt caching on, an alias
+new to each run) and sends synthetic requests under one test person on `text/sonnet-medium` and `text/haiku-fast`:
+deferred tools and tool references, a tool result that mixes a text part with a tool reference (question 18: the next
+reply must call the loaded tool with the run's token and use the parameter only its definition names, or the billed
+prompt tokens must rise against the same result without the reference), a replayed tool call the model never made, the
+cache marks, a summary call over cached messages, the write split by cache lifetime, the prices of `/model/info`, and
+what a key promises on a call: its rate limit, its budget (a second key with a budget of a millionth of a dollar) and
+the spend log row, found by the call id the reply's `x-litellm-call-id` header names. It prints one line per question and
+model with the answer and the usage fields and statuses that show it, never a reply body, and ends with the run's cost
+from the spend log. Both keys are deleted on every exit, a failure included. The run takes a few minutes and spends at
+most the key's 5 USD; its cost is the sum of the spend log's successful rows, and the run ends 1 when the log lacks one.
+It writes the keys until they are deleted, the test person's row and one spend log row per call; `mise run
+litellm:gateway-probe --remove` deletes the row and any key a killed run left, on every page of the key list. `mise run
+litellm:gateway-probe --question 18` runs that question alone, for a bump or a change of the agents' loading shape: the
+key and a plain request, then its four requests (a result with the reference and a control, on each model), a few cents;
+the key is deleted on every exit as in a full run, and a number that does not run alone ends 1 before any key is made.
 `mise run litellm:gateway-probe --question 4 --model <name> [--model <name> ...]` asks the deferred-tool question (questions 4
-to 6 and 8, one flow) on the chat route for each named model, for a model an app uses that the full run does not ask; the
+to 6 and 8, one flow) for each named model, for a model an app uses that the full run does not ask; the
 caller names the models, the probe reads no app's configuration, a name that is no text model `/v1/models` lists ends 1
 before any key is made, as does a `--model` on any question other than 4, and without `--model` it asks the pair of the
-full run. It sends seven requests per model, after one small calibration request per model on `/v1/messages`.
+full run. It sends seven requests per model, after one small calibration request per model.
 
 - OPS-14: `mise run litellm:keys [--plan]` makes the person budget (the id of `max_end_user_budget_id`), each agent's budget
   and each row's key follow the table, sending only differing fields, so a change of any field but the period keeps the period's reset.
