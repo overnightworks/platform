@@ -1,8 +1,0 @@
-claim_id = "2fd9883c0a854b12b14f3a697660db2c"
-agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
-role = "builder"
-base = "dae9453f5018aa3bf6302e7a8f50f29d9547d6c1"
-branch = "claude/issue-696-the-realm-states-what-an-apply-changes"
-scope = ["infrastructure/keycloak/realm.yaml", "tests/keycloak"]
-opened_commit = "f8bdefd278c6987333da6e5c0570e46fc7866d81"
-whole_reason = "Two values the realm file left to a default, and the cell that should have shown one of them."
