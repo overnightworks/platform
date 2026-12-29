@@ -3,8 +3,13 @@
 set -euo pipefail
 # shellcheck source=../failure.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../failure.sh"
+# shellcheck source=../client_pod.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../client_pod.sh"
 # shellcheck source=gateway_session.sh
 source "$(dirname "${BASH_SOURCE[0]}")/gateway_session.sh"
+# gateway_session.sh's exit trap, after the Pod private-listener of the reach probes below.
+trap 'kubectl --namespace "$namespace" delete pod private-listener --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  cleanup' EXIT
 egress_address="$(kubectl --namespace "$namespace" get service agent-egress -o jsonpath='{.spec.clusterIP}')"
 egress_port="$(port_of_service agent-egress "$namespace")"
 host_aliases="$(kubectl --namespace "$namespace" get deployment litellm -o json | yq '.spec.template.spec.hostAliases')"
@@ -150,28 +155,36 @@ post "$front_url/v1/chat/completions" "$(completion)" "${authorized[@]}"
     --input-format json '.error.message // .detail // "no error message"' <<<"$answer" 2>/dev/null | head -c 600)"
 echo "a completion with the dummy provider key through the front ends in the provider's refusal, LiteLLM's $status"
 
-# A Pod with a workload's labels in LiteLLM's namespace meets that workload's policy; it also matches the workload's
-# Service while it runs, so no request to that Service runs beside it.
+# A Pod with the labels of a workload's Pod template in LiteLLM's namespace meets that workload's policies; it also
+# matches the workload's Service while it runs, so no request to that Service runs beside it. The providers come last,
+# one target each.
+private_listener "$namespace"
+mapfile -t provider_targets < <(sed 's/$/:443/' <<<"$alias_hosts")
 targets=("postgres.$namespace.svc.cluster.local:$(port_of_service postgres "$namespace")" "$egress_address:$egress_port"
-  "kubernetes.default.svc.cluster.local:$(port_of_service kubernetes default)" "$provider_host:443")
+  "kubernetes.default.svc.cluster.local:$(port_of_service kubernetes default)" "$listener_target" "${provider_targets[@]}")
 # One line, as run_client passes each argument as a line. A target is closed only when curl tried an address and
 # connected to none, so a name DNS does not resolve under the policy is unresolved, not closed.
 reach_script='for target; do result="$(curl --verbose --silent --output /dev/null --write-out "connects=%{num_connects}" --connect-timeout 5 --max-time 8 --retry 5 --retry-connrefused --retry-delay 2 --retry-max-time 12 "http://$target/" 2>&1)"; case "$result" in *connects=1*) echo "$target open" ;; *"Trying "*) echo "$target closed" ;; *) echo "$target unresolved" ;; esac; done'
-# expect_reach <labels as JSON> <open|closed per target>...
+# expect_reach <labels as JSON> <open|closed per target>...: the last verdict holds for every target after it too.
 expect_reach() {
-  local labels="$1" expected="" index
+  local labels="$1" expected="" index verdicts
   shift
+  verdicts=("$@")
   run_client "$namespace" litellm-reach "$labels" sh -c "$reach_script" sh "${targets[@]}"
   printf '%s\n' "$output"
-  for index in "${!targets[@]}"; do expected+="${targets[$index]} ${*:index+1:1}"$'\n'; done
+  for index in "${!targets[@]}"; do expected+="${targets[$index]} ${verdicts[index]:-${verdicts[-1]}}"$'\n'; done
   [ "$output" = "${expected%$'\n'}" ] || fail "a Pod with the labels $labels does not reach exactly as its policy says"
 }
-expect_reach '{"app.kubernetes.io/name": "litellm"}' open open closed closed
-expect_reach '{"app.kubernetes.io/name": "agent-egress"}' closed closed closed open
-expect_reach '{"app.kubernetes.io/name": "litellm-front"}' closed closed closed closed
-expect_reach '{}' open closed open open
-echo "LiteLLM reaches only its Postgres and agent-egress, agent-egress only the provider host's 443, the front no" \
-  "target, though DNS resolves for both, a Pod without labels all but agent-egress"
+template_labels() { kubectl --namespace "$namespace" get deployment "$1" -o jsonpath='{.spec.template.metadata.labels}'; }
+expect_reach "$(template_labels litellm)" open open closed closed closed
+expect_reach "$(template_labels agent-egress)" closed closed closed closed open
+expect_reach "$(template_labels litellm-front)" closed closed closed closed closed
+expect_reach '{}' open closed open open open
+echo "LiteLLM reaches only its Postgres and agent-egress, agent-egress only the providers' 443, the front no target," \
+  "though DNS resolves for both, none of the three the listener at $listener_target, a Pod without labels all but" \
+  "agent-egress"
+# The listener covers the private range the Pods sit in; the policies themselves hold the rest of the ranges.
+internet_rules_exclude_the_refused_ranges "$namespace"
 
 # A handshake whose SNI no router allows ends in the gateway, which dials nothing. The provider's SNI passes to the
 # provider, whose certificate completes the handshake: curl verifies it against its CA bundle for that name and ends 0

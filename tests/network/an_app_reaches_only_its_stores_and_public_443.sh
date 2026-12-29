@@ -11,10 +11,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/applied_app_pod.sh"
 app="${1:?the app}"
 shift
 stores=("$@")
-# The ranges the NetworkPolicy public-https, which a Pod takes by its label, must exclude on port 443: the private ranges,
-# the shared (carrier-grade NAT) range, loopback and the link-local range, where the node, the PC's network and the cloud's
-# metadata service sit.
-refused_ranges=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16)
 
 cleanup() {
   local cell_status=$?
@@ -37,18 +33,7 @@ for store in "${stores[@]}"; do
   store_targets+=("$store.$app.svc.cluster.local:$(kubectl --namespace "$app" get service "$store" -o jsonpath='{.spec.ports[0].port}')")
 done
 node_target="$node_address:$node_port"
-# Pod Security restricted admits the sysctl that lets uid 65534 bind 443.
-IMAGE="$PROBE_IMAGE" yq --null-input '
-  {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "private-listener"},
-   "spec": {"automountServiceAccountToken": false,
-     "securityContext": {"runAsNonRoot": true, "runAsUser": 65534, "seccompProfile": {"type": "RuntimeDefault"},
-       "sysctls": [{"name": "net.ipv4.ip_unprivileged_port_start", "value": "0"}]},
-     "containers": [{"name": "listener", "image": strenv(IMAGE),
-       "command": ["sh", "-c", "while true; do nc -l -p 443 >/dev/null 2>&1; done"],
-       "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}}}]}}' |
-  kubectl --namespace "$app" create -f -
-kubectl --namespace "$app" wait pod/private-listener --for=condition=Ready --timeout=2m
-listener_target="$(kubectl --namespace "$app" get pod private-listener -o jsonpath='{.status.podIP}'):443"
+private_listener "$app"
 
 # A Pod with the app's labels reaches its stores and the public internet on 443, which its label for the policy
 # public-https opens, and neither the node, the API server nor the listener; one without them reaches all of these, so
@@ -68,12 +53,5 @@ egress_probe "$app" free-egress-probe '{}' "${targets[@]}"
   fail "a Pod without $app's labels does not reach every target, so the probe proves no policy"
 echo "a Pod with $app's labels reaches ${open_targets[*]}, neither the node at $node_target, the API server at $api_address nor the listener at $listener_target"
 
-# The listener covers the private range the Pods sit in; the policies themselves hold the rest of the ranges: every rule
-# of any policy in the namespace that opens the internet excludes each.
-rules="$(kubectl --namespace "$app" get networkpolicy -o json |
-  jq --compact-output '[.items[].spec.egress[]?.to[]?.ipBlock | select(.cidr == "0.0.0.0/0") | (.except // [])]')"
-for range in "${refused_ranges[@]}"; do
-  jq --exit-status --arg range "$range" 'length > 0 and all(.[]; index($range))' <<<"$rules" >/dev/null ||
-    fail "a rule of a policy for the internet does not exclude $range: $rules"
-done
-echo "the egress to the internet that $app's pod takes excludes ${refused_ranges[*]}"
+# The listener covers the private range the Pods sit in; the policies themselves hold the rest of the ranges.
+internet_rules_exclude_the_refused_ranges "$app"
