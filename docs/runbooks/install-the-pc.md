@@ -33,6 +33,10 @@ Impact: the platform does not run on the PC before step 6.
    part: only it masks `coturn.service` before its package arrives.
    k3s registers the `nvidia` runtime at its start because the packages part, which installs the toolkit, runs before
    `bootstrap:k3s`. A fresh machine without a driver gets Ubuntu's: `sudo ubuntu-drivers install` and a reboot.
+   After a change of Docker's default addresses, an agent runs
+   `tests/docker/a_port_without_an_address_answers_on_loopback_only.sh`, with `PROBE_IMAGE` set to `ci.yml`'s value, to
+   prove that a port published without an address answers on the PC alone. A network keeps the default it was created
+   with until it is created again.
 4. The operator: `mise run bootstrap:k3s`.
 5. An agent: `mise run bootstrap:flux`.
 6. An agent: `mise run bootstrap:secrets`, once the age key file is in place. A public key it prints is the

@@ -202,7 +202,7 @@ Provided for an app's database: the app's role, named like its namespace, which 
 | Manifests live under `apps/<app>/` and reconcile | the `cluster` job through the app's own Kustomization, named like its directory, which the `checks` job requires for every directory, and for a pull layer `<app>-pull` |
 | Every app ref an app renders is an image volume of its pull layer's Job, and a container mounts every volume | the `checks` job, by rendering both |
 | The pull layer's Job completes before the app's ReplicaSet is created, and the app's pods find the image on the node | the `cluster` job |
-| Env files and published compose ports pass quality's rules | quality's gate rules `env-file` and `compose-port`, in the app repository |
+| Env files pass quality's rule | quality's gate rule `env-file`, in the app repository |
 | A readiness check exists; secrets are files; no second deploy path | not machine-checked; the move checklist's answers carry them |
 
 ## The move checklist
@@ -233,8 +233,9 @@ checks the answers as owner; a line not yet held names its owning item and stays
 ## Where it ends against quality's release path
 
 [quality's release path](https://github.com/overnightworks/quality/blob/main/docs/release.md) ends at a released tag and a pushed, attested image. From the pull request that moves the
-ref on, this standard holds. A compose file used only by CI or local runs is not covered by the no-second-deploy-path rule; quality's
-gate judges it by its own rules.
+ref on, this standard holds. A compose file used only by CI or local runs is not covered by the no-second-deploy-path rule; on the
+PC, a port it publishes without an address answers on the PC itself only, on the default network and on a network created
+under that default (`docs/ARCHITECTURE.md`, Trust).
 
 Platform reports a release live when its ref's merge is on main, Flux shows the app's Kustomization (and its pull layer)
 Ready at that merge or a later one, and each of the app's Deployments runs the release's digest with every replica Ready
