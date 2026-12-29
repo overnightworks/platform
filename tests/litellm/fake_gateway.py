@@ -297,10 +297,10 @@ class Gateway(QuietHandler):
 
     def do_POST(self) -> None:
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        payload = raw or b"{}"
+        body = json.loads(raw or b"{}")
         path = self.path
         if path == "/key/generate":
-            new: NewKey = json.loads(payload)
+            new: NewKey = body
             state["keys"][key_hash(new["key"])] = {
                 "key_alias": new["key_alias"], "max_budget": new["max_budget"],
                 "parallel": new["max_parallel_requests"], "spend": 0.0}
@@ -308,7 +308,7 @@ class Gateway(QuietHandler):
         if path == "/key/delete":
             if "delete_fails" in FAULTS:
                 return self.send_json(500, {})
-            deleted: DeletedKeys = json.loads(payload)
+            deleted: DeletedKeys = body
             for token in deleted["keys"]:
                 state["keys"].pop(token, None)
             return self.send_json(200, {})
@@ -317,7 +317,7 @@ class Gateway(QuietHandler):
         if path in ("/v1/messages", "/v1/chat/completions"):
             if HOLD:
                 hold()
-            return self.complete(path.endswith("completions"), json.loads(payload))
+            return self.complete(path.endswith("completions"), body)
         return self.send_json(404, {})
 
     def log_call(
