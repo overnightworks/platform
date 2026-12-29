@@ -1,0 +1,8 @@
+claim_id = "c724b9be275942e597d88f05208fbe52"
+agent = "Claude e2b45d93-4574-44e3-be73-7e826c0ea70d"
+role = "builder"
+base = "034b045abc7518be27332313e56d74e02e25e1b2"
+branch = "claude/issue-1303-two-apps-take-the-shared-egress-rule"
+scope = ["apps/personas", "docs/ARCHITECTURE.md", "docs/personal-data.md", "infrastructure/litellm", "infrastructure/network/public-https", "tests/client_pod.sh", "tests/flux/parts.yaml", "tests/litellm/front_key_check_routing_and_provider_egress.sh", "tests/network", "tests/personas"]
+opened_commit = "408b5b8217760d2655413b9fac6c5d9fce3e8cee"
+whole_reason = "One owner of the outside ranges for the last two policies that open 443, with the cells that prove their reach."
